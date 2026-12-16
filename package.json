@@ -40,7 +40,7 @@
     "@playwright/test": "^1.66.0",
     "@sveltejs/vite-plugin-svelte": "7.3.1",
     "@testing-library/svelte": "5.4.2",
-    "@types/chrome": "^0.3.7",
+    "@types/chrome": "^0.3.10",
     "@vitest/coverage-v8": "^5.1.2",
     "@wxt-dev/module-svelte": "2.0.5",
     "eslint": "^10.15.0",
