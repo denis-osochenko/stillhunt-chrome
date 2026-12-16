@@ -1,0 +1,525 @@
+import { describe, expect, it } from "vitest";
+import { SEED_CATEGORIES as D, categoriesTable } from "../tracker/categories";
+import { formattingVersion, ruleSpecs, type RuleSpec } from "../tracker/colors";
+import { localDateToSerial } from "../tracker/dates";
+import { rowKey } from "../tracker/keys";
+import { SEED_LABELS } from "../tracker/labels";
+import { STANDARD_COLUMNS } from "../tracker/columns";
+import { settingsTable, statusesTable } from "../tracker/tabs";
+import { TrackerError, type TrackerErrorCode } from "../errors";
+import {
+  addLabels,
+  ensureFormatting,
+  ensureSchema,
+  insertRow,
+  parseDocument,
+  setStatus,
+  setStatusMode,
+  sortDocument,
+  updateCells,
+  type TrackerDocument,
+} from "./table-ops";
+
+const TODAY = "2026-03-15";
+
+function makeDoc(): TrackerDocument {
+  return {
+    tables: {
+      main: [
+        [
+          "Company",
+          "Title",
+          "Status",
+          "Added on",
+          "Updated on",
+          "Notes",
+          "Referral",
+        ],
+        [
+          "Acme",
+          "Engineer",
+          "Applied",
+          "2026-03-01",
+          "2026-03-01",
+          "n1",
+          "Bob",
+        ],
+        ["Globex", "Designer", "Saved", "", "2026-03-02", "", ""],
+      ],
+      statuses: statusesTable(SEED_LABELS),
+      settings: settingsTable({ statusMode: "single" }),
+      categories: categoriesTable(D),
+    },
+    rules: [
+      { ours: false, spec: "user A" },
+      {
+        ours: true,
+        spec: {
+          kind: "category",
+          category: "Closed",
+          labels: ["Old"],
+          color: "#000000",
+        },
+      },
+      { ours: false, spec: "user B" },
+    ],
+  };
+}
+
+function parseDocumentLabels(d: TrackerDocument): string[] {
+  return parseDocument(d).schema.labels.map((l) => l.label);
+}
+
+function deepFreeze<T>(o: T): T {
+  if (typeof o === "object" && o !== null && !Object.isFrozen(o)) {
+    Object.freeze(o);
+    for (const v of Object.values(o)) deepFreeze(v);
+  }
+  return o;
+}
+
+function codeOf(fn: () => unknown): TrackerErrorCode | undefined {
+  try {
+    fn();
+  } catch (e) {
+    expect(e).toBeInstanceOf(TrackerError);
+    return (e as TrackerError).code;
+  }
+  return undefined;
+}
+
+const acme = { key: rowKey("Acme", "Engineer"), rowNumber: 2 };
+const globex = { key: rowKey("Globex", "Designer"), rowNumber: 3 };
+
+describe("table ops do not mutate their input", () => {
+  const ops: [string, (d: TrackerDocument) => unknown][] = [
+    [
+      "insertRow",
+      (d) =>
+        insertRow(d, { company: "New", title: "Row", status: "Saved" }, TODAY),
+    ],
+    ["setStatus", (d) => setStatus(d, globex, "Applied", ["Saved"], TODAY)],
+    [
+      "updateCells",
+      (d) => updateCells(d, acme, { Notes: "x", Salary: "1" }, { Notes: "n1" }),
+    ],
+    ["ensureSchema", (d) => ensureSchema(d)],
+    ["ensureFormatting", (d) => ensureFormatting(d)],
+    ["setStatusMode", (d) => setStatusMode(d, "history")],
+    [
+      "addLabels",
+      (d) => addLabels(d, [{ label: "Custom", category: "Offer" }]),
+    ],
+  ];
+  for (const [name, op] of ops) {
+    it(name, () => {
+      const input = deepFreeze(makeDoc());
+      const out = op(input) as TrackerDocument | { doc: TrackerDocument };
+      expect(input).toEqual(makeDoc());
+      expect(out).not.toBe(input);
+    });
+  }
+  it("ops on empty tables", () => {
+    const empty = deepFreeze<TrackerDocument>({
+      tables: { main: [], statuses: [], settings: [], categories: [] },
+      rules: [],
+    });
+    const doc = ensureSchema(empty);
+    expect(empty.tables.main).toEqual([]);
+    expect(doc.tables.main[0]).toEqual([...STANDARD_COLUMNS]);
+    deepFreeze(doc);
+    insertRow(doc, { company: "A", title: "B" }, TODAY);
+    ensureFormatting(doc);
+    setStatusMode(doc, "history");
+  });
+});
+
+describe("insertRow", () => {
+  it("returns the new doc and the ref of row 2", () => {
+    const { doc, ref } = insertRow(
+      makeDoc(),
+      { company: " New ", title: "Row", notes: "n" },
+      TODAY,
+    );
+    expect(ref).toEqual({ key: rowKey("New", "Row"), rowNumber: 2 });
+    expect(doc.tables.main[1]).toEqual([
+      " New ",
+      "Row",
+      "",
+      TODAY,
+      TODAY,
+      "n",
+      "",
+    ]);
+    expect(doc.tables.main).toHaveLength(4);
+  });
+  it("fails with SchemaInvalid without Company/Title columns", () => {
+    const d = makeDoc();
+    d.tables.main = [["Foo"]];
+    expect(
+      codeOf(() => insertRow(d, { company: "A", title: "B" }, TODAY)),
+    ).toBe("SchemaInvalid");
+  });
+  it("defaults addedOn and updatedOn to today in the returned fields", () => {
+    const { fields } = insertRow(
+      makeDoc(),
+      { company: "A", title: "B" },
+      "2026-12-15",
+    );
+    expect(fields.addedOn).toBe("2026-12-15");
+    expect(fields.updatedOn).toBe("2026-12-15");
+  });
+  it("keeps a passed addedOn and still defaults updatedOn", () => {
+    const { fields } = insertRow(
+      makeDoc(),
+      { company: "A", title: "B", addedOn: "2026-01-02" },
+      "2026-12-15",
+    );
+    expect(fields.addedOn).toBe("2026-01-02");
+    expect(fields.updatedOn).toBe("2026-12-15");
+  });
+});
+
+describe("setStatus", () => {
+  it("fails with SchemaInvalid without a Status column", () => {
+    const d = makeDoc();
+    d.tables.main = [
+      ["Company", "Title"],
+      ["Acme", "Engineer"],
+    ];
+    expect(codeOf(() => setStatus(d, acme, "Offer", [], TODAY))).toBe(
+      "SchemaInvalid",
+    );
+  });
+  it("skips Updated on when the column is missing", () => {
+    const d = makeDoc();
+    d.tables.main = [
+      ["Company", "Title", "Status"],
+      ["Acme", "Engineer", ""],
+    ];
+    const { doc, result } = setStatus(d, acme, "Applied", [], TODAY);
+    expect(doc.tables.main[1]).toEqual(["Acme", "Engineer", "Applied"]);
+    expect(result.transition.updatedOn).toBe(TODAY);
+  });
+  it("pads a short row before writing", () => {
+    const d = makeDoc();
+    d.tables.main = [d.tables.main[0] ?? [], ["Acme", "Engineer"]];
+    const { doc } = setStatus(d, acme, "Saved", [], TODAY);
+    expect(doc.tables.main[1]).toEqual([
+      "Acme",
+      "Engineer",
+      "Saved",
+      "",
+      TODAY,
+    ]);
+  });
+  it("returns the Status and Updated on edits", () => {
+    const { edits } = setStatus(makeDoc(), globex, "Applied", ["Saved"], TODAY);
+    expect(edits).toEqual([
+      { rowIndex: 2, columnIndex: 2, value: "Applied", isDate: false },
+      { rowIndex: 2, columnIndex: 4, value: TODAY, isDate: true },
+    ]);
+  });
+  it("returns only the Status edit when Updated on is missing", () => {
+    const d = makeDoc();
+    d.tables.main = [
+      ["Company", "Title", "Status"],
+      ["Acme", "Engineer", ""],
+    ];
+    expect(setStatus(d, acme, "Applied", [], TODAY).edits).toEqual([
+      { rowIndex: 1, columnIndex: 2, value: "Applied", isDate: false },
+    ]);
+  });
+  it("returns no edits for a no-change status", () => {
+    const { edits, result } = setStatus(
+      makeDoc(),
+      acme,
+      "Applied",
+      ["Applied"],
+      TODAY,
+    );
+    expect(result.transition.changed).toBe(false);
+    expect(edits).toEqual([]);
+  });
+  it("never touches Added on, even a serial one", () => {
+    const d = makeDoc();
+    const row = d.tables.main[2] ?? [];
+    row[3] = localDateToSerial("2026-01-01");
+    const { doc } = setStatus(d, globex, "Applied", ["Saved"], TODAY);
+    expect(doc.tables.main[2]?.[3]).toBe(localDateToSerial("2026-01-01"));
+    expect(doc.tables.main[2]?.[4]).toBe(TODAY);
+  });
+});
+
+describe("updateCells", () => {
+  it("compares a serial date cell as a LocalDate", () => {
+    const d = makeDoc();
+    const row = d.tables.main[1] ?? [];
+    row[3] = localDateToSerial("2026-03-01");
+    const { doc } = updateCells(
+      d,
+      acme,
+      { Notes: "ok" },
+      { "Added on": "2026-03-01" },
+    );
+    expect(doc.tables.main[1]?.[5]).toBe("ok");
+  });
+  it("returns one edit per changed mapped column and none for an unknown column", () => {
+    const { edits } = updateCells(
+      makeDoc(),
+      acme,
+      { Notes: "x", "Added on": "2026-03-09", Salary: "1" },
+      {},
+    );
+    expect(edits).toEqual([
+      { rowIndex: 1, columnIndex: 5, value: "x", isDate: false },
+      { rowIndex: 1, columnIndex: 3, value: "2026-03-09", isDate: true },
+    ]);
+    expect(updateCells(makeDoc(), acme, { Salary: "1" }, {}).edits).toEqual([]);
+  });
+});
+
+describe("ensureSchema", () => {
+  it("appends after the last non-blank header cell", () => {
+    const d = makeDoc();
+    d.tables.main = [["Company", "Title", "", ""]];
+    const doc = ensureSchema(d);
+    expect(doc.tables.main[0]).toEqual([
+      "Company",
+      "Title",
+      ...STANDARD_COLUMNS.slice(2),
+    ]);
+  });
+  it("appends after the widest data row when it is wider than the header", () => {
+    const d = makeDoc();
+    d.tables.main = [
+      ["Company", "Title", ""],
+      ["Acme", "Dev", null, "x", "", null],
+      ["Globex", "Ops"],
+    ];
+    const doc = ensureSchema(d);
+    expect(doc.tables.main[0]).toEqual([
+      "Company",
+      "Title",
+      "",
+      "",
+      ...STANDARD_COLUMNS.slice(2),
+    ]);
+    expect(doc.tables.main.slice(1)).toEqual(d.tables.main.slice(1));
+  });
+  it("reseeds blank Statuses and Categories, keeps header-only ones", () => {
+    const d = makeDoc();
+    d.tables.statuses = [[""]];
+    d.tables.categories = [];
+    const doc = ensureSchema(d);
+    expect(doc.tables.statuses).toEqual(statusesTable(SEED_LABELS));
+    expect(doc.tables.categories).toEqual(categoriesTable(D));
+    d.tables.statuses = [["Label", "Category"]];
+    d.tables.categories = [["Category", "Color", "Meaning"]];
+    const kept = ensureSchema(d);
+    expect(kept.tables.statuses).toEqual(d.tables.statuses);
+    expect(kept.tables.categories).toEqual(d.tables.categories);
+  });
+});
+
+describe("ensureFormatting", () => {
+  it("keeps user rules in order, appends ours and writes the version", () => {
+    const doc = ensureFormatting(makeDoc());
+    const labels = SEED_LABELS;
+    const ours: RuleSpec[] = ruleSpecs(labels, D);
+    expect(doc.rules).toEqual([
+      { ours: false, spec: "user A" },
+      { ours: false, spec: "user B" },
+      ...ours.map((spec) => ({ ours: true, spec })),
+    ]);
+    expect(doc.tables.settings).toEqual([
+      ["Key", "Value"],
+      ["Status mode", "Single"],
+      ["Formatting version", formattingVersion(labels, 2, D, 7)],
+    ]);
+  });
+  it("replaces an existing Formatting version row", () => {
+    const d = makeDoc();
+    d.tables.settings = settingsTable({
+      statusMode: "history",
+      formattingVersion: "old",
+    });
+    const doc = ensureFormatting(d);
+    expect(doc.tables.settings).toEqual([
+      ["Key", "Value"],
+      ["Status mode", "History"],
+      ["Formatting version", formattingVersion(SEED_LABELS, 2, D, 7)],
+    ]);
+  });
+  it("keeps header-only Categories and Statuses and gives zero rules", () => {
+    const d = makeDoc();
+    d.tables.categories = [["Category", "Color", "Meaning"]];
+    d.tables.statuses = [["Label", "Category"]];
+    const doc = ensureFormatting(ensureSchema(d));
+    expect(doc.tables.categories).toEqual(d.tables.categories);
+    expect(doc.tables.statuses).toEqual(d.tables.statuses);
+    expect(doc.rules.filter((r) => r.ours)).toEqual([]);
+  });
+  it("keeps an edited Categories table and uses its colours", () => {
+    const d = makeDoc();
+    d.tables.categories = categoriesTable(
+      D.map((c) => (c.name === "Offer" ? { ...c, color: "#00FF00" } : c)),
+    );
+    const doc = ensureFormatting(d);
+    expect(doc.tables.categories).toEqual(d.tables.categories);
+    expect(doc.rules.filter((r) => r.ours).map((r) => r.spec)).toContainEqual(
+      expect.objectContaining({ category: "Offer", color: "#00FF00" }),
+    );
+  });
+  it("fails with SchemaInvalid without a Status column", () => {
+    const d = makeDoc();
+    d.tables.main = [["Company", "Title"]];
+    expect(codeOf(() => ensureFormatting(d))).toBe("SchemaInvalid");
+  });
+  it("seeds blank Statuses and keeps the Categories it has", () => {
+    const d = makeDoc();
+    d.tables.statuses = [];
+    const cats = categoriesTable([
+      ...D,
+      { name: "Paused", color: "#123456", meaning: "on hold" },
+    ]);
+    d.tables.categories = cats;
+    const out = ensureFormatting(d);
+    expect(out.tables.statuses).toEqual(statusesTable(SEED_LABELS));
+    expect(out.tables.categories).toEqual(cats);
+  });
+});
+
+describe("setStatusMode", () => {
+  it("replaces the Status mode row in place", () => {
+    const d = makeDoc();
+    d.tables.settings = [
+      ["Key", "Value"],
+      ["Other", "x"],
+      ["status MODE", "single"],
+      ["Formatting version", "v"],
+    ];
+    expect(setStatusMode(d, "history").tables.settings).toEqual([
+      ["Key", "Value"],
+      ["Other", "x"],
+      ["status MODE", "History"],
+      ["Formatting version", "v"],
+    ]);
+  });
+  it("appends the row when Settings has none", () => {
+    const d = makeDoc();
+    d.tables.settings = [["Key", "Value"]];
+    expect(setStatusMode(d, "history").tables.settings).toEqual([
+      ["Key", "Value"],
+      ["Status mode", "History"],
+    ]);
+  });
+});
+
+describe("addLabels inner spaces", () => {
+  it("treats labels differing only in inner spaces as one", () => {
+    const d = makeDoc();
+    d.tables.statuses = [
+      ["Label", "Category"],
+      ["Phone screen", "In progress"],
+    ];
+    const doc = addLabels(d, [
+      { label: "phone \u00A0 screen", category: "Closed" },
+    ]);
+    expect(doc.tables.statuses).toEqual(d.tables.statuses);
+  });
+});
+
+describe("addLabels", () => {
+  it("creates Statuses with seed rows when empty", () => {
+    const d = makeDoc();
+    d.tables.statuses = [];
+    const doc = addLabels(d, [{ label: "Custom", category: "Closed" }]);
+    expect(doc.tables.statuses).toEqual([
+      ...statusesTable(SEED_LABELS),
+      ["Custom", "Closed"],
+    ]);
+  });
+  it("keeps a legacy Color column intact and appends [label, category]", () => {
+    const d = makeDoc();
+    d.tables.statuses = [
+      ["Label", "Category", "Color"],
+      ["Phone call", "In progress", "#ABCDEF"],
+    ];
+    expect(parseDocumentLabels(d)).toContain("Phone call");
+    const doc = addLabels(d, [
+      { label: "Recruiter call", category: "In progress" },
+    ]);
+    expect(doc.tables.statuses).toEqual([
+      ["Label", "Category", "Color"],
+      ["Phone call", "In progress", "#ABCDEF"],
+      ["Recruiter call", "In progress"],
+    ]);
+  });
+  it("dedupes against Statuses rows only, not seed labels", () => {
+    const d = makeDoc();
+    d.tables.statuses = [["Label", "Category"]];
+    const doc = addLabels(d, [
+      { label: "Applied", category: "Applied" },
+      { label: "applied", category: "Offer" },
+    ]);
+    expect(doc.tables.statuses).toEqual([
+      ["Label", "Category"],
+      ["Applied", "Applied"],
+    ]);
+  });
+  it("writes the given category text as is, even when unknown", () => {
+    const doc = addLabels(makeDoc(), [{ label: "X", category: "Nope" }]);
+    expect(doc.tables.statuses.at(-1)).toEqual(["X", "Nope"]);
+  });
+  it("trims the stored label", () => {
+    const doc = addLabels(makeDoc(), [
+      { label: "  Custom ", category: "Offer" },
+    ]);
+    expect(doc.tables.statuses.at(-1)).toEqual(["Custom", "Offer"]);
+  });
+});
+
+describe("sortDocument", () => {
+  it("returns null order and the same doc when sorted", () => {
+    const doc = makeDoc();
+    doc.tables.main = [
+      doc.tables.main[0] ?? [],
+      doc.tables.main[2] ?? [],
+      doc.tables.main[1] ?? [],
+    ];
+    const out = sortDocument(doc);
+    expect(out.order).toBeNull();
+    expect(out.doc).toBe(doc);
+  });
+
+  it("permutes data rows by category then Updated on, without mutating the input", () => {
+    const doc = makeDoc(); // Applied, Saved
+    const out = sortDocument(doc);
+    expect(out.order).toEqual([1, 0]);
+    expect(out.doc.tables.main.map((r) => r[0])).toEqual([
+      "Company",
+      "Globex",
+      "Acme",
+    ]);
+    expect(doc.tables.main.map((r) => r[0])).toEqual([
+      "Company",
+      "Acme",
+      "Globex",
+    ]);
+  });
+
+  it("leaves rows below the last non-blank row where they are", () => {
+    const doc = makeDoc();
+    doc.tables.main.push([""], [""]);
+    const out = sortDocument(doc);
+    expect(out.doc.tables.main).toHaveLength(5);
+    expect(out.doc.tables.main.map((r) => r[0])).toEqual([
+      "Company",
+      "Globex",
+      "Acme",
+      "",
+      "",
+    ]);
+  });
+});

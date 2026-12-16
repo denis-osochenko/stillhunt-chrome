@@ -1,0 +1,34 @@
+<script lang="ts">
+  import { browser } from "wxt/browser";
+  import { REPO_URL, SITE_URL } from "../../config";
+  import { getToken, signOut } from "../../platform/auth";
+  import { pickFolder, pickSpreadsheet } from "../../platform/picker-client";
+  import { callRpc } from "../../service/rpc";
+  import { onSiteHealth, readSiteHealth } from "../../service/site-health";
+  import { onSnapshot, readSnapshot } from "../../service/snapshot";
+  import Options from "../../ui/options/Options.svelte";
+  import { clearOnboardingFlag } from "../../ui/onboarding/flag";
+  import type { Services } from "../../ui/services";
+
+  const services: Services = {
+    rpc: callRpc,
+    auth: { getToken, signOut },
+    pick: { spreadsheet: pickSpreadsheet, folder: pickFolder },
+    snapshots: { read: readSnapshot, subscribe: onSnapshot },
+    health: { read: readSiteHealth, subscribe: onSiteHealth },
+    about: {
+      version: browser.runtime.getManifest().version,
+      privacyUrl: `${SITE_URL}privacy.html`,
+      issuesUrl: `${REPO_URL}/issues`,
+    },
+  };
+
+  const clearFlag = () => clearOnboardingFlag(location, history);
+</script>
+
+<Options
+  {services}
+  forceOnboarding={new URLSearchParams(location.search).get("onboarding") ===
+    "1"}
+  onOnboardingFinished={clearFlag}
+/>

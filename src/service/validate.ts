@@ -1,0 +1,203 @@
+/** Runtime checks for RPC params: nothing malformed reaches the write queue or the backend. */
+import { MAX_NAME_LENGTH } from "../config";
+import { TrackerError } from "../errors";
+import { STANDARD_COLUMNS } from "../tracker/columns";
+import type { NewRow } from "../tracker/rows";
+import type {
+  CellValues,
+  LabelDef,
+  RowRef,
+  StandardColumn,
+  StatusMode,
+} from "../tracker/types";
+import { PAGE_HEALTH_STATES, type PageHealth } from "../sites/types";
+import type { RpcMap } from "./rpc";
+
+const ID = /^[\w-]{10,200}$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function bad(what: string): never {
+  throw new TrackerError("BadRequest", `Invalid ${what}`);
+}
+
+function obj(v: unknown, what: string): Record<string, unknown> {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) bad(what);
+  return v as Record<string, unknown>;
+}
+
+function str(v: unknown, what: string, max: number, min = 0): string {
+  if (typeof v !== "string" || v.length > max || v.length < min) bad(what);
+  return v;
+}
+
+function optStr(
+  o: Record<string, unknown>,
+  key: string,
+  max: number,
+): string | undefined {
+  return o[key] === undefined ? undefined : str(o[key], key, max);
+}
+
+function id(v: unknown, what: string): string {
+  if (typeof v !== "string" || !ID.test(v)) bad(what);
+  return v;
+}
+
+function bool(v: unknown, what: string): boolean {
+  if (typeof v !== "boolean") bad(what);
+  return v;
+}
+
+function optBool(o: Record<string, unknown>, key: string): boolean | undefined {
+  return o[key] === undefined ? undefined : bool(o[key], key);
+}
+
+function date(v: unknown, what: string): string {
+  if (typeof v !== "string" || !DATE.test(v)) bad(what);
+  return v;
+}
+
+function statusMode(v: unknown): StatusMode {
+  if (v !== "single" && v !== "history") bad("statusMode");
+  return v;
+}
+
+function strings(v: unknown, what: string): string[] {
+  if (!Array.isArray(v) || v.length > 200) bad(what);
+  return v.map((x) => str(x, what, 100));
+}
+
+function ref(v: unknown): RowRef {
+  const o = obj(v, "ref");
+  const rowNumber = o["rowNumber"];
+  if (
+    typeof rowNumber !== "number" ||
+    !Number.isInteger(rowNumber) ||
+    rowNumber < 1
+  )
+    bad("ref");
+  return { key: str(o["key"], "ref", 500, 1), rowNumber };
+}
+
+function cells(v: unknown, what: string): CellValues {
+  const o = obj(v, what);
+  const out: CellValues = {};
+  for (const [k, val] of Object.entries(o)) {
+    if (!STANDARD_COLUMNS.includes(k as StandardColumn)) bad(what);
+    out[k as StandardColumn] = str(val, what, 5000);
+  }
+  return out;
+}
+
+function discriminator(o: Record<string, unknown>): "google-sheets" {
+  if (o["type"] !== "google-sheets") bad("type");
+  return "google-sheets";
+}
+
+function none(): undefined {
+  return undefined;
+}
+
+function newRow(v: unknown): NewRow {
+  const o = obj(v, "row");
+  const row: NewRow = {
+    company: str(o["company"], "company", 200),
+    title: str(o["title"], "title", 200),
+  };
+  const link = optStr(o, "link", 2000);
+  if (link !== undefined) row.link = link;
+  const status = optStr(o, "status", 100);
+  if (status !== undefined) row.status = status;
+  const salary = optStr(o, "salary", 200);
+  if (salary !== undefined) row.salary = salary;
+  const notes = optStr(o, "notes", 5000);
+  if (notes !== undefined) row.notes = notes;
+  if (o["addedOn"] !== undefined) row.addedOn = date(o["addedOn"], "addedOn");
+  if (o["updatedOn"] !== undefined)
+    row.updatedOn = date(o["updatedOn"], "updatedOn");
+  return row;
+}
+
+function labelDefs(v: unknown): LabelDef[] {
+  if (!Array.isArray(v) || v.length > 200) bad("defs");
+  return v.map((d) => {
+    const o = obj(d, "defs");
+    return {
+      label: str(o["label"], "label", 100, 1),
+      category: str(o["category"], "category", 100),
+    };
+  });
+}
+
+type Validators = { [K in keyof RpcMap]: (p: unknown) => RpcMap[K]["params"] };
+
+export const VALIDATORS: Validators = {
+  "tracker.load": none,
+  "tracker.refresh": none,
+  "tracker.discardPending": none,
+  "tracker.disconnect": none,
+  "ui.openOptions": none,
+  "tracker.insertRow": newRow,
+  "tracker.setStatus": (p) => {
+    const o = obj(p, "params");
+    return {
+      ref: ref(o["ref"]),
+      label: str(o["label"], "label", 100),
+      expected: strings(o["expected"], "expected"),
+    };
+  },
+  "tracker.updateCells": (p) => {
+    const o = obj(p, "params");
+    return {
+      ref: ref(o["ref"]),
+      changes: cells(o["changes"], "changes"),
+      expected: cells(o["expected"], "expected"),
+    };
+  },
+  "tracker.setStatusMode": (p) => ({
+    mode: statusMode(obj(p, "params")["mode"]),
+  }),
+  "tracker.addLabels": (p) => ({ defs: labelDefs(obj(p, "params")["defs"]) }),
+  "tracker.create": (p) => {
+    const o = obj(p, "params");
+    const out: RpcMap["tracker.create"]["params"] = {
+      type: discriminator(o),
+      statusMode: statusMode(o["statusMode"]),
+    };
+    const title = optStr(o, "title", MAX_NAME_LENGTH);
+    if (title !== undefined) out.title = title;
+    const discard = optBool(o, "discardPending");
+    if (discard !== undefined) out.discardPending = discard;
+    if (o["folderId"] !== undefined)
+      out.folderId = id(o["folderId"], "folderId");
+    return out;
+  },
+  "tracker.open": (p) => {
+    const o = obj(p, "params");
+    const out: RpcMap["tracker.open"]["params"] = {
+      type: discriminator(o),
+      fileId: id(o["fileId"], "fileId"),
+      name: str(o["name"], "name", MAX_NAME_LENGTH),
+    };
+    const discard = optBool(o, "discardPending");
+    if (discard !== undefined) out.discardPending = discard;
+    return out;
+  },
+  "tracker.inspect": (p) => ({
+    fileId: id(obj(p, "params")["fileId"], "fileId"),
+  }),
+  "auth.changed": (p) => ({
+    signedIn: bool(obj(p, "params")["signedIn"], "signedIn"),
+  }),
+  "page.load": (p) => ({ force: bool(obj(p, "params")["force"], "force") }),
+  "site.health": (p) => {
+    const o = obj(p, "params");
+    const state = o["state"];
+    if (!(PAGE_HEALTH_STATES as readonly unknown[]).includes(state))
+      bad("state");
+    return {
+      siteId: str(o["siteId"], "siteId", 40, 1),
+      state: state as PageHealth,
+    };
+  },
+};

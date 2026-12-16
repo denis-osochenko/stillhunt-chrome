@@ -1,0 +1,17 @@
+node_modules/
+test-data/example-page.html
+test-data/example-page_files/
+.superpowers/
+.worktrees/
+
+.output/
+.wxt/
+coverage/
+
+.env.local
+.env*.local
+*.pem
+picker/dist/
+
+playwright-report/
+test-results/

@@ -1,0 +1,71 @@
+import type { TrackerErrorInfo } from "../errors";
+import {
+  STORAGE_KEYS,
+  readKey,
+  removeKey,
+  watchKey,
+  writeKey,
+} from "../platform/storage";
+import { toPageSnapshot } from "./page-snapshot";
+import type { TrackerRow, TrackerSchema } from "../tracker/types";
+
+/** HLD §5. Stored in storage.local under sh:snapshot; must survive a JSON round trip. */
+export interface TrackerSnapshot {
+  backend: "google-sheets" | "memory" | null;
+  source: { name: string; id: string } | null;
+  schema: TrackerSchema | null;
+  rows: TrackerRow[];
+  unknownLabels: string[];
+  /** The sheet is view-only: it cannot colour or sort it. Absent in copies stored before this field existed. */
+  readOnly: boolean;
+  loadedAt: number | null;
+  stale: boolean; // true when served from the last good copy after a failed load
+  error?: TrackerErrorInfo;
+  pendingWrites: number;
+  /** Queued writes dropped at the retry cap (20 attempts or 7 days) since the queue was last cleared. Absent in copies stored before this field existed. */
+  droppedWrites?: number;
+}
+
+/** Stored values are untrusted after an upgrade or a bad write: no rows array reads as null. */
+function valid(v: unknown): v is TrackerSnapshot {
+  return (
+    typeof v === "object" &&
+    v !== null &&
+    Array.isArray((v as { rows?: unknown }).rows)
+  );
+}
+
+export async function readSnapshot(): Promise<TrackerSnapshot | null> {
+  const v = await readKey<unknown>("local", STORAGE_KEYS.snapshot);
+  return valid(v) ? v : null;
+}
+
+/**
+ * Full copy to storage.local (trusted contexts), minimal copy to
+ * storage.session for content scripts. A failed write (quota) is logged; the
+ * caller still has the snapshot.
+ */
+export async function writeSnapshot(s: TrackerSnapshot): Promise<void> {
+  try {
+    await writeKey("local", STORAGE_KEYS.snapshot, s);
+  } catch (e) {
+    console.error("Could not store the snapshot", e);
+    // Never leave an older copy beside a fresher sh:page; the next start rebuilds it.
+    await removeKey("local", STORAGE_KEYS.snapshot).catch(() => {});
+  }
+  await writePageSnapshot(s);
+}
+
+export async function writePageSnapshot(s: TrackerSnapshot): Promise<void> {
+  try {
+    await writeKey("session", STORAGE_KEYS.page, toPageSnapshot(s));
+  } catch (e) {
+    console.warn("Could not store the page snapshot", e);
+  }
+}
+
+export function onSnapshot(cb: (s: TrackerSnapshot) => void): () => void {
+  return watchKey<TrackerSnapshot>("local", STORAGE_KEYS.snapshot, (s) => {
+    if (s) cb(s);
+  });
+}

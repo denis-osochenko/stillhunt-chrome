@@ -1,0 +1,40 @@
+export interface JobCard {
+  company: string;
+  title: string;
+  jobId?: string;
+  url?: string;
+  postedMinutesAgo: number | null;
+  flags: ("viewed" | "saved" | "applied")[];
+}
+
+/** Every state a results page can report; validators and stored-value checks use this list. */
+export const PAGE_HEALTH_STATES = [
+  "ok",
+  "layout-changed",
+  "unsupported-language",
+] as const;
+export type PageHealth = (typeof PAGE_HEALTH_STATES)[number];
+
+export interface SiteAdapter {
+  id: string;
+  name: string;
+  hostPatterns: string[];
+  findResultsList(root: ParentNode): Element | null;
+  findCards(root: ParentNode): Element[];
+  /** null = not recognized, left alone. */
+  readCard(card: Element): JobCard | null;
+  canonicalUrl(url: string): string | null;
+  /** False when the page is in a language the card reader does not understand. */
+  languageSupported(doc: Document): boolean;
+  /** How many list children look like job cards, whether or not they can be read. */
+  countCardCandidates(list: Element): number;
+  mountPoints(
+    card: Element,
+    list: Element,
+  ): { reasonAfter: Element; border: Element } | null;
+  /** `cards` are card elements already in the desired display order. */
+  reorder?(list: Element, cards: Element[]): void;
+  /** Undo `reorder`: restore the page's own order. */
+  resetOrder?(list: Element): void;
+  theme(): { dark: boolean; font: string; secondaryText: string };
+}

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="How Stillhunt handles your data: no servers, no analytics, and Google access limited to your own tracker spreadsheet."
+    />
+    <title>Privacy policy – Stillhunt</title>
+    <link rel="stylesheet" href="site.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Privacy policy</h1>
+      <p><a href="index.html">Stillhunt homepage</a></p>
+      <h2>No servers, no analytics, no ads</h2>
+      <p>
+        Stillhunt has no backend. It collects no analytics and shows no ads.
+        Your data is never sold or shared with anyone.
+      </p>
+      <h2>What is read on LinkedIn pages</h2>
+      <p>
+        When you open a LinkedIn job search, the extension reads the company,
+        job title, posting age and LinkedIn's own Viewed/Saved/Applied marks
+        from each card. Everything is compared inside your browser and is never
+        sent anywhere.
+      </p>
+      <h2>Google access</h2>
+      <p>
+        The extension asks for one Google permission, <code>drive.file</code>.
+        It reaches only the spreadsheets the extension created or you picked,
+        and the folders you picked. It cannot see the rest of your Drive.
+        Tracker rows are read from and written to your own Google Sheet through
+        the Google Sheets and Drive APIs, directly from your browser.
+      </p>
+      <h2>What is stored in your browser</h2>
+      <p>
+        Stillhunt keeps a copy of your tracker, pending changes that haven't
+        reached the sheet yet, and which spreadsheet is connected. That last
+        item syncs through your Chrome profile. It also keeps a small
+        page-health record: whether the last LinkedIn page could be read, and
+        when. That record holds no personal data.
+      </p>
+      <h2>Who receives tracker data on LinkedIn pages</h2>
+      <p>
+        Stillhunt's own content script, running in an isolated world in your
+        browser, receives the company, title, status and added date of each
+        tracker row and shows them inside closed shadow roots. LinkedIn's page
+        scripts do not receive them. None of it leaves your browser.
+      </p>
+      <h2>The file-picker page</h2>
+      <p>
+        The file-picker page receives your Google token only to show Google's
+        own file picker. It stores nothing.
+      </p>
+      <h2>How to remove everything</h2>
+      <ul>
+        <li>Click "Disconnect tracker" in the extension settings.</li>
+        <li>Sign out with Google from the settings page.</li>
+        <li>Uninstall the extension.</li>
+        <li>
+          Remove Stillhunt's access at
+          <a href="https://myaccount.google.com/connections"
+            >myaccount.google.com/connections</a
+          >.
+        </li>
+      </ul>
+      <h2>Google API Services</h2>
+      <p>
+        Stillhunt's use of information received from Google APIs adheres to the
+        <a
+          href="https://developers.google.com/terms/api-services-user-data-policy"
+          >Google API Services User Data Policy</a
+        >, including the Limited Use requirements.
+      </p>
+      <h2>Contact</h2>
+      <p>
+        Questions and problems: open an issue in the
+        <a href="https://github.com/denis-osochenko/stillhunt-chrome/issues"
+          >repository's issue tracker</a
+        >.
+      </p>
+      <p class="footer">Effective date: 16 December 2026.</p>
+    </main>
+  </body>
+</html>

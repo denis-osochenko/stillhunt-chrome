@@ -1,0 +1,51 @@
+import { defineConfig } from "wxt";
+import { resolvePickerUrl } from "./tools/picker-url";
+import { checkReleaseEnv, extensionKey, isRelease } from "./tools/release-env";
+import { GOOGLE_SCOPE, PRODUCT_NAME, SITE_URL } from "./src/config";
+
+// WXT loads .env / .env.local into process.env before it evaluates the manifest function.
+// A fake client_id keeps CI and fresh checkouts building; Google sign-in only works with a real one.
+const PLACEHOLDER_CLIENT_ID = "missing-client-id.apps.googleusercontent.com";
+
+export default defineConfig({
+  srcDir: "src",
+  // public/ stays at the repo root (WXT default), not under src/.
+  publicDir: "public",
+  modules: ["@wxt-dev/module-svelte"],
+  hooks: {
+    // `wxt prepare` (typecheck) never reaches this hook; a production build or zip without an https
+    // WXT_PICKER_URL fails here. Dev (`wxt`) keeps the localhost default.
+    "build:before": (wxt) => {
+      resolvePickerUrl(process.env.WXT_PICKER_URL, wxt.config.command);
+      if (isRelease(process.env)) {
+        const problems = checkReleaseEnv(process.env);
+        if (problems.length)
+          throw new Error(`Release build refused:\n- ${problems.join("\n- ")}`);
+      }
+    },
+  },
+  manifest: () => {
+    // The store assigns the ID of a release build, so a release manifest carries no key.
+    const key = extensionKey(process.env);
+    return {
+      name: PRODUCT_NAME,
+      description:
+        "Organise your job search in a Google Sheet you own and see each job's status on job sites. Works with LinkedIn for now.",
+      action: { default_title: PRODUCT_NAME },
+      // storage.local and storage.sync accept setAccessLevel from Chrome 140 (earlier releases allow it on storage.session only); that is the newest API in use.
+      minimum_chrome_version: "140",
+      homepage_url: SITE_URL,
+      permissions: ["storage", "identity"],
+      host_permissions: [
+        "https://sheets.googleapis.com/*",
+        "https://www.googleapis.com/drive/v3/files/*",
+      ],
+      oauth2: {
+        client_id:
+          process.env.WXT_GOOGLE_CLIENT_ID?.trim() || PLACEHOLDER_CLIENT_ID,
+        scopes: [GOOGLE_SCOPE],
+      },
+      ...(key ? { key } : {}),
+    };
+  },
+});

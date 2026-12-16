@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { GOOGLE_SCOPE, PRODUCT_NAME, SITE_URL } from "../src/config";
+
+const file = path.resolve(__dirname, "../.output/chrome-mv3/manifest.json");
+const built = fs.existsSync(file);
+if (!built)
+  console.warn(
+    `manifest test skipped: ${file} is missing (run "npm run build" first)`,
+  );
+
+describe.skipIf(!built)("built manifest", () => {
+  const m = built ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+
+  it("has the expected identity and permissions", () => {
+    expect(m.manifest_version).toBe(3);
+    expect(m.name).toBe(PRODUCT_NAME);
+    expect(m.permissions).toEqual(["storage", "identity"]);
+    expect(m.host_permissions).toEqual([
+      "https://sheets.googleapis.com/*",
+      "https://www.googleapis.com/drive/v3/files/*",
+    ]);
+  });
+
+  it("has a toolbar action, minimum Chrome and homepage", () => {
+    expect(m.action).toEqual({ default_title: PRODUCT_NAME });
+    expect(m.minimum_chrome_version).toBe("140");
+    expect(m.homepage_url).toBe(SITE_URL);
+  });
+
+  it("has no linkedin host permission", () => {
+    expect(JSON.stringify(m.host_permissions)).not.toContain("linkedin");
+  });
+
+  it("declares no web_accessible_resources and no externally_connectable", () => {
+    expect(m.web_accessible_resources).toBeUndefined();
+    expect(m.externally_connectable).toBeUndefined();
+  });
+
+  it("declares the extension icons", () => {
+    expect(m.icons).toEqual({
+      16: "icon/16.png",
+      32: "icon/32.png",
+      48: "icon/48.png",
+      128: "icon/128.png",
+    });
+  });
+
+  it("builds no offscreen document", () => {
+    expect(
+      fs.existsSync(path.resolve(path.dirname(file), "offscreen.html")),
+    ).toBe(false);
+  });
+
+  it("declares the OAuth client and drive.file scope", () => {
+    expect(m.oauth2.scopes).toEqual([GOOGLE_SCOPE]);
+    expect(typeof m.oauth2.client_id).toBe("string");
+    expect(m.oauth2.client_id.length).toBeGreaterThan(0);
+  });
+
+  it("has one content script for LinkedIn", () => {
+    expect(m.content_scripts).toHaveLength(1);
+    expect(m.content_scripts[0].matches).toEqual([
+      "https://www.linkedin.com/*",
+    ]);
+    expect(m.content_scripts[0].run_at).toBe("document_idle");
+  });
+});

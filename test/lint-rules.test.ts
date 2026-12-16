@@ -1,0 +1,377 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ESLint } from "eslint";
+import { must } from "./helpers/must";
+import fs from "node:fs";
+import path from "node:path";
+
+const cwd = path.resolve(__dirname, "..");
+const eslint = new ESLint({
+  cwd,
+  overrideConfigFile: path.join(cwd, "eslint.config.js"),
+});
+
+async function zoneErrors(filePath: string, code: string): Promise<number> {
+  const [res] = await eslint.lintText(code, {
+    filePath: path.join(cwd, filePath),
+  });
+  return must(res).messages.filter(
+    (m) => m.ruleId === "import-x/no-restricted-paths",
+  ).length;
+}
+
+async function testImportErrors(
+  filePath: string,
+  code: string,
+): Promise<number> {
+  const [res] = await eslint.lintText(code, {
+    filePath: path.join(cwd, filePath),
+  });
+  return must(res).messages.filter((m) => m.ruleId === "no-restricted-imports")
+    .length;
+}
+
+// Import targets must exist for the resolver, so create temporary stub modules.
+const stubs = [
+  "src/core/mod.ts",
+  "src/sites/linkedin/mod.ts",
+  "src/sites/other/mod.ts",
+  "src/backends/mod.ts",
+  "src/service/mod.ts",
+  "src/platform/mod.ts",
+  "picker/src/protocol.ts",
+  "picker/src/handshake.ts",
+  "src/tracker/b.ts",
+  "src/entrypoints/background.ts",
+  "node_modules/svelte/index.js",
+];
+const created: string[] = [];
+beforeAll(() => {
+  for (const rel of stubs) {
+    const p = path.join(cwd, rel);
+    if (fs.existsSync(p)) continue;
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, "export {};\n");
+    created.push(p);
+  }
+});
+afterAll(() => {
+  for (const p of created) fs.rmSync(p, { force: true });
+  for (const p of created) {
+    for (
+      let d = path.dirname(p);
+      d.startsWith(path.join(cwd, "src")) || /node_modules\/svelte$/.test(d);
+      d = path.dirname(d)
+    ) {
+      try {
+        fs.rmdirSync(d);
+      } catch {
+        break;
+      }
+    }
+  }
+});
+
+describe("import zones", () => {
+  it("core may not import sites, backends or service", async () => {
+    expect(
+      await zoneErrors("src/core/a.ts", "import '../tracker/b';\nexport {};"),
+    ).toBe(0);
+    expect(
+      await zoneErrors("src/core/a.ts", "import '../sites/linkedin/mod';"),
+    ).toBe(1);
+    expect(await zoneErrors("src/core/a.ts", "import '../backends/mod';")).toBe(
+      1,
+    );
+    expect(await zoneErrors("src/core/a.ts", "import '../service/mod';")).toBe(
+      1,
+    );
+  });
+
+  it("core may import only the sites types module", async () => {
+    expect(await zoneErrors("src/core/a.ts", "import '../sites/types';")).toBe(
+      0,
+    );
+    expect(
+      await zoneErrors("src/core/a.ts", "import '../sites/registry';"),
+    ).toBe(1);
+  });
+
+  it("sites (including nested files) may not import backends or service", async () => {
+    expect(
+      await zoneErrors(
+        "src/sites/linkedin/a.ts",
+        "import '../../backends/mod';",
+      ),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/sites/linkedin/deep/a.ts",
+        "import '../../../service/mod';",
+      ),
+    ).toBe(1);
+    expect(
+      await zoneErrors("src/sites/linkedin/a.ts", "import '../../core/mod';"),
+    ).toBe(0);
+  });
+
+  it("a site may not import another site but may import itself", async () => {
+    expect(
+      await zoneErrors("src/sites/linkedin/a.ts", "import '../other/mod';"),
+    ).toBe(1);
+    expect(await zoneErrors("src/sites/linkedin/a.ts", "import './mod';")).toBe(
+      0,
+    );
+  });
+
+  it("a site may import the shared types but not the registry", async () => {
+    expect(
+      await zoneErrors("src/sites/linkedin/a.ts", "import '../types';"),
+    ).toBe(0);
+    expect(
+      await zoneErrors("src/sites/linkedin/a.ts", "import '../registry';"),
+    ).toBe(1);
+  });
+
+  it("tracker may import only itself and src/config.ts", async () => {
+    expect(await zoneErrors("src/tracker/a.ts", "import '../config';")).toBe(0);
+    expect(await zoneErrors("src/tracker/a.ts", "import './b';")).toBe(0);
+    expect(
+      await zoneErrors("src/tracker/a.ts", "import '../backends/mod';"),
+    ).toBe(1);
+  });
+
+  it("tracker may not import from entrypoints", async () => {
+    expect(
+      await zoneErrors(
+        "src/tracker/a.ts",
+        "import '../../src/entrypoints/background';",
+      ),
+    ).toBe(1);
+  });
+
+  it("backends may not import platform", async () => {
+    expect(
+      await zoneErrors(
+        "src/backends/google-sheets/a.ts",
+        "import '../../platform/mod';",
+      ),
+    ).toBe(1);
+  });
+
+  it("backends may import tracker and config but not core, sites or service", async () => {
+    expect(
+      await zoneErrors(
+        "src/backends/a.ts",
+        "import '../tracker/b';\nimport '../config';",
+      ),
+    ).toBe(0);
+    expect(await zoneErrors("src/backends/a.ts", "import '../core/mod';")).toBe(
+      1,
+    );
+    expect(
+      await zoneErrors(
+        "src/backends/google-sheets/a.ts",
+        "import '../../sites/linkedin/mod';",
+      ),
+    ).toBe(1);
+    expect(
+      await zoneErrors("src/backends/a.ts", "import '../service/mod';"),
+    ).toBe(1);
+  });
+
+  it("platform may import backends and config but not service", async () => {
+    expect(
+      await zoneErrors(
+        "src/platform/a.ts",
+        "import '../backends/mod';\nimport '../config';",
+      ),
+    ).toBe(0);
+    expect(
+      await zoneErrors("src/platform/a.ts", "import '../service/mod';"),
+    ).toBe(1);
+  });
+
+  it("linkedin content script may not import svelte", async () => {
+    expect(
+      await zoneErrors(
+        "src/entrypoints/linkedin.content.ts",
+        "import '../config';",
+      ),
+    ).toBe(0);
+    expect(
+      await zoneErrors(
+        "src/entrypoints/linkedin.content.ts",
+        "import 'svelte';",
+      ),
+    ).toBe(1);
+  });
+
+  it("linkedin content script may not import the UI", async () => {
+    expect(
+      await zoneErrors(
+        "src/entrypoints/linkedin.content.ts",
+        "import '../ui/errors';",
+      ),
+    ).toBe(1);
+  });
+
+  it("zones still apply inside .svelte files", async () => {
+    expect(
+      await zoneErrors(
+        "src/entrypoints/options/App.svelte",
+        "<script lang=\"ts\">\n  import '../../../picker/src/protocol';\n</script>\n",
+      ),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/entrypoints/options/App.svelte",
+        "<script lang=\"ts\">\n  import '../../config';\n</script>\n",
+      ),
+    ).toBe(0);
+  });
+
+  it("the extension may import only picker/src/protocol.ts", async () => {
+    expect(
+      await zoneErrors(
+        "src/platform/picker-client.ts",
+        "import '../../picker/src/protocol';",
+      ),
+    ).toBe(0);
+    expect(
+      await zoneErrors(
+        "src/platform/picker-client.ts",
+        "import '../../picker/src/handshake';",
+      ),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/platform/a.ts",
+        "import '../../picker/src/handshake';",
+      ),
+    ).toBe(1);
+  });
+
+  it("only picker-client imports the picker protocol", async () => {
+    expect(
+      await zoneErrors(
+        "src/platform/storage.ts",
+        "import '../../picker/src/protocol';",
+      ),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/service/a.ts",
+        "import '../../picker/src/protocol';",
+      ),
+    ).toBe(1);
+  });
+
+  it("picker may import itself but not src or tools, except its Vite config reading picker-origins", async () => {
+    expect(await zoneErrors("picker/src/a.ts", "import './handshake';")).toBe(
+      0,
+    );
+    expect(
+      await zoneErrors("picker/src/a.ts", "import '../../src/config';"),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "picker/src/a.ts",
+        "import '../../src/entrypoints/background';",
+      ),
+    ).toBe(1);
+    expect(
+      await zoneErrors("picker/src/a.ts", "import '../../tools/picker-url';"),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "picker/vite.config.ts",
+        "import '../tools/picker-origins';",
+      ),
+    ).toBe(0);
+    expect(
+      await zoneErrors(
+        "picker/vite.config.ts",
+        "import '../tools/picker-url';",
+      ),
+    ).toBe(1);
+  });
+
+  it("the content script cannot import the full snapshot or the queue", async () => {
+    for (const mod of ["snapshot", "queue"])
+      expect(
+        await zoneErrors(
+          "src/entrypoints/linkedin.content.ts",
+          `import '../service/${mod}';`,
+        ),
+      ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/entrypoints/linkedin.content.ts",
+        "import '../service/page-snapshot';",
+      ),
+    ).toBe(0);
+    expect(
+      await zoneErrors(
+        "src/entrypoints/options/main.ts",
+        "import '../../service/snapshot';",
+      ),
+    ).toBe(0);
+  });
+
+  it("linkedin content script may not import picker-client", async () => {
+    expect(
+      await zoneErrors(
+        "src/entrypoints/linkedin.content.ts",
+        "import '../platform/storage';",
+      ),
+    ).toBe(0);
+    expect(
+      await zoneErrors(
+        "src/entrypoints/linkedin.content.ts",
+        "import '../platform/picker-client';",
+      ),
+    ).toBe(1);
+  });
+});
+
+describe("test code stays out of production code", () => {
+  it("non-test files in src may not import vitest or test/", async () => {
+    expect(await testImportErrors("src/core/a.ts", "import 'vitest';")).toBe(1);
+    expect(
+      await testImportErrors(
+        "src/entrypoints/a.ts",
+        "import '@testing-library/svelte';",
+      ),
+    ).toBe(1);
+    expect(
+      await testImportErrors(
+        "src/core/a.ts",
+        "import '../../test/helpers/must';",
+      ),
+    ).toBe(1);
+  });
+
+  it("test files may import vitest and test/", async () => {
+    expect(
+      await testImportErrors(
+        "src/core/a.test.ts",
+        "import 'vitest';\nimport '../../test/helpers/must';",
+      ),
+    ).toBe(0);
+  });
+});
+
+async function ruleIds(code: string): Promise<string[]> {
+  const results = await eslint.lintText(code, {
+    filePath: path.join(cwd, "src/core/strict-probe.ts"),
+  });
+  return results.flatMap((r) => r.messages.map((m) => m.ruleId ?? ""));
+}
+
+describe("typescript-eslint strict preset", () => {
+  it.each([
+    ["@typescript-eslint/no-non-null-assertion", "export const x = [1][0]!;\n"],
+  ])("reports %s", async (rule, code) => {
+    expect(await ruleIds(code)).toContain(rule);
+  });
+});

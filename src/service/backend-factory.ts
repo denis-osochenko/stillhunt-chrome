@@ -1,0 +1,63 @@
+import { TrackerError } from "../errors";
+import {
+  SheetsBackend,
+  createSheetsTracker,
+  moveToFolder,
+} from "../backends/google-sheets/backend";
+import type { SheetsClient } from "../backends/google-sheets/client";
+import { inspectSpreadsheet } from "../backends/google-sheets/inspect";
+import { readBackendConfig, type BackendConfig } from "./backend-config";
+import type { BackendFactory, BackendHandle } from "./types";
+
+function build(client: SheetsClient, config: BackendConfig): BackendHandle {
+  if (!config.sheetId)
+    throw new TrackerError("NotConfigured", "Could not open the tracker.");
+  return {
+    backend: new SheetsBackend(client, config.sheetId),
+    kind: "google-sheets",
+    source: { id: config.sheetId, name: config.sheetName ?? "" },
+  };
+}
+
+/**
+ * The Google Sheets backend factory. Keeps one handle per stored config so the
+ * backend's metadata cache and view-only memory live as long as the config.
+ */
+export function createBackendFactory(deps: {
+  client: SheetsClient;
+}): BackendFactory {
+  const { client } = deps;
+  let cached: { key: string; handle: BackendHandle } | undefined;
+  return {
+    async current() {
+      const config = await readBackendConfig();
+      if (config === null) return null;
+      const key = JSON.stringify(config);
+      if (cached?.key === key) return cached.handle;
+      let handle: BackendHandle;
+      try {
+        handle = build(client, config);
+      } catch (e) {
+        if (e instanceof TrackerError && e.code === "NotConfigured")
+          return null; // incomplete stored config
+        throw e;
+      }
+      cached = { key, handle };
+      return handle;
+    },
+    forConfig: (config) => build(client, config),
+    async create(opts) {
+      const { spreadsheetId, name } = await createSheetsTracker(client, opts);
+      return { type: "google-sheets", sheetId: spreadsheetId, sheetName: name };
+    },
+    async moveToFolder(config, folderId) {
+      if (!config.sheetId)
+        throw new TrackerError("NotConfigured", "Could not open the tracker.");
+      await moveToFolder(client, config.sheetId, folderId);
+    },
+    inspect: (fileId) => inspectSpreadsheet(client, fileId),
+    invalidate() {
+      cached = undefined;
+    },
+  };
+}

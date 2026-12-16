@@ -1,0 +1,55 @@
+/* Class rules for the extension pages; tokens live in tokens.css, element defaults in base.css. */
+
+button.primary {
+  background: var(--sh-primary-bg);
+  border-color: var(--sh-primary-bg);
+  color: var(--sh-primary-text);
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--sh-primary-bg);
+  border-color: var(--sh-primary-bg);
+  filter: brightness(1.15);
+}
+
+button.danger {
+  border-color: var(--sh-danger);
+  color: var(--sh-danger);
+}
+
+button.danger:hover:not(:disabled) {
+  background: var(--sh-danger);
+  border-color: var(--sh-danger);
+  color: var(--sh-danger-text);
+}
+
+/* Destructive action sits apart, at the end of the row. */
+.actions button.danger {
+  margin-left: auto;
+}
+
+[role="status"],
+.muted {
+  color: var(--sh-muted);
+  font-size: 0.9rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.actions button + button {
+  margin-left: 0;
+}
+
+/* Live regions stay in the page when empty, so their text is announced when it appears; empty, they draw nothing. */
+[role="status"]:empty,
+[role="alert"]:empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}

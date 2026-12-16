@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { TERMS_NOTE } from "./helpers/terms-note";
+
+const root = path.resolve(__dirname, "..");
+
+// Tags become spaces, so a sentence split by an inline tag (e.g. a link
+// ending a sentence) could gain a space before punctuation. Removing spaces
+// before .,;: on both sides keeps word-for-word matching markup-independent.
+const squeeze = (s: string) => s.replace(/ +([.,;:])/g, "$1");
+
+function text(html: string): string {
+  return squeeze(
+    html
+      .replace(/<!--[\s\S]*?-->/g, " ")
+      .replace(/<(style|title)\b[\s\S]*?<\/\1>/gi, " ")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/&amp;/g, "&")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&#39;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/\s+/g, " ")
+      .trim(),
+  );
+}
+
+const read = (file: string) =>
+  fs.readFileSync(path.join(root, "site", file), "utf8");
+
+const LIMIT_USE =
+  "Stillhunt's use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements.";
+
+describe("site pages", () => {
+  it("the privacy policy carries the Limited Use sentence", () => {
+    expect(text(read("privacy.html"))).toContain(squeeze(LIMIT_USE));
+  });
+
+  it("the privacy policy names drive.file", () => {
+    expect(text(read("privacy.html"))).toContain(
+      "The extension asks for one Google permission, drive.file.",
+    );
+  });
+
+  it("the privacy policy says nothing is sold", () => {
+    expect(text(read("privacy.html"))).toContain(
+      "Your data is never sold or shared with anyone.",
+    );
+  });
+
+  it("the privacy policy says who receives tracker data on LinkedIn pages", () => {
+    const t = text(read("privacy.html"));
+    expect(t).toContain(
+      "Stillhunt's own content script, running in an isolated world in your browser, receives the company, title, status and added date of each tracker row and shows them inside closed shadow roots. LinkedIn's page scripts do not receive them.",
+    );
+    expect(t).not.toContain("LinkedIn job cards receive");
+  });
+
+  it("the homepage carries the not-affiliated line", () => {
+    expect(text(read("index.html"))).toContain(
+      "Stillhunt is an independent project. It is not affiliated with, endorsed by or sponsored by LinkedIn or Google.",
+    );
+  });
+
+  it("the homepage presents the Google Sheets tracker and names LinkedIn as the supported site", () => {
+    const html = read("index.html");
+    const t = text(html);
+    const intro = t.split("Before you install")[0];
+    expect(intro).toMatch(/google sheet/i);
+    expect(intro).toMatch(/only site supported so far/i);
+    expect(html).not.toMatch(/<title>[^<]*for LinkedIn/i);
+  });
+
+  it("the homepage carries the terms note", () => {
+    expect(text(read("index.html"))).toContain(squeeze(TERMS_NOTE));
+  });
+
+  it("no page has a script tag or an http(s) resource other than links", () => {
+    for (const file of ["index.html", "privacy.html", "site.css"]) {
+      const content = read(file);
+      expect(content, `${file}: no script tags`).not.toMatch(/<script/i);
+      // Every http(s) URL must live inside an <a href="...">; strip anchors
+      // (the only allowed place) and require nothing else remains.
+      const withoutAnchors = content.replace(/<a\b[^>]*>/gi, "");
+      expect(withoutAnchors, `${file}: no http(s) outside links`).not.toMatch(
+        /https?:\/\//,
+      );
+      expect(content, `${file}: no remote src`).not.toMatch(
+        /src\s*=\s*["']?[^"'>]*https?:\/\//i,
+      );
+      expect(content, `${file}: no remote link href`).not.toMatch(
+        /<link[^>]*href\s*=\s*["']https?:\/\//i,
+      );
+      expect(content, `${file}: no remote url()`).not.toMatch(
+        /url\(\s*["']?https?:\/\//i,
+      );
+      // Protocol-relative URLs are external resources too; anchors are the
+      // only allowed place, so check the same anchor-stripped content.
+      expect(
+        withoutAnchors,
+        `${file}: no protocol-relative src/href`,
+      ).not.toMatch(/\b(?:src|href)\s*=\s*["']\/\//i);
+      expect(content, `${file}: no protocol-relative url()`).not.toMatch(
+        /url\(\s*["']?\/\//i,
+      );
+    }
+  });
+});

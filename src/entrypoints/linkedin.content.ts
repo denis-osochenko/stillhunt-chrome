@@ -1,0 +1,51 @@
+import "../core/style.css";
+import { PRODUCT_NAME } from "../config";
+import { isContextInvalidated, startPage, type PageHandle } from "../core/page";
+import { callRpc } from "../service/rpc";
+import { onPageSnapshot, readPageSnapshot } from "../service/page-snapshot";
+import { adapterFor } from "../sites/registry";
+
+export default defineContentScript({
+  matches: ["https://www.linkedin.com/*"],
+  runAt: "document_idle",
+  main(ctx) {
+    const adapter = adapterFor(location);
+    if (!adapter) return;
+    // guard reads it only in promise callbacks, after startPage returned.
+    const handle: { page?: PageHandle } = {};
+    // A call made after the extension was updated rejects with "context invalidated".
+    const guard = <T>(call: () => Promise<T>): Promise<T> =>
+      new Promise<T>((resolve) => resolve(call())).catch((err: unknown) => {
+        if (isContextInvalidated(err)) handle.page?.orphan();
+        throw err;
+      });
+    const page = startPage({
+      document,
+      adapter,
+      MutationObserver,
+      snapshot: () => guard(readPageSnapshot),
+      onSnapshot: onPageSnapshot,
+      load: (force) => guard(() => callRpc("page.load", { force })),
+      reload: () => location.reload(),
+      openOptions: () => {
+        guard(() => callRpc("ui.openOptions", undefined)).catch(() => {});
+      },
+      reportHealth: (state) => {
+        if (state !== "ok")
+          console.warn(
+            `[${PRODUCT_NAME}] ${adapter.name}: ${state === "layout-changed" ? "results list found but no job cards recognized; the page layout may have changed" : "the page language is not supported"}.`,
+          );
+        guard(() =>
+          callRpc("site.health", { siteId: adapter.id, state }),
+        ).catch(() => {});
+      },
+      formatTime: (ms) =>
+        new Date(ms).toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+    });
+    handle.page = page;
+    ctx.onInvalidated(() => page.orphan());
+  },
+});

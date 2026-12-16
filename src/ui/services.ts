@@ -1,0 +1,37 @@
+/** The side-effecting dependencies of the options page, passed down through Svelte context. */
+import { getContext, setContext } from "svelte";
+import type { getToken } from "../platform/auth";
+import type { pickFolder, pickSpreadsheet } from "../platform/picker-client";
+import type { callRpc } from "../service/rpc";
+import type { SiteHealth } from "../service/site-health";
+import type { TrackerSnapshot } from "../service/snapshot";
+
+export interface Services {
+  rpc: typeof callRpc;
+  auth: { getToken: typeof getToken; signOut: () => Promise<void> };
+  pick: { spreadsheet: typeof pickSpreadsheet; folder: typeof pickFolder };
+  snapshots: {
+    read: () => Promise<TrackerSnapshot | null>;
+    subscribe: (cb: (s: TrackerSnapshot) => void) => () => void;
+  };
+  /** Last page-health report from a content script; null when none or malformed. */
+  health: {
+    read: () => Promise<SiteHealth | null>;
+    subscribe: (cb: (h: SiteHealth | null) => void) => () => void;
+  };
+  about: { version: string; privacyUrl: string; issuesUrl: string };
+}
+
+/** Context key; tests pass it to `render(..., { context })`. */
+export const SERVICES_KEY = Symbol("services");
+
+/** Call during component initialisation; descendants read it with `getServices`. */
+export function setServices(s: Services): void {
+  setContext(SERVICES_KEY, s);
+}
+
+export function getServices(): Services {
+  const s = getContext<Services | undefined>(SERVICES_KEY);
+  if (s === undefined) throw new Error("Services context is not set");
+  return s;
+}

@@ -1,0 +1,177 @@
+import { CATEGORIES_TITLE, rgbToHex } from "../../tracker/categories";
+import type { Cell } from "../../tracker/parse";
+import { TrackerError } from "../../errors";
+import type { TrackerDocument } from "../table-ops";
+import type { SheetsClient } from "./client";
+import {
+  CATEGORY_FILL_FIELDS,
+  META_FIELDS,
+  type CategoryFillsResponse,
+  type Metadata,
+} from "./api-types";
+import {
+  findSheet,
+  pickMainSheet,
+  quoteTitle,
+  SETTINGS_TITLE,
+  STATUSES_TITLE,
+  tablesFromBatchGet,
+  type BatchGetResponse,
+  type SheetProperties,
+} from "./mapping";
+
+export type SideTab = "statuses" | "settings" | "categories";
+
+export const SIDE_TITLES: Record<SideTab, string> = {
+  statuses: STATUSES_TITLE,
+  settings: SETTINGS_TITLE,
+  categories: CATEGORIES_TITLE,
+};
+
+/** A batchUpdate the API refused (Unknown); `retryStale` may run the write once more. */
+class WriteRejected extends TrackerError {
+  constructor(message: string, status: number | undefined) {
+    super("Unknown", message, undefined, status);
+  }
+}
+
+/** One fresh read of the spreadsheet: tab ids plus the three tables. */
+export interface State {
+  main: SheetProperties;
+  tabs: Partial<Record<SideTab, SheetProperties>>;
+  sheetIds: Set<number>;
+  doc: TrackerDocument;
+  /** Categories seed already queued in this batch. */
+  categoriesSeeded?: boolean;
+}
+
+export const text = (c: Cell | undefined): string => String(c ?? "").trim();
+
+/** The spreadsheet's API path, client and metadata cache: reads and writes go through here. */
+export class SheetSession {
+  private meta: Metadata | undefined;
+
+  constructor(
+    readonly client: SheetsClient,
+    private readonly spreadsheetId: string,
+  ) {}
+
+  get path(): string {
+    return `spreadsheets/${encodeURIComponent(this.spreadsheetId)}`;
+  }
+
+  private async metadata(fresh: boolean): Promise<Metadata> {
+    if (fresh || this.meta === undefined) {
+      this.meta = await this.client.get<Metadata>(this.path, {
+        fields: META_FIELDS,
+      });
+    }
+    return this.meta;
+  }
+
+  /** Metadata (cached unless `freshMeta`) plus one values:batchGet of all tabs that exist. */
+  async read(freshMeta = false): Promise<State> {
+    const cached = !freshMeta && this.meta !== undefined;
+    const meta = await this.metadata(freshMeta);
+    const sheets = meta.sheets ?? [];
+    const main = pickMainSheet(sheets)?.properties;
+    if (main === undefined)
+      throw new TrackerError("SchemaInvalid", "The spreadsheet has no sheets.");
+    const tabs: State["tabs"] = {};
+    const statuses = findSheet(sheets, STATUSES_TITLE)?.properties;
+    const settings = findSheet(sheets, SETTINGS_TITLE)?.properties;
+    if (statuses && statuses.sheetId !== main.sheetId) tabs.statuses = statuses;
+    const categories = findSheet(sheets, CATEGORIES_TITLE)?.properties;
+    if (settings && settings.sheetId !== main.sheetId) tabs.settings = settings;
+    if (categories && categories.sheetId !== main.sheetId)
+      tabs.categories = categories;
+    const ranges = [main, tabs.statuses, tabs.settings, tabs.categories]
+      .filter((s): s is SheetProperties => s !== undefined)
+      .map((s) => quoteTitle(s.title));
+    let resp: BatchGetResponse;
+    try {
+      resp = await this.client.get<BatchGetResponse>(
+        `${this.path}/values:batchGet`,
+        {
+          ranges,
+          valueRenderOption: "UNFORMATTED_VALUE",
+          dateTimeRenderOption: "SERIAL_NUMBER",
+        },
+      );
+    } catch (e) {
+      // A tab renamed or deleted since the metadata was cached: refresh once.
+      if (cached && e instanceof TrackerError && e.code === "Unknown")
+        return this.read(true);
+      throw e;
+    }
+    const t = tablesFromBatchGet(resp);
+    const categoryTable = t.categories ?? [];
+    if (tabs.categories !== undefined)
+      await this.applyCategoryFills(tabs.categories, categoryTable);
+    return {
+      main,
+      tabs,
+      sheetIds: new Set(sheets.map((s) => s.properties.sheetId)),
+      doc: {
+        tables: {
+          main: t.main,
+          statuses: t.statuses ?? [],
+          settings: t.settings ?? [],
+          categories: categoryTable,
+        },
+        rules: [],
+      },
+    };
+  }
+
+  /**
+   * Replaces column B (rows 2..) of the in-memory Categories table with the
+   * hex of each Color cell's fill; the cell text is never used or written back.
+   */
+  private async applyCategoryFills(
+    tab: SheetProperties,
+    table: Cell[][],
+  ): Promise<void> {
+    const resp = await this.client.get<CategoryFillsResponse>(this.path, {
+      ranges: `${quoteTitle(tab.title)}!B2:B`,
+      fields: CATEGORY_FILL_FIELDS,
+    });
+    const fills = resp.sheets?.[0]?.data?.[0]?.rowData ?? [];
+    for (let i = 1; i < table.length; i++) {
+      const row = (table[i] ??= []);
+      while (row.length < 2) row.push(null);
+      row[1] =
+        rgbToHex(fills[i - 1]?.values?.[0]?.effectiveFormat?.backgroundColor) ??
+        "";
+    }
+  }
+
+  async batchUpdate(requests: object[], structural = false): Promise<void> {
+    if (requests.length === 0) return;
+    try {
+      await this.client.post(`${this.path}:batchUpdate`, { requests });
+    } catch (e) {
+      if (e instanceof TrackerError && e.code === "Unknown")
+        throw new WriteRejected(e.message, e.status);
+      throw e;
+    }
+    if (structural) this.meta = undefined;
+  }
+
+  /**
+   * Runs a write; if the batchUpdate is rejected (400, e.g. "No grid with id"
+   * after a tab was deleted and recreated) while the metadata came from cache,
+   * drops the cache and runs the whole write once more on a fresh read.
+   */
+  async retryStale<T>(op: () => Promise<T>): Promise<T> {
+    const cached = this.meta !== undefined;
+    try {
+      return await op();
+    } catch (e) {
+      // Only a 400 can mean a stale sheetId; a 403 or other refusal will not change.
+      if (!cached || !(e instanceof WriteRejected) || e.status !== 400) throw e;
+      this.meta = undefined;
+      return op();
+    }
+  }
+}

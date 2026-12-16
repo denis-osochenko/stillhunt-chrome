@@ -1,0 +1,223 @@
+/* Element defaults for the extension pages; class rules live in components.css. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--sh-bg);
+  color: var(--sh-text);
+  font: 15px/1.55 var(--sh-font);
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 56px 24px 80px;
+}
+
+h1,
+h2,
+h3 {
+  color: var(--sh-heading);
+  line-height: 1.25;
+  margin: 0;
+}
+
+h1 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 1.6rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin-bottom: 32px;
+}
+
+h2 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+h3 {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--sh-muted);
+  margin: 20px 0 8px;
+}
+
+p {
+  margin: 0 0 12px;
+  max-width: 68ch;
+}
+
+a {
+  color: var(--sh-heading);
+  text-underline-offset: 3px;
+}
+
+strong {
+  font-weight: 600;
+  color: var(--sh-heading);
+}
+
+/* Settings sections: separated by space and a hairline, not boxed. */
+main > section {
+  padding: 28px 0;
+  border-top: 1px solid var(--sh-line);
+}
+
+main > section > :last-child {
+  margin-bottom: 0;
+}
+
+/* Buttons: secondary by default, `.primary` for the one main action of a view. */
+button {
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1;
+  padding: 9px 16px;
+  min-height: 36px;
+  border-radius: var(--sh-radius);
+  border: 1px solid var(--sh-field-line);
+  background: transparent;
+  color: var(--sh-heading);
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--sh-heading);
+  background: var(--sh-chip);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Gap between buttons placed side by side. */
+button + button {
+  margin-left: 8px;
+}
+
+/* Form controls */
+input:not([type="radio"]),
+select {
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--sh-text);
+  background: var(--sh-field);
+  border: 1px solid var(--sh-field-line);
+  border-radius: var(--sh-radius);
+  padding: 0 10px;
+  height: 36px;
+}
+
+/* The native arrow ignores the theme: draw a chevron in the muted colour instead. */
+select {
+  appearance: none;
+  padding-right: 32px;
+  cursor: pointer;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--sh-muted) 50%),
+    linear-gradient(135deg, var(--sh-muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 17px) 50%,
+    calc(100% - 12px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+
+input[type="radio"] {
+  accent-color: var(--sh-heading);
+  margin: 0;
+  width: 16px;
+  height: 16px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--sh-dawn);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--sh-heading);
+}
+
+/* Headings focused by script so screen readers announce them; not a keyboard stop, so no ring. */
+[tabindex="-1"]:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0 0 12px;
+  display: grid;
+  gap: 8px;
+}
+
+legend {
+  color: var(--sh-muted);
+  font-size: 0.875rem;
+  padding: 0;
+  margin-bottom: 8px;
+}
+
+/* A radio option is a row you can click anywhere on. */
+fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--sh-line);
+  border-radius: var(--sh-radius);
+  cursor: pointer;
+}
+
+fieldset label:has(:checked) {
+  border-color: var(--sh-heading);
+  background: var(--sh-chip);
+}
+
+fieldset label:has(:disabled) {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* Messages */
+[role="alert"] {
+  color: var(--sh-alert);
+  background: var(--sh-alert-bg);
+  border-left: 3px solid var(--sh-alert);
+  padding: 10px 14px;
+  border-radius: 0 var(--sh-radius) var(--sh-radius) 0;
+  margin: 12px 0;
+}
+
+[role="alert"] p {
+  color: inherit;
+}
+
+[role="alert"] > :last-child {
+  margin-bottom: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
+
+@media (max-width: 480px) {
+  #app {
+    padding: 32px 16px 56px;
+  }
+}

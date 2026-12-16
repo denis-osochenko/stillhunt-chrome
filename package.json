@@ -1,0 +1,64 @@
+{
+  "name": "stillhunt",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Chrome extension that organises your job search in a Google Sheet and shows its statuses on job sites (LinkedIn so far)",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "engines": {
+    "node": ">=22.9"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/denis-osochenko/stillhunt-chrome.git"
+  },
+  "homepage": "https://denis-osochenko.github.io/stillhunt-chrome/",
+  "bugs": {
+    "url": "https://github.com/denis-osochenko/stillhunt-chrome/issues"
+  },
+  "scripts": {
+    "setup": "bash tools/setup.sh",
+    "postinstall": "wxt prepare",
+    "dev": "wxt",
+    "build": "wxt build",
+    "test": "vitest run",
+    "typecheck": "wxt prepare && tsc --noEmit && svelte-check --tsconfig ./tsconfig.json --threshold warning",
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
+    "check:bundle": "node --experimental-strip-types tools/check-bundle.ts",
+    "extension-id": "node --experimental-strip-types --env-file-if-exists=.env.local tools/extension-id.ts",
+    "extract-fixture": "node --experimental-strip-types tools/extract-fixture.ts",
+    "picker:serve": "vite --config picker/vite.config.ts --port 5174 --strictPort",
+    "picker:build": "vite build --config picker/vite.config.ts",
+    "icons": "node --experimental-strip-types tools/render-icons.ts",
+    "zip": "WXT_RELEASE=1 wxt zip",
+    "coverage": "vitest run --coverage",
+    "e2e": "playwright test",
+    "test:live": "vitest run --config vitest.live.config.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@sveltejs/vite-plugin-svelte": "7.3.1",
+    "@testing-library/svelte": "5.4.2",
+    "@types/chrome": "^0.3.7",
+    "@vitest/coverage-v8": "^5.1.2",
+    "@wxt-dev/module-svelte": "2.0.5",
+    "eslint": "^10.15.0",
+    "eslint-import-resolver-typescript": "^4.4.5",
+    "eslint-plugin-import-x": "^4.18.1",
+    "eslint-plugin-svelte": "3.24.1",
+    "happy-dom": "^21.0.4",
+    "prettier": "3.9.10",
+    "prettier-plugin-svelte": "4.1.1",
+    "svelte-check": "4.7.8",
+    "svelte-eslint-parser": "1.10.1",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.73.0",
+    "vite": "8.3.8",
+    "vitest": "^5.1.1",
+    "wxt": "^0.21.5"
+  },
+  "dependencies": {
+    "svelte": "5.57.3"
+  }
+}
