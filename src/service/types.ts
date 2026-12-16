@@ -1,0 +1,33 @@
+import type { TrackerBackend, TrackerPreview } from "../backends/types";
+import type { StatusMode } from "../tracker/types";
+import type { BackendConfig } from "./backend-config";
+import type { TrackerSnapshot } from "./snapshot";
+
+export interface BackendHandle {
+  backend: TrackerBackend;
+  kind: TrackerSnapshot["backend"];
+  source: TrackerSnapshot["source"];
+}
+
+/** Everything the service needs from a storage backend; hides the concrete one. */
+export interface BackendFactory {
+  /** Handle for the stored config, cached per config. Null when none is stored. */
+  current(): Promise<BackendHandle | null>;
+  /** Handle for a config that is not stored yet. Throws NotConfigured when incomplete. */
+  forConfig(config: BackendConfig): BackendHandle;
+  /** Creates a new tracker and returns the config that points at it. */
+  create(opts: {
+    title: string;
+    statusMode: StatusMode;
+  }): Promise<BackendConfig>;
+  moveToFolder(config: BackendConfig, folderId: string): Promise<void>;
+  /** Previews a file: what opening it as a tracker would add. Reads only. */
+  inspect(fileId: string): Promise<TrackerPreview>;
+  /** Drops the cached handle (account switch, disconnect). */
+  invalidate(): void;
+}
+
+export interface TrackerServiceDeps {
+  backends: BackendFactory;
+  now: () => number;
+}

@@ -1,0 +1,74 @@
+# Stillhunt
+
+Stillhunt is a Chrome extension for people searching for jobs on LinkedIn. It keeps your job tracker in a Google Sheet in your own Drive and uses it to make the LinkedIn Jobs results list answer three questions at a glance:
+
+- **Have I already dealt with this posting?** The card is strongly dimmed, with the reason.
+- **Am I already talking to this company about another role?** The card is lightly dimmed, with the reason (for example `In tracker: HR screening · added 30 Oct`).
+- **What is new?** Cards are sorted newest first, and postings under 12 hours old get a green background.
+
+Nothing is hidden. Dimmed cards stay readable and clickable.
+
+## Before you install
+
+LinkedIn's User Agreement does not permit browser extensions that change how its pages look. Stillhunt only dims, labels and reorders job cards in your own browser; it never automates actions and never copies LinkedIn data anywhere. LinkedIn may still restrict accounts that use such tools. Use it at your own risk.
+
+Stillhunt is an independent project. It is not affiliated with, endorsed by or sponsored by LinkedIn or Google.
+
+## Install
+
+1. Open the [Chrome Web Store page](https://chromewebstore.google.com/detail/stillhunt/EXTENSION_ID) (placeholder: the real link is added when the listing is published) and click **Add to Chrome**.
+2. Optional: pin the extension from the puzzle-piece menu so its settings are one click away.
+
+You need Google Chrome (or another Chromium browser with Manifest V3 support, version 140 or newer) and a Google account.
+
+## Set up
+
+The settings page opens when you install. It walks you through three steps:
+
+1. **Sign in with Google.** Stillhunt asks for one permission, access to the files it creates or that you pick. It cannot see the rest of your Drive.
+2. **Start a new tracker or use one you already have.** For a new one, choose how statuses work (one status per job, or a history of statuses), a name and a folder. For an existing spreadsheet, pick it in the Google file picker. If it is not a tracker yet, Stillhunt shows what it would add and asks before it touches the file.
+3. **Done.** You get a link to the sheet.
+
+Until a tracker is connected, the page still sorts by posting time, highlights fresh posts and dims cards LinkedIn marks Viewed, Saved or Applied.
+
+## Use
+
+Open a LinkedIn job search (for example <https://www.linkedin.com/jobs/>). Stillhunt switches on once a list of job results appears, including when you get there by clicking around inside LinkedIn.
+
+- The **Tracker** button (bottom left) re-reads your tracker. Hover it to see when it was last loaded and how many rows it has.
+- If the button turns red it tells you why: **Set up tracker**, **Sign in again**, **Tracker error**, **Can't read this page** (LinkedIn changed its layout, so Stillhunt needs an update), **English only** (see below) or **Reload page** (Stillhunt was updated while the tab was open).
+- Your tracker is a Google Sheet with four tabs: `Tracker` (one row per job), `Statuses` (your status labels and their categories), `Categories` (paint a category's `Color` cell to set its row colour) and `Settings`. Rows are coloured and kept sorted by the category of their latest status. Add jobs and change statuses in the sheet itself.
+- The settings page (click the toolbar icon) shows your tracker, lets you change the status mode, add labels, switch or disconnect the tracker, and discard changes that could not be saved.
+
+### Matching rules
+
+- Company and Title are compared after Unicode normalisation, trimming, collapsing spaces and ignoring upper and lower case. Accents written in different ways match, and hidden zero-width characters are ignored. Punctuation counts: `Engineering Manager - Spark` is not `Engineering Manager Spark`.
+- A company written differently in the tracker (for example `NDA (Forsyth Barnes)` and `Forsyth Barnes`) does not match.
+- LinkedIn replaces the posting time with "Viewed" once a card is clicked. A card you click during the session keeps its place. A card that already shows "Viewed" when the page loads has no known time and sorts after the timed ones.
+
+### Limits
+
+- LinkedIn in English only. On another language the button reads **English only**, sorting and the Viewed, Applied and Saved marks are off, and dimming from your tracker still works.
+- Chromium browsers only. Only LinkedIn Jobs.
+
+## Privacy
+
+The full policy is at <https://denis-osochenko.github.io/stillhunt-chrome/privacy.html>. In short:
+
+- There is no Stillhunt server, no analytics and no telemetry.
+- Your tracker lives in your own Google Drive. Stillhunt asks for the `drive.file` permission only, so it sees just the spreadsheets it created or you picked, and the folder you choose.
+- A copy of the tracker is kept in your browser. Only Stillhunt's own content script, in an isolated world, receives company, title, status and date per row (never your notes, salary or links), and it shows them inside closed shadow roots. LinkedIn's page scripts do not receive them.
+- Stillhunt never stores or sends LinkedIn data and sends no requests to LinkedIn.
+- It talks only to Google (sign-in, Sheets, Drive) and to one static page that hosts the Google file picker.
+
+## Update
+
+The Chrome Web Store updates the extension for you. A LinkedIn tab that was open during the update shows **Reload page**.
+
+## Development
+
+Setup, tests and the Google Cloud steps are in [CONTRIBUTING.md](CONTRIBUTING.md). Release steps are in [RELEASING.md](RELEASING.md). Design: [requirements](docs/prds/2026-12-16-initial.md), [high-level design](docs/hlds/2026-12-16-initial.md), [low-level design](docs/llds/2026-12-16-initial.md). Report a problem in the [issue tracker](https://github.com/denis-osochenko/stillhunt-chrome/issues). Security reports: see [SECURITY.md](SECURITY.md).
+
+## Licence
+
+[PolyForm Noncommercial License 1.0.0](LICENSE). You may use, change and contribute, but you may not sell it. The source is available but this is not an OSI open source licence.

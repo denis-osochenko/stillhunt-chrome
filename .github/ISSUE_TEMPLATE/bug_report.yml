@@ -1,0 +1,41 @@
+name: Bug report
+description: Report a problem with the extension
+labels: ["bug"]
+body:
+  - type: input
+    id: chrome-version
+    attributes:
+      label: Chrome version
+      description: Shown at chrome://version
+    validations:
+      required: true
+  - type: input
+    id: extension-version
+    attributes:
+      label: Extension version
+      description: Shown on the Chrome extensions page
+    validations:
+      required: true
+  - type: input
+    id: linkedin-language
+    attributes:
+      label: LinkedIn display language
+      description: The language LinkedIn is shown in
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Steps to reproduce and the observed behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: console-warnings
+    attributes:
+      label: Console warnings starting with [Stillhunt]
+      render: text

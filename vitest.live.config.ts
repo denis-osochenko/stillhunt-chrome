@@ -1,0 +1,19 @@
+import { defineConfig } from "vitest/config";
+
+// Opt-in suite against the real Google APIs (see test/live/README.md). Never
+// part of `npm test` or CI: vitest.config.ts does not include test/live.
+if ((process.env.SH_LIVE_TOKEN ?? "") === "")
+  console.warn(
+    "SH_LIVE_TOKEN is not set: live Sheets tests are skipped (see test/live/README.md).",
+  );
+
+export default defineConfig({
+  test: {
+    environment: "node",
+    include: ["test/live/**/*.live.ts"],
+    // Real network: one file at a time, steps in order.
+    fileParallelism: false,
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
+  },
+});

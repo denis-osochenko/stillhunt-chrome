@@ -1,0 +1,77 @@
+// @vitest-environment happy-dom
+import { fireEvent, screen } from "@testing-library/svelte";
+import { describe, expect, it, vi } from "vitest";
+import type { TrackerSnapshot } from "../../service/snapshot";
+import type { TrackerRow } from "../../tracker/types";
+import { SEED_CATEGORIES } from "../../tracker/categories";
+import { SEED_LABELS } from "../../tracker/labels";
+import { renderSection } from "../../../test/helpers/services";
+import StatusModeSection from "./StatusModeSection.svelte";
+
+const row = (status: string[], n: number): TrackerRow => ({
+  ref: { key: `c${n}|t`, rowNumber: n + 1 } as never,
+  company: `c${n}`,
+  title: "t",
+  status,
+  extra: {},
+});
+
+const withMode = (statusMode: "single" | "history", rows: TrackerRow[] = []) =>
+  ({
+    backend: "google-sheets",
+    source: { name: "My tracker", id: "sheet1" },
+    schema: {
+      columns: {},
+      extraHeaders: [],
+      statusMode,
+      labels: [...SEED_LABELS],
+      categories: [...SEED_CATEGORIES],
+    },
+    rows,
+    unknownLabels: [],
+    loadedAt: 1,
+    stale: false,
+    pendingWrites: 0,
+    readOnly: false,
+  }) as TrackerSnapshot;
+
+describe("StatusModeSection", () => {
+  it("shows an example Status cell for each mode", () => {
+    renderSection(StatusModeSection, {
+      snapshot: withMode("single"),
+      rpc: vi.fn(),
+    });
+    const single = screen.getByLabelText(/Single/).parentElement as HTMLElement;
+    const history = screen.getByLabelText(/History/)
+      .parentElement as HTMLElement;
+    expect(single.textContent).toContain("Status: Tech interview");
+    expect(history.textContent).toContain(
+      "Status: Applied, Recruiter screen, Tech interview",
+    );
+  });
+
+  it("re-selecting History hides the Single warning", () => {
+    const rpc = vi.fn();
+    renderSection(StatusModeSection, {
+      snapshot: withMode("history", [row(["Applied", "HR screening"], 1)]),
+      rpc,
+    });
+    fireEvent.click(screen.getByLabelText(/Single/));
+    expect(
+      screen.queryByRole("button", { name: /Switch to single/ }),
+    ).not.toBeNull();
+    fireEvent.click(screen.getByLabelText(/History/));
+    expect(
+      screen.queryByRole("button", { name: /Switch to single/ }),
+    ).toBeNull();
+    expect(screen.queryByText(/has a status history/)).toBeNull();
+    expect(rpc).not.toHaveBeenCalled();
+    expect((screen.getByLabelText(/History/) as HTMLInputElement).checked).toBe(
+      true,
+    );
+    fireEvent.click(screen.getByLabelText(/Single/));
+    expect(
+      screen.getByRole("button", { name: /Switch to single/ }),
+    ).not.toBeNull();
+  });
+});

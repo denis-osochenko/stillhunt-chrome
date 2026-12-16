@@ -1,0 +1,51 @@
+import type { Cell } from "./parse";
+import type { LocalDate, RowRef, StandardColumn, TrackerRow } from "./types";
+
+export interface NewRow {
+  company: string;
+  title: string;
+  link?: string;
+  status?: string;
+  addedOn?: LocalDate;
+  updatedOn?: LocalDate;
+  salary?: string;
+  notes?: string;
+}
+
+export function resolveRow(
+  rows: TrackerRow[],
+  ref: RowRef,
+):
+  | { ok: true; row: TrackerRow }
+  | { ok: false; code: "RowNotFound" | "AmbiguousRow" } {
+  const matches = rows.filter((r) => r.ref.key === ref.key);
+  const [first, second] = matches;
+  if (first === undefined) return { ok: false, code: "RowNotFound" };
+  if (second !== undefined) return { ok: false, code: "AmbiguousRow" };
+  return { ok: true, row: first };
+}
+
+const FIELD_COLUMNS: [keyof NewRow, StandardColumn][] = [
+  ["company", "Company"],
+  ["title", "Title"],
+  ["link", "Link"],
+  ["status", "Status"],
+  ["addedOn", "Added on"],
+  ["updatedOn", "Updated on"],
+  ["salary", "Salary"],
+  ["notes", "Notes"],
+];
+
+export function rowToCells(
+  fields: NewRow,
+  columns: Partial<Record<StandardColumn, number>>,
+  width: number,
+): Cell[] {
+  const cells: Cell[] = new Array<Cell>(width).fill("");
+  for (const [field, col] of FIELD_COLUMNS) {
+    const idx = columns[col];
+    const v = fields[field];
+    if (idx !== undefined && v !== undefined && idx < width) cells[idx] = v;
+  }
+  return cells;
+}

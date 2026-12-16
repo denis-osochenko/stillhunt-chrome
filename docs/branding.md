@@ -1,0 +1,153 @@
+# Stillhunt: brand
+
+Status: **Draft** · Product requirements: [PRD](prds/2026-12-16-initial.md)
+
+## 1. Name
+
+**Stillhunt**: one word, capital S only. Not `StillHunt`, `Still Hunt` or `stillHunt`. Lower case `stillhunt` is used only in identifiers: the repository, package name, and CSS/storage prefixes.
+
+Store listing name: **Stillhunt – job tracker for LinkedIn**. Trademark rules allow "for LinkedIn" as a description of compatibility, but not "LinkedIn" as the leading word.
+
+### Why Stillhunt
+
+A *still hunt* is a hunting technique: instead of chasing, you move slowly, stop often, stay quiet and watch for what's new. That describes both the product and the job search it supports:
+
+- **Patience over volume.** The product doesn't apply for you or spray applications. It helps you see clearly and keep a good record.
+- **Quiet.** It doesn't hide anything or add banners and popups. It dims, sorts and labels inside LinkedIn's own UI, so the page still looks like LinkedIn.
+- **Watching for what's new.** Fresh postings stand out. Postings you've already handled step back, and the ones you're interviewing for show their status.
+- **A record of the hunt.** Your applications live in a sheet you own.
+
+The name is also short, easy to say, and unlike anything else in the category, which is full of `Job…`, `Apply…` and `…Track` compounds.
+
+### Availability (web search, 2026-11-19)
+
+- No app, browser extension, GitHub project or job tool named "Stillhunt" was found.
+- The only uses are in games: [Stillhunt](https://classicreload.com/stillhunt.html), a 1996 DOS game, and [Still Hunt](https://www.destinypedia.com/Still_Hunt), a weapon in Destiny 2. Neither is in our category.
+- Names considered and rejected because job trackers or LinkedIn extensions already use them: Jobtrail, Huntlog, Applyline, ApplyTrace, JobCairn, Rolecall, Rolebook, JobLedger, JobTally, Applymark, BeenThere, Jobheron.
+- Backup name: **Heronry**.
+
+Still to do before public release:
+
+- search the Chrome Web Store directly;
+- reserve the GitHub organization or repo name `stillhunt`;
+- check `stillhunt.app` / `stillhunt.dev`;
+- run a quick trademark search (USPTO, EUIPO) in software classes 9 and 42.
+
+## 2. Positioning
+
+**One line:** Stillhunt shows your job search inside LinkedIn: what you've already handled, where you are with each company, and what's new. Your applications live in a spreadsheet you own.
+
+The store short description (132 characters at most) is in [RELEASING.md](../RELEASING.md) step 5.
+
+**Taglines** (pick one for the README and store banner):
+
+1. *Hunt quietly. Keep the record.*
+2. *Your job search, at a glance, inside LinkedIn.*
+3. *See what's new. Remember what's done.*
+
+Recommended: **1** for the brand, **2** for the store listing, where clarity matters more than character.
+
+### What makes it different
+
+Existing tools fall into three groups. Stillhunt combines the useful part of each and leaves out what users dislike:
+
+| Group | Examples | What they do | What we do differently |
+|---|---|---|---|
+| **LinkedIn filters** | [Hide Applied Jobs LinkedIn](https://chromewebstore.google.com/detail/hide-applied-jobs-linkedi/jkoegkdeggghnoenfgjoklfkmihkighf), [LinkedIn Job Filter](https://chromewebstore.google.com/detail/linkedin-job-filter/djmcjhmjaacdnocbiobohbebillhcnil), [Job Sniper](https://chromewebstore.google.com/detail/job-sniper-linkedin-job-f/nkecjijhphhgkoihgcggfghcgigbigea), [JobZap](https://www.jobzap.app/), [Job Search Filter](https://chromewebstore.google.com/detail/job-search-filter-%E2%80%94-hide/lbpfijpapbbpdmniijjbbhgaagoiihkg), [LinkedIn Job Sorter](https://github.com/riya0920/linkedin-job-sorter-extension) | Hide jobs by LinkedIn's own labels (Applied, Viewed, Promoted) or keywords. Some sort newest first. | We **dim, never hide**, and the reason comes from **your own record**, not just LinkedIn's labels. That includes **company-level** awareness ("you're already talking to this company about another role") and the current status on the card. |
+| **Tracker services** | [Huntr](https://huntr.co), [Teal](https://www.tealhq.com/tool/job-search-chrome-extension), [Simplify](https://simplify.jobs), [Applylane](https://chromewebstore.google.com/detail/applylane-job-application/pcmgmogfgofkgppmdlpnejailchcmjao) | Save jobs to the vendor's own board, often with an account, paid tiers, AI and autofill. | **No account, no server, no AI, free for noncommercial use, source available.** The data lives in a spreadsheet the user already knows how to use. |
+| **Sheet loggers** | [Job Application Tracker Google Sheets](https://chromewebstore.google.com/detail/job-application-tracker-g/inmcebaafkagackllfcnfmegdjpjgloj), [Job Tracker: Save to Google Sheets](https://chromewebstore.google.com/detail/job-tracker-save-job-appl/odfdbeeekmaojfpnnmfhllablhgnlccl), [linkedin-job-tracker](https://github.com/saloni137/linkedin-job-tracker), [Job Application Logger](https://jobs-logger.com/), [piyushd12/job-application-tracker](https://github.com/piyushd12/job-application-tracker) | Append applications to a Google Sheet, sometimes automatically. A few show a badge on postings already applied to. | The sheet **drives the LinkedIn view** (dim, sort, freshness, status colors), not just stores rows. Labels with categories and row colors make it a usable tracker. Private by design (`drive.file` scope), where some competitors require a sheet shared publicly with edit rights. |
+
+**Closest competitor:** [Job Application Tracker Google Sheets](https://chromewebstore.google.com/detail/job-application-tracker-g/inmcebaafkagackllfcnfmegdjpjgloj). It auto-logs to your sheet, shows a color-coded status badge on postings, and reads Gmail to update statuses. It's closed source, adds autofill, and is badge-oriented rather than reshaping the results list. Stillhunt's edge: source available, no Gmail access, dimming and sorting the whole list, and company-level matching.
+
+**Don't compete on:** autofill, AI resume matching, auto-apply, or job discovery. These are crowded, and they conflict with the "quiet" brand.
+
+## 3. Voice
+
+Calm, plain and precise, like a good colleague keeping notes for you.
+
+| Do | Don't |
+|---|---|
+| "Added to your tracker · Undo" | "🎉 Awesome! Job saved!" |
+| "Couldn't reach your sheet. Using the copy from 14:02." | "Oops! Something went wrong 😢" |
+| "Applied 30 Oct · Tech interview" | "You're crushing it! 3 interviews this week!" |
+| "Stillhunt never hides jobs." | "Supercharge your job hunt 10x with AI" |
+
+- Short sentences, no exclamation marks, no emoji in the UI.
+- Name things the way the sheet does: *label*, *status*, *tracker*, *row*.
+- Job searching is stressful. The product never celebrates volume or comments on rejections. A closed row is grey, not red (see PRD §5).
+- Hunting language belongs to the brand (name, tagline, icon), **not** to the UI copy. Buttons say "Add to tracker", not "Bag this job".
+
+## 4. Visual identity
+
+### Principles
+
+1. **Native first.** Inside LinkedIn, Stillhunt uses LinkedIn's fonts, spacing and neutral colors. The brand appears only in the widget, options page, dashboard and store assets.
+2. **Color means status.** On LinkedIn and in the sheet, color is reserved for status categories and freshness, never decoration.
+3. **Don't look like LinkedIn.** No LinkedIn blue as the brand color and no LinkedIn logo or "in" mark anywhere, to avoid implied affiliation.
+
+### Brand colors
+
+| Token | Hex | Use |
+|---|---|---|
+| `brand-ink` | `#1F3A34` | Primary: icon, headings, primary buttons in extension pages. Deep pine, calm and distinct from LinkedIn blue. |
+| `brand-moss` | `#5E7D6E` | Borders, chips and icons on brand surfaces. Too light for small text on paper (4.1:1): secondary text uses the shade in the table below. |
+| `brand-dawn` | `#E8B04B` | Accent: focus rings, highlights, the dot in the icon. Never text or a ring on its own on paper (1.8:1). |
+| `brand-paper` | `#F6F4EF` | Background of extension pages (light theme). |
+| `brand-night` | `#14201D` | Background of extension pages (dark theme). |
+
+### Extension page colors
+
+Roles used by the options page, onboarding and the Picker page. Every text color passes WCAG AA (4.5:1) on its background. The dark theme follows the OS setting.
+
+| Role | Light | Dark |
+|---|---|---|
+| Background | `#F6F4EF` (`brand-paper`) | `#14201D` (`brand-night`) |
+| Body text | `#2A302E` | `#E7ECE9` |
+| Headings, primary buttons | `#1F3A34` (`brand-ink`) | `#B9D3C6` |
+| Secondary text | `#4D6A5C` | `#9DB5A9` |
+| Error messages | `#8A5A12` on `#FFF1D6` | `#E5A853` |
+
+- Secondary text is for captions, field labels and hints such as examples. Values and choices the user reads or edits use body text.
+- One primary (filled) button per view; every other button is outlined.
+- Errors use the in-progress amber, darkened for contrast, never red: the brand doesn't alarm.
+- Keyboard focus: a `brand-dawn` ring with a thin heading-colored inner ring, so it reaches 3:1 on both themes.
+- Sections are separated by space and a hairline, not boxed in cards.
+
+### Motion
+
+Still by default. The only animation is the ripple on the Picker page while it waits; it stops once the page has an answer, and never plays when the OS asks for reduced motion. Hover and press feedback stay under 150 ms.
+
+### Status colors
+
+Shared by sheet rows, LinkedIn cards and the dashboard (PRD §5, §9). The hex values are starting points. Final values must pass WCAG AA contrast for text in light and dark themes, and stay distinguishable for color-blind users. The label text is always the primary signal.
+
+| Category | Row tint (sheet) | Chip / accent (UI) |
+|---|---|---|
+| Saved, Applied | none | On LinkedIn cards, LinkedIn's own neutral link color, so it blends in (PRD §9). `brand-moss` elsewhere. |
+| In progress | `#FFF1D6` | `#B7791F` |
+| Offer | `#E3F4E8` | `#2F855A` |
+| Closed | `#EEEEEE` | `#718096` |
+| Fresh posting | none | `#2F855A` text and border |
+
+### Icon
+
+Concept: **a still pond seen from above**, drawn as a rounded square in `brand-ink` with two thin `brand-paper` concentric ripples, slightly off-center, and a `brand-dawn` dot where the ripple starts. The dot reads as "something new just appeared", and the ripples as calm attention.
+
+- One mark everywhere: the extension icon, the heading of extension pages and the Picker page use the same pine drawing, in both themes. On dark backgrounds (Chrome's dark toolbar, the dark theme) the tile's edge fades into the background; the ripples and dot still carry the shape.
+- Sources: `brand/icon.svg` and `brand/icon-16.svg`.
+- It must read at 16 px (toolbar), so the 16 px version drops the outer ripple.
+- The 128 px icon is 96 px of artwork centred on a transparent square, per Chrome's store guideline.
+- No crosshair, binoculars or animals. Crosshairs are already used by other job trackers, and weapons don't fit the calm brand.
+- Done: 16, 32, 48, 128 px (extension). Still needed: 440×280 (store small tile), 1400×560 (store marquee), and a social preview image for GitHub (1280×640).
+
+### Type
+
+- Extension pages use the system UI font stack (`system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`), so nothing is downloaded and the pages feel native to the OS.
+- The wordmark "Stillhunt" is set in the same stack at semibold weight, with slightly tightened tracking. No custom typeface for v2.
+
+## 5. Usage rules
+
+- Always say "for LinkedIn", never "LinkedIn's" or "by LinkedIn".
+- The README footer and store listing include: *"Stillhunt is not affiliated with, endorsed by, or sponsored by LinkedIn Corporation. LinkedIn is a trademark of LinkedIn Corporation."*
+- Screenshots of LinkedIn in store assets and the README use a demo profile and blur other people's names and photos.
+- Code identifiers move from `ljf` to `sh`: CSS classes `sh-…`, storage keys `sh:…`, and the global namespace `Stillhunt`. This happens as part of M0 in the PRD.

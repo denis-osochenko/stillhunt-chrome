@@ -1,0 +1,94 @@
+// @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const html = readFileSync("picker/index.html", "utf8");
+
+function metaCsp(): string | null {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  return (
+    doc
+      .querySelector('meta[http-equiv="Content-Security-Policy"]')
+      ?.getAttribute("content") ?? null
+  );
+}
+
+describe("picker/index.html CSP", () => {
+  it("has a CSP meta that allows only the Google hosts the Picker needs", () => {
+    const csp = metaCsp();
+    expect(csp).not.toBeNull();
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).toContain("script-src 'self' https://apis.google.com");
+    expect(csp).toContain("frame-src https://docs.google.com");
+    expect(csp).toContain("connect-src https://*.googleapis.com");
+  });
+
+  it("the CSP sets base-uri and form-action", () => {
+    const csp = metaCsp() ?? "";
+    expect(csp).toContain("base-uri 'none'");
+    expect(csp).toContain("form-action 'none'");
+  });
+
+  it("loads the TypeScript entry module", () => {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    expect(
+      doc.querySelector('script[type="module"]')?.getAttribute("src"),
+    ).toBe("./src/main.ts");
+  });
+
+  it("does not set a referrer policy (the API key is referrer-restricted)", () => {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    expect(doc.querySelector('meta[name="referrer"]')).toBeNull();
+    expect(metaCsp()).not.toContain("referrer");
+  });
+});
+
+describe("picker/index.html styles", () => {
+  const doc = () => new DOMParser().parseFromString(html, "text/html");
+
+  it("inlines its styles, since the page is standalone", () => {
+    expect(doc().querySelector('link[rel="stylesheet"]')).toBeNull();
+    expect(doc().querySelector("style")).not.toBeNull();
+    expect(metaCsp()).toContain("style-src 'unsafe-inline'");
+  });
+
+  it("has a dark theme and stops the ripple for reduced motion", () => {
+    const css = doc().querySelector("style")?.textContent ?? "";
+    expect(css).toContain("@media (prefers-color-scheme: dark)");
+    expect(css).toMatch(
+      /prefers-reduced-motion: reduce\)\s*{\s*\.ripple\s*{\s*animation: none/,
+    );
+    expect(css).toMatch(/body\.idle \.ripple\s*{\s*animation: none/);
+  });
+
+  it("themes the Picker wrapper Google adds to the page", () => {
+    const css = doc().querySelector("style")?.textContent ?? "";
+    expect(css).toMatch(
+      /\.picker-dialog-bg\s*{[^}]*background:\s*var\(--bg\)\s*!important/,
+    );
+    expect(css).toMatch(
+      /\.picker-dialog\s*{[^}]*background:\s*var\(--bg\)\s*!important/,
+    );
+  });
+
+  it("inverts the cross-origin Picker iframe only in dark mode", () => {
+    const css = doc().querySelector("style")?.textContent ?? "";
+    const invert =
+      /\.picker-dialog-content iframe\s*{\s*filter:\s*invert\(1\) hue-rotate\(180deg\)/;
+    const dark = [
+      ...css.matchAll(
+        /@media \(prefers-color-scheme: dark\)\s*{([\s\S]*?)\n {6}}/g,
+      ),
+    ].map((m) => m[1] ?? "");
+    expect(dark.some((block) => invert.test(block))).toBe(true);
+    const outsideDark = dark.reduce((s, block) => s.replace(block, ""), css);
+    expect(outsideDark).not.toMatch(invert);
+  });
+
+  it("announces status changes and hides the icon from screen readers", () => {
+    expect(doc().getElementById("status")?.getAttribute("role")).toBe("status");
+    expect(doc().querySelector("svg")?.getAttribute("aria-hidden")).toBe(
+      "true",
+    );
+  });
+});

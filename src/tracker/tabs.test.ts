@@ -1,0 +1,150 @@
+import { describe, expect, it } from "vitest";
+import { SEED_CATEGORIES } from "./categories";
+import { SEED_LABELS } from "./labels";
+import {
+  parseSettings,
+  parseStatuses,
+  settingsTable,
+  statusesTable,
+} from "./tabs";
+import type { CategoryDef } from "./types";
+
+const cats: CategoryDef[] = [
+  { name: "In progress", color: null, meaning: "" },
+  { name: "Offer", color: null, meaning: "" },
+];
+
+describe("inner spaces", () => {
+  it("labels differing only in inner spaces are one label in Statuses", () => {
+    const out = parseStatuses(
+      [["Label"], ["Phone  screen", "A"], ["phone screen", "A"]],
+      [{ name: "A", color: null, meaning: "" }],
+    );
+    expect(out.map((l) => l.label)).toEqual(["Phone  screen"]);
+  });
+  it("a category matches its label's category ignoring inner spaces", () => {
+    const out = parseStatuses(
+      [["Label"], ["X", "In\u00A0 \tprogress"]],
+      [{ name: "In progress", color: null, meaning: "" }],
+    );
+    expect(out[0]?.category).toBe("In progress");
+  });
+});
+
+describe("tabs", () => {
+  it("statusesTable keeps the given order", () => {
+    const t = statusesTable(SEED_LABELS);
+    expect(t[0]).toEqual(["Label", "Category"]);
+    expect(
+      statusesTable([
+        { label: "B", category: "" },
+        { label: "A", category: "Offer" },
+      ]).slice(1),
+    ).toEqual([
+      ["B", ""],
+      ["A", "Offer"],
+    ]);
+  });
+  it("round-trips the seed", () => {
+    expect(parseStatuses(statusesTable(SEED_LABELS), SEED_CATEGORIES)).toEqual(
+      SEED_LABELS,
+    );
+  });
+  it("ignores a legacy Color column", () => {
+    expect(
+      parseStatuses(
+        [
+          ["Label", "Category", "Color"],
+          ["Phone call", "Offer", "#ABCDEF"],
+        ],
+        cats,
+      ),
+    ).toEqual([{ label: "Phone call", category: "Offer" }]);
+  });
+  it("unknown category gives none; empty and duplicate labels skipped; no predefined merge", () => {
+    expect(
+      parseStatuses(
+        [
+          ["Label", "Category"],
+          ["Foo", "bogus"],
+          ["applied", "Offer"],
+          ["", "Offer"],
+        ],
+        cats,
+      ),
+    ).toEqual([
+      { label: "Foo", category: "" },
+      { label: "applied", category: "Offer" },
+    ]);
+  });
+  it("category names match ignoring case and spaces", () => {
+    expect(
+      parseStatuses(
+        [
+          ["Label", "Category"],
+          ["Rejected", "in  PROGRESS"],
+        ],
+        cats,
+      ),
+    ).toEqual([{ label: "Rejected", category: "In progress" }]);
+  });
+  it("a numeric category cell gives none when no category is named that number", () => {
+    expect(
+      parseStatuses(
+        [
+          ["Label", "Category"],
+          ["Phone", 5],
+        ],
+        cats,
+      ),
+    ).toEqual([{ label: "Phone", category: "" }]);
+  });
+  it("the same label twice keeps only the first row with its category", () => {
+    expect(
+      parseStatuses(
+        [
+          ["Label", "Category"],
+          ["Phone", "Offer"],
+          ["phone", "In progress"],
+        ],
+        cats,
+      ),
+    ).toEqual([{ label: "Phone", category: "Offer" }]);
+  });
+  it("skips labels with a separator or line break", () => {
+    expect(
+      parseStatuses(
+        [
+          ["Label", "Category"],
+          ["A,B", "Offer"],
+          ["Fine", "Offer"],
+        ],
+        cats,
+      ).map((l) => l.label),
+    ).toEqual(["Fine"]);
+  });
+  it("settings", () => {
+    expect(parseSettings([])).toEqual({ statusMode: "single" });
+    expect(
+      parseSettings([
+        ["Key", "Value"],
+        ["status mode", "history"],
+        ["Formatting version", "abc"],
+      ]),
+    ).toEqual({
+      statusMode: "history",
+      formattingVersion: "abc",
+    });
+    expect(settingsTable({ statusMode: "history" })).toEqual([
+      ["Key", "Value"],
+      ["Status mode", "History"],
+    ]);
+    expect(
+      settingsTable({ statusMode: "single", formattingVersion: "v" }),
+    ).toEqual([
+      ["Key", "Value"],
+      ["Status mode", "Single"],
+      ["Formatting version", "v"],
+    ]);
+  });
+});

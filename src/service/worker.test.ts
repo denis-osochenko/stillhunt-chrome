@@ -1,0 +1,355 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { must } from "../../test/helpers/must";
+import { TrackerError } from "../errors";
+import { MemoryBackend } from "../backends/memory";
+import {
+  CONTENT_SENDER,
+  PAGE_SENDER,
+  sendAs,
+  sendMessagesAs,
+} from "../../test/helpers/rpc";
+import { rowKey } from "../tracker/keys";
+import { callRpc } from "./rpc";
+import type { TrackerSnapshot } from "./snapshot";
+import { TrackerService, type WriteOutcome } from "./tracker-service";
+import { fixedFactory } from "../../test/helpers/fixed-factory";
+import { startWorker } from "./worker";
+
+const ref = { key: rowKey("Acme", "Engineer"), rowNumber: 2 };
+const snap = { rows: [], pendingWrites: 0 } as unknown as TrackerSnapshot;
+const done: WriteOutcome = { status: "done", result: null };
+
+function fakeService() {
+  const calls: string[] = [];
+  return {
+    calls,
+    load: vi.fn(async () => {
+      calls.push("load");
+      return snap;
+    }),
+    write: vi.fn(async () => done),
+    retry: vi.fn(async () => {
+      calls.push("retry");
+    }),
+    create: vi.fn(async () => ({ snapshot: snap, folderMoveFailed: false })),
+    open: vi.fn(async () => snap),
+    discardPending: vi.fn(async () => {}),
+    inspect: vi.fn(async () => {
+      throw new TrackerError("Unknown", "Not available yet");
+    }),
+    disconnect: vi.fn(async () => snap),
+  };
+}
+
+describe("startWorker", () => {
+  beforeEach(() => {
+    fakeBrowser.reset();
+    sendMessagesAs(PAGE_SENDER);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("retries on start and on the online event", async () => {
+    const service = fakeService();
+    let online: (() => void) | undefined;
+    startWorker({
+      service,
+      openOptions: async () => {},
+      onOnline: (cb) => {
+        online = cb;
+      },
+    });
+    expect(service.retry).toHaveBeenCalledTimes(1);
+    must(online)();
+    expect(service.retry).toHaveBeenCalledTimes(2);
+  });
+
+  it("tracker.load and tracker.refresh retry, then load", async () => {
+    const service = fakeService();
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    service.calls.length = 0;
+    expect(await callRpc("tracker.load", undefined)).toEqual(snap);
+    expect(await callRpc("tracker.refresh", undefined)).toEqual(snap);
+    expect(service.calls).toEqual(["retry", "load", "retry", "load"]);
+  });
+
+  it("tracker.load and tracker.refresh pass the cache age to the service", async () => {
+    const service = fakeService();
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    await callRpc("tracker.load", undefined);
+    await callRpc("tracker.refresh", undefined);
+    expect(service.load.mock.calls).toEqual([
+      [{ maxAgeMs: 30_000 }],
+      [{ maxAgeMs: 0 }],
+    ]);
+  });
+
+  it("tracker.setStatusMode from a content script is refused and service.write is not called", async () => {
+    const service = fakeService();
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    const res = await sendAs(CONTENT_SENDER, {
+      rpc: "tracker.setStatusMode",
+      params: { mode: "history" },
+    });
+    expect(res).toMatchObject({ ok: false, error: { code: "BadRequest" } });
+    expect(service.write).not.toHaveBeenCalled();
+  });
+
+  it("every write and admin method is refused to a content script", async () => {
+    const service = fakeService();
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    for (const rpc of [
+      "tracker.load",
+      "tracker.refresh",
+      "tracker.insertRow",
+      "tracker.setStatus",
+      "tracker.updateCells",
+      "tracker.addLabels",
+      "tracker.create",
+      "tracker.open",
+      "tracker.discardPending",
+      "tracker.inspect",
+      "tracker.disconnect",
+      "auth.changed",
+    ])
+      expect(await sendAs(CONTENT_SENDER, { rpc, params: {} })).toMatchObject({
+        ok: false,
+        error: { code: "BadRequest", message: "Not allowed" },
+      });
+    expect(service.write).not.toHaveBeenCalled();
+    expect(service.create).not.toHaveBeenCalled();
+    expect(service.open).not.toHaveBeenCalled();
+  });
+
+  it("a malformed write never reaches the service", async () => {
+    const service = fakeService();
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    const res = await sendAs(PAGE_SENDER, {
+      rpc: "tracker.setStatusMode",
+      params: { mode: "bogus" },
+    });
+    expect(res).toMatchObject({ ok: false, error: { code: "BadRequest" } });
+    expect(service.write).not.toHaveBeenCalled();
+  });
+
+  it("page.load returns no notes, salary, link or extra columns", async () => {
+    const service = fakeService();
+    service.load.mockResolvedValue({
+      ...snap,
+      loadedAt: 9,
+      rows: [
+        {
+          ref,
+          company: "Acme",
+          title: "Engineer",
+          link: "https://x.test/j",
+          status: ["Saved"],
+          addedOn: "2026-11-19",
+          salary: "100k",
+          notes: "private",
+          extra: { Referrer: "Bob" },
+        },
+      ],
+    } as unknown as TrackerSnapshot);
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    const res = await sendAs(CONTENT_SENDER, {
+      rpc: "page.load",
+      params: { force: true },
+    });
+    expect(res).toEqual({
+      ok: true,
+      value: {
+        rows: [
+          {
+            company: "Acme",
+            title: "Engineer",
+            status: ["Saved"],
+            addedOn: "2026-11-19",
+          },
+        ],
+        loadedAt: 9,
+      },
+    });
+    expect(service.load).toHaveBeenLastCalledWith({ maxAgeMs: 0 });
+    await sendAs(CONTENT_SENDER, {
+      rpc: "page.load",
+      params: { force: false },
+    });
+    expect(service.load).toHaveBeenLastCalledWith({ maxAgeMs: 30_000 });
+  });
+
+  it("site.health stores the state with a timestamp", async () => {
+    const service = fakeService();
+    startWorker({
+      service,
+      openOptions: async () => {},
+      onOnline: () => {},
+      now: () => 1234,
+    });
+    const res = await sendAs(CONTENT_SENDER, {
+      rpc: "site.health",
+      params: { siteId: "linkedin", state: "layout-changed" },
+    });
+    expect(res).toEqual({ ok: true, value: undefined });
+    expect(await fakeBrowser.storage.local.get("sh:siteHealth")).toEqual({
+      "sh:siteHealth": {
+        siteId: "linkedin",
+        state: "layout-changed",
+        at: 1234,
+      },
+    });
+  });
+
+  it("tracker.inspect and tracker.disconnect reach the service", async () => {
+    const service = fakeService();
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    expect(await callRpc("tracker.disconnect", undefined)).toEqual(snap);
+    await expect(
+      callRpc("tracker.inspect", { fileId: "1AbCdEfGhIjKlMnOp" }),
+    ).rejects.toMatchObject({ code: "Unknown" });
+    expect(service.inspect).toHaveBeenCalledWith({
+      fileId: "1AbCdEfGhIjKlMnOp",
+    });
+  });
+
+  it("maps each write RPC to its WriteOp", async () => {
+    const service = fakeService();
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    const changes = { Notes: "hi" };
+    const expected = { Notes: "" };
+    expect(
+      await callRpc("tracker.insertRow", {
+        company: "Acme",
+        title: "Engineer",
+      }),
+    ).toEqual(done);
+    await callRpc("tracker.setStatus", {
+      ref,
+      label: "Applied",
+      expected: ["Saved"],
+    });
+    await callRpc("tracker.updateCells", { ref, changes, expected });
+    await callRpc("tracker.setStatusMode", { mode: "history" });
+    await callRpc("tracker.addLabels", {
+      defs: [{ label: "Phone", category: "In progress" }],
+    });
+    expect(service.write.mock.calls).toEqual([
+      [{ type: "insertRow", fields: { company: "Acme", title: "Engineer" } }],
+      [{ type: "setStatus", ref, label: "Applied", expected: ["Saved"] }],
+      [{ type: "updateCells", ref, changes, expected }],
+      [{ type: "setStatusMode", mode: "history" }],
+      [
+        {
+          type: "addLabels",
+          defs: [{ label: "Phone", category: "In progress" }],
+        },
+      ],
+    ]);
+  });
+
+  it("ui.openOptions opens the options page", async () => {
+    const service = fakeService();
+    const openOptions = vi.fn(async () => {});
+    startWorker({ service, openOptions, onOnline: () => {} });
+    await callRpc("ui.openOptions", undefined);
+    expect(openOptions).toHaveBeenCalledTimes(1);
+  });
+
+  it("a start-up retry failure does not escape", async () => {
+    const service = fakeService();
+    service.retry.mockRejectedValueOnce(new Error("storage down"));
+    expect(() =>
+      startWorker({ service, openOptions: async () => {}, onOnline: () => {} }),
+    ).not.toThrow();
+    await Promise.resolve();
+  });
+
+  it("end to end: an insertRow RPC reaches a real service and the snapshot", async () => {
+    const backend = new MemoryBackend(undefined, { today: () => "2026-11-19" });
+    await backend.ensureSchema();
+    const service = new TrackerService({
+      backends: fixedFactory({ backend, kind: "memory", source: null }),
+      now: () => 5,
+    });
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    const out = await callRpc("tracker.insertRow", {
+      company: "Acme",
+      title: "Engineer",
+    });
+    expect(out).toEqual({ status: "done", result: ref });
+    const loaded = await callRpc("tracker.load", undefined);
+    expect(loaded.rows.map((r) => r.company)).toEqual(["Acme"]);
+  });
+
+  it("tracker.create, tracker.open and tracker.discardPending reach the service", async () => {
+    const service = fakeService();
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    const c = { type: "google-sheets", statusMode: "single" } as const;
+    const o = {
+      type: "google-sheets",
+      fileId: "1AbCdEfGhIjKlMnOp",
+      name: "n",
+    } as const;
+    expect(await callRpc("tracker.create", c)).toEqual({
+      snapshot: snap,
+      folderMoveFailed: false,
+    });
+    expect(await callRpc("tracker.open", o)).toEqual(snap);
+    await callRpc("tracker.discardPending", undefined);
+    expect(service.create).toHaveBeenCalledWith(c);
+    expect(service.open).toHaveBeenCalledWith(o);
+    expect(service.discardPending).toHaveBeenCalledTimes(1);
+  });
+
+  it("auth.changed invalidates the backend cache before it reloads", async () => {
+    const service = fakeService();
+    const invalidate = vi.fn(() => {
+      service.calls.push("invalidate");
+    });
+    startWorker({
+      service,
+      invalidate,
+      openOptions: async () => {},
+      onOnline: () => {},
+    });
+    service.calls.length = 0;
+    await callRpc("auth.changed", { signedIn: true });
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    expect(service.calls).toEqual(["invalidate", "retry", "load"]);
+  });
+
+  it("auth.changed retries a queued AuthExpired write", async () => {
+    const backend = new MemoryBackend(undefined, { today: () => "2026-11-19" });
+    await backend.ensureSchema();
+    let expired = true;
+    const real = backend.insertRow.bind(backend);
+    vi.spyOn(backend, "insertRow").mockImplementation((f) =>
+      expired ? Promise.reject(new TrackerError("AuthExpired")) : real(f),
+    );
+    const service = new TrackerService({
+      backends: fixedFactory({ backend, kind: "memory", source: null }),
+      now: () => 5,
+    });
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    const out = await callRpc("tracker.insertRow", {
+      company: "Acme",
+      title: "Engineer",
+    });
+    expect(out.status).toBe("queued");
+    expired = false;
+    const after = await callRpc("auth.changed", { signedIn: true });
+    expect(after).toBeUndefined();
+    // Read storage directly: a later tracker.load would retry on its own.
+    const local = await fakeBrowser.storage.local.get([
+      "sh:queue",
+      "sh:snapshot",
+    ]);
+    expect(local["sh:queue"]).toEqual([]);
+    const snapshot = local["sh:snapshot"] as TrackerSnapshot;
+    expect(snapshot.pendingWrites).toBe(0);
+    expect(snapshot.rows.map((r) => r.company)).toEqual(["Acme"]);
+  });
+});

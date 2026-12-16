@@ -1,0 +1,38 @@
+/* Page styles; all selectors prefixed sh- */
+
+/* Guarantees CSS `order` works on the results column. */
+.sh-container {
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.sh-dim-strong {
+  opacity: 0.3 !important;
+}
+.sh-dim-light {
+  opacity: 0.6 !important;
+}
+
+.sh-fresh {
+  background-color: #e3f6e8 !important;
+}
+.sh-dark .sh-fresh {
+  background-color: #1e3b29 !important;
+}
+
+/* Hosts of the shadow-root pill and button; their look is in ui.css. */
+.sh-reason {
+  display: inline-block;
+  margin: 0 16px 10px;
+  opacity: 1;
+}
+
+.sh-refresh {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 9999;
+}
+.sh-refresh[hidden] {
+  display: none !important;
+}

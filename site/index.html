@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Stillhunt dims LinkedIn jobs you've handled, shows each application's status and sorts results, using a tracker spreadsheet you own."
+    />
+    <title>Stillhunt – job tracker for LinkedIn</title>
+    <link rel="stylesheet" href="site.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Stillhunt</h1>
+      <p class="tagline">
+        Your job search, at a glance, inside LinkedIn. Every application is
+        recorded in a spreadsheet you own.
+      </p>
+      <p>
+        <a id="store-link" href="#">Get Stillhunt on the Chrome Web Store</a>
+      </p>
+      <h2>What it does</h2>
+      <ul>
+        <li>
+          <strong>Strongly dims</strong> postings you've already dealt with:
+          LinkedIn shows "Viewed", "Saved" or "Applied", or your tracker has a
+          row with the same Company and Title.
+        </li>
+        <li>
+          <strong>Lightly dims</strong> postings from companies already in your
+          tracker under a different title.
+        </li>
+        <li>
+          Shows the <strong>reason</strong> under each dimmed card (e.g.
+          <code>In tracker: HR screening · added 30 Oct</code>).
+        </li>
+        <li>
+          <strong>Sorts</strong> each results page by posting time, newest
+          first.
+        </li>
+        <li>
+          Gives postings <strong>under 12 hours old</strong> a green background.
+        </li>
+      </ul>
+      <h2>Nothing is hidden</h2>
+      <p>
+        Dimmed cards stay readable and clickable. The code is source-available
+        on
+        <a href="https://github.com/denis-osochenko/stillhunt-chrome">GitHub</a>
+        — read every line. There are no servers: the extension runs entirely in
+        your browser and talks only to your own Google Sheet. See the
+        <a href="privacy.html">privacy policy</a>.
+      </p>
+      <h2>Before you install</h2>
+      <p>
+        LinkedIn's User Agreement does not permit browser extensions that change
+        how its pages look. Stillhunt only dims, labels and reorders job cards
+        in your own browser; it never automates actions and never copies
+        LinkedIn data anywhere. LinkedIn may still restrict accounts that use
+        such tools. Use it at your own risk.
+      </p>
+      <p class="footer">
+        Stillhunt is an independent project. It is not affiliated with, endorsed
+        by or sponsored by LinkedIn or Google.
+      </p>
+    </main>
+  </body>
+</html>

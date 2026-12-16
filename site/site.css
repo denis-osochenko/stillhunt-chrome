@@ -1,0 +1,132 @@
+/* Stillhunt site — colours from docs/branding.md §4. */
+
+:root {
+  --brand-ink: #1f3a34;
+  --brand-moss: #5e7d6e;
+  --brand-dawn: #e8b04b;
+  --brand-paper: #f6f4ef;
+  --brand-night: #14201d;
+
+  --bg: var(--brand-paper);
+  --text: #2a302e;
+  --heading: var(--brand-ink);
+  --secondary: #4d6a5c;
+  --link: var(--brand-ink);
+  --btn-bg: var(--brand-ink);
+  --btn-text: var(--brand-paper);
+  --code-bg: #ebe8e0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: var(--brand-night);
+    --text: #e7ece9;
+    --heading: #b9d3c6;
+    --secondary: #9db5a9;
+    --link: #b9d3c6;
+    --btn-bg: #b9d3c6;
+    --btn-text: var(--brand-night);
+    --code-bg: #1d2c28;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0 auto;
+  max-width: 42rem;
+  padding: 2.5rem 1.25rem 4rem;
+  background: var(--bg);
+  color: var(--text);
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+h1,
+h2 {
+  color: var(--heading);
+  line-height: 1.25;
+}
+
+h1 {
+  font-size: 2rem;
+  margin: 0 0 0.25rem;
+}
+
+h2 {
+  font-size: 1.25rem;
+  margin: 2.5rem 0 0.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--brand-moss);
+}
+
+p,
+ul {
+  margin: 0 0 1rem;
+}
+
+ul {
+  padding-left: 1.25rem;
+}
+
+li {
+  margin-bottom: 0.5rem;
+}
+
+a {
+  color: var(--link);
+}
+
+/* Focus: brand-dawn ring with a thin heading-coloured inner ring (branding.md §4),
+   so focus reaches 3:1 on both themes. */
+a:focus-visible {
+  outline: 2px solid var(--brand-dawn);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--heading);
+  border-radius: 2px;
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+  background: var(--code-bg);
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+}
+
+.tagline {
+  color: var(--secondary);
+  font-size: 1.125rem;
+}
+
+#store-link {
+  display: inline-block;
+  background: var(--btn-bg);
+  color: var(--btn-text);
+  font-weight: 600;
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  text-decoration: none;
+}
+
+#store-link:focus-visible {
+  outline: 2px solid var(--brand-dawn);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--heading);
+}
+
+.footer {
+  color: var(--secondary);
+  font-size: 0.875rem;
+  margin-top: 2.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--brand-moss);
+}

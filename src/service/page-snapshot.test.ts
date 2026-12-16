@@ -1,0 +1,122 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import type { TrackerRow } from "../tracker/types";
+import {
+  onPageSnapshot,
+  readPageSnapshot,
+  toPageSnapshot,
+} from "./page-snapshot";
+import { writeSnapshot, type TrackerSnapshot } from "./snapshot";
+
+const row: TrackerRow = {
+  ref: { key: "k", rowNumber: 2 },
+  company: "Acme",
+  title: "Engineer",
+  link: "https://example.com/job",
+  status: ["Saved", "Applied"],
+  addedOn: "2026-11-19",
+  updatedOn: "2026-11-20",
+  salary: "100k",
+  notes: "secret",
+  extra: { Referrer: "Bob" },
+};
+
+function snapshot(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
+  return {
+    backend: "google-sheets",
+    source: { name: "Tracker", id: "abc" },
+    schema: null,
+    rows: [row],
+    unknownLabels: [],
+    loadedAt: 42,
+    stale: false,
+    pendingWrites: 3,
+    readOnly: false,
+    ...over,
+  };
+}
+
+describe("toPageSnapshot", () => {
+  it("keeps only company, title, status, addedOn", () => {
+    const out = toPageSnapshot(snapshot());
+    expect(out).toEqual({
+      rows: [
+        {
+          company: "Acme",
+          title: "Engineer",
+          status: ["Saved", "Applied"],
+          addedOn: "2026-11-19",
+        },
+      ],
+      loadedAt: 42,
+    });
+    expect(JSON.stringify(out)).not.toMatch(/secret|100k|example\.com|Bob/);
+  });
+
+  it("omits addedOn when absent and copies the status array", () => {
+    const src = snapshot({ rows: [{ ...row, addedOn: undefined }] });
+    const out = toPageSnapshot(src);
+    expect(out.rows[0]).not.toHaveProperty("addedOn");
+    expect(out.rows[0]?.status).not.toBe(row.status);
+  });
+
+  it("collapses the message of an Unknown error to the generic one", () => {
+    const out = toPageSnapshot(
+      snapshot({
+        error: {
+          code: "Unknown",
+          message: "GET https://sheets.googleapis.com/v4/x secret failed",
+        },
+      }),
+    );
+    expect(out.error).toEqual({ code: "Unknown", message: "Request failed" });
+  });
+
+  it("carries only the error code and message", () => {
+    const out = toPageSnapshot(
+      snapshot({
+        rows: [],
+        loadedAt: null,
+        error: { code: "Offline", message: "down", current: { Notes: "x" } },
+      }),
+    );
+    expect(out).toEqual({
+      rows: [],
+      loadedAt: null,
+      error: { code: "Offline", message: "down" },
+    });
+  });
+});
+
+describe("page snapshot store", () => {
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
+
+  it("sh:page holds no notes, salary, link or extra columns", async () => {
+    await writeSnapshot(snapshot());
+    const raw = (await fakeBrowser.storage.session.get("sh:page"))["sh:page"];
+    expect(JSON.stringify(raw)).not.toMatch(/secret|100k|example\.com|Bob/);
+    expect(await readPageSnapshot()).toEqual(toPageSnapshot(snapshot()));
+    // The full snapshot never lands in session storage.
+    expect(
+      (await fakeBrowser.storage.session.get("sh:snapshot"))["sh:snapshot"],
+    ).toBeUndefined();
+  });
+
+  it("reads null when missing or without a rows array", async () => {
+    expect(await readPageSnapshot()).toBeNull();
+    await fakeBrowser.storage.session.set({ "sh:page": { loadedAt: 1 } });
+    expect(await readPageSnapshot()).toBeNull();
+  });
+
+  it("onPageSnapshot watches session sh:page only", async () => {
+    const cb = vi.fn();
+    const off = onPageSnapshot(cb);
+    await fakeBrowser.storage.local.set({ "sh:page": { rows: [] } });
+    await writeSnapshot(snapshot());
+    off();
+    await writeSnapshot(snapshot({ loadedAt: 99 }));
+    expect(cb.mock.calls).toEqual([[toPageSnapshot(snapshot())]]);
+  });
+});

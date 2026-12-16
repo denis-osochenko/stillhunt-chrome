@@ -1,0 +1,43 @@
+/* Extension pages (options, onboarding): brand tokens from docs/branding.md §4. */
+:root {
+  color-scheme: light dark;
+  --sh-ink: #1f3a34;
+  --sh-moss: #5e7d6e;
+  --sh-dawn: #e8b04b;
+  --sh-paper: #f6f4ef;
+  --sh-night: #14201d;
+
+  --sh-bg: var(--sh-paper);
+  --sh-text: #2a302e;
+  --sh-heading: var(--sh-ink);
+  /* Moss darkened to pass AA for small text on paper. */
+  --sh-muted: #4d6a5c;
+  --sh-line: rgb(31 58 52 / 14%);
+  --sh-field: #fffefb;
+  --sh-field-line: rgb(31 58 52 / 28%);
+  --sh-chip: rgb(94 125 110 / 12%);
+  --sh-primary-bg: var(--sh-ink);
+  --sh-primary-text: var(--sh-paper);
+  --sh-alert: #8a5a12;
+  --sh-alert-bg: #fff1d6;
+
+  --sh-radius: 6px;
+  --sh-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sh-bg: var(--sh-night);
+    --sh-text: #e7ece9;
+    --sh-heading: #b9d3c6;
+    --sh-muted: #9db5a9;
+    --sh-line: rgb(185 211 198 / 16%);
+    --sh-field: #1a2925;
+    --sh-field-line: rgb(185 211 198 / 30%);
+    --sh-chip: rgb(185 211 198 / 10%);
+    --sh-primary-bg: #b9d3c6;
+    --sh-primary-text: var(--sh-night);
+    --sh-alert: #e5a853;
+    --sh-alert-bg: rgb(232 176 75 / 10%);
+  }
+}
