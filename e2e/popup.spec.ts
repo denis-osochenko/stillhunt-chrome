@@ -97,6 +97,8 @@ test("an unreachable tracker queues the row instead of adding it", async ({
   await popup.company.fill("Globex");
   await popup.title.fill("Engineer");
   await popup.addButton.click();
+  await expect(popup.queuedConfirmation).toBeVisible();
+  await expect(popup.addAnotherButton).toBeVisible();
   await expect
     .poll(
       async () => {
@@ -114,12 +116,15 @@ test("an unreachable tracker queues the row instead of adding it", async ({
     .toBe(1);
 });
 
-test("the Settings link opens the options page", async ({ context, popup }) => {
+test("the Settings button opens the options page", async ({
+  context,
+  popup,
+}) => {
   await popup.open();
   const opened = context.waitForEvent("page", {
     predicate: (p) => p.url().includes("options.html"),
   });
-  await popup.settingsLink.click();
+  await popup.settingsButton.click();
   const page = await opened;
   await page.waitForLoadState();
   expect(page.url()).toMatch(/options\.html/);

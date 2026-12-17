@@ -558,3 +558,139 @@ describe("a finished draft never comes back", () => {
     expect(ctl.form.status).toBe("");
   });
 });
+
+describe("confirmation and notes", () => {
+  const written = {
+    company: "Acme",
+    title: "Dev",
+    status: "Saved",
+    color: "#5E7D6E",
+    host: "jobs.test",
+  };
+  const fill = (ctl: { setField: (f: never, v: string) => void }) => {
+    ctl.setField("company" as never, "Acme");
+    ctl.setField("title" as never, "Dev");
+    ctl.setField("link" as never, "www.jobs.test/a/b");
+  };
+
+  it("done shows the added view with the written row and its link host", async () => {
+    const { ctl } = setup();
+    await ctl.init();
+    fill(ctl);
+    await ctl.submit();
+    expect(ctl.view).toBe("added");
+    expect(ctl.added).toEqual(written);
+  });
+
+  it("queued shows the added view too, even when the snapshot turns signed out", async () => {
+    const { ctl, push } = setup({
+      rpc: vi.fn(async () => ({
+        status: "queued",
+        error: { code: "Offline", message: "x" },
+      })) as never,
+    });
+    await ctl.init();
+    fill(ctl);
+    await ctl.submit();
+    push(snap({ error: { code: "AuthExpired", message: "x" } }));
+    expect(ctl.view).toBe("added");
+    expect(ctl.status.kind).toBe("queued");
+  });
+
+  it("failure and duplicate keep the form", async () => {
+    const { ctl } = setup({
+      rpc: vi.fn(async () => ({
+        status: "failed",
+        error: { code: "Forbidden", message: "no" },
+      })) as never,
+    });
+    await ctl.init();
+    fill(ctl);
+    await ctl.submit();
+    expect(ctl.view).toBe("form");
+    expect(ctl.added).toBeNull();
+  });
+
+  it("no link gives an empty host", async () => {
+    const { ctl } = setup({
+      activeTab: vi.fn(async () => ({ id: 7, url: "chrome://x" })),
+    });
+    await ctl.init();
+    ctl.setField("company", "A");
+    await ctl.submit();
+    expect(ctl.added?.host).toBe("");
+  });
+
+  it("addAnother returns to an empty form with the tab link and no outcome", async () => {
+    const { ctl } = setup();
+    await ctl.init();
+    fill(ctl);
+    await ctl.submit();
+    ctl.addAnother();
+    expect(ctl.view).toBe("form");
+    expect(ctl.added).toBeNull();
+    expect(ctl.status.kind).toBe("idle");
+    expect(ctl.form.company).toBe("");
+    expect(ctl.form.link).toBe("https://x.test/job");
+  });
+
+  it("notes stay closed until asked, restored notes open them, Clear closes", async () => {
+    const draft: Draft = {
+      company: "A",
+      title: "",
+      link: "",
+      linkEdited: false,
+      status: "",
+      salary: "",
+      notes: "hi",
+      updatedAt: 1,
+    };
+    const a = setup();
+    await a.ctl.init();
+    expect(a.ctl.notesOpen).toBe(false);
+    a.ctl.openNotes();
+    expect(a.ctl.notesOpen).toBe(true);
+    a.ctl.clear();
+    expect(a.ctl.notesOpen).toBe(false);
+
+    const b = setup({
+      drafts: {
+        read: vi.fn(async () => draft),
+        write: vi.fn(async () => {}),
+        drop: vi.fn(async () => {}),
+      },
+    });
+    await b.ctl.init();
+    expect(b.ctl.notesOpen).toBe(true);
+  });
+
+  it("flush after addAnother writes no draft", async () => {
+    const { ctl, services } = setup();
+    await ctl.init();
+    fill(ctl);
+    await ctl.submit();
+    ctl.addAnother();
+    ctl.flush();
+    expect(services.drafts.write).not.toHaveBeenCalled();
+  });
+
+  it("host of a link without a scheme, with a port, or not an address", async () => {
+    const hosts: string[] = [];
+    for (const link of [
+      "localhost:3000/x",
+      "https://www.jobs.test/a",
+      "jobs.test/a",
+      "http://[bad",
+    ]) {
+      const { ctl } = setup({
+        activeTab: vi.fn(async () => ({ id: 7, url: "chrome://x" })),
+      });
+      await ctl.init();
+      ctl.setField("company", "A");
+      ctl.setField("link", link);
+      await ctl.submit();
+      hosts.push(ctl.added?.host ?? "?");
+    }
+    expect(hosts).toEqual(["localhost", "jobs.test", "jobs.test", ""]);
+  });
+});
