@@ -12,6 +12,8 @@ import type { TrackerSnapshot } from "../../service/snapshot";
 import { PRODUCT_NAME } from "../../config";
 import { currentScheme, setScheme } from "../color-scheme";
 import { findStyleViolations } from "../../../tools/style-rules";
+import { must } from "../../../test/helpers/must";
+import { toneFromColour } from "../../tracker/tone";
 import { DUPLICATE_HINT } from "./controller.svelte";
 import Popup from "./Popup.svelte";
 import type { PopupServices } from "./services";
@@ -334,7 +336,12 @@ const tracked = (over: Partial<TrackerSnapshot> = {}) =>
         { label: "Offer", category: "Offer" },
         { label: "Rejected", category: "Closed" },
       ],
-      categories: [],
+      // Sheet colours: only In progress and Closed have one.
+      categories: [
+        { name: "In progress", color: "#B7791F", meaning: "" },
+        { name: "Offer", color: null, meaning: "" },
+        { name: "Closed", color: "#718096", meaning: "" },
+      ],
     },
     ...over,
   });
@@ -404,22 +411,31 @@ describe("Popup form layout", () => {
     expect(buttons).toEqual(["Clear", "Add to tracker"]);
   });
 
-  it("the status dot follows the label's category; none for the empty choice", async () => {
+  it("the status dot follows the sheet colour of the label's category; neutral without one; none for the empty choice", async () => {
     mountPopup(tracked({ rows: [] }));
     const select = (await screen.findByLabelText(
       "Status",
     )) as HTMLSelectElement;
     const dot = () =>
       document.querySelector<HTMLElement>('[data-testid="status-dot"]');
-    expect(dot()?.classList.contains("sh-tone-quiet")).toBe(true);
-    for (const [label, tone] of [
-      ["Tech interview", "progress"],
-      ["Offer", "offer"],
-      ["Rejected", "closed"],
-      ["Applied", "quiet"],
+    // The default status has no sheet colour: a dot, but no custom properties.
+    expect(dot()?.getAttribute("style")).toBeNull();
+    for (const [label, colour] of [
+      ["Tech interview", "#B7791F"],
+      ["Rejected", "#718096"],
     ] as const) {
       await fireEvent.change(select, { target: { value: label } });
-      expect(dot()?.classList.contains(`sh-tone-${tone}`)).toBe(true);
+      const tone = must(toneFromColour(colour));
+      for (const mode of ["light", "dark"] as const)
+        for (const k of ["bg", "ink", "dot"] as const)
+          expect(dot()?.style.getPropertyValue(`--tone-${k}-${mode}`)).toBe(
+            tone[mode][k],
+          );
+    }
+    // "Offer" has no colour in the sheet: neutral, not green.
+    for (const label of ["Offer", "Applied"]) {
+      await fireEvent.change(select, { target: { value: label } });
+      expect(dot()?.getAttribute("style")).toBeNull();
     }
     await fireEvent.change(select, { target: { value: "" } });
     expect(dot()).toBeNull();
@@ -465,9 +481,8 @@ describe("Popup form layout", () => {
     const notice = document.querySelector(".sh-notice") as HTMLElement;
     expect(within(notice).getByText("Already in your tracker")).toBeTruthy();
     expect(notice.querySelector(".sh-pill")?.textContent).toBe("Applied");
-    expect(notice.querySelector(".sh-pill")?.className).toContain(
-      "sh-tone-quiet",
-    );
+    // "Applied" has no sheet colour: the neutral pill.
+    expect(notice.querySelector(".sh-pill")?.getAttribute("style")).toBeNull();
     expect(within(notice).getByText("added 30 Oct")).toBeTruthy();
     expect(notice.querySelector(".dup-hint")?.textContent).toBe(DUPLICATE_HINT);
     // The form below stays fully readable: no dimming.

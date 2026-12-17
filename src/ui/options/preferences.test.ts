@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { TrackerSnapshot } from "../../service/snapshot";
 import { SEED_CATEGORIES } from "../../tracker/categories";
+import { toneFromColour } from "../../tracker/tone";
 import { SEED_LABELS } from "../../tracker/labels";
 import { renderSection } from "../../../test/helpers/services";
 import PreferencesSection from "./PreferencesSection.svelte";
@@ -45,8 +46,12 @@ describe("PreferencesSection", () => {
       snapshot: snap({ defaultStatus: "Offer" }),
       rpc: vi.fn(),
     });
-    const dot = () => document.querySelector('[data-testid="status-dot"]');
-    expect(dot()?.classList.contains("sh-tone-offer")).toBe(true);
+    const dot = () =>
+      document.querySelector<HTMLElement>('[data-testid="status-dot"]');
+    const offer = SEED_CATEGORIES.find((c) => c.name === "Offer");
+    expect(dot()?.style.getPropertyValue("--tone-dot-light")).toBe(
+      toneFromColour(offer?.color)?.light.dot,
+    );
     fireEvent.change(sel(/Default status/), { target: { value: "" } });
     expect(sel(/Default status/).value).toBe("");
   });

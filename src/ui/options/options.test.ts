@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import { TrackerError } from "../../errors";
 import { PRODUCT_NAME } from "../../config";
 import type { TrackerSnapshot } from "../../service/snapshot";
+import { toneFromColour } from "../../tracker/tone";
 import type { TrackerRow } from "../../tracker/types";
 import { SEED_CATEGORIES } from "../../tracker/categories";
 import { SEED_LABELS } from "../../tracker/labels";
@@ -250,9 +251,13 @@ describe("LabelsSection", () => {
   it("the Category select shows the tone dot of the chosen category", async () => {
     renderSection(LabelsSection, { snapshot: snap(), rpc: vi.fn() });
     const select = screen.getByLabelText("Category") as HTMLSelectElement;
-    const dot = () => document.querySelector('.add [data-testid="status-dot"]');
+    const dot = () =>
+      document.querySelector<HTMLElement>('.add [data-testid="status-dot"]');
     await fireEvent.change(select, { target: { value: "Offer" } });
-    expect(dot()?.classList.contains("sh-tone-offer")).toBe(true);
+    const seedOffer = must(SEED_CATEGORIES.find((c) => c.name === "Offer"));
+    expect(dot()?.style.getPropertyValue("--tone-dot-light")).toBe(
+      must(toneFromColour(seedOffer.color)).light.dot,
+    );
     await fireEvent.change(select, { target: { value: "" } });
     expect(dot()).toBeNull();
   });
@@ -275,12 +280,59 @@ describe("LabelsSection", () => {
       );
     const coloured = swatch("Interviewing");
     expect(coloured.getAttribute("aria-hidden")).toBe("true");
-    expect(coloured.style.backgroundColor.toLowerCase()).toMatch(
-      /#b6d7a8|rgb\(182, 215, 168\)/,
-    );
-    // No sheet colour: no inline colour, the tone's dot shows instead.
-    expect(swatch("Done").style.backgroundColor).toBe("");
-    expect(swatch("Done").classList).toContain("sh-tone-quiet");
+    const tone = must(toneFromColour("#B6D7A8"));
+    for (const mode of ["light", "dark"] as const)
+      expect(coloured.style.getPropertyValue(`--tone-dot-${mode}`)).toBe(
+        tone[mode].dot,
+      );
+    // No sheet colour: the neutral dot, no custom properties.
+    expect(swatch("Done").getAttribute("style")).toBeNull();
+    expect(swatch("Done").classList).toContain("sh-dot");
+  });
+
+  it("pills carry their category's sheet colour; no colour or no category is neutral", async () => {
+    const snapshot = snap();
+    const schema = must(snapshot.schema);
+    schema.categories = [
+      { name: "Interviewing", color: "#B6D7A8", meaning: "" },
+      // Named like the old green tone, but the sheet gives it no colour.
+      { name: "Offer", color: null, meaning: "" },
+    ];
+    schema.labels = [
+      { label: "Phone", category: "Interviewing" },
+      { label: "Accepted", category: "Offer" },
+      { label: "Orphan", category: "" },
+    ];
+    snapshot.unknownLabels = ["Mystery"];
+    renderSection(LabelsSection, { snapshot, rpc: vi.fn() });
+    const pill = (name: string) =>
+      must(
+        screen.getAllByText(name).find((e) => e.classList.contains("sh-pill")),
+      );
+    const tone = must(toneFromColour("#B6D7A8"));
+    for (const mode of ["light", "dark"] as const)
+      for (const k of ["bg", "ink", "dot"] as const)
+        expect(
+          pill("Phone").style.getPropertyValue(`--tone-${k}-${mode}`),
+        ).toBe(tone[mode][k]);
+    for (const name of ["Accepted", "Orphan", "Mystery"])
+      expect(pill(name).getAttribute("style")).toBeNull();
+    expect(
+      screen
+        .getByText("Offer", { selector: "h3" })
+        .closest(".head")
+        ?.querySelector(".swatch")
+        ?.getAttribute("style"),
+    ).toBeNull();
+  });
+
+  it("says the category colour comes from the sheet's Categories tab", () => {
+    renderSection(LabelsSection, { snapshot: snap(), rpc: vi.fn() });
+    expect(
+      screen.getByText(
+        "Labels you give each job, grouped by category. A category's colour comes from the Categories tab in your sheet and tints its rows and status pills.",
+      ),
+    ).toBeTruthy();
   });
 
   it("shows job counts per status and per category, by current status", async () => {

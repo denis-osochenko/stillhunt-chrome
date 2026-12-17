@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Draft } from "../../service/drafts";
 import type { TrackerSnapshot } from "../../service/snapshot";
+import { toneFromColour } from "../../tracker/tone";
 import type { TrackerRow } from "../../tracker/types";
 import { createPopup } from "./controller.svelte";
 import type { PopupServices } from "./services";
@@ -291,11 +292,35 @@ describe("duplicate", () => {
     ctl.setField("title", "Dev");
     expect(ctl.duplicateRow).toEqual({
       label: "Applied",
-      tone: "quiet",
+      tone: null,
       added: "30 Oct",
     });
     ctl.setField("title", "Other");
     expect(ctl.duplicateRow).toBeNull();
+  });
+
+  it("derives tones from the sheet colour of the label's category, neutral otherwise", async () => {
+    const coloured = snap({ rows });
+    const schema = coloured.schema;
+    if (!schema) throw new Error("no schema");
+    schema.labels = [
+      { label: "Applied", category: "Interviewing" },
+      { label: "Offer", category: "Offer" },
+    ];
+    schema.categories = [
+      { name: "Interviewing", color: "#B6D7A8", meaning: "" },
+      { name: "Offer", color: null, meaning: "" },
+    ];
+    const { ctl } = setup({}, coloured);
+    await ctl.init();
+    expect(ctl.statusTone("Applied")).toEqual(toneFromColour("#B6D7A8"));
+    // The name "Offer" is no longer green: no sheet colour, no tone.
+    expect(ctl.statusTone("Offer")).toBeNull();
+    expect(ctl.statusTone("Unknown")).toBeNull();
+    expect(ctl.statusTone("")).toBeNull();
+    ctl.setField("company", "Acme");
+    ctl.setField("title", "Dev");
+    expect(ctl.duplicateRow?.tone).toEqual(toneFromColour("#B6D7A8"));
   });
 
   it("omits missing label and date", async () => {
@@ -590,7 +615,7 @@ describe("confirmation and notes", () => {
     company: "Acme",
     title: "Dev",
     status: "Saved",
-    tone: "quiet",
+    tone: null,
     host: "jobs.test",
   };
   const fill = (ctl: { setField: (f: never, v: string) => void }) => {
@@ -606,6 +631,19 @@ describe("confirmation and notes", () => {
     await ctl.submit();
     expect(ctl.view).toBe("added");
     expect(ctl.added).toEqual(written);
+  });
+
+  it("the added row carries the tone of its status's category colour", async () => {
+    const coloured = snap();
+    const schema = coloured.schema;
+    if (!schema) throw new Error("no schema");
+    schema.labels = [{ label: "Saved", category: "Wishlist" }];
+    schema.categories = [{ name: "Wishlist", color: "#CFE2F3", meaning: "" }];
+    const { ctl } = setup({}, coloured);
+    await ctl.init();
+    fill(ctl);
+    await ctl.submit();
+    expect(ctl.added?.tone).toEqual(toneFromColour("#CFE2F3"));
   });
 
   it("queued shows the added view too, even when the snapshot turns signed out", async () => {

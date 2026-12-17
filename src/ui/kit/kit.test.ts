@@ -178,8 +178,8 @@ describe("StatusPill count", () => {
 describe("StatusSelect", () => {
   const options = [
     { value: "", label: "None", tone: null },
-    { value: "Applied", label: "Applied", tone: null as const },
-    { value: "Offer", label: "Offer", tone: "offer" as const },
+    { value: "Applied", label: "Applied", tone: null },
+    { value: "Offer", label: "Offer", tone: toneFromColour("#2f855a") },
   ];
 
   it("labels the select, shows the tone dot of the value, a neutral dot for a value without a tone and none for the empty choice", () => {

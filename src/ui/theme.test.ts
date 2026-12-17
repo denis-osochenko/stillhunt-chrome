@@ -121,6 +121,25 @@ describe("options theme", () => {
     }
   });
 
+  it("colours pills and dots from the sheet tone's custom properties, light and dark, with a neutral fallback", () => {
+    expect(css).not.toMatch(/sh-tone-(progress|offer|closed)/);
+    for (const sel of [".sh-pill", ".sh-dot"]) {
+      expect(components).toContain(`:root[data-theme="dark"] ${sel}`);
+    }
+    expect(components).toContain(
+      "background: var(--tone-bg-light, var(--sh-tone-quiet-bg))",
+    );
+    expect(components).toContain(
+      "background: var(--tone-bg-dark, var(--sh-tone-quiet-bg))",
+    );
+    expect(components).toContain(
+      "color: var(--tone-ink-dark, var(--sh-tone-quiet-ink))",
+    );
+    expect(components).toContain(
+      "background: var(--tone-dot-dark, var(--sh-tone-quiet-dot))",
+    );
+  });
+
   it("draws field borders at 3:1 against the field and the page (WCAG 1.4.11)", () => {
     for (const theme of ["light", "dark"] as const)
       for (const ground of ["sh-field", "sh-bg", "sh-surface"])
