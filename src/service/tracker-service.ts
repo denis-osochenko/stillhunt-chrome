@@ -228,7 +228,7 @@ export class TrackerService {
       if (discard) await this.queue.clear(); // a failed open keeps the old writes
       // Stored only now: a failed open leaves the current tracker untouched.
       const access = editable ? "edit" : "read-only";
-      await writeAccess(target, access, this.deps.now()); // before the config: no crash window
+      await writeAccess(target, access, this.deps.now()); // before the config: a crash between the two leaves the old tracker reading as `edit`, which the Forbidden check corrects
       await writeBackendConfig(config);
       await this.queue.clearDropped(); // a count about the previous tracker
       if (editable) await this.formatQuietly(handle);

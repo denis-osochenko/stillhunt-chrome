@@ -52,7 +52,7 @@
     try {
       const out = await rpc("tracker.setSetting", { key, value });
       message = describeOutcome(out) ?? "";
-      // A queued change is kept: the select shows what will be saved.
+      // A queued change is applied later: until then the select shows the sheet's value.
       kept = out.status !== "failed";
     } catch (e) {
       message = describeError(e).message;

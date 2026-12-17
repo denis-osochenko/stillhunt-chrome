@@ -95,7 +95,7 @@
     stillReadOnly = false;
     problem = "";
     try {
-      stillReadOnly = (await rpc("tracker.reconnect", undefined)).readOnly;
+      stillReadOnly = !canWrite(await rpc("tracker.reconnect", undefined));
     } catch (e) {
       problem = describeError(e).message;
     } finally {
