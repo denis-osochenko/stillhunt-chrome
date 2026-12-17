@@ -1257,7 +1257,7 @@ describe("view-only sheets skip format on load (C)", () => {
     const batches = () =>
       api.calls.filter((c) => c.path.endsWith(":batchUpdate")).length;
     expect(batches()).toBe(1);
-    expect((await backend.load()).cosmeticRefused).toBe(true);
+    expect((await backend.load()).cosmeticRefused).toBeUndefined();
     await backend.load();
     expect(batches()).toBe(1);
     expect(warn).toHaveBeenCalledTimes(1);

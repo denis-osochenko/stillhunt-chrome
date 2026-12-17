@@ -16,6 +16,7 @@ import {
 import {
   READ_ONLY_ERROR,
   clearAccess,
+  failQueued,
   demoteIfViewOnly,
   readAccess,
   requireTracker,
@@ -184,8 +185,8 @@ export class TrackerService {
       });
       if (discard) await this.queue.clear(); // a failed create keeps the old writes
       // Stored before anything else can fail: the spreadsheet exists now.
-      await writeBackendConfig(config);
       await writeAccess(configKey(config) ?? "", "edit", this.deps.now());
+      await writeBackendConfig(config);
       await this.queue.clearDropped(); // a count about the previous tracker
       let folderMoveFailed = false;
       if (params.folderId !== undefined) {
@@ -223,15 +224,12 @@ export class TrackerService {
         editable ? undefined : { readOnly: true },
       );
       if (editable) await handle.backend.ensureSchema();
-      else await requireTracker(handle, params.name);
+      else await requireTracker(handle, params.name); // read again by loadNow: accepted cost
       if (discard) await this.queue.clear(); // a failed open keeps the old writes
       // Stored only now: a failed open leaves the current tracker untouched.
+      const access = editable ? "edit" : "read-only";
+      await writeAccess(target, access, this.deps.now()); // before the config: no crash window
       await writeBackendConfig(config);
-      await writeAccess(
-        target,
-        editable ? "edit" : "read-only",
-        this.deps.now(),
-      );
       await this.queue.clearDropped(); // a count about the previous tracker
       if (editable) await this.formatQuietly(handle);
       return this.loadNow(handle);
@@ -272,7 +270,7 @@ export class TrackerService {
   }
 
   async write(op: WriteOp): Promise<WriteOutcome> {
-    if ((await this.deps.backends.current()) === null)
+    if ((await this.handle()) === null)
       return { status: "failed", error: NOT_CONFIGURED };
     // add-page HLD §4.3: nothing is queued for a view-only tracker.
     if ((await this.access()) === "read-only")
@@ -283,7 +281,7 @@ export class TrackerService {
     try {
       return await this.serial(async () => {
         // A disconnect may have run between the check above and the push.
-        if ((await this.deps.backends.current()) === null) {
+        if ((await this.handle()) === null) {
           await this.queue.remove(entry.id);
           return { status: "failed", error: NOT_CONFIGURED } as WriteOutcome;
         }
@@ -420,6 +418,10 @@ export class TrackerService {
             handle.source.id,
             this.deps.now(),
           ));
+        if (flipped) {
+          await failQueued(this.queue, (id, o) => this.settle(id, o));
+          counts.pendingWrites = 0;
+        }
         snapshot = {
           backend: handle.kind,
           source: handle.source,

@@ -3,6 +3,7 @@
  * under sh:access. A record for another tracker, a malformed one, or none
  * reads as `edit`.
  */
+import { PRODUCT_NAME } from "../config";
 import { TrackerError, type TrackerErrorInfo } from "../errors";
 import {
   STORAGE_KEYS,
@@ -10,6 +11,8 @@ import {
   removeKey,
   writeKey,
 } from "../platform/storage";
+import type { WriteOutcome } from "./outcomes";
+import type { WriteQueue } from "./queue";
 import type { BackendHandle } from "./types";
 
 export type Access = "edit" | "read-only";
@@ -36,7 +39,7 @@ export async function requireTracker(
     if (e instanceof TrackerError && e.code === "SchemaInvalid")
       throw new TrackerError(
         "ReadOnly",
-        `“${name}” is view-only and has no Company and Title columns, so Stillhunt can't use it.`,
+        `“${name}” is view-only and has no Company and Title columns, so ${PRODUCT_NAME} can't use it. Ask the owner for edit access, or pick another spreadsheet.`,
       );
     throw e;
   }
@@ -91,4 +94,15 @@ export async function demoteIfViewOnly(
   }
   await writeAccess(target, "read-only", now);
   return true;
+}
+
+/** Fails every queued entry with ReadOnly once access flipped; the callback reports each outcome. */
+export async function failQueued(
+  queue: WriteQueue,
+  settle: (id: string, outcome: WriteOutcome) => void,
+): Promise<void> {
+  for (const e of await queue.load()) {
+    await queue.remove(e.id);
+    settle(e.id, { status: "failed", error: READ_ONLY_ERROR });
+  }
 }

@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "../config";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { SheetsClient } from "../backends/google-sheets/client";
@@ -137,6 +138,44 @@ describe("TrackerService access (add-page HLD §4)", () => {
       expect(await readAccess(TARGET)).toBe("read-only");
     });
 
+    it("a flip on load fails the queued entries right away", async () => {
+      const { backend, service } = await memService(false);
+      await new WriteQueue({ now: () => 1 }).push(insert("Old"), TARGET);
+      const load = backend.load.bind(backend);
+      backend.load = async () => ({ ...(await load()), cosmeticRefused: true });
+      const snap = await service.load();
+      expect(snap.readOnly).toBe(true);
+      expect(snap.pendingWrites).toBe(0);
+      expect(await new WriteQueue({ now: () => 1 }).length()).toBe(0);
+    });
+
+    it("canEdit runs once per refusal, not on every later load", async () => {
+      const canEdit = vi.fn(async () => true);
+      const { backend, service } = await memService(canEdit);
+      const load = backend.load.bind(backend);
+      let refuse = true;
+      backend.load = async () => ({
+        ...(await load()),
+        ...(refuse ? { cosmeticRefused: true as const } : {}),
+      });
+      await service.load();
+      refuse = false;
+      await service.load();
+      await service.load();
+      expect(canEdit).toHaveBeenCalledTimes(1);
+    });
+
+    it("write on a read-only tracker keeps the read-only handle cached", async () => {
+      const { service } = await memService(true);
+      await writeAccess(TARGET, "read-only", 1);
+      const factory = (
+        service as unknown as { deps: { backends: { current: unknown } } }
+      ).deps.backends;
+      const spy = vi.spyOn(factory as { current: () => unknown }, "current");
+      await service.write(insert("A"));
+      expect(spy).toHaveBeenCalledWith({ readOnly: true });
+    });
+
     it("cosmeticRefused with canEdit true leaves the access", async () => {
       const { backend, service } = await memService(true);
       const load = backend.load.bind(backend);
@@ -201,8 +240,7 @@ describe("TrackerService access (add-page HLD §4)", () => {
       api.setCanEdit(api.spreadsheetId, false);
       await expect(open(sheets(api), api.spreadsheetId)).rejects.toMatchObject({
         code: "ReadOnly",
-        message:
-          "“Mine” is view-only and has no Company and Title columns, so Stillhunt can't use it.",
+        message: `“Mine” is view-only and has no Company and Title columns, so ${PRODUCT_NAME} can't use it. Ask the owner for edit access, or pick another spreadsheet.`,
       });
       expect(
         (await fakeBrowser.storage.sync.get("sh:backend"))["sh:backend"],
