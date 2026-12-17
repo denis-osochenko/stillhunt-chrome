@@ -30,6 +30,8 @@ export interface TrackerSchema {
   statusMode: StatusMode;
   labels: LabelDef[];
   categories: CategoryDef[];
+  /** Raw trimmed Settings-tab values; a key is absent when its row is missing. */
+  settings?: { defaultStatus?: string; freshHours?: string };
 }
 export interface TrackerRow {
   ref: RowRef;

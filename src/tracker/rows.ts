@@ -1,3 +1,4 @@
+import { rowKey } from "./keys";
 import type { Cell } from "./parse";
 import type { LocalDate, RowRef, StandardColumn, TrackerRow } from "./types";
 
@@ -10,6 +11,24 @@ export interface NewRow {
   updatedOn?: LocalDate;
   salary?: string;
   notes?: string;
+}
+
+/**
+ * Finds a row by company + title, matching after normalization. The latest
+ * `addedOn` wins; undated rows are oldest and equal dates keep the first
+ * occurrence (add-page HLD §6).
+ */
+export function findRow<
+  R extends Pick<TrackerRow, "company" | "title" | "addedOn">,
+>(rows: R[], company: string, title: string): R | undefined {
+  const key = rowKey(company, title);
+  let best: R | undefined;
+  for (const r of rows) {
+    if (rowKey(r.company, r.title) !== key) continue;
+    if (best === undefined || (r.addedOn ?? "") > (best.addedOn ?? ""))
+      best = r;
+  }
+  return best;
 }
 
 export function resolveRow(

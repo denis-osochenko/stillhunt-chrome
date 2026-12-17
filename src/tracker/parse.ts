@@ -38,12 +38,21 @@ export function parseTracker(t: TrackerTables): {
   }
   const categories = parseCategories(t.categories ?? []);
   const labels = parseStatuses(t.statuses ?? [], categories);
+  const parsedSettings = parseSettings(t.settings ?? []);
+  // Settings tab rows become plain-JSON keys; an absent row leaves the key
+  // absent, never undefined-valued (add-page HLD §6).
+  const settings: { defaultStatus?: string; freshHours?: string } = {};
+  if (parsedSettings.defaultStatus !== undefined)
+    settings.defaultStatus = parsedSettings.defaultStatus;
+  if (parsedSettings.freshHours !== undefined)
+    settings.freshHours = parsedSettings.freshHours;
   const schema: TrackerSchema = {
     columns,
     extraHeaders,
-    statusMode: parseSettings(t.settings ?? []).statusMode,
+    statusMode: parsedSettings.statusMode,
     labels,
     categories,
+    settings,
   };
   // Repeated extra headers keep every column: first occurrence plain, later
   // ones suffixed " (2)", " (3)"… in column order.
