@@ -225,11 +225,11 @@
     width: 28px;
     height: 28px;
     fill: none;
-    stroke: var(--sh-tone-quiet-dot);
+    stroke: var(--sh-moss);
     stroke-width: 1.4;
   }
   .sheet-icon rect {
-    fill: var(--sh-tone-quiet-bg);
+    fill: var(--sh-hover);
   }
   .names {
     display: flex;

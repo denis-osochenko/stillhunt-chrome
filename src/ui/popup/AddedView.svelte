@@ -78,7 +78,7 @@
     display: grid;
     place-items: center;
     border-radius: 50%;
-    border: 1.5px solid var(--sh-tone-quiet-dot);
+    border: 1.5px solid var(--sh-moss);
   }
   .ring svg {
     width: 14px;
