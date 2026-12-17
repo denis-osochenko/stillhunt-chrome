@@ -1,6 +1,11 @@
 import type { Worker } from "@playwright/test";
+import type { TrackerSnapshot } from "../../src/service/snapshot";
 
 type Area = "local" | "sync" | "session";
+
+/** The tracker every seeded snapshot points at; the backend config matches it. */
+export const E2E_SHEET_ID = "e2eSheet0000000000";
+export const E2E_SHEET_NAME = "E2E tracker";
 
 /** Runs code in the extension's service worker: storage reads and background event handlers. */
 export class ExtensionWorker {
@@ -26,14 +31,36 @@ export class ExtensionWorker {
     );
   }
 
-  /** Runs the click handler the background registered for the toolbar action. */
-  async dispatchActionClick(): Promise<void> {
-    await this.worker.evaluate(() =>
-      (
-        globalThis as unknown as {
-          chrome: { action: { onClicked: { dispatch(): void } } };
-        }
-      ).chrome.action.onClicked.dispatch(),
+  /** Writes one key to a storage area; the value must survive the JSON round trip. */
+  async set(area: Area, key: string, value: unknown): Promise<void> {
+    await this.worker.evaluate(
+      async (args: { area: Area; key: string; value: unknown }) => {
+        const storage = (
+          globalThis as unknown as {
+            chrome: {
+              storage: Record<
+                Area,
+                { set(items: Record<string, unknown>): Promise<void> }
+              >;
+            };
+          }
+        ).chrome.storage;
+        await storage[args.area].set({ [args.key]: args.value });
+      },
+      { area, key, value },
     );
+  }
+
+  /**
+   * Seeds a configured tracker: the snapshot into storage.local and a Google
+   * Sheets backend into storage.sync, so the worker accepts writes against it.
+   */
+  async seedTracker(snapshot: TrackerSnapshot): Promise<void> {
+    await this.set("local", "sh:snapshot", snapshot);
+    await this.set("sync", "sh:backend", {
+      type: "google-sheets",
+      sheetId: E2E_SHEET_ID,
+      sheetName: E2E_SHEET_NAME,
+    });
   }
 }

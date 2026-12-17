@@ -11,6 +11,7 @@ import { ExtensionWorker } from "./pages/extension-worker";
 import { LinkedInJobsPage, SEARCH_URL } from "./pages/linkedin-jobs.page";
 import { OnboardingPage } from "./pages/onboarding.page";
 import { OptionsPage } from "./pages/options.page";
+import { PopupPage } from "./pages/popup.page";
 
 const FIXTURE = path.resolve("test/fixtures/linkedin.html");
 
@@ -31,6 +32,8 @@ interface Fixtures {
   onboarding: OnboardingPage;
   /** The options page, on a fresh page (not opened yet). */
   options: OptionsPage;
+  /** The toolbar popup, on a fresh page (not opened yet). */
+  popup: PopupPage;
 }
 
 export const test = base.extend<Fixtures>({
@@ -89,6 +92,9 @@ export const test = base.extend<Fixtures>({
   },
   options: async ({ context, extensionId }, use) => {
     await use(new OptionsPage(await context.newPage(), extensionId));
+  },
+  popup: async ({ context, extensionId }, use) => {
+    await use(new PopupPage(await context.newPage(), extensionId));
   },
 });
 
