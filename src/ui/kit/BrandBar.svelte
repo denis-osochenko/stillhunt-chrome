@@ -46,6 +46,10 @@
     position: relative;
     overflow: hidden;
   }
+  /* The global focus colour is the bar's own colour: draw the ring in the bar's text colour. */
+  .bar :global(:focus-visible) {
+    outline-color: var(--sh-bar-text);
+  }
   .bar :global(.sh-mark) {
     width: 36px;
     height: 36px;
@@ -118,6 +122,10 @@
   .subtitle {
     color: var(--sh-bar-muted);
     font-size: var(--sh-text-xs);
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .bar-actions {
     margin-left: auto;

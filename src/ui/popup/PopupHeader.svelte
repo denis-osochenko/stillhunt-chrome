@@ -84,9 +84,6 @@
     background: var(--sh-bar-line);
     color: var(--sh-bar-text);
   }
-  button.icon:focus-visible {
-    outline-color: var(--sh-bar-text);
-  }
   .icon svg {
     width: 18px;
     height: 18px;

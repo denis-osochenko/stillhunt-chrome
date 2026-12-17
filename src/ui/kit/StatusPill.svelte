@@ -12,12 +12,13 @@
 </script>
 
 <span class="sh-pill sh-tone-{tone}"
-  >{label}{#if count !== undefined}<span class="count">{count}</span>{/if}</span
+  >{label}{#if count !== undefined}<span class="sr-only">,&#32;</span><span
+      class="count">{count}</span
+    >{/if}</span
 >
 
 <style>
   .count {
     font-weight: var(--sh-weight-regular);
-    opacity: 0.8;
   }
 </style>

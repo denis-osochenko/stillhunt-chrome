@@ -5,6 +5,7 @@ import { contrast } from "../../test/helpers/contrast";
 const tokens = readFileSync("src/ui/styles/tokens.css", "utf8");
 const base = readFileSync("src/ui/styles/base.css", "utf8");
 const components = readFileSync("src/ui/styles/components.css", "utf8");
+const brandBar = readFileSync("src/ui/kit/BrandBar.svelte", "utf8");
 const css = tokens + base + components;
 const fonts = readFileSync("src/ui/styles/fonts.css", "utf8");
 const branding = readFileSync("docs/branding.md", "utf8");
@@ -95,20 +96,101 @@ describe("options theme", () => {
           ).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("keeps notice text and tone ink at AA on their backgrounds (light)", () => {
-    expect(
-      contrast(
-        must(varIn(light, "sh-notice-text")),
-        must(varIn(light, "sh-notice-bg")),
-      ),
-    ).toBeGreaterThanOrEqual(4.5);
-    for (const tone of ["quiet", "progress", "offer", "closed"])
+  it("keeps notice text and tone ink at AA on their backgrounds in both themes", () => {
+    for (const [theme, block] of [
+      ["light", light],
+      ["dark", dark],
+    ] as const) {
+      const page = themeHex(theme, "sh-bg");
       expect(
         contrast(
-          must(varIn(light, `sh-tone-${tone}-ink`)),
-          must(varIn(light, `sh-tone-${tone}-bg`)),
+          themeHex(theme, "sh-notice-text"),
+          blend(themeValue(theme, "sh-notice-bg"), page),
         ),
-        tone,
+        `${theme} notice`,
+      ).toBeGreaterThanOrEqual(4.5);
+      for (const tone of ["quiet", "progress", "offer", "closed"])
+        expect(
+          contrast(
+            themeHex(theme, `sh-tone-${tone}-ink`),
+            blend(themeValue(theme, `sh-tone-${tone}-bg`), page),
+          ),
+          `${theme} ${tone}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      expect(block.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("draws field borders at 3:1 against the field and the page (WCAG 1.4.11)", () => {
+    for (const theme of ["light", "dark"] as const)
+      for (const ground of ["sh-field", "sh-bg", "sh-surface"])
+        expect(
+          contrast(themeHex(theme, "sh-field-line"), themeHex(theme, ground)),
+          `${theme} field-line on ${ground}`,
+        ).toBeGreaterThanOrEqual(3);
+  });
+
+  it("keeps the keyboard focus outline in the brand bar at 3:1 against the bar", () => {
+    const override =
+      /\.bar :global\(:focus-visible\)\s*{[^}]*outline-color:\s*var\(--(sh-[a-z-]+)\)/.exec(
+        brandBar,
+      )?.[1];
+    for (const theme of ["light", "dark"] as const)
+      expect(
+        contrast(
+          themeHex(theme, override ?? "sh-focus"),
+          themeHex(theme, "sh-bar"),
+        ),
+        `${theme} bar focus`,
+      ).toBeGreaterThanOrEqual(3);
+  });
+
+  it("gives .sh-notice no margin of its own, so [role=alert] margins do not leak in", () => {
+    expect(/\.sh-notice\s*{([^}]*)}/.exec(components)?.[1] ?? "").toMatch(
+      /margin:\s*0;/,
+    );
+  });
+
+  it("defines one focus-ring token and one sr-only utility, and no unused aliases", () => {
+    expect(tokens).toContain(
+      "--sh-focus-ring: 0 0 0 3px var(--sh-focus-halo);",
+    );
+    expect(base).toContain("var(--sh-focus-ring)");
+    expect(components).toMatch(
+      /\.sr-only\s*{[^}]*clip-path: inset\(50%\)[^}]*white-space: nowrap/,
+    );
+    expect(tokens).not.toContain("--sh-chip");
+    expect(tokens).not.toContain("--sh-alert-bg");
+  });
+
+  it("no component restyles .sr-only or draws its own status dot", () => {
+    for (const path of [
+      "src/ui/popup/Popup.svelte",
+      "src/ui/popup/PopupForm.svelte",
+      "src/ui/options/StatusModeSection.svelte",
+      "src/ui/options/LabelsSection.svelte",
+    ]) {
+      const src = readFileSync(path, "utf8");
+      expect(src, path).not.toMatch(/\.sr-only\s*{/);
+      expect(src, path).not.toMatch(/\.(dot|swatch)\.(progress|offer|closed)/);
+    }
+  });
+
+  it("draws radios from tokens and styles the placeholder", () => {
+    const radio = /input\[type="radio"\]\s*{([^}]*)}/.exec(base)?.[1] ?? "";
+    expect(radio).toContain("appearance: none");
+    expect(radio).toContain("var(--sh-field-line)");
+    expect(radio).toContain("var(--sh-field)");
+    expect(base).toMatch(
+      /input\[type="radio"\]:checked\s*{[^}]*var\(--sh-focus\)/,
+    );
+    expect(base).toMatch(
+      /::placeholder\s*{[^}]*var\(--sh-muted\)[^}]*opacity: 1/,
+    );
+    for (const theme of ["light", "dark"] as const)
+      expect(
+        contrast(themeHex(theme, "sh-muted"), themeHex(theme, "sh-field")),
+        theme,
       ).toBeGreaterThanOrEqual(4.5);
   });
 
@@ -178,6 +260,38 @@ describe("split stylesheet", () => {
     for (const name of used) expect(tokens, name).toContain(`${name}:`);
   });
 });
+
+const blocks = { light, dark } as const;
+/** A token's value in a theme; dark falls back to the light value. */
+function themeValue(theme: "light" | "dark", name: string): string {
+  const re = new RegExp(`--${name}:\\s*([^;]+);`);
+  const v = re.exec(blocks[theme])?.[1] ?? re.exec(light)?.[1];
+  return must(v).trim();
+}
+/** A token's #rrggbb value in a theme. */
+function themeHex(theme: "light" | "dark", name: string): string {
+  const v = themeValue(theme, name);
+  const alias = /^var\(--([a-z-]+)\)$/.exec(v);
+  if (alias) return themeHex(theme, must(alias[1]));
+  return v;
+}
+/** Composite an #rrggbb or rgb(r g b / a%) colour over a #rrggbb ground. */
+function blend(value: string, ground: string): string {
+  const m = /^rgb\((\d+) (\d+) (\d+) \/ (\d+)%\)$/.exec(value);
+  if (!m) return value;
+  const a = Number(m[4]) / 100;
+  return (
+    "#" +
+    [1, 2, 3]
+      .map((i) => {
+        const g = parseInt(ground.slice(i * 2 - 1, i * 2 + 1), 16);
+        return Math.round(Number(m[i]) * a + g * (1 - a))
+          .toString(16)
+          .padStart(2, "0");
+      })
+      .join("")
+  );
+}
 
 function must(v: string | undefined): string {
   expect(v).toBeDefined();

@@ -31,7 +31,7 @@ describe("keyboard focus", () => {
     const field = rule(base, "textarea:focus-visible {");
     expect(field).toContain("outline: none");
     expect(field).toContain("border-color: var(--sh-focus)");
-    expect(field).toContain("box-shadow: 0 0 0 3px var(--sh-focus-halo)");
+    expect(field).toContain("box-shadow: var(--sh-focus-ring)");
   });
 
   it("marks invalid fields with the alert border", () => {
@@ -43,7 +43,7 @@ describe("keyboard focus", () => {
   it("frames the popup's Link box with the field focus border and halo", () => {
     const box = rule(form, ".box:focus-within {");
     expect(box).toContain("border-color: var(--sh-focus)");
-    expect(box).toContain("box-shadow: 0 0 0 3px var(--sh-focus-halo)");
+    expect(box).toContain("box-shadow: var(--sh-focus-ring)");
   });
 
   it("boxes every popup field: no underline fields", () => {

@@ -139,13 +139,6 @@
     flex-direction: column;
     gap: var(--sh-space-2);
   }
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-  }
   .choice {
     display: flex;
     align-items: flex-start;

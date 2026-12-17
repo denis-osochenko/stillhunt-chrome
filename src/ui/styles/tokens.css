@@ -15,7 +15,7 @@
   --sh-surface: #ffffff;
   --sh-field: #ffffff;
   --sh-line: #d5ddd9;
-  --sh-field-line: #bfcbc5;
+  --sh-field-line: #798d83;
   --sh-hover: rgb(31 58 52 / 6%);
 
   /* Text */
@@ -31,6 +31,7 @@
   --sh-disabled-text: #6a7e74;
   --sh-focus: #1f3a34;
   --sh-focus-halo: rgb(94 125 110 / 28%);
+  --sh-focus-ring: 0 0 0 3px var(--sh-focus-halo);
 
   /* Brand bar */
   --sh-bar: #1f3a34;
@@ -60,10 +61,6 @@
   --sh-tone-closed-dot: #718096;
   --sh-tone-closed-bg: #e6e9ee;
   --sh-tone-closed-ink: #3d4656;
-
-  /* Aliases kept for components not yet rebuilt on the new roles */
-  --sh-chip: var(--sh-tone-quiet-bg);
-  --sh-alert-bg: var(--sh-notice-bg);
 
   /* Type */
   --sh-font:
@@ -108,7 +105,7 @@
   --sh-surface: #152220;
   --sh-field: #172522;
   --sh-line: #2a3a35;
-  --sh-field-line: #3a4e46;
+  --sh-field-line: #5f7a6f;
   --sh-hover: rgb(185 211 198 / 8%);
 
   --sh-text: #e4ece8;
