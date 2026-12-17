@@ -3,7 +3,13 @@
   import type { Tone } from "../../tracker/tone";
   import { toneStyle } from "./tone-style";
 
-  type Option = { value: string; label: string; tone: Tone | null };
+  /** `group` is the heading the option is listed under in the open list (a sheet category); none: ungrouped. */
+  export type Option = {
+    value: string;
+    label: string;
+    tone: Tone | null;
+    group?: string;
+  };
 
   let {
     id,
@@ -12,6 +18,7 @@
     options,
     disabled = false,
     describedby,
+    tinted = false,
     onchange,
   }: {
     id: string;
@@ -20,6 +27,8 @@
     options: readonly Option[];
     disabled?: boolean;
     describedby?: string;
+    /** Paint the closed field in the chosen option's tone (fill, ink and ring), not only its dot. */
+    tinted?: boolean;
     onchange: (value: string) => void;
   } = $props();
 
@@ -29,7 +38,7 @@
 </script>
 
 {#if label !== undefined}<label for={id}>{label}</label>{/if}
-<span class="sel">
+<span class="sel" class:tinted>
   {#if dotted}
     <span
       class="sh-dot"

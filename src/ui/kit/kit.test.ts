@@ -182,6 +182,19 @@ describe("StatusSelect", () => {
     { value: "Offer", label: "Offer", tone: toneFromColour("#2f855a") },
   ];
 
+  it("marks the field tinted only when asked", () => {
+    const props = { id: "s", value: "Offer", options, onchange: () => {} };
+    render(StatusSelect, { props: { ...props, tinted: true } });
+    expect(document.querySelector(".sel")?.classList.contains("tinted")).toBe(
+      true,
+    );
+    cleanup();
+    render(StatusSelect, { props });
+    expect(document.querySelector(".sel")?.classList.contains("tinted")).toBe(
+      false,
+    );
+  });
+
   it("labels the select, shows the tone dot of the value, a neutral dot for a value without a tone and none for the empty choice", () => {
     render(StatusSelect, {
       props: {
