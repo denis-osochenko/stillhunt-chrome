@@ -9,6 +9,8 @@ function setup() {
     token: async () => "tok",
     dropToken: async () => {},
     fetch: api.fetch,
+    sleep: async () => {},
+    random: () => 0,
   });
   return { api, client };
 }
@@ -40,5 +42,23 @@ describe("canEdit", () => {
     await expect(canEdit(client, "nope")).rejects.toMatchObject({
       code: "NotFound",
     });
+  });
+
+  it("honours an injected failNext failure, then recovers", async () => {
+    const { api, client } = setup();
+    api.failNext(403);
+    await expect(canEdit(client, api.spreadsheetId)).rejects.toMatchObject({
+      code: "Forbidden",
+    });
+    expect(await canEdit(client, api.spreadsheetId)).toBe(true);
+  });
+
+  it("honours an injected failOn failure on the Drive file path", async () => {
+    const { api, client } = setup();
+    api.failOn(`drive/v3/files/${api.spreadsheetId}`, 404);
+    await expect(canEdit(client, api.spreadsheetId)).rejects.toMatchObject({
+      code: "NotFound",
+    });
+    expect(await canEdit(client, api.spreadsheetId)).toBe(true);
   });
 });

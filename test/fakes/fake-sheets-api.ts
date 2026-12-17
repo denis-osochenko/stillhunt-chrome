@@ -859,6 +859,18 @@ export function createFakeSheetsApi(
   const apiError = (status: number, message: string): Response =>
     respond(status, { error: { code: status, message, status: "ERROR" } });
 
+  /** The injected failure for `path`, if any: a queued `failNext`, else a `failOn` suffix match. */
+  const injected = (path: string): Response | undefined => {
+    const queued = failures.shift();
+    if (queued !== undefined) return apiError(queued, `fake error ${queued}`);
+    const pf = pathFailures.findIndex((f) => path.endsWith(f.suffix));
+    if (pf >= 0) {
+      const f = must(pathFailures.splice(pf, 1)[0]);
+      return apiError(f.status, `fake error ${f.status}`);
+    }
+    return undefined;
+  };
+
   const fetchFn = async (
     input: RequestInfo | URL,
     init?: RequestInit,
@@ -871,11 +883,14 @@ export function createFakeSheetsApi(
         : null;
     if (driveMatch !== null) {
       const fileId = decodeURIComponent(driveMatch[1] ?? "");
+      const drivePath = `drive/v3/files/${fileId}`;
       calls.push({
         method: "GET",
-        path: `drive/v3/files/${fileId}`,
+        path: drivePath,
         query: { fields: url.searchParams.getAll("fields") },
       });
+      const failure = injected(drivePath);
+      if (failure !== undefined) return failure;
       const auth = new Headers(init?.headers).get("Authorization") ?? "";
       if (!/^Bearer \S+$/.test(auth)) return apiError(401, "Missing token");
       if (url.searchParams.get("fields") !== "capabilities/canEdit")
@@ -905,13 +920,8 @@ export function createFakeSheetsApi(
         : { method, path, query, body },
     );
 
-    const queued = failures.shift();
-    if (queued !== undefined) return apiError(queued, `fake error ${queued}`);
-    const pf = pathFailures.findIndex((f) => path.endsWith(f.suffix));
-    if (pf >= 0) {
-      const f = must(pathFailures.splice(pf, 1)[0]);
-      return apiError(f.status, `fake error ${f.status}`);
-    }
+    const failure = injected(path);
+    if (failure !== undefined) return failure;
     const auth = new Headers(init?.headers).get("Authorization") ?? "";
     if (!/^Bearer \S+$/.test(auth)) return apiError(401, "Missing token");
     try {

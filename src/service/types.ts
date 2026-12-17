@@ -26,7 +26,7 @@ export interface BackendFactory {
   moveToFolder(config: BackendConfig, folderId: string): Promise<void>;
   /** Previews a file: what opening it as a tracker would add. Reads only. */
   inspect(fileId: string): Promise<TrackerPreview>;
-  /** Whether the signed-in user may edit the spreadsheet (Drive capabilities). */
+  /** add-page HLD §4.2: whether the signed-in user may edit the spreadsheet (Drive capabilities). */
   canEdit(sheetId: string): Promise<boolean>;
   /** Drops the cached handle (account switch, disconnect). */
   invalidate(): void;

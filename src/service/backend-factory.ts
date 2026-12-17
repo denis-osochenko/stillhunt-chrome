@@ -65,6 +65,7 @@ export function createBackendFactory(deps: {
         throw new TrackerError("NotConfigured", "Could not open the tracker.");
       await moveToFolder(client, config.sheetId, folderId);
     },
+    // add-page HLD §4.2: Drive capabilities check for the add-page preview step.
     canEdit: (sheetId) => canEdit(client, sheetId),
     inspect: (fileId) => inspectSpreadsheet(client, fileId),
     invalidate() {
