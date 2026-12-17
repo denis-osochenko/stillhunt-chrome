@@ -1,3 +1,4 @@
+import "./picker.css";
 import { createPickerHandshake, type PickerHandshake } from "./handshake";
 import {
   buildView,

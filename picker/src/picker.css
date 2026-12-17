@@ -1,0 +1,80 @@
+/* The Picker page: tokens and font are the extension's own. */
+@import "../../src/ui/styles/fonts.css";
+@import "../../src/ui/styles/tokens.css";
+
+/* Wrapper elements Google's Picker adds to this page. !important beats its own stylesheet. */
+.picker-dialog-bg {
+  background: var(--sh-bg) !important;
+}
+.picker-dialog {
+  background: var(--sh-bg) !important;
+  border: 1px solid var(--sh-muted) !important;
+  border-radius: var(--sh-radius);
+  overflow: hidden;
+}
+/* The Picker iframe is cross-origin and has no theme option: invert it so it is not a white box. */
+@media (prefers-color-scheme: dark) {
+  .picker-dialog-content iframe {
+    filter: invert(1) hue-rotate(180deg);
+  }
+}
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+body {
+  display: grid;
+  place-items: center;
+  background: var(--sh-bg);
+  color: var(--sh-heading);
+  font-family: var(--sh-font);
+  font-size: var(--sh-text-md);
+  line-height: var(--sh-leading);
+  -webkit-font-smoothing: antialiased;
+}
+.card {
+  display: grid;
+  justify-items: center;
+  gap: var(--sh-space-4);
+  padding: var(--sh-space-5);
+  text-align: center;
+}
+.wordmark {
+  font-size: var(--sh-text-lg);
+  font-weight: var(--sh-weight-bold);
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+#status {
+  color: var(--sh-muted);
+  margin: 0;
+  max-width: 32ch;
+  min-height: 1.5em;
+}
+/* While waiting, the ripples widen and fade, like a pond settling. */
+.ripple {
+  transform-origin: 13px 18px;
+  animation: ripple 2.4s ease-out infinite;
+}
+.ripple.late {
+  animation-delay: 1.2s;
+}
+@keyframes ripple {
+  from {
+    transform: scale(0.4);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+body.idle .ripple {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ripple {
+    animation: none;
+  }
+}
