@@ -16,6 +16,14 @@ export interface ChipInfo {
   partsHidden: boolean;
   /** Computed background of the left part, e.g. "rgb(217, 240, 224)". */
   statusBackground: string;
+  /** Rendered height of the chip in px. */
+  height: number;
+  /** Rendered width of the chip in px. */
+  width: number;
+  /** The last part is cut off and fades (data-clipped). */
+  clipped: boolean;
+  /** Tooltip on the visible face; "" when nothing is cut. */
+  title: string;
 }
 
 interface CdpNode {
@@ -37,6 +45,8 @@ const textOf = (n: CdpNode): string =>
   n.nodeName === "#text"
     ? ((n as CdpNode & { nodeValue?: string }).nodeValue ?? "")
     : (n.children ?? []).map(textOf).join("");
+const hasClipped = (n: CdpNode): boolean =>
+  (n.attributes ?? []).includes("data-clipped");
 function descendants(n: CdpNode): CdpNode[] {
   const kids = [...(n.shadowRoots ?? []), ...(n.children ?? [])];
   return kids.flatMap((k) => [k, ...descendants(k)]);
@@ -119,7 +129,15 @@ export class LinkedInJobsPage {
             computedStyle.find((p) => p.name === "background-color")?.value ??
             "";
         }
+        const face = parts.find((n) => hasClass(n, "face"));
+        const { model } = (await cdp.send("DOM.getBoxModel", {
+          nodeId: chip.nodeId,
+        })) as { model: { width: number; height: number } };
         out.push({
+          height: model.height,
+          width: model.width,
+          clipped: parts.some(hasClipped),
+          title: face ? attr(face, "title") : "",
           kind: attr(chip, "data-kind"),
           status: status ? textOf(status) : "",
           details: details ? textOf(details) : "",
@@ -134,6 +152,13 @@ export class LinkedInJobsPage {
     } finally {
       await cdp.detach();
     }
+  }
+
+  /** Sets the width of the results list, so the cards (and their chips) get narrower or wider. */
+  async setListWidth(px: number | null): Promise<void> {
+    await this.container.evaluate((list, w) => {
+      (list as HTMLElement).style.width = w === null ? "" : `${w}px`;
+    }, px);
   }
 
   /** The CSS `order` of every card in the container, in DOM order. */

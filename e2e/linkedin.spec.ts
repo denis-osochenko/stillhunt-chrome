@@ -1,3 +1,4 @@
+import { must } from "../test/helpers/must";
 import { expect, test } from "./fixtures";
 
 test("the content script decorates a results page", async ({ linkedin }) => {
@@ -72,4 +73,57 @@ test("a coloured label tints the status part of its chip", async ({
     partsHidden: true,
     statusBackground: "rgb(217, 240, 224)",
   });
+});
+
+test("a long chip stays one line, fades at the edge and shows its full text on hover", async ({
+  linkedin,
+  worker,
+}) => {
+  await expect(linkedin.refreshButton).toBeVisible();
+  const row = {
+    company: "ALTEN",
+    title: "AI Tech Lead",
+    status: ["Applied"],
+    addedOn: "2026-11-01",
+  };
+  const tone = {
+    light: { bg: "#d9f0e0", ink: "#1d5a31", dot: "#2f8f4e" },
+    dark: { bg: "#1f3a29", ink: "#a8e6bd", dot: "#5fc27f" },
+  };
+  await expect
+    .poll(async () => {
+      await worker.set("session", "sh:page", {
+        rows: [row],
+        loadedAt: Date.now(),
+        freshMinutes: 720,
+        tones: { applied: tone },
+      });
+      return (await linkedin.chips()).map((c) => c.status);
+    })
+    .toContain("Applied");
+  const tracked = async () =>
+    must((await linkedin.chips()).find((c) => c.status === "Applied"));
+  const flagged = async () =>
+    must((await linkedin.chips()).find((c) => c.kind === "linkedin"));
+
+  await linkedin.setListWidth(null);
+  const wide = await tracked();
+  expect(wide).toMatchObject({ clipped: false, title: "" });
+  const oneLine = wide.height;
+
+  await linkedin.setListWidth(150);
+  await expect.poll(async () => (await tracked()).clipped).toBe(true);
+  const narrow = await tracked();
+  expect(narrow.height).toBe(oneLine);
+  expect(narrow.title).toBe("Applied · added 1 Nov");
+  expect(narrow.sentence).toBe("In tracker: Applied · added 1 Nov");
+  await expect.poll(async () => (await flagged()).clipped).toBe(true);
+  const quiet = await flagged();
+  expect(quiet.height).toBe(oneLine);
+  expect(quiet.title).toBe(quiet.status);
+
+  await linkedin.setListWidth(null);
+  await expect.poll(async () => (await tracked()).clipped).toBe(false);
+  expect((await tracked()).title).toBe("");
+  expect((await flagged()).title).toBe("");
 });
