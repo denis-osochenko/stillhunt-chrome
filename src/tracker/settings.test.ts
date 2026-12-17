@@ -74,7 +74,7 @@ describe("resolveFreshHours", () => {
     }
   });
   it("invalid values fall back to 12 and are reported", () => {
-    for (const v of ["0", "169", "12.0", "abc", "-3"]) {
+    for (const v of ["0", "169", "12.0", "abc", "-3", "+5", "1e2"]) {
       expect(resolveFreshHours({ settings: { freshHours: v } })).toEqual({
         hours: 12,
         invalid: v,

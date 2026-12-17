@@ -64,4 +64,18 @@ describe("drafts store", () => {
     });
     expect(await readDraft(1)).toBeNull();
   });
+
+  it("a malformed entry does not hide a valid one, and a write drops it", async () => {
+    await fakeBrowser.storage.local.set({
+      "sh:drafts": { "1": { title: "Role", updatedAt: 1 }, "2": draft(2) },
+    });
+    expect(await readDraft(1)).toBeNull();
+    expect(await readDraft(2)).toEqual(draft(2));
+    await writeDraft(3, draft(3));
+    const stored = (await fakeBrowser.storage.local.get("sh:drafts"))[
+      "sh:drafts"
+    ] as Record<string, Draft>;
+    expect(stored).toEqual({ "2": draft(2), "3": draft(3) });
+    expect(stored["1"]).toBeUndefined();
+  });
 });
