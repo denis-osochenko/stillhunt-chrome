@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 // @vitest-environment happy-dom
 import { fireEvent, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
@@ -74,5 +75,17 @@ describe("StatusModeSection", () => {
     expect(
       screen.getByRole("button", { name: /Switch to one status per job/ }),
     ).not.toBeNull();
+  });
+});
+
+describe("StatusModeSection styles", () => {
+  it("never resets the margin of its alert, so the History to Single warning keeps its gap below the choices", () => {
+    const source = readFileSync(
+      "src/ui/options/StatusModeSection.svelte",
+      "utf8",
+    );
+    const style = /<style>([\s\S]*?)<\/style>/.exec(source)?.[1] ?? "";
+    // A bare `p { margin: 0 }` is more specific than the global [role="alert"] rule and glues the warning to the choices.
+    expect(style).not.toMatch(/(^|\n)\s*p\s*{/);
   });
 });

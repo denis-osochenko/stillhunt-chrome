@@ -167,7 +167,8 @@
     font-size: var(--sh-text-md);
     font-weight: var(--sh-weight-bold);
   }
-  p {
+  /* Plain text only: the alert and status regions keep their own spacing from base.css. */
+  p:not([role]) {
     margin: 0;
   }
 </style>
