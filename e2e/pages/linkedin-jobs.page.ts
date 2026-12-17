@@ -1,9 +1,4 @@
-import type {
-  BrowserContext,
-  CDPSession,
-  Locator,
-  Page,
-} from "@playwright/test";
+import type { CDPSession, Locator, Page } from "@playwright/test";
 
 /** The search results URL; the fixture's network rule serves a local copy and aborts everything else. */
 export const SEARCH_URL = "https://www.linkedin.com/jobs/search/";
@@ -60,12 +55,28 @@ export class LinkedInJobsPage {
     return this.page.evaluate(() => document.body.innerText);
   }
 
-  /** Evaluates an expression in the extension's isolated content-script world. */
-  async isolatedWorldEval(
-    context: BrowserContext,
-    expression: string,
-  ): Promise<unknown> {
-    this.isolatedWorld ??= this.findIsolatedWorld(context);
+  /** Reads a storage area from the isolated content-script world; the tracker storage must not answer there. */
+  async isolatedStorageKeys(
+    area: "local" | "sync",
+  ): Promise<{ keys?: string[]; error?: string }> {
+    const value = (await this.isolatedWorldEval(
+      `chrome.storage.${area}.get(null).then(
+        (v) => ({ keys: Object.keys(v) }),
+        (e) => ({ error: String(e) }),
+      )`,
+    )) as { keys?: string[]; error?: string };
+    return value;
+  }
+
+  /** Reads storage.session from the isolated world; the content script's page copy stays readable. */
+  async isolatedSessionReadable(): Promise<string> {
+    return (await this.isolatedWorldEval(
+      `chrome.storage.session.get(null).then(() => "ok", (e) => String(e))`,
+    )) as string;
+  }
+
+  private async isolatedWorldEval(expression: string): Promise<unknown> {
+    this.isolatedWorld ??= this.findIsolatedWorld();
     const { cdp, contextId } = await this.isolatedWorld;
     const { result } = await cdp.send("Runtime.evaluate", {
       contextId,
@@ -76,10 +87,11 @@ export class LinkedInJobsPage {
     return result.value;
   }
 
-  private async findIsolatedWorld(
-    context: BrowserContext,
-  ): Promise<{ cdp: CDPSession; contextId: number }> {
-    const cdp = await context.newCDPSession(this.page);
+  private async findIsolatedWorld(): Promise<{
+    cdp: CDPSession;
+    contextId: number;
+  }> {
+    const cdp = await this.page.context().newCDPSession(this.page);
     const found = new Promise<number>((resolve) => {
       cdp.on("Runtime.executionContextCreated", ({ context: c }) => {
         if (
