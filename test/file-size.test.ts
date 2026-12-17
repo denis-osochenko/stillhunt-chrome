@@ -20,4 +20,15 @@ describe("source file size", () => {
       .filter((x) => x.n > MAX_LINES);
     expect(long).toEqual([]);
   });
+
+  it(`no site or picker page or stylesheet is longer than ${MAX_LINES} lines`, () => {
+    const long = [...trackedFiles("site"), ...trackedFiles("picker")]
+      .filter((f) => /\.(css|html)$/.test(f))
+      .map((f) => ({
+        f,
+        n: fs.readFileSync(path.join(root, f), "utf8").split("\n").length,
+      }))
+      .filter((x) => x.n > MAX_LINES);
+    expect(long).toEqual([]);
+  });
 });

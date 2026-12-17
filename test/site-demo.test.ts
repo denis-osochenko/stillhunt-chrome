@@ -6,7 +6,7 @@ import { toneFromColour } from "../src/tracker/tone";
 // The homepage demo panel is an illustration: its colours must be what the extension renders.
 const root = path.resolve(__dirname, "..");
 const read = (f: string) => fs.readFileSync(path.join(root, f), "utf8");
-const siteCss = read("site/site.css");
+const siteCss = read("site/home.css");
 const uiCss = read("src/core/ui.css");
 const styleCss = read("src/core/style.css");
 const norm = (v: string | undefined) =>

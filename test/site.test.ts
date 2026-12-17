@@ -90,6 +90,25 @@ describe("site pages", () => {
     expect(css).not.toMatch(/--brand-/);
   });
 
+  it("the homepage loads site.css before its own rules, so the hero layout wins", () => {
+    const links = [
+      ...read("index.html").matchAll(/<link rel="stylesheet" href="([^"]+)"/g),
+    ].map((m) => m[1]);
+    expect(links).toEqual(["home.css"]);
+    expect(read("home.css")).toMatch(
+      /^\/\*[^]*?\*\/\s*@import "\.\/site\.css";/,
+    );
+  });
+
+  it("the phone layout of the hero comes after its desktop rules, so it wins", () => {
+    const css = read("home.css");
+    const phone = css.lastIndexOf("@media (max-width: 719px)");
+    expect(phone).toBeGreaterThan(css.indexOf(".demo-layer {"));
+    const block = css.slice(phone);
+    for (const sel of [".top {", ".hero-copy {", ".demo-layer {"])
+      expect(block).toContain(sel);
+  });
+
   it("the homepage carries the not-affiliated line", () => {
     expect(text(read("index.html"))).toContain(
       "Stillhunt is an independent project. It is not affiliated with, endorsed by or sponsored by LinkedIn or Google.",
@@ -137,7 +156,7 @@ describe("site pages", () => {
   });
 
   it("no page has a script tag or an http(s) resource other than links", () => {
-    for (const file of ["index.html", "privacy.html", "site.css"]) {
+    for (const file of ["index.html", "privacy.html", "site.css", "home.css"]) {
       const content = read(file);
       expect(content, `${file}: no script tags`).not.toMatch(/<script/i);
       // Every http(s) URL must live inside an <a href="...">; strip anchors
