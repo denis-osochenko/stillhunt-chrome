@@ -31,6 +31,8 @@
       value: l.label,
       label: l.label,
       tone: toneFromColour(labelColour(labels, categories, l.label)),
+      // Listed under its category in the open list; a label without one stays ungrouped.
+      ...(l.category !== "" && { group: l.category }),
     })),
   ]);
   const fresh = $derived(resolveFreshHours(snapshot.schema));

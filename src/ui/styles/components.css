@@ -117,6 +117,19 @@ button.danger:hover:not(:disabled) {
   background: var(--tone-dot-dark, var(--sh-tone-quiet-dot));
 }
 
+/* The tone's field fill, ink and dot for the current theme, for an element that sets the tone vars (a select). */
+.sh-tone-set {
+  --sel-bg: var(--tone-bg-light, var(--sh-tone-quiet-bg));
+  --sel-ink: var(--tone-ink-light, var(--sh-tone-quiet-ink));
+  --sel-dot: var(--tone-dot-light, var(--sh-tone-quiet-dot));
+}
+
+:root[data-theme="dark"] .sh-tone-set {
+  --sel-bg: var(--tone-bg-dark, var(--sh-tone-quiet-bg));
+  --sel-ink: var(--tone-ink-dark, var(--sh-tone-quiet-ink));
+  --sel-dot: var(--tone-dot-dark, var(--sh-tone-quiet-dot));
+}
+
 /* Hidden from sight, still read by screen readers. */
 .sr-only {
   position: absolute;

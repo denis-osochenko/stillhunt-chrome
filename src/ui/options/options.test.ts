@@ -252,7 +252,9 @@ describe("LabelsSection", () => {
     renderSection(LabelsSection, { snapshot: snap(), rpc: vi.fn() });
     const select = screen.getByLabelText("Category") as HTMLSelectElement;
     const dot = () =>
-      document.querySelector<HTMLElement>('.add [data-testid="status-dot"]');
+      select.querySelector<HTMLElement>(
+        `option[value="${select.value}"] [data-testid="status-dot"]`,
+      );
     await fireEvent.change(select, { target: { value: "Offer" } });
     const seedOffer = must(SEED_CATEGORIES.find((c) => c.name === "Offer"));
     expect(dot()?.style.getPropertyValue("--tone-dot-light")).toBe(
