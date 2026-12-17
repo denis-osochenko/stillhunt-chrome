@@ -13,6 +13,7 @@ export const STORAGE_KEYS = {
   access: storageKey("access"), // storage.local: view-only or editable, per tracker
   version: storageKey("version"), // storage.local
   account: storageKey("account"), // storage.local: { id } of the Google account that signed in
+  theme: storageKey("theme"), // storage.sync: "light" or "dark", the extension pages' colour scheme
 } as const;
 
 export type StorageArea = "local" | "sync" | "session";

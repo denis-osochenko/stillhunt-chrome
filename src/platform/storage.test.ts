@@ -28,6 +28,7 @@ describe("platform storage", () => {
       access: "sh:access",
       version: "sh:version",
       account: "sh:account",
+      theme: "sh:theme",
     });
   });
 
