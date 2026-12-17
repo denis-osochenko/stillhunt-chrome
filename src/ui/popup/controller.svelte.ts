@@ -6,7 +6,7 @@ import { findRow, type NewRow } from "../../tracker/rows";
 import { canWrite } from "../access";
 import { currentLabel } from "../../tracker/status";
 import { describeError } from "../errors";
-import { statusColor } from "./status-color";
+import { statusTone, type StatusTone } from "./status-color";
 import { formatDate } from "./date";
 import type { PopupServices } from "./services";
 
@@ -23,7 +23,7 @@ export interface AddedRow {
   company: string;
   title: string;
   status: string;
-  color: string | null;
+  tone: StatusTone | null;
   /** Host of the link, "" without one. */
   host: string;
 }
@@ -221,7 +221,7 @@ export function createPopup(services: PopupServices) {
           company: row.company,
           title: row.title,
           status: row.status ?? "",
-          color: statusColor(snapshot?.schema?.labels ?? [], row.status ?? ""),
+          tone: statusTone(snapshot?.schema?.labels ?? [], row.status ?? ""),
           host: hostOf(row.link ?? ""),
         };
       };
@@ -298,9 +298,19 @@ export function createPopup(services: PopupServices) {
     openNotes: () => {
       notesOpen = true;
     },
-    /** Dot colour for a status label; null for none. */
-    statusColor: (label: string) =>
-      statusColor(snapshot?.schema?.labels ?? [], label),
+    /** Tone of a status label's dot and pill; null for none. */
+    statusTone: (label: string) =>
+      statusTone(snapshot?.schema?.labels ?? [], label),
+    /** The tracker row matching the form's Company and Title; null when there is none. */
+    get duplicateRow() {
+      if (!duplicate) return null;
+      const label = currentLabel(duplicate.status) ?? "";
+      return {
+        label,
+        tone: statusTone(snapshot?.schema?.labels ?? [], label),
+        added: duplicate.addedOn ? formatDate(duplicate.addedOn) : "",
+      };
+    },
     addAnother,
     get sheetName() {
       return snapshot?.source?.name ?? "";

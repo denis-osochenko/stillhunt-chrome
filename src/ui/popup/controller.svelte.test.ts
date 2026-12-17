@@ -283,6 +283,21 @@ describe("duplicate", () => {
     expect(services.rpc).not.toHaveBeenCalled();
   });
 
+  it("duplicateRow carries the row's label, tone and date; null without a match", async () => {
+    const { ctl } = setup({}, snap({ rows }));
+    await ctl.init();
+    expect(ctl.duplicateRow).toBeNull();
+    ctl.setField("company", "Acme");
+    ctl.setField("title", "Dev");
+    expect(ctl.duplicateRow).toEqual({
+      label: "Applied",
+      tone: "quiet",
+      added: "30 Oct",
+    });
+    ctl.setField("title", "Other");
+    expect(ctl.duplicateRow).toBeNull();
+  });
+
   it("omits missing label and date", async () => {
     const { ctl } = setup(
       {},
@@ -564,7 +579,7 @@ describe("confirmation and notes", () => {
     company: "Acme",
     title: "Dev",
     status: "Saved",
-    color: "#5E7D6E",
+    tone: "quiet",
     host: "jobs.test",
   };
   const fill = (ctl: { setField: (f: never, v: string) => void }) => {
