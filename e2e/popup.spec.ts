@@ -116,10 +116,12 @@ test("in a popup sized to its content, the open status list never covers the fie
     { label: "Offer", category: "Offer" },
     { label: "Rejected", category: "Closed" },
   ];
+  const schema = SEED.schema;
+  if (schema === null) throw new Error("the seed has a schema");
   await worker.seedTracker({
     ...SEED,
     schema: {
-      ...SEED.schema,
+      ...schema,
       labels,
       categories: [...new Set(labels.map((l) => l.category))].map((name) => ({
         name,
