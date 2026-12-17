@@ -1,0 +1,183 @@
+// @vitest-environment happy-dom
+import { fireEvent, screen, waitFor } from "@testing-library/svelte";
+import { describe, expect, it, vi } from "vitest";
+import type { TrackerSnapshot } from "../../service/snapshot";
+import { SEED_CATEGORIES } from "../../tracker/categories";
+import { SEED_LABELS } from "../../tracker/labels";
+import { renderSection } from "../../../test/helpers/services";
+import PreferencesSection from "./PreferencesSection.svelte";
+
+function snap(
+  settings?: { defaultStatus?: string; freshHours?: string },
+  over: Partial<TrackerSnapshot> = {},
+): TrackerSnapshot {
+  return {
+    backend: "google-sheets",
+    source: { name: "My tracker", id: "sheet1" },
+    schema: {
+      columns: {},
+      extraHeaders: [],
+      statusMode: "single",
+      labels: [...SEED_LABELS],
+      categories: [...SEED_CATEGORIES],
+      ...(settings ? { settings } : {}),
+    },
+    rows: [],
+    unknownLabels: [],
+    loadedAt: 1,
+    stale: false,
+    pendingWrites: 0,
+    readOnly: false,
+    ...over,
+  };
+}
+
+const done = { status: "done", result: null };
+const sel = (name: RegExp | string) =>
+  screen.getByRole("combobox", { name }) as HTMLSelectElement;
+const opts = (s: HTMLSelectElement) =>
+  Array.from(s.options).map((o) => [o.value, o.textContent]);
+
+describe("PreferencesSection", () => {
+  it("default status select lists labels and None; value is the resolved label", () => {
+    renderSection(PreferencesSection, {
+      snapshot: snap({ defaultStatus: "applied" }),
+      rpc: vi.fn(),
+    });
+    const s = sel(/Default status/);
+    expect(opts(s)[0]).toEqual(["", "None"]);
+    expect(opts(s).map((o) => o[0])).toContain("Applied");
+    expect(s.value).toBe("Applied");
+  });
+
+  it("no stored default selects Saved; empty selects None", () => {
+    const { unmount } = renderSection(PreferencesSection, {
+      snapshot: snap(),
+      rpc: vi.fn(),
+    });
+    expect(sel(/Default status/).value).toBe("Saved");
+    unmount();
+    renderSection(PreferencesSection, {
+      snapshot: snap({ defaultStatus: "" }),
+      rpc: vi.fn(),
+    });
+    expect(sel(/Default status/).value).toBe("");
+  });
+
+  it("an invalid stored status shows the note and selects None", () => {
+    renderSection(PreferencesSection, {
+      snapshot: snap({ defaultStatus: "Nope" }),
+      rpc: vi.fn(),
+    });
+    expect(
+      screen.getByText('"Nope" in the Settings tab is not a status label.'),
+    ).not.toBeNull();
+  });
+
+  it("fresh select has the presets; default is 12 hours", () => {
+    renderSection(PreferencesSection, { snapshot: snap(), rpc: vi.fn() });
+    const s = sel(/Fresh posts/);
+    expect(opts(s)).toEqual([
+      ["6", "6 hours"],
+      ["12", "12 hours"],
+      ["24", "24 hours"],
+      ["48", "48 hours"],
+      ["72", "72 hours"],
+      ["168", "7 days"],
+    ]);
+    expect(s.value).toBe("12");
+  });
+
+  it("a valid non-preset value is an extra option", () => {
+    renderSection(PreferencesSection, {
+      snapshot: snap({ freshHours: "30" }),
+      rpc: vi.fn(),
+    });
+    const s = sel(/Fresh posts/);
+    expect(opts(s)).toContainEqual(["30", "30 hours"]);
+    expect(s.value).toBe("30");
+  });
+
+  it("an invalid stored window shows the note and uses 12", () => {
+    renderSection(PreferencesSection, {
+      snapshot: snap({ freshHours: "abc" }),
+      rpc: vi.fn(),
+    });
+    expect(
+      screen.getByText(
+        '"abc" in the Settings tab is not a number of hours from 1 to 168; using 12.',
+      ),
+    ).not.toBeNull();
+    expect(sel(/Fresh posts/).value).toBe("12");
+  });
+
+  it("changing a select sends tracker.setSetting", async () => {
+    const rpc = vi.fn(async () => done);
+    renderSection(PreferencesSection, { snapshot: snap(), rpc });
+    fireEvent.change(sel(/Fresh posts/), { target: { value: "24" } });
+    expect(rpc).toHaveBeenCalledWith("tracker.setSetting", {
+      key: "freshHours",
+      value: "24",
+    });
+    await waitFor(() => expect(sel(/Fresh posts/).disabled).toBe(false));
+    fireEvent.change(sel(/Default status/), { target: { value: "" } });
+    expect(rpc).toHaveBeenCalledWith("tracker.setSetting", {
+      key: "defaultStatus",
+      value: "",
+    });
+  });
+
+  it("a failed write shows the reason and restores the value", async () => {
+    const rpc = vi.fn(async () => ({
+      status: "failed",
+      error: { code: "ReadOnly", message: "This spreadsheet is view-only." },
+    }));
+    renderSection(PreferencesSection, { snapshot: snap(), rpc });
+    fireEvent.change(sel(/Fresh posts/), { target: { value: "24" } });
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toContain(
+        "Could not save",
+      ),
+    );
+    expect(sel(/Fresh posts/).value).toBe("12");
+  });
+
+  it("a queued write says it will be saved later and keeps the value", async () => {
+    const rpc = vi.fn(async () => ({
+      status: "queued",
+      error: { code: "Network", message: "offline" },
+    }));
+    renderSection(PreferencesSection, { snapshot: snap(), rpc });
+    fireEvent.change(sel(/Fresh posts/), { target: { value: "24" } });
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toContain(
+        "will be saved when the tracker is reachable",
+      ),
+    );
+    expect(sel(/Fresh posts/).value).toBe("24");
+  });
+
+  it("read-only shows plain text and no selects", () => {
+    renderSection(PreferencesSection, {
+      snapshot: snap({ freshHours: "12" }, { readOnly: true }),
+      rpc: vi.fn(),
+    });
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(
+      screen.getByText("Default status for new jobs: Saved"),
+    ).not.toBeNull();
+    expect(
+      screen.getByText("Fresh posts on LinkedIn: 12 hours"),
+    ).not.toBeNull();
+  });
+
+  it("read-only shows None for an empty default", () => {
+    renderSection(PreferencesSection, {
+      snapshot: snap({ defaultStatus: "" }, { readOnly: true }),
+      rpc: vi.fn(),
+    });
+    expect(
+      screen.getByText("Default status for new jobs: None"),
+    ).not.toBeNull();
+  });
+});

@@ -28,6 +28,8 @@
 
   let busy = $state(false);
   let refreshing = $state(false);
+  let reconnecting = $state(false);
+  let stillReadOnly = $state(false);
   let confirmingDiscard = $state(false);
   // Errors of the buttons below; the snapshot's own error is shown when this is empty.
   let problem = $state("");
@@ -75,6 +77,21 @@
         problem = describeError(e).message;
     } finally {
       busy = false;
+    }
+  }
+
+  /** add-page HLD §8: re-checks access; the snapshot arrives by push, the result tells if it is still view-only. */
+  async function reconnect() {
+    if (reconnecting) return;
+    reconnecting = true;
+    stillReadOnly = false;
+    problem = "";
+    try {
+      stillReadOnly = (await rpc("tracker.reconnect", undefined)).readOnly;
+    } catch (e) {
+      problem = describeError(e).message;
+    } finally {
+      reconnecting = false;
     }
   }
 
@@ -130,11 +147,6 @@
           rel="noreferrer"><strong>{snapshot.source.name}</strong></a
         >{:else}<strong>{snapshot.source.name}</strong>{/if}{/if}
   </p>
-  {#if snapshot.readOnly}
-    <p class="muted">
-      View-only spreadsheet: {PRODUCT_NAME} can read it but can't colour or sort it.
-    </p>
-  {/if}
   {#if snapshot.source && summary}
     <p class="muted">{summary}</p>
   {/if}
@@ -169,12 +181,25 @@
   {/if}
   <p role="status">{statusText}</p>
   <p role="alert">{alertText}</p>
+  {#if snapshot.readOnly && snapshot.backend !== null}
+    <p role="alert">
+      “{snapshot.source?.name ?? ""}” is view-only. {PRODUCT_NAME} can't add jobs,
+      change settings, colour or sort it. Ask the owner for edit access, then
+      <strong>Reconnect</strong>, or <strong>Switch</strong> to another tracker.
+      {#if stillReadOnly}Still view-only.{/if}
+    </p>
+  {/if}
 
   <div class="actions">
     {#if authExpired}
       <button class="primary" disabled={busy} onclick={signIn}>Sign in</button>
     {:else}
       <button disabled={refreshing} onclick={refresh}>Refresh</button>
+      {#if snapshot.readOnly}
+        <button disabled={reconnecting || busy} onclick={reconnect}
+          >Reconnect</button
+        >
+      {/if}
       <button disabled={busy} onclick={onSwitch}>Switch</button>
     {/if}
     {#if snapshot.backend !== null}
