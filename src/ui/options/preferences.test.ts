@@ -72,6 +72,7 @@ describe("PreferencesSection", () => {
     expect(
       screen.getByText('"Nope" in the Settings tab is not a status label.'),
     ).not.toBeNull();
+    expect(sel(/Default status/).value).toBe("");
   });
 
   it("fresh select has the presets; default is 12 hours", () => {
@@ -179,5 +180,24 @@ describe("PreferencesSection", () => {
     expect(
       screen.getByText("Default status for new jobs: None"),
     ).not.toBeNull();
+  });
+
+  it("a pick follows later snapshots and does not outlive a tracker switch", async () => {
+    const rpc = vi.fn(async () => done);
+    const r = renderSection(PreferencesSection, { snapshot: snap(), rpc });
+    fireEvent.change(sel(/Fresh posts/), { target: { value: "24" } });
+    await waitFor(() => expect(sel(/Fresh posts/).disabled).toBe(false));
+    expect(sel(/Fresh posts/).value).toBe("24");
+    await r.rerender({
+      snapshot: snap({ freshHours: "48" }, { loadedAt: 2 }),
+    } as never);
+    expect(sel(/Fresh posts/).value).toBe("48");
+    await r.rerender({
+      snapshot: snap(undefined, {
+        loadedAt: 3,
+        source: { name: "Other", id: "sheet2" },
+      }),
+    } as never);
+    expect(sel(/Fresh posts/).value).toBe("12");
   });
 });

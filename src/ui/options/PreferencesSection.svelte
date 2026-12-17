@@ -32,6 +32,14 @@
   let picked = $state<Partial<Record<SettingKey, string>>>({});
   const statusValue = $derived(picked.defaultStatus ?? status.label ?? "");
   const freshValue = $derived(picked.freshHours ?? String(fresh.hours));
+  // add-page HLD §8: a new snapshot (refresh, push, another tracker) is the truth again.
+  $effect.pre(() => {
+    void snapshot.loadedAt;
+    void snapshot.source?.id;
+    void snapshot.schema?.settings?.defaultStatus;
+    void snapshot.schema?.settings?.freshHours;
+    picked = {};
+  });
   let busy = $state(false);
   let message = $state("");
 

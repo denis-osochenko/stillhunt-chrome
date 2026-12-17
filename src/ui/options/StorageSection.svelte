@@ -1,6 +1,7 @@
 <script lang="ts">
   import { PRODUCT_NAME } from "../../config";
   import { trackingSummary } from "./tracker-stats";
+  import { canWrite } from "../access";
   import { describeError } from "../errors";
   import { getServices } from "../services";
   import type { TrackerSnapshot } from "../../service/snapshot";
@@ -30,6 +31,13 @@
   let refreshing = $state(false);
   let reconnecting = $state(false);
   let stillReadOnly = $state(false);
+  // add-page HLD §8: one gate for the alert and the Reconnect button.
+  const viewOnly = $derived(snapshot.backend !== null && !canWrite(snapshot));
+  // A note about the last Reconnect belongs to that tracker only.
+  $effect(() => {
+    void snapshot.source?.id;
+    stillReadOnly = false;
+  });
   let confirmingDiscard = $state(false);
   // Errors of the buttons below; the snapshot's own error is shown when this is empty.
   let problem = $state("");
@@ -138,6 +146,14 @@
 
 <section>
   <h2>Storage</h2>
+  {#if viewOnly}
+    <p role="alert">
+      “{snapshot.source?.name ?? ""}” is view-only. {PRODUCT_NAME} can't add jobs,
+      change settings, colour or sort it. Ask the owner for edit access, then
+      <strong>Reconnect</strong>, or <strong>Switch</strong> to another tracker.
+      {#if stillReadOnly}Still view-only.{/if}
+    </p>
+  {/if}
   <p>
     <span
       >{snapshot.backend === "google-sheets" ? "Google Sheets" : "None"}</span
@@ -181,31 +197,23 @@
   {/if}
   <p role="status">{statusText}</p>
   <p role="alert">{alertText}</p>
-  {#if snapshot.readOnly && snapshot.backend !== null}
-    <p role="alert">
-      “{snapshot.source?.name ?? ""}” is view-only. {PRODUCT_NAME} can't add jobs,
-      change settings, colour or sort it. Ask the owner for edit access, then
-      <strong>Reconnect</strong>, or <strong>Switch</strong> to another tracker.
-      {#if stillReadOnly}Still view-only.{/if}
-    </p>
-  {/if}
 
   <div class="actions">
     {#if authExpired}
       <button class="primary" disabled={busy} onclick={signIn}>Sign in</button>
     {:else}
       <button disabled={refreshing} onclick={refresh}>Refresh</button>
-      {#if snapshot.readOnly}
+      {#if viewOnly}
         <button disabled={reconnecting || busy} onclick={reconnect}
           >Reconnect</button
         >
       {/if}
-      <button disabled={busy} onclick={onSwitch}>Switch</button>
+      <button disabled={busy || reconnecting} onclick={onSwitch}>Switch</button>
     {/if}
     {#if snapshot.backend !== null}
       <button
         class="danger"
-        disabled={busy}
+        disabled={busy || reconnecting}
         aria-describedby="disconnect-note"
         onclick={signOutAndDisconnect}>Sign out and disconnect</button
       >

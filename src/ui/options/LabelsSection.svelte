@@ -13,6 +13,7 @@
   let { snapshot }: Props = $props();
   const { rpc } = getServices();
 
+  // add-page HLD §8: no Add controls on a view-only tracker.
   const writable = $derived(canWrite(snapshot));
   const categories = $derived(snapshot.schema?.categories ?? []);
   const labels = $derived(snapshot.schema?.labels ?? []);

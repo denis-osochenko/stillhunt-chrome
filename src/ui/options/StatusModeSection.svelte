@@ -12,6 +12,7 @@
   let { snapshot }: Props = $props();
   const { rpc } = getServices();
 
+  // add-page HLD §8: write controls only when the tracker is writable.
   const writable = $derived(canWrite(snapshot));
   const mode = $derived(snapshot.schema?.statusMode ?? null);
   const chains = $derived(countChains(snapshot.rows));
@@ -106,11 +107,13 @@
       </label>
     </fieldset>
   {:else}
-    <p>
-      {mode === "history"
-        ? "History: several labels per job"
-        : "Single: one status per job"}
-    </p>
+    {#if mode !== null}
+      <p>
+        {mode === "history"
+          ? "History: several labels per job"
+          : "Single: one status per job"}
+      </p>
+    {/if}
   {/if}
   <p role="alert">{warning}</p>
   {#if confirming && writable}

@@ -412,6 +412,40 @@ describe("read-only tracker (add-page HLD §8)", () => {
     expect(screen.queryByText(/can't colour or sort it\.$/)).toBeNull();
   });
 
+  it("the alert comes right after the Storage heading", () => {
+    renderSection(StorageSection, { snapshot: ro(), onSwitch: () => {} });
+    const h = screen.getByRole("heading", { name: "Storage" });
+    expect(h.nextElementSibling?.textContent).toContain("is view-only");
+    expect(h.nextElementSibling?.getAttribute("role")).toBe("alert");
+  });
+
+  it("status mode shows nothing for an unknown mode", () => {
+    renderSection(StatusModeSection, {
+      snapshot: snap({ readOnly: true, schema: null }),
+      rpc: vi.fn(),
+    });
+    expect(screen.queryByText(/one status per job/)).toBeNull();
+  });
+
+  it("Switch and Sign out are disabled while Reconnect runs", async () => {
+    const rpc = vi.fn(() => new Promise<TrackerSnapshot>(() => {}));
+    renderSection(StorageSection, { snapshot: ro(), onSwitch: () => {}, rpc });
+    click("Reconnect");
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "Switch" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(true),
+    );
+    expect(
+      (
+        screen.getByRole("button", {
+          name: /Sign out and disconnect/,
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+  });
+
   it("an editable sheet shows no alert and no Reconnect", () => {
     renderSection(StorageSection, { snapshot: snap(), onSwitch: () => {} });
     expect(screen.queryByText(/is view-only/)).toBeNull();
