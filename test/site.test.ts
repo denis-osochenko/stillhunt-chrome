@@ -59,6 +59,37 @@ describe("site pages", () => {
     expect(t).not.toContain("LinkedIn job cards receive");
   });
 
+  it("the privacy policy says the content script also receives the category colours", () => {
+    expect(text(read("privacy.html"))).toContain(
+      "The content script also receives the colours of your status categories",
+    );
+  });
+
+  it("the privacy policy carries the effective date in the bar and links home", () => {
+    const html = read("privacy.html");
+    expect(html).toMatch(/<h1>Privacy policy<\/h1>\s*<p>Effective date: /);
+    expect(html).toContain('<a href="index.html">Stillhunt homepage</a>');
+    expect(html).not.toMatch(/class="footer">\s*Effective/);
+  });
+
+  it("the homepage describes the chip and keeps the support note", () => {
+    const t = text(read("index.html"));
+    expect(t).toContain(
+      "Labels each dimmed card with a chip: your status in the colour you gave its category in the sheet, and when you added it.",
+    );
+    expect(t).toContain(
+      "Source-available. LinkedIn is the only site supported so far; more job sites are planned.",
+    );
+    expect(t).not.toContain("reason");
+  });
+
+  it("the site stylesheet imports the extension's tokens and font and has no palette of its own", () => {
+    const css = read("site.css");
+    expect(css).toContain('@import "../src/ui/styles/fonts.css";');
+    expect(css).toContain('@import "../src/ui/styles/tokens.css";');
+    expect(css).not.toMatch(/--brand-/);
+  });
+
   it("the homepage carries the not-affiliated line", () => {
     expect(text(read("index.html"))).toContain(
       "Stillhunt is an independent project. It is not affiliated with, endorsed by or sponsored by LinkedIn or Google.",
