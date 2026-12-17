@@ -142,6 +142,8 @@ Shared by sheet rows, LinkedIn cards and the dashboard (PRD §5, §9). The hex v
 
 In the extension UI the colour of a status comes only from the sheet: the colour of the label's category on the Categories tab. `src/tracker/tone.ts` turns that colour into a pill ground, an ink and a dot for each theme, nudged until the ink reads at AA (4.5:1) and the dot at 2.5:1 on the ground. The popup and settings show it as a dot (status select, category heading) or a pill (status lists). A label whose category has no colour, no category, or no entry in the sheet shows the neutral pill (`--sh-tone-quiet-*`). No colour is chosen by category name.
 
+**LinkedIn badges.** The badge on a LinkedIn job card is one rounded chip in two parts. The left part is a dot and the status in semibold on the category's tinted ground; the right part is plain text for the details. A same-company badge shows a hollow ring and an outline instead of a filled ground. Everything the extension adds stays inside this one chip. The tint is the same tone as the popup and settings use; a label without a colour, and LinkedIn's own marks, use a neutral grey-green.
+
 ### Icon
 
 Concept: **a still pond seen from above**, drawn as a rounded square in `brand-ink` with two thin `brand-paper` concentric ripples, slightly off-center, and a `brand-dawn` dot where the ripple starts. The dot reads as "something new just appeared", and the ripples as calm attention.
