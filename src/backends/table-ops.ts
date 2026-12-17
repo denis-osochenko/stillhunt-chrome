@@ -21,6 +21,12 @@ import {
   type TrackerTables,
 } from "../tracker/parse";
 import { resolveRow, rowToCells, type NewRow } from "../tracker/rows";
+import {
+  isValidFreshHours,
+  SEED_SETTINGS,
+  SETTING_KEYS,
+  type SettingKey,
+} from "../tracker/settings";
 import { sortOrder } from "../tracker/sort";
 import { setStatusTransition } from "../tracker/status";
 import { settingsTable, statusesTable } from "../tracker/tabs";
@@ -113,14 +119,17 @@ function currentValue(
   return text(cell);
 }
 
+/** A new tracker's Settings tab (add-page HLD §6). */
+const seededSettings = (): Cell[][] =>
+  settingsTable({ statusMode: "single", ...SEED_SETTINGS });
+
 function upsertSetting(
   settings: Cell[][],
   key: string,
   value: string,
 ): Cell[][] {
   if (isBlankTable(settings)) {
-    const t: Cell[][] = settingsTable({ statusMode: "single" });
-    return upsertSetting(t, key, value);
+    return upsertSetting(seededSettings(), key, value);
   }
   const out = settings.map((r) => [...r]);
   const row = out.find((r) => fold(r[0]) === fold(key));
@@ -138,11 +147,9 @@ export function insertRow(
   fields: NewRow,
   today: LocalDate,
 ): { doc: TrackerDocument; ref: RowRef; fields: NewRow } {
-  if (fields.company.trim() === "" || fields.title.trim() === "") {
-    throw new TrackerError(
-      "SchemaInvalid",
-      "Company and Title cannot be empty.",
-    );
+  // add-page HLD §6: an empty Title is a company-only row.
+  if (fields.company.trim() === "") {
+    throw new TrackerError("SchemaInvalid", "Company cannot be empty.");
   }
   const { schema, rows } = parseDocument(doc);
   const key = rowKey(fields.company, fields.title);
@@ -301,7 +308,7 @@ export function ensureSchema(doc: TrackerDocument): TrackerDocument {
   if (isBlankTable(next.tables.categories))
     next.tables.categories = categoriesTable(SEED_CATEGORIES);
   if (isBlankTable(next.tables.settings))
-    next.tables.settings = settingsTable({ statusMode: "single" });
+    next.tables.settings = seededSettings();
   return next;
 }
 
@@ -355,6 +362,36 @@ export function setStatusMode(
     next.tables.settings,
     "Status mode",
     mode === "history" ? "History" : "Single",
+  );
+  return next;
+}
+
+/** add-page HLD §6: one validated Settings row. */
+export function setSetting(
+  doc: TrackerDocument,
+  key: SettingKey,
+  value: string,
+): TrackerDocument {
+  let stored = value.trim();
+  if (key === "defaultStatus" && stored !== "") {
+    const match = findLabel(stored, parseDocument(doc).schema.labels);
+    if (match === undefined)
+      throw new TrackerError(
+        "SchemaInvalid",
+        `"${stored}" is not a known status.`,
+      );
+    stored = match.label;
+  } else if (key === "freshHours" && !isValidFreshHours(stored)) {
+    throw new TrackerError(
+      "SchemaInvalid",
+      "The fresh posts window must be a whole number of hours from 1 to 168.",
+    );
+  }
+  const next = structuredClone(doc);
+  next.tables.settings = upsertSetting(
+    next.tables.settings,
+    SETTING_KEYS[key],
+    stored,
   );
   return next;
 }

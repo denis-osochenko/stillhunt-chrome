@@ -73,6 +73,12 @@ describe("new error codes", () => {
   ])("toErrorInfo keeps each new code: %s", (code) => {
     expect(toErrorInfo({ code, message: "m" })).toEqual({ code, message: "m" });
   });
+  it("ReadOnly is a known code and not retryable", () => {
+    expect(toErrorInfo({ code: "ReadOnly", message: "m" }).code).toBe(
+      "ReadOnly",
+    );
+    expect(RETRYABLE.has("ReadOnly")).toBe(false);
+  });
   it("Locked is gone", () => {
     expect(toErrorInfo({ code: "Locked", message: "m" }).code).toBe("Unknown");
   });

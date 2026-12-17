@@ -2,6 +2,7 @@ import { formattingVersion, headerWidth } from "../../tracker/colors";
 import { mapHeader } from "../../tracker/columns";
 import { localDateToSerial, todayLocal } from "../../tracker/dates";
 import type { Cell } from "../../tracker/parse";
+import type { SettingKey } from "../../tracker/settings";
 import { rowToCells, type NewRow } from "../../tracker/rows";
 import { parseSettings } from "../../tracker/tabs";
 import type {
@@ -322,6 +323,19 @@ export class SheetsBackend implements TrackerBackend {
     const state = await this.session.read();
     const next = ops.addLabels(state.doc, defs);
     const side = sideTabRequests(state, "statuses", next.tables.statuses);
+    await this.session.batchUpdate(side.requests, side.added);
+  }
+
+  setSetting(key: SettingKey, value: string): Promise<void> {
+    return this.session.retryStale(() => this.setSettingOnce(key, value));
+  }
+
+  /** add-page HLD §6: only the Settings cells change; no sort, no formatting. */
+  private async setSettingOnce(key: SettingKey, value: string): Promise<void> {
+    let state = await this.session.read();
+    const next = ops.setSetting(state.doc, key, value); // SchemaInvalid
+    const side = sideTabRequests(state, "settings", next.tables.settings);
+    state = withAdded(state, side);
     await this.session.batchUpdate(side.requests, side.added);
   }
 }

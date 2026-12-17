@@ -876,6 +876,41 @@ describe("recreated tabs get the header style and the Category dropdown", () => 
   });
 });
 
+describe("setSetting (add-page HLD §6)", () => {
+  it("sends only Settings cells: no sort, no formatting requests", async () => {
+    const { api, backend } = setup({
+      ...seedTables(),
+      categories: categoriesNamesTable(),
+    });
+    await backend.load();
+    const before = api.calls.length;
+    await backend.setSetting("freshHours", "24");
+    const requests = api.calls
+      .slice(before)
+      .filter((c) => c.path.endsWith(":batchUpdate"))
+      .flatMap((c) => (c.body as { requests: object[] }).requests);
+    expect(requests.length).toBeGreaterThan(0);
+    for (const r of requests) {
+      expect(Object.keys(r)).toEqual(["updateCells"]);
+    }
+    expect(settingAt(api.tables(), "Fresh posts window (hours)")).toBe("24");
+  });
+});
+
+describe("createSheetsTracker seeds", () => {
+  it("writes the default status and fresh window rows", async () => {
+    const api = createFakeSheetsApi({ main: [] });
+    const { client } = clientFor(api.fetch);
+    const res = await createSheetsTracker(client, {
+      title: "J",
+      statusMode: "single",
+    });
+    const t = api.tables(res.spreadsheetId);
+    expect(settingAt(t, "Default status")).toBe("Saved");
+    expect(settingAt(t, "Fresh posts window (hours)")).toBe("12");
+  });
+});
+
 describe("createSheetsTracker", () => {
   it.each(["single", "history"] as const)(
     "%s: three tabs, header row, Status mode setting",

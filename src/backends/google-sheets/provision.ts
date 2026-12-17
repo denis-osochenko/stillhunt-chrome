@@ -1,5 +1,6 @@
 import { SEED_LABELS } from "../../tracker/labels";
 import { STANDARD_COLUMNS } from "../../tracker/columns";
+import { SEED_SETTINGS } from "../../tracker/settings";
 import { settingsTable } from "../../tracker/tabs";
 import type { StatusMode } from "../../tracker/types";
 import type { SheetsClient } from "./client";
@@ -40,7 +41,7 @@ export async function createSheetsTracker(
     createSpreadsheetBody(
       opts.title,
       SEED_LABELS,
-      settingsTable({ statusMode: opts.statusMode }),
+      settingsTable({ statusMode: opts.statusMode, ...SEED_SETTINGS }),
     ),
   );
   const sheets = res.sheets ?? [];
