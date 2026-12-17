@@ -60,17 +60,13 @@ export class PopupPage extends ExtensionPage {
     return this.page.getByText("No tracker is set up yet.");
   }
   /**
-   * The rendered height of each field and button of the add form, by name. The Link input sits in a
-   * bordered box, so the box is what the user sees and what is measured.
+   * The rendered height of each boxed control of the add form, by name. The band's Company, Title and
+   * Link are lines without a box: see `bandEdges`.
    */
   async formControlHeights(): Promise<Record<string, number>> {
     const boxes: Record<string, Locator> = {
-      Company: this.company,
-      Title: this.title,
-      Link: this.link.locator(".."),
       Status: this.status,
       Salary: this.salary,
-      "Add a note": this.page.getByRole("button", { name: "Add a note" }),
       Clear: this.page.getByRole("button", { name: "Clear" }),
       "Add to tracker": this.addButton,
     };
@@ -79,5 +75,26 @@ export class PopupPage extends ExtensionPage {
       heights[name] = (await box.boundingBox())?.height ?? 0;
     }
     return heights;
+  }
+
+  /** The left and right x edge of each band line (the line's own box, not its text). */
+  async bandEdges(): Promise<Record<string, { left: number; right: number }>> {
+    const lines: Record<string, Locator> = {
+      Company: this.company,
+      Title: this.title,
+      Link: this.link,
+    };
+    const edges: Record<string, { left: number; right: number }> = {};
+    for (const [name, input] of Object.entries(lines)) {
+      const line = input.locator(
+        "xpath=ancestor::div[contains(@class,'line')]",
+      );
+      const box = await line.boundingBox();
+      edges[name] = {
+        left: box?.x ?? -1,
+        right: (box?.x ?? 0) + (box?.width ?? 0),
+      };
+    }
+    return edges;
   }
 }

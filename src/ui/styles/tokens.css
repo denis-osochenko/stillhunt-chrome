@@ -61,6 +61,7 @@
     sans-serif;
   /* Display: the website's hero heading. */
   --sh-text-display: 40px;
+  --sh-text-headline: 22px;
   --sh-text-xl: 28px;
   --sh-text-lg: 18px;
   --sh-text-md: 15px;

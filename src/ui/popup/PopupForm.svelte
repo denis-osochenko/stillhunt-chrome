@@ -1,4 +1,4 @@
-<!-- add-page HLD §5: the add form: body (scrolls) and a fixed footer. -->
+<!-- add-page HLD §5: the add form: job band, body (scrolls) and a fixed footer. -->
 <script lang="ts">
   import { tick } from "svelte";
   import Notice from "../kit/Notice.svelte";
@@ -31,11 +31,12 @@
     notes?.focus();
   };
   const statusOptions = $derived([
-    { value: "", label: "", tone: null },
+    { value: "", label: "No status", tone: null },
     ...ctl.labels.map((l) => ({
       value: l,
       label: l,
       tone: ctl.statusTone(l),
+      group: ctl.statusGroup(l),
     })),
   ]);
   const duplicate = $derived(ctl.status.kind === "duplicate");
@@ -49,15 +50,14 @@
     void ctl.submit();
   }}
 >
-  <div class="body">
-    <div class="field">
-      <div class="label-row">
-        <label for="pf-company">Company</label>
-        <span class="caption">Required</span>
-      </div>
+  <!-- The job is the headline: three lines in the brand band, under the header. -->
+  <div class="band">
+    <div class="line company-line">
+      <label for="pf-company" class="sr-only">Company</label>
       <input
         id="pf-company"
         class="company"
+        placeholder="Company"
         bind:this={company}
         value={ctl.form.company}
         oninput={input("company")}
@@ -66,19 +66,38 @@
         aria-required="true"
         maxlength="200"
       />
+      <span class="caption" aria-hidden="true">Required</span>
     </div>
-    <div class="field">
-      <label for="pf-title">Title</label>
+    <div class="line">
+      <label for="pf-title" class="sr-only">Title</label>
       <input
         id="pf-title"
-        placeholder="Role, as the posting names it"
+        class="title"
+        placeholder="Job title, as the posting names it"
         value={ctl.form.title}
         oninput={input("title")}
         onkeydown={onEnter}
         maxlength="200"
       />
     </div>
+    <div class="line link-line">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+        <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+      </svg>
+      <label for="pf-link" class="sr-only">Link</label>
+      <input
+        id="pf-link"
+        class="link-input"
+        value={ctl.form.link}
+        oninput={input("link")}
+        onkeydown={onEnter}
+        maxlength="2000"
+      />
+    </div>
+  </div>
 
+  <div class="body">
     <!-- Not a live region: the popup's single one announces the outcome. -->
     {#if duplicate}
       <Notice title="Already in your tracker">
@@ -103,67 +122,49 @@
       </Notice>
     {/if}
 
-    <div class="rest">
+    <div class="pair">
       <div class="field">
-        <label for="pf-link">Link</label>
-        <span class="box">
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
-            <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
-          </svg>
-          <input
-            id="pf-link"
-            value={ctl.form.link}
-            oninput={input("link")}
-            onkeydown={onEnter}
-            maxlength="2000"
-          />
-        </span>
+        <StatusSelect
+          id="pf-status"
+          label="Status"
+          value={ctl.form.status}
+          options={statusOptions}
+          tinted
+          onchange={(v) => ctl.setField("status", v)}
+        />
       </div>
-
-      <div class="pair">
-        <div class="field">
-          <StatusSelect
-            id="pf-status"
-            label="Status"
-            value={ctl.form.status}
-            options={statusOptions}
-            onchange={(v) => ctl.setField("status", v)}
-          />
-        </div>
-        <div class="field">
-          <label for="pf-salary">Salary</label>
-          <input
-            id="pf-salary"
-            placeholder="e.g. 90–110k"
-            value={ctl.form.salary}
-            oninput={input("salary")}
-            onkeydown={onEnter}
-            maxlength="200"
-          />
-        </div>
+      <div class="field">
+        <label for="pf-salary">Salary</label>
+        <input
+          id="pf-salary"
+          placeholder="e.g. 90–110k"
+          value={ctl.form.salary}
+          oninput={input("salary")}
+          onkeydown={onEnter}
+          maxlength="200"
+        />
       </div>
-
-      {#if ctl.notesOpen}
-        <div class="field">
-          <label for="pf-notes">Notes</label>
-          <textarea
-            id="pf-notes"
-            bind:this={notes}
-            rows="3"
-            value={ctl.form.notes}
-            oninput={input("notes")}
-            maxlength="5000"></textarea>
-        </div>
-      {:else}
-        <button type="button" class="quiet add-note" onclick={openNotes}>
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          Add a note
-        </button>
-      {/if}
     </div>
+
+    {#if ctl.notesOpen}
+      <div class="field">
+        <label for="pf-notes">Notes</label>
+        <textarea
+          id="pf-notes"
+          bind:this={notes}
+          rows="3"
+          value={ctl.form.notes}
+          oninput={input("notes")}
+          maxlength="5000"></textarea>
+      </div>
+    {:else}
+      <button type="button" class="quiet add-note" onclick={openNotes}>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+        Add a note
+      </button>
+    {/if}
   </div>
 
   <!-- Above the footer, outside the scrolling body, so it is always in view; after the fields in tab order. -->
@@ -193,18 +194,90 @@
     display: flex;
     flex-direction: column;
   }
+  /* The brand band: the lines are inputs without a box, so only a bottom rule marks each. */
+  .band {
+    display: flex;
+    flex-direction: column;
+    padding: 0 var(--sh-space-4) var(--sh-space-4);
+    background: var(--sh-bar);
+  }
+  .line {
+    display: flex;
+    align-items: center;
+    gap: var(--sh-space-2);
+    border-bottom: 1px solid var(--sh-bar-line);
+  }
+  .line input,
+  .line input:focus-visible {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    min-height: 0;
+    padding: var(--sh-space-2) 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    outline: none;
+    text-overflow: ellipsis;
+  }
+  .line input::placeholder {
+    color: var(--sh-bar-muted);
+  }
+  /* The rule is the focus indicator: no box ring. */
+  /* 2px rule without moving the lines below: 1px border plus a 1px shadow. */
+  .line:focus-within {
+    border-bottom-color: var(--sh-bar-text);
+    box-shadow: 0 1px 0 var(--sh-bar-text);
+  }
+  /* Company's rule is 2px while empty (the required cue), focused or invalid. */
+  .company-line:has(input:placeholder-shown) {
+    border-bottom-color: var(--sh-bar-muted);
+    box-shadow: 0 1px 0 var(--sh-bar-muted);
+  }
+  .company-line:focus-within {
+    border-bottom-color: var(--sh-bar-text);
+    box-shadow: 0 1px 0 var(--sh-bar-text);
+  }
+  .company-line:has(:global(input[aria-invalid="true"])) {
+    border-bottom-color: var(--sh-dawn);
+    box-shadow: 0 1px 0 var(--sh-dawn);
+  }
+  input.company {
+    min-height: var(--sh-control);
+    font-size: var(--sh-text-headline);
+    font-weight: var(--sh-weight-bold);
+    color: var(--sh-bar-text);
+  }
+  input.title {
+    font-size: var(--sh-text-md);
+    color: var(--sh-bar-muted);
+  }
+  input.link-input {
+    font-size: var(--sh-text-sm);
+    color: var(--sh-bar-icon);
+  }
+  .band .caption {
+    flex: none;
+    font-size: var(--sh-text-xs);
+    color: var(--sh-bar-muted);
+  }
+  .link-line svg {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: var(--sh-bar-icon);
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
   .body {
     flex: 1;
     display: flex;
     flex-direction: column;
     gap: var(--sh-space-4);
-    padding: var(--sh-space-5) var(--sh-space-4) var(--sh-space-4);
+    padding: var(--sh-space-4) var(--sh-space-4) var(--sh-space-3);
     overflow: auto;
-  }
-  .rest {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sh-space-4);
   }
   .field {
     display: flex;
@@ -212,67 +285,21 @@
     gap: var(--sh-space-2);
     min-width: 0;
   }
-  label {
+  label:not(.sr-only) {
     font-size: var(--sh-text-xs);
     font-weight: var(--sh-weight-semibold);
     color: var(--sh-label);
-  }
-  .label-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
   }
   .caption {
     font-size: var(--sh-text-xs);
     color: var(--sh-muted);
   }
-  input {
+  .field input {
     width: 100%;
-  }
-  /* The same box as every other field; only its type marks it as the one that names the job. */
-  input.company {
-    font-size: var(--sh-text-lg);
-    font-weight: var(--sh-weight-semibold);
-  }
-  /* The Link box carries the focus of the input inside it. */
-  .box {
-    display: flex;
-    align-items: center;
-    gap: var(--sh-space-2);
-    min-height: var(--sh-control);
-    padding: 0 var(--sh-space-3);
-    border: 1px solid var(--sh-field-line);
-    border-radius: var(--sh-radius);
-    background: var(--sh-field);
-  }
-  .box:focus-within {
-    border-color: var(--sh-focus);
-    box-shadow: var(--sh-focus-ring);
-  }
-  .box svg {
-    flex: none;
-    width: 16px;
-    height: 16px;
-    fill: none;
-    stroke: var(--sh-muted);
-    stroke-width: 2;
-    stroke-linecap: round;
-  }
-  .box input,
-  .box input:focus-visible {
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
-    text-overflow: ellipsis;
   }
   .pair {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
     gap: var(--sh-space-3);
   }
   textarea {

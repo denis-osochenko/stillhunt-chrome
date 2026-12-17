@@ -97,6 +97,11 @@ export function createPopup(services: PopupServices) {
       ),
     );
   const labels = $derived((snapshot?.schema?.labels ?? []).map((l) => l.label));
+  // The sheet category a status label is listed under; none for an uncategorised label.
+  const groupOf = (label: string): string | undefined => {
+    const c = snapshot?.schema?.labels.find((l) => l.label === label)?.category;
+    return c === undefined || c === "" ? undefined : c;
+  };
   const defaultStatus = () =>
     resolveDefaultStatus(snapshot?.schema ?? null).label ?? "";
 
@@ -309,6 +314,8 @@ export function createPopup(services: PopupServices) {
     },
     /** Tone of a status label's dot and pill, from its category's sheet colour; null is neutral. */
     statusTone: toneOf,
+    /** The sheet category a status label belongs to (its group in the status list); undefined when it has none. */
+    statusGroup: groupOf,
     /** The tracker row matching the form's Company and Title; null when there is none. */
     get duplicateRow() {
       if (!duplicate) return null;
