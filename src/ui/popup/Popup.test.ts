@@ -688,16 +688,26 @@ describe("Popup styles", () => {
   });
 });
 
-describe("footer quiet action (Clear, Add one more)", () => {
+describe("popup footer", () => {
   const css = readFileSync("src/ui/popup/popup.css", "utf8");
-  const rule = /\.pp-footer \.quiet\s*{([^}]*)}/.exec(css)?.[1] ?? "";
+  const rule = /\.pp-footer button\s*{([^}]*)}/.exec(css)?.[1] ?? "";
 
-  it("sits inside the footer padding, so its hover box lines up with the fields", () => {
-    expect(rule).not.toMatch(/margin-left:\s*calc\(.*-1\)/);
-    expect(rule).not.toMatch(/margin-left:\s*-/);
-  });
-
-  it("is as tall as the main action beside it", () => {
+  it("gives both buttons the same height, type size and side padding", () => {
     expect(rule).toMatch(/min-height:\s*var\(--sh-control-lg\)/);
+    expect(rule).toMatch(/padding:\s*0 var\(--sh-space-5\)/);
+    expect(rule).toMatch(/font-size:\s*var\(--sh-text-md\)/);
+    expect(css).not.toMatch(/\.pp-footer \.(quiet|primary)\s*{/);
+    expect(css).not.toMatch(/margin-left:\s*calc\(.*-1\)/);
   });
+
+  it.each(["PopupForm.svelte", "AddedView.svelte"])(
+    "%s: the secondary action is an outlined button, not a quiet text button",
+    (file) => {
+      const src = readFileSync(`src/ui/popup/${file}`, "utf8");
+      const footer =
+        /<footer class="pp-footer">([\s\S]*?)<\/footer>/.exec(src)?.[1] ?? "";
+      expect(footer).toContain("<button");
+      expect(footer).not.toMatch(/class="quiet"/);
+    },
+  );
 });

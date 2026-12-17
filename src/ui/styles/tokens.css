@@ -29,6 +29,8 @@
   --sh-primary-text: #f6f4ef;
   --sh-disabled-bg: #dce3df;
   --sh-disabled-text: #6a7e74;
+  /* A disabled button keeps its shape and colours and fades to this. */
+  --sh-disabled-opacity: 0.45;
   --sh-focus: #1f3a34;
   --sh-focus-halo: rgb(94 125 110 / 28%);
   --sh-focus-ring: 0 0 0 3px var(--sh-focus-halo);

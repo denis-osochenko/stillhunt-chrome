@@ -177,11 +177,8 @@
   {/if}
 
   <footer class="pp-footer">
-    <button
-      type="button"
-      class="quiet"
-      disabled={adding}
-      onclick={() => ctl.clear()}>Clear</button
+    <button type="button" disabled={adding} onclick={() => ctl.clear()}
+      >Clear</button
     >
     <button type="submit" class="primary" disabled={!ctl.canSubmit}
       >{adding ? "Adding…" : "Add to tracker"}</button

@@ -35,22 +35,29 @@ describe("status colours", () => {
   });
 });
 
-describe("disabled quiet button", () => {
-  const css = readFileSync("src/ui/styles/components.css", "utf8").replace(
-    /\/\*[\s\S]*?\*\//g,
-    "",
-  );
-  const rule = (sel: string) =>
-    [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)]
-      .filter((m) => m[1]?.split(",").some((s) => s.trim() === sel))
-      .map((m) => m[2] ?? "")
-      .join("\n");
+describe("disabled buttons", () => {
+  const strip = (f: string) =>
+    readFileSync(`src/ui/styles/${f}`, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = (css: string) =>
+    [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => ({
+      sel: (m[1] ?? "").trim(),
+      body: m[2] ?? "",
+    }));
+  const base = rules(strip("base.css"));
+  const components = rules(strip("components.css"));
 
-  it("stays transparent with no box, only its text dims", () => {
-    const r = rule("button.quiet:disabled");
-    expect(r).toMatch(/background:\s*transparent/);
-    expect(r).toMatch(/border-color:\s*transparent/);
-    expect(r).toMatch(/color:\s*var\(--sh-disabled-text\)/);
-    expect(r).not.toMatch(/var\(--sh-disabled-bg\)/);
+  it("keep their own shape and colours and only fade", () => {
+    const r = base.find((x) => x.sel === "button:disabled")?.body ?? "";
+    expect(r).toMatch(/opacity:\s*var\(--sh-disabled-opacity\)/);
+    expect(r).not.toMatch(/background|border-color|color:/);
+  });
+
+  it("are never repainted by a variant (primary, quiet, danger)", () => {
+    const repaint = components.filter(
+      (x) =>
+        /button[^,]*(?<!not\():disabled/.test(x.sel) &&
+        /background|border-color|color:/.test(x.body),
+    );
+    expect(repaint.map((x) => x.sel)).toEqual([]);
   });
 });

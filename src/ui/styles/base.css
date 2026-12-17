@@ -98,10 +98,9 @@ button:hover:not(:disabled) {
   background: var(--sh-hover);
 }
 
+/* Disabled keeps the button's own shape and colours, faded: it reads as "not now", never as a different control. */
 button:disabled {
-  background: var(--sh-disabled-bg);
-  border-color: var(--sh-disabled-bg);
-  color: var(--sh-disabled-text);
+  opacity: var(--sh-disabled-opacity);
   cursor: default;
 }
 

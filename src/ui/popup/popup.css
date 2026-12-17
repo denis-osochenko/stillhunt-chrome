@@ -20,13 +20,8 @@
   margin-left: 0;
 }
 
-/* The quiet action's box lines up with the fields above, its text with the text inside them; as tall as the main action. */
-.pp-footer .quiet {
-  min-height: var(--sh-control-lg);
-  padding: 0 var(--sh-space-3);
-}
-
-.pp-footer .primary {
+/* Two mirrored buttons: same height, type and insets; only their fill tells main from secondary. */
+.pp-footer button {
   min-height: var(--sh-control-lg);
   padding: 0 var(--sh-space-5);
   font-size: var(--sh-text-md);

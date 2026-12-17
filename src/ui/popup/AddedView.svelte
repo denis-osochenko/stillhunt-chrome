@@ -41,9 +41,7 @@
   </div>
 
   <footer class="pp-footer">
-    <button type="button" class="quiet" onclick={() => ctl.addAnother()}
-      >Add another</button
-    >
+    <button type="button" onclick={() => ctl.addAnother()}>Add another</button>
     {#if ctl.sheetName !== ""}
       <button type="button" class="primary" onclick={() => void ctl.openSheet()}
         >Open sheet</button
