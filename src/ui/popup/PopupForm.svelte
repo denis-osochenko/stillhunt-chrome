@@ -226,15 +226,11 @@
     font-size: var(--sh-text-xs);
     color: var(--sh-muted);
   }
-  .field :global(select) {
-    min-height: var(--sh-control-lg);
-  }
   input {
     width: 100%;
-    min-height: var(--sh-control-lg);
   }
+  /* The same box as every other field; only its type marks it as the one that names the job. */
   input.company {
-    min-height: 48px;
     font-size: var(--sh-text-lg);
     font-weight: var(--sh-weight-semibold);
   }
@@ -243,7 +239,7 @@
     display: flex;
     align-items: center;
     gap: var(--sh-space-2);
-    min-height: var(--sh-control-lg);
+    min-height: var(--sh-control);
     padding: 0 var(--sh-space-3);
     border: 1px solid var(--sh-field-line);
     border-radius: var(--sh-radius);

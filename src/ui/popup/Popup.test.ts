@@ -688,12 +688,31 @@ describe("Popup styles", () => {
   });
 });
 
+describe("popup control height", () => {
+  const popupCss = readFileSync("src/ui/popup/popup.css", "utf8");
+  const form = readFileSync("src/ui/popup/PopupForm.svelte", "utf8");
+
+  it("sets one control height for the whole popup", () => {
+    const app = /#app\s*{([^}]*)}/.exec(popupCss)?.[1] ?? "";
+    expect(app).toMatch(/--sh-control:\s*var\(--sh-control-lg\)/);
+  });
+
+  it("no field or button of the form sets a height of its own", () => {
+    const heights = [...form.matchAll(/min-height:\s*([^;]+);/g)].map(
+      (m) => m[1],
+    );
+    expect(heights.every((h) => h === "0" || h === "var(--sh-control)")).toBe(
+      true,
+    );
+    expect(popupCss).not.toMatch(/\.pp-footer button\s*{[^}]*min-height/);
+  });
+});
+
 describe("popup footer", () => {
   const css = readFileSync("src/ui/popup/popup.css", "utf8");
   const rule = /\.pp-footer button\s*{([^}]*)}/.exec(css)?.[1] ?? "";
 
-  it("gives both buttons the same height, type size and side padding", () => {
-    expect(rule).toMatch(/min-height:\s*var\(--sh-control-lg\)/);
+  it("gives both buttons the same type size and side padding", () => {
     expect(rule).toMatch(/padding:\s*0 var\(--sh-space-5\)/);
     expect(rule).toMatch(/font-size:\s*var\(--sh-text-md\)/);
     expect(css).not.toMatch(/\.pp-footer \.(quiet|primary)\s*{/);

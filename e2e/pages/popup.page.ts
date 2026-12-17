@@ -59,4 +59,25 @@ export class PopupPage extends ExtensionPage {
   get setupMessage(): Locator {
     return this.page.getByText("No tracker is set up yet.");
   }
+  /**
+   * The rendered height of each field and button of the add form, by name. The Link input sits in a
+   * bordered box, so the box is what the user sees and what is measured.
+   */
+  async formControlHeights(): Promise<Record<string, number>> {
+    const boxes: Record<string, Locator> = {
+      Company: this.company,
+      Title: this.title,
+      Link: this.link.locator(".."),
+      Status: this.status,
+      Salary: this.salary,
+      "Add a note": this.page.getByRole("button", { name: "Add a note" }),
+      Clear: this.page.getByRole("button", { name: "Clear" }),
+      "Add to tracker": this.addButton,
+    };
+    const heights: Record<string, number> = {};
+    for (const [name, box] of Object.entries(boxes)) {
+      heights[name] = (await box.boundingBox())?.height ?? 0;
+    }
+    return heights;
+  }
 }

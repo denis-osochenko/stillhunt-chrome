@@ -76,6 +76,20 @@ test("a seeded tracker shows the form with the default status", async ({
   await expect(popup.status).toHaveValue("Saved");
 });
 
+test("every field and button of the add form is the same height", async ({
+  popup,
+  worker,
+}) => {
+  await seed(worker);
+  await popup.open();
+  const heights = await popup.formControlHeights();
+  const company = heights["Company"];
+  expect(company).toBeGreaterThan(0);
+  expect(heights).toEqual(
+    Object.fromEntries(Object.keys(heights).map((name) => [name, company])),
+  );
+});
+
 test("a company and title already in the tracker disable Add", async ({
   popup,
   worker,

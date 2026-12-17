@@ -4,6 +4,8 @@
   margin: 0;
   padding: 0;
   width: 360px;
+  /* One control height for the whole popup: every field and button is this box, one step up from the settings page. */
+  --sh-control: var(--sh-control-lg);
 }
 
 /* The bar at the foot of the form and of the confirmation: quiet action left, main action right. */
@@ -20,9 +22,8 @@
   margin-left: 0;
 }
 
-/* Two mirrored buttons: same height, type and insets; only their fill tells main from secondary. */
+/* Two mirrored buttons: same type and insets; only their fill tells main from secondary. */
 .pp-footer button {
-  min-height: var(--sh-control-lg);
   padding: 0 var(--sh-space-5);
   font-size: var(--sh-text-md);
 }

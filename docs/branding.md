@@ -118,7 +118,7 @@ Roles used by the options page, onboarding and the Picker page. Every text color
 - The brand bar is a pine band at the top of the popup, settings and set-up pages, holding the mark, the page title (the page's h1) and the actions. The mark's ripples continue faintly across the band, the only ornament.
 - The page column is 960px, centred, on the fog background.
 - Settings sections are two columns: title and one-line description left (260px), controls right. They are separated by a hairline and space, never boxed in cards, and carry no shadows.
-- Controls are 40px tall (44px in the popup) with 8px corners; option rows and notices have 10px corners; status pills are fully round.
+- Controls are 40px tall with 8px corners; in the popup every field and button is 44px, the Company field included (it stands out by its larger, semibold type, not by its height); option rows and notices have 10px corners; status pills are fully round.
 - Spacing follows a 4px grid: 4, 8, 12, 16, 24, 32, 48.
 - Buttons: one filled primary per view, secondary outlined on white, quiet text-only, destructive brick outline only for sign-out. A disabled button keeps its own shape and colours and fades to 45% (`--sh-disabled-opacity`), so it reads as "not now", not as another control. A footer bar (popup) holds two mirrored buttons, the secondary on the left and the primary on the right, with the same height (44px), type size and side padding.
 - Status pills show a category's dot and a tinted ground (colours derived from the category's colour in the sheet, see Status colors), with the label as the main signal.
