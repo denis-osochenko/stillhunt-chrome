@@ -91,7 +91,7 @@ Calm, plain and precise, like a good colleague keeping notes for you.
 |---|---|---|
 | `brand-ink` | `#1F3A34` | Primary: icon, headings, primary buttons in extension pages. Deep pine, calm and distinct from LinkedIn blue. |
 | `brand-moss` | `#5E7D6E` | Borders, chips and icons on brand surfaces. Too light for small text on fog (4.0:1): secondary text uses the shade in the table below. |
-| `brand-dawn` | `#E8B04B` | Accent: focus rings, highlights, the dot in the icon. Never text or a ring on its own on fog (1.7:1). |
+| `brand-dawn` | `#E8B04B` | Accent for new posts, notices and the dot in the icon. Never text on light grounds and never a focus ring. |
 | `brand-paper` | `#F6F4EF` | Text on pine: the brand bar, primary buttons and the icon ripples. |
 | `brand-fog` | `#EEF2EF` | Background of extension pages (light theme). |
 | `brand-night` | `#111B19` | Background of extension pages (dark theme). |
@@ -109,9 +109,9 @@ Roles used by the options page, onboarding and the Picker page. Every text color
 | Field labels | `#3F5A4E` | `#A9C0B4` |
 | Error messages | `#8A5A12` | `#E5A853` |
 
-- Cards and fields sit on a surface (`#FFFFFF` light, `#152220` dark; fields `#172522` dark). Secondary text is for captions and hints such as examples. Values and choices the user reads or edits use body text.
+- Fields and footer bars sit on the white surface (`--sh-surface`), and sections are never boxed. Secondary text is for captions and hints such as examples. Values and choices the user reads or edits use body text.
 - Errors use the in-progress amber, darkened for contrast, never red: the brand doesn't alarm.
-- Keyboard focus: text fields show focus as a 1.5px pine border (`--sh-focus`) with a soft moss halo; buttons, links, radios and checkboxes get a 2px pine outline 2px outside. Dawn is never used for focus. Dark theme uses the pale pine (`#B9D3C6`) instead of pine.
+- Keyboard focus: text fields show focus by their border turning pine (`--sh-focus`) with a soft halo (`--sh-focus-halo`); buttons, links, radios and checkboxes get a 2px pine outline 2px outside, and inside the pine brand bar the outline is paper-coloured (`--sh-bar-text`). Dawn is never used for focus. Dark theme uses pale pine.
 
 ### Layout and components
 
