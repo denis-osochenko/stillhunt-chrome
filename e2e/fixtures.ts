@@ -5,11 +5,13 @@ import {
   chromium,
   test as base,
   type BrowserContext,
-  type Page,
   type Worker,
 } from "@playwright/test";
+import { ExtensionWorker } from "./pages/extension-worker";
+import { LinkedInJobsPage, SEARCH_URL } from "./pages/linkedin-jobs.page";
+import { OnboardingPage } from "./pages/onboarding.page";
+import { OptionsPage } from "./pages/options.page";
 
-export const SEARCH_URL = "https://www.linkedin.com/jobs/search/";
 const FIXTURE = path.resolve("test/fixtures/linkedin.html");
 
 /** Built extension directory; EXTENSION_DIR points a run at another one (red check: an empty dir). */
@@ -21,8 +23,14 @@ interface Fixtures {
   context: BrowserContext;
   serviceWorker: Worker;
   extensionId: string;
+  /** Storage reads and background actions, through the service worker. */
+  worker: ExtensionWorker;
   /** A page on the stubbed LinkedIn results URL, console errors collected. */
-  linkedin: { page: Page; errors: string[] };
+  linkedin: LinkedInJobsPage;
+  /** The onboarding view, on a fresh page (not opened yet). */
+  onboarding: OnboardingPage;
+  /** The options page, on a fresh page (not opened yet). */
+  options: OptionsPage;
 }
 
 export const test = base.extend<Fixtures>({
@@ -62,6 +70,9 @@ export const test = base.extend<Fixtures>({
   extensionId: async ({ serviceWorker }, use) => {
     await use(new URL(serviceWorker.url()).host);
   },
+  worker: async ({ serviceWorker }, use) => {
+    await use(new ExtensionWorker(serviceWorker));
+  },
   linkedin: async ({ context }, use) => {
     const page = await context.newPage();
     const errors: string[] = [];
@@ -69,8 +80,15 @@ export const test = base.extend<Fixtures>({
     page.on("console", (m) => {
       if (m.type() === "error") errors.push(m.text());
     });
-    await page.goto(SEARCH_URL);
-    await use({ page, errors });
+    const linkedin = new LinkedInJobsPage(page, errors);
+    await linkedin.goto();
+    await use(linkedin);
+  },
+  onboarding: async ({ context, extensionId }, use) => {
+    await use(new OnboardingPage(await context.newPage(), extensionId));
+  },
+  options: async ({ context, extensionId }, use) => {
+    await use(new OptionsPage(await context.newPage(), extensionId));
   },
 });
 
