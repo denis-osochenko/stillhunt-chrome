@@ -23,6 +23,10 @@ export default defineConfig({
           throw new Error(`Release build refused:\n- ${problems.join("\n- ")}`);
       }
     },
+    // The popup page's <title> would become the tooltip; the product name is the tooltip (add-page HLD §5).
+    "build:manifestGenerated": (_wxt, manifest) => {
+      if (manifest.action) manifest.action.default_title = PRODUCT_NAME;
+    },
   },
   manifest: () => {
     // The store assigns the ID of a release build, so a release manifest carries no key.

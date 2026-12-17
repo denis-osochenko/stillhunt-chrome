@@ -1,0 +1,244 @@
+/** add-page HLD §5: the toolbar popup as a controller; the component only renders it. */
+import type { TrackerSnapshot } from "../../service/snapshot";
+import type { Draft } from "../../service/drafts";
+import { resolveDefaultStatus } from "../../tracker/settings";
+import { findRow, type NewRow } from "../../tracker/rows";
+import { currentLabel } from "../../tracker/status";
+import { describeError } from "../errors";
+import { formatDate } from "./date";
+import type { PopupServices } from "./services";
+
+export type View = "loading" | "setup" | "signin" | "readonly" | "form";
+export type StatusKind =
+  "idle" | "duplicate" | "adding" | "added" | "queued" | "failed";
+export interface PopupStatus {
+  kind: StatusKind;
+  text: string;
+}
+export type Field =
+  "company" | "title" | "link" | "status" | "salary" | "notes";
+
+const DRAFT_DELAY_MS = 200;
+const QUEUED_TEXT =
+  "Saved here. It will be added when the tracker is reachable.";
+
+const pageUrl = (url: string | undefined): string =>
+  url !== undefined && /^https?:\/\//i.test(url) ? url : "";
+
+export function createPopup(services: PopupServices) {
+  const { rpc, drafts } = services;
+
+  let ready = $state(false);
+  let snapshot = $state<TrackerSnapshot | null>(null);
+  let tab: { id: number; url: string } | null = null;
+  let adding = $state(false);
+  let result = $state<PopupStatus | null>(null);
+  let linkEdited = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const form = $state<Record<Field, string>>({
+    company: "",
+    title: "",
+    link: "",
+    status: "",
+    salary: "",
+    notes: "",
+  });
+  let unsubscribe: (() => void) | undefined;
+
+  const view = $derived<View>(
+    !ready
+      ? "loading"
+      : snapshot === null || snapshot.backend === null
+        ? "setup"
+        : snapshot.error?.code === "AuthExpired"
+          ? "signin"
+          : snapshot.readOnly
+            ? "readonly"
+            : "form",
+  );
+
+  const labels = $derived((snapshot?.schema?.labels ?? []).map((l) => l.label));
+  const defaultStatus = () =>
+    resolveDefaultStatus(snapshot?.schema ?? null).label ?? "";
+
+  const duplicate = $derived.by(() => {
+    const company = form.company.trim();
+    if (company === "" || snapshot === null) return undefined;
+    return findRow(snapshot.rows, company, form.title.trim());
+  });
+
+  const duplicateText = (label?: string, date?: string) => {
+    let t = label ? `Already in tracker: ${label}` : "Already in tracker";
+    if (date) t += ` · added ${formatDate(date)}`;
+    return t;
+  };
+
+  const status = $derived.by<PopupStatus>(() => {
+    if (adding) return { kind: "adding", text: "Adding…" };
+    if (duplicate) {
+      const label = currentLabel(duplicate.status);
+      return {
+        kind: "duplicate",
+        text: duplicateText(label, duplicate.addedOn),
+      };
+    }
+    return result ?? { kind: "idle", text: "" };
+  });
+
+  const canSubmit = $derived(
+    view === "form" &&
+      !adding &&
+      form.company.trim() !== "" &&
+      duplicate === undefined,
+  );
+
+  function writeDraft() {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+    if (tab === null) return;
+    const d: Draft = {
+      company: form.company,
+      title: form.title,
+      link: form.link,
+      linkEdited,
+      status: form.status,
+      salary: form.salary,
+      notes: form.notes,
+      updatedAt: Date.now(),
+    };
+    void drafts.write(tab.id, d).catch(() => {});
+  }
+
+  function reset() {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+    form.company = "";
+    form.title = "";
+    form.salary = "";
+    form.notes = "";
+    form.link = pageUrl(tab?.url);
+    form.status = defaultStatus();
+    linkEdited = false;
+  }
+
+  async function dropDraft() {
+    if (tab !== null) await drafts.drop(tab.id).catch(() => {});
+  }
+
+  async function init(): Promise<void> {
+    unsubscribe = services.snapshots.subscribe((s) => {
+      snapshot = s;
+    });
+    const [snap, t] = await Promise.all([
+      services.snapshots.read(),
+      services.activeTab().catch(() => null),
+    ]);
+    // A push that arrived during the read is newer. No stored copy: ask the worker once.
+    snapshot ??=
+      snap ?? (await rpc("tracker.load", undefined).catch(() => null));
+    tab = t;
+    const draft = t === null ? null : await drafts.read(t.id).catch(() => null);
+    const tabLink = pageUrl(t?.url);
+    if (draft) {
+      form.company = draft.company;
+      form.title = draft.title;
+      form.status = draft.status;
+      form.salary = draft.salary;
+      form.notes = draft.notes;
+      linkEdited = draft.linkEdited;
+      form.link = draft.linkEdited ? draft.link : tabLink;
+    } else {
+      form.link = tabLink;
+      form.status = defaultStatus();
+    }
+    ready = true;
+  }
+
+  function setField(name: Field, value: string) {
+    form[name] = value;
+    if (name === "link") linkEdited = true;
+    result = null;
+    if (timer !== undefined) clearTimeout(timer);
+    timer = setTimeout(writeDraft, DRAFT_DELAY_MS);
+  }
+
+  async function submit(): Promise<void> {
+    if (!canSubmit) return;
+    const row: NewRow = {
+      company: form.company.trim(),
+      title: form.title.trim(),
+    };
+    for (const k of ["link", "status", "salary", "notes"] as const) {
+      const v = form[k].trim();
+      if (v !== "") row[k] = v;
+    }
+    adding = true;
+    result = null;
+    try {
+      const out = await rpc("tracker.insertRow", row);
+      if (out.status === "done") {
+        result = {
+          kind: "added",
+          text: `Added to ${snapshot?.source?.name ?? "the tracker"}.`,
+        };
+        reset();
+        await dropDraft();
+      } else if (out.status === "queued") {
+        result = { kind: "queued", text: QUEUED_TEXT };
+        reset();
+        await dropDraft();
+      } else if (out.error.code === "Duplicate") {
+        result = { kind: "duplicate", text: duplicateText() };
+      } else {
+        result = { kind: "failed", text: describeError(out.error).message };
+      }
+    } catch (e) {
+      result = { kind: "failed", text: describeError(e).message };
+    } finally {
+      adding = false;
+    }
+  }
+
+  function clear() {
+    reset();
+    result = null;
+    void dropDraft();
+  }
+
+  async function open(p: Promise<void>) {
+    await p;
+    services.close();
+  }
+
+  return {
+    get view() {
+      return view;
+    },
+    form,
+    get labels() {
+      return labels;
+    },
+    get status() {
+      return status;
+    },
+    get canSubmit() {
+      return canSubmit;
+    },
+    get sheetName() {
+      return snapshot?.source?.name ?? "";
+    },
+    init,
+    setField,
+    submit,
+    clear,
+    /** Writes the draft now (the popup is closing). */
+    flush: writeDraft,
+    destroy: () => unsubscribe?.(),
+    setUp: () => open(services.openOptions(true)),
+    signIn: () => open(services.openOptions(false)),
+    openSettings: () => open(services.openOptions(false)),
+    openSheet: async () => {
+      if (snapshot?.source) await open(services.openSheet(snapshot.source.id));
+    },
+  };
+}

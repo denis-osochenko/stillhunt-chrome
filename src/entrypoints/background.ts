@@ -1,6 +1,5 @@
 import { SheetsClient } from "../backends/google-sheets/client";
 import { dropToken, getToken } from "../platform/auth";
-import { registerActionClick } from "../platform/action";
 import { onInstalled } from "../platform/install";
 import { clearDrafts, dropDraft } from "../service/drafts";
 import { createStorageInit } from "../service/storage-init";
@@ -20,7 +19,6 @@ export default defineBackground(() => {
   browser.tabs.onRemoved.addListener((tabId) => void dropDraft(tabId));
   browser.runtime.onStartup.addListener(() => void clearDrafts());
   const openOptions = () => browser.runtime.openOptionsPage();
-  registerActionClick(openOptions);
   startWorker({
     invalidate: backends.invalidate,
     service: new TrackerService({ backends, now: Date.now }),

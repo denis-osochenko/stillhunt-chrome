@@ -73,6 +73,11 @@ export default tseslint.config(
               target: "./src/entrypoints/linkedin.content.ts",
               from: ["./node_modules/svelte", "./src/ui"],
             },
+            // add-page HLD §10: the popup shares nothing with the other pages' UI.
+            {
+              target: "./src/ui/popup",
+              from: ["./src/ui/onboarding", "./src/ui/options"],
+            },
             // picker/ is a standalone page: it imports nothing from the extension.
             // Only its Vite config may read tools/picker-origins.ts.
             { target: "./picker", from: "./src" },

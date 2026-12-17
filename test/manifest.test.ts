@@ -24,7 +24,10 @@ describe.skipIf(!built)("built manifest", () => {
   });
 
   it("has a toolbar action, minimum Chrome and homepage", () => {
-    expect(m.action).toEqual({ default_title: PRODUCT_NAME });
+    expect(m.action).toEqual({
+      default_title: PRODUCT_NAME,
+      default_popup: "popup.html",
+    });
     expect(m.minimum_chrome_version).toBe("140");
     expect(m.homepage_url).toBe(SITE_URL);
   });

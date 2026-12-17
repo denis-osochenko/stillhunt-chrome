@@ -1,0 +1,472 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Draft } from "../../service/drafts";
+import type { TrackerSnapshot } from "../../service/snapshot";
+import type { TrackerRow } from "../../tracker/types";
+import { createPopup } from "./controller.svelte";
+import type { PopupServices } from "./services";
+
+const LABELS = [
+  { label: "Saved", category: "" },
+  { label: "Applied", category: "" },
+];
+
+function row(over: Partial<TrackerRow> = {}): TrackerRow {
+  return {
+    ref: { key: "k", index: 0 } as never,
+    company: "Acme",
+    title: "Dev",
+    status: ["Applied"],
+    addedOn: "2026-10-30",
+    extra: {},
+    ...over,
+  };
+}
+
+export function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
+  return {
+    backend: "google-sheets",
+    source: { name: "My tracker", id: "sheet1" },
+    schema: {
+      columns: {},
+      extraHeaders: [],
+      statusMode: "single",
+      labels: LABELS,
+      categories: [],
+    },
+    rows: [],
+    unknownLabels: [],
+    readOnly: false,
+    loadedAt: 1,
+    stale: false,
+    pendingWrites: 0,
+    ...over,
+  };
+}
+
+function setup(
+  over: Partial<PopupServices> = {},
+  s: TrackerSnapshot | null = snap(),
+) {
+  let push: (s: TrackerSnapshot) => void = () => {};
+  const services: PopupServices = {
+    rpc: vi.fn(async () => ({ status: "done", result: null })) as never,
+    snapshots: {
+      read: vi.fn(async () => s),
+      subscribe: vi.fn((cb) => {
+        push = cb;
+        return () => {};
+      }),
+    },
+    activeTab: vi.fn(async () => ({ id: 7, url: "https://x.test/job" })),
+    drafts: {
+      read: vi.fn(async () => null),
+      write: vi.fn(async () => {}),
+      drop: vi.fn(async () => {}),
+    },
+    openOptions: vi.fn(async () => {}),
+    openSheet: vi.fn(async () => {}),
+    close: vi.fn(),
+    ...over,
+  };
+  const ctl = createPopup(services);
+  return { ctl, services, push: (x: TrackerSnapshot) => push(x) };
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+describe("view order", () => {
+  it("is loading until init settles", async () => {
+    const { ctl } = setup();
+    expect(ctl.view).toBe("loading");
+    await ctl.init();
+    expect(ctl.view).toBe("form");
+  });
+
+  it("no snapshot or no backend is setup", async () => {
+    const a = setup(
+      {
+        rpc: vi.fn(async () => {
+          throw new Error("NotConfigured");
+        }) as never,
+      },
+      null,
+    );
+    await a.ctl.init();
+    expect(a.ctl.view).toBe("setup");
+    const b = setup({}, snap({ backend: null }));
+    await b.ctl.init();
+    expect(b.ctl.view).toBe("setup");
+  });
+
+  it("no stored copy asks the worker once", async () => {
+    const loaded = snap({ readOnly: true });
+    const { ctl, services } = setup(
+      { rpc: vi.fn(async () => loaded) as never },
+      null,
+    );
+    await ctl.init();
+    expect(services.rpc).toHaveBeenCalledWith("tracker.load", undefined);
+    expect(ctl.view).toBe("readonly");
+  });
+
+  it("AuthExpired is signin, before readonly", async () => {
+    const { ctl } = setup(
+      {},
+      snap({
+        readOnly: true,
+        error: { code: "AuthExpired", message: "x" },
+      }),
+    );
+    await ctl.init();
+    expect(ctl.view).toBe("signin");
+  });
+
+  it("read-only is readonly; other load errors keep the form", async () => {
+    const a = setup({}, snap({ readOnly: true }));
+    await a.ctl.init();
+    expect(a.ctl.view).toBe("readonly");
+    const b = setup({}, snap({ error: { code: "Offline", message: "x" } }));
+    await b.ctl.init();
+    expect(b.ctl.view).toBe("form");
+  });
+
+  it("follows snapshot updates", async () => {
+    const { ctl, push } = setup();
+    await ctl.init();
+    push(snap({ readOnly: true }));
+    expect(ctl.view).toBe("readonly");
+  });
+});
+
+describe("prefill", () => {
+  it("link prefill skips non-http urls", async () => {
+    for (const tab of [
+      { id: 1, url: "chrome://newtab/" },
+      { id: 1, url: "file:///x" },
+      null,
+    ]) {
+      const { ctl } = setup({ activeTab: vi.fn(async () => tab) });
+      await ctl.init();
+      expect(ctl.form.link).toBe("");
+    }
+  });
+
+  it("prefills the link and the default status", async () => {
+    const { ctl } = setup();
+    await ctl.init();
+    expect(ctl.form.link).toBe("https://x.test/job");
+    expect(ctl.form.status).toBe("Saved");
+    expect(ctl.labels).toEqual(["Saved", "Applied"]);
+  });
+
+  it("restores an edited-link draft as is", async () => {
+    const d: Draft = {
+      company: "C",
+      title: "T",
+      link: "https://mine.test/",
+      linkEdited: true,
+      status: "Applied",
+      salary: "1",
+      notes: "n",
+      updatedAt: 1,
+    };
+    const { ctl } = setup({
+      drafts: { read: vi.fn(async () => d), write: vi.fn(), drop: vi.fn() },
+    });
+    await ctl.init();
+    expect(ctl.form).toMatchObject({
+      company: "C",
+      link: "https://mine.test/",
+      status: "Applied",
+    });
+  });
+
+  it("an untouched link in a draft follows the tab", async () => {
+    const d: Draft = {
+      company: "C",
+      title: "",
+      link: "https://old.test/",
+      linkEdited: false,
+      status: "",
+      salary: "",
+      notes: "",
+      updatedAt: 1,
+    };
+    const { ctl } = setup({
+      drafts: { read: vi.fn(async () => d), write: vi.fn(), drop: vi.fn() },
+    });
+    await ctl.init();
+    expect(ctl.form.company).toBe("C");
+    expect(ctl.form.link).toBe("https://x.test/job");
+    expect(ctl.form.status).toBe("");
+  });
+});
+
+describe("drafts", () => {
+  it("writes once, 200 ms after the last edit", async () => {
+    const { ctl, services } = setup();
+    await ctl.init();
+    ctl.setField("company", "A");
+    vi.advanceTimersByTime(100);
+    ctl.setField("company", "Ac");
+    vi.advanceTimersByTime(199);
+    expect(services.drafts.write).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(services.drafts.write).toHaveBeenCalledTimes(1);
+    expect(services.drafts.write).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ company: "Ac", linkEdited: false }),
+    );
+  });
+
+  it("editing the link marks it edited", async () => {
+    const { ctl, services } = setup();
+    await ctl.init();
+    ctl.setField("link", "");
+    ctl.flush();
+    expect(services.drafts.write).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ link: "", linkEdited: true }),
+    );
+  });
+
+  it("flush writes at once and cancels the timer", async () => {
+    const { ctl, services } = setup();
+    await ctl.init();
+    ctl.setField("notes", "n");
+    ctl.flush();
+    vi.advanceTimersByTime(500);
+    expect(services.drafts.write).toHaveBeenCalledTimes(1);
+  });
+
+  it("does nothing without a tab", async () => {
+    const { ctl, services } = setup({ activeTab: vi.fn(async () => null) });
+    await ctl.init();
+    ctl.setField("company", "A");
+    ctl.flush();
+    expect(services.drafts.write).not.toHaveBeenCalled();
+  });
+
+  it("clear resets the form and drops the draft", async () => {
+    const { ctl, services } = setup();
+    await ctl.init();
+    ctl.setField("company", "A");
+    ctl.setField("link", "x");
+    ctl.clear();
+    vi.advanceTimersByTime(500);
+    expect(ctl.form).toMatchObject({
+      company: "",
+      link: "https://x.test/job",
+      status: "Saved",
+    });
+    expect(services.drafts.drop).toHaveBeenCalledWith(7);
+    expect(services.drafts.write).not.toHaveBeenCalled();
+  });
+});
+
+describe("duplicate", () => {
+  const rows = [row()];
+
+  it("shows the line and blocks adding", async () => {
+    const { ctl, services } = setup({}, snap({ rows }));
+    await ctl.init();
+    ctl.setField("company", " acme ");
+    ctl.setField("title", "dev");
+    expect(ctl.status).toEqual({
+      kind: "duplicate",
+      text: "Already in tracker: Applied · added 30 Oct",
+    });
+    expect(ctl.canSubmit).toBe(false);
+    await ctl.submit();
+    expect(services.rpc).not.toHaveBeenCalled();
+  });
+
+  it("omits missing label and date", async () => {
+    const { ctl } = setup(
+      {},
+      snap({ rows: [row({ status: [], addedOn: undefined })] }),
+    );
+    await ctl.init();
+    ctl.setField("company", "Acme");
+    ctl.setField("title", "Dev");
+    expect(ctl.status.text).toBe("Already in tracker");
+  });
+
+  it("an empty title does not match a titled row", async () => {
+    const { ctl } = setup({}, snap({ rows }));
+    await ctl.init();
+    ctl.setField("company", "Acme");
+    expect(ctl.status.kind).toBe("idle");
+    expect(ctl.canSubmit).toBe(true);
+  });
+});
+
+describe("submit", () => {
+  async function ready(over: Partial<PopupServices> = {}) {
+    const r = setup(over);
+    await r.ctl.init();
+    return r;
+  }
+
+  it("trims and omits empty optional fields; title is kept", async () => {
+    const { ctl, services } = await ready();
+    ctl.setField("company", "  Acme ");
+    ctl.setField("link", " ");
+    ctl.setField("status", "");
+    ctl.setField("notes", " hi ");
+    await ctl.submit();
+    expect(services.rpc).toHaveBeenCalledWith("tracker.insertRow", {
+      company: "Acme",
+      title: "",
+      notes: "hi",
+    });
+  });
+
+  it("sends every field", async () => {
+    const { ctl, services } = await ready();
+    ctl.setField("company", "A");
+    ctl.setField("title", "T");
+    ctl.setField("salary", "10");
+    await ctl.submit();
+    expect(services.rpc).toHaveBeenCalledWith("tracker.insertRow", {
+      company: "A",
+      title: "T",
+      link: "https://x.test/job",
+      status: "Saved",
+      salary: "10",
+    });
+  });
+
+  it("does not submit without a company", async () => {
+    const { ctl, services } = await ready();
+    ctl.setField("company", "  ");
+    expect(ctl.canSubmit).toBe(false);
+    await ctl.submit();
+    expect(services.rpc).not.toHaveBeenCalled();
+  });
+
+  it("shows Adding… while running", async () => {
+    let finish: (v: unknown) => void = () => {};
+    const { ctl } = await ready({
+      rpc: vi.fn(() => new Promise((r) => (finish = r))) as never,
+    });
+    ctl.setField("company", "A");
+    const p = ctl.submit();
+    expect(ctl.status).toEqual({ kind: "adding", text: "Adding…" });
+    expect(ctl.canSubmit).toBe(false);
+    finish({ status: "done", result: null });
+    await p;
+    expect(ctl.status.kind).toBe("added");
+  });
+
+  it("done clears the form, drops the draft and names the tracker", async () => {
+    const { ctl, services } = await ready();
+    ctl.setField("company", "A");
+    await ctl.submit();
+    expect(ctl.status).toEqual({
+      kind: "added",
+      text: "Added to My tracker.",
+    });
+    expect(ctl.form.company).toBe("");
+    expect(ctl.form.link).toBe("https://x.test/job");
+    expect(services.drafts.drop).toHaveBeenCalledWith(7);
+  });
+
+  it("queued clears the form with its own message", async () => {
+    const { ctl, services } = await ready({
+      rpc: vi.fn(async () => ({
+        status: "queued",
+        error: { code: "Offline", message: "x" },
+      })) as never,
+    });
+    ctl.setField("company", "A");
+    await ctl.submit();
+    expect(ctl.status).toEqual({
+      kind: "queued",
+      text: "Saved here. It will be added when the tracker is reachable.",
+    });
+    expect(ctl.form.company).toBe("");
+    expect(services.drafts.drop).toHaveBeenCalledWith(7);
+  });
+
+  it("failed Duplicate shows the duplicate line and keeps the form", async () => {
+    const { ctl } = await ready({
+      rpc: vi.fn(async () => ({
+        status: "failed",
+        error: { code: "Duplicate", message: "dup" },
+      })) as never,
+    });
+    ctl.setField("company", "A");
+    await ctl.submit();
+    expect(ctl.status).toEqual({
+      kind: "duplicate",
+      text: "Already in tracker",
+    });
+    expect(ctl.form.company).toBe("A");
+  });
+
+  it("another failure shows the reason and allows retry", async () => {
+    const { ctl, services } = await ready({
+      rpc: vi.fn(async () => ({
+        status: "failed",
+        error: { code: "Forbidden", message: "no" },
+      })) as never,
+    });
+    ctl.setField("company", "A");
+    await ctl.submit();
+    expect(ctl.status.kind).toBe("failed");
+    expect(ctl.status.text).toMatch(/Google refused access/);
+    expect(ctl.form.company).toBe("A");
+    expect(services.drafts.drop).not.toHaveBeenCalled();
+    expect(ctl.canSubmit).toBe(true);
+  });
+
+  it("a thrown rpc error is a failure", async () => {
+    const { ctl } = await ready({
+      rpc: vi.fn(async () => {
+        throw new Error("boom");
+      }) as never,
+    });
+    ctl.setField("company", "A");
+    await ctl.submit();
+    expect(ctl.status.kind).toBe("failed");
+  });
+
+  it("editing a field clears a finished status", async () => {
+    const { ctl } = await ready();
+    ctl.setField("company", "A");
+    await ctl.submit();
+    ctl.setField("company", "B");
+    expect(ctl.status.kind).toBe("idle");
+  });
+});
+
+describe("navigation", () => {
+  it("Set up tracker opens onboarding and closes", async () => {
+    const { ctl, services } = setup({}, null);
+    await ctl.init();
+    await ctl.setUp();
+    expect(services.openOptions).toHaveBeenCalledWith(true);
+    expect(services.close).toHaveBeenCalled();
+  });
+
+  it("Sign in and Settings open the settings page", async () => {
+    const { ctl, services } = setup();
+    await ctl.init();
+    await ctl.signIn();
+    await ctl.openSettings();
+    expect(services.openOptions).toHaveBeenNthCalledWith(1, false);
+    expect(services.openOptions).toHaveBeenNthCalledWith(2, false);
+    expect(services.close).toHaveBeenCalledTimes(2);
+  });
+
+  it("Open sheet uses the connected sheet id", async () => {
+    const { ctl, services } = setup();
+    await ctl.init();
+    await ctl.openSheet();
+    expect(services.openSheet).toHaveBeenCalledWith("sheet1");
+    expect(services.close).toHaveBeenCalled();
+  });
+});
