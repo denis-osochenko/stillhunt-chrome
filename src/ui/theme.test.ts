@@ -78,6 +78,20 @@ describe("options theme", () => {
     expect(css).toContain("@media (prefers-reduced-motion: reduce)");
   });
 
+  it("follows the OS in a page with no data-theme, with the same values as the dark theme", () => {
+    const os =
+      /@media \(prefers-color-scheme: dark\)\s*{\s*:root:not\(\[data-theme\]\)\s*{([\s\S]*?)\n {2}}\n}/.exec(
+        tokens,
+      )?.[1] ?? "";
+    const lines = (block: string) =>
+      block
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean);
+    expect(lines(os).length).toBeGreaterThan(10);
+    expect(lines(os)).toEqual(lines(dark));
+  });
+
   it("keeps text roles at WCAG AA (4.5:1) on page and surface in both themes", () => {
     const roles = ["sh-text", "sh-muted", "sh-label", "sh-alert", "sh-heading"];
     const brand = brandTokens();

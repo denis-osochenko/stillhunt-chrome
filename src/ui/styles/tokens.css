@@ -59,6 +59,8 @@
   --sh-font:
     "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto,
     sans-serif;
+  /* Display: the website's hero heading. */
+  --sh-text-display: 40px;
   --sh-text-xl: 28px;
   --sh-text-lg: 18px;
   --sh-text-md: 15px;
@@ -127,4 +129,41 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
+}
+
+/* No data-theme (a page without script, such as the website): follow the OS. Same values as the dark block above. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+
+    --sh-bg: var(--sh-night);
+    --sh-surface: #152220;
+    --sh-field: #172522;
+    --sh-line: #2a3a35;
+    --sh-field-line: #5f7a6f;
+    --sh-hover: rgb(185 211 198 / 8%);
+
+    --sh-text: #e4ece8;
+    --sh-heading: #b9d3c6;
+    --sh-label: #a9c0b4;
+    --sh-muted: #9db5a9;
+
+    --sh-primary-bg: #b9d3c6;
+    --sh-primary-text: #111b19;
+    --sh-disabled-bg: #24332f;
+    --sh-disabled-text: #7e958a;
+    --sh-focus: #b9d3c6;
+    --sh-focus-halo: rgb(185 211 198 / 25%);
+
+    --sh-alert: #e5a853;
+    --sh-notice-bg: rgb(232 176 75 / 9%);
+    --sh-notice-line: rgb(232 176 75 / 32%);
+    --sh-notice-text: #f2d9a6;
+    --sh-danger: #e08a7a;
+    --sh-danger-text: #111b19;
+
+    --sh-tone-quiet-dot: #8fb3a1;
+    --sh-tone-quiet-bg: rgb(157 181 169 / 16%);
+    --sh-tone-quiet-ink: #dce8e2;
+  }
 }
