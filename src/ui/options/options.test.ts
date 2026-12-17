@@ -845,11 +845,7 @@ describe("Options page", () => {
     expect(
       screen.getByRole("button", { name: "Add label" }).classList,
     ).not.toContain("primary");
-    const notes = screen.getByRole("region", { name: /Good to know/ });
-    expect(notes.textContent).toMatch(
-      /Status dropdown you deleted|deleted the Status dropdown/,
-    );
-    expect(notes.textContent).not.toMatch(/Excel/);
+    expect(screen.queryByRole("region", { name: /Good to know/ })).toBeNull();
   });
 
   it("re-renders when a new snapshot arrives", async () => {

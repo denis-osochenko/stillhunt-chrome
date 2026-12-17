@@ -7,7 +7,6 @@
   import { setServices, type Services } from "../services";
   import BrandBar from "../kit/BrandBar.svelte";
   import Notice from "../kit/Notice.svelte";
-  import Section from "../kit/Section.svelte";
   import Onboarding from "../onboarding/Onboarding.svelte";
   import AccountSection from "./AccountSection.svelte";
   import { sheetUrl } from "./sheet-url";
@@ -191,14 +190,6 @@
       disabled={trackerWorking}
       onDisconnected={disconnected}
     />
-    <Section title="Good to know" id="section-good-to-know">
-      <ul class="muted">
-        <li>
-          A Status dropdown you deleted is added back the next time {PRODUCT_NAME}
-          updates the formatting, for example after you add a label.
-        </li>
-      </ul>
-    </Section>
   </main>
   <AboutFooter />
 {:else}

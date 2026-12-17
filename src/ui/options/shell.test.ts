@@ -65,13 +65,13 @@ describe("Options shell", () => {
     );
   });
 
-  it("orders the sections Tracker, Statuses, Status history, Adding jobs, Account", async () => {
+  it("shows exactly the sections Tracker, Statuses, Status history, Adding jobs, Account, in order", async () => {
     page(snap());
     await screen.findByRole("heading", { name: "Tracker" });
     const names = screen
       .getAllByRole("heading", { level: 2 })
       .map((h) => h.textContent);
-    expect(names.slice(0, 5)).toEqual([
+    expect(names).toEqual([
       "Tracker",
       "Statuses",
       "Status history",
