@@ -12,7 +12,19 @@ button.primary:hover:not(:disabled) {
   filter: brightness(1.15);
 }
 
+button.quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--sh-label);
+}
+
+button.quiet:hover:not(:disabled) {
+  background: var(--sh-hover);
+  border-color: transparent;
+}
+
 button.danger {
+  background: transparent;
   border-color: var(--sh-danger);
   color: var(--sh-danger);
 }
@@ -23,6 +35,14 @@ button.danger:hover:not(:disabled) {
   color: var(--sh-danger-text);
 }
 
+button.primary:disabled,
+button.quiet:disabled,
+button.danger:disabled {
+  background: var(--sh-disabled-bg);
+  border-color: var(--sh-disabled-bg);
+  color: var(--sh-disabled-text);
+}
+
 /* Destructive action sits apart, at the end of the row. */
 .actions button.danger {
   margin-left: auto;
@@ -31,18 +51,88 @@ button.danger:hover:not(:disabled) {
 [role="status"],
 .muted {
   color: var(--sh-muted);
-  font-size: 0.9rem;
+  font-size: var(--sh-text-sm);
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
+  gap: var(--sh-space-2);
+  margin-top: var(--sh-space-4);
 }
 
 .actions button + button {
   margin-left: 0;
+}
+
+/* Status pill: a coloured dot and a label on a tinted ground. */
+.sh-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sh-space-2);
+  min-height: 28px;
+  padding: 0 var(--sh-space-3);
+  border-radius: var(--sh-radius-pill);
+  background: var(--sh-tone-quiet-bg);
+  color: var(--sh-tone-quiet-ink);
+  font-size: var(--sh-text-sm);
+  font-weight: var(--sh-weight-semibold);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.sh-pill::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sh-tone-quiet-dot);
+}
+
+.sh-tone-quiet {
+  background: var(--sh-tone-quiet-bg);
+  color: var(--sh-tone-quiet-ink);
+}
+
+.sh-tone-quiet::before {
+  background: var(--sh-tone-quiet-dot);
+}
+
+.sh-tone-progress {
+  background: var(--sh-tone-progress-bg);
+  color: var(--sh-tone-progress-ink);
+}
+
+.sh-tone-progress::before {
+  background: var(--sh-tone-progress-dot);
+}
+
+.sh-tone-offer {
+  background: var(--sh-tone-offer-bg);
+  color: var(--sh-tone-offer-ink);
+}
+
+.sh-tone-offer::before {
+  background: var(--sh-tone-offer-dot);
+}
+
+.sh-tone-closed {
+  background: var(--sh-tone-closed-bg);
+  color: var(--sh-tone-closed-ink);
+}
+
+.sh-tone-closed::before {
+  background: var(--sh-tone-closed-dot);
+}
+
+/* Notice: a calm amber box for things worth a look, not errors. */
+.sh-notice {
+  background: var(--sh-notice-bg);
+  border: 1px solid var(--sh-notice-line);
+  border-radius: var(--sh-radius-lg);
+  color: var(--sh-notice-text);
+  padding: var(--sh-space-3) var(--sh-space-4);
 }
 
 /* Live regions stay in the page when empty, so their text is announced when it appears; empty, they draw nothing. */

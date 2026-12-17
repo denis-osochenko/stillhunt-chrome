@@ -10,49 +10,48 @@ body {
   margin: 0;
   background: var(--sh-bg);
   color: var(--sh-text);
-  font: 15px/1.55 var(--sh-font);
+  font-family: var(--sh-font);
+  font-size: var(--sh-text-md);
+  line-height: var(--sh-leading);
   -webkit-font-smoothing: antialiased;
 }
 
+/* Page container; the popup overrides it in its own stylesheet. */
 #app {
-  max-width: 600px;
+  max-width: var(--sh-page-w);
   margin: 0 auto;
-  padding: 56px 24px 80px;
+  padding: var(--sh-space-7) var(--sh-space-5) var(--sh-space-7);
 }
 
 h1,
 h2,
 h3 {
   color: var(--sh-heading);
-  line-height: 1.25;
+  font-weight: var(--sh-weight-bold);
+  line-height: var(--sh-leading-tight);
   margin: 0;
 }
 
 h1 {
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-size: 1.6rem;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  margin-bottom: 32px;
+  gap: var(--sh-space-3);
+  font-size: var(--sh-text-xl);
+  margin-bottom: var(--sh-space-6);
 }
 
 h2 {
-  font-size: 1.1rem;
-  font-weight: 600;
-  margin-bottom: 12px;
+  font-size: var(--sh-text-lg);
+  margin-bottom: var(--sh-space-3);
 }
 
 h3 {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--sh-muted);
-  margin: 20px 0 8px;
+  font-size: var(--sh-text-md);
+  margin: var(--sh-space-4) 0 var(--sh-space-2);
 }
 
 p {
-  margin: 0 0 12px;
+  margin: 0 0 var(--sh-space-3);
   max-width: 68ch;
 }
 
@@ -62,13 +61,13 @@ a {
 }
 
 strong {
-  font-weight: 600;
+  font-weight: var(--sh-weight-semibold);
   color: var(--sh-heading);
 }
 
 /* Settings sections: separated by space and a hairline, not boxed. */
 main > section {
-  padding: 28px 0;
+  padding: var(--sh-space-5) 0;
   border-top: 1px solid var(--sh-line);
 }
 
@@ -76,17 +75,17 @@ main > section > :last-child {
   margin-bottom: 0;
 }
 
-/* Buttons: secondary by default, `.primary` for the one main action of a view. */
+/* Buttons: secondary by default; `.primary` for the one main action of a view. */
 button {
-  font: inherit;
-  font-size: 0.875rem;
-  font-weight: 500;
+  font-family: inherit;
+  font-size: var(--sh-text-sm);
+  font-weight: var(--sh-weight-semibold);
   line-height: 1;
-  padding: 9px 16px;
-  min-height: 36px;
+  padding: 0 var(--sh-space-4);
+  min-height: var(--sh-control);
   border-radius: var(--sh-radius);
   border: 1px solid var(--sh-field-line);
-  background: transparent;
+  background: var(--sh-surface);
   color: var(--sh-heading);
   cursor: pointer;
   transition:
@@ -96,36 +95,59 @@ button {
 
 button:hover:not(:disabled) {
   border-color: var(--sh-heading);
-  background: var(--sh-chip);
+  background: var(--sh-hover);
 }
 
 button:disabled {
-  opacity: 0.5;
+  background: var(--sh-disabled-bg);
+  border-color: var(--sh-disabled-bg);
+  color: var(--sh-disabled-text);
   cursor: default;
 }
 
 /* Gap between buttons placed side by side. */
 button + button {
-  margin-left: 8px;
+  margin-left: var(--sh-space-2);
 }
 
 /* Form controls */
-input:not([type="radio"]),
-select {
-  font: inherit;
-  font-size: 0.9rem;
+input:not([type="radio"], [type="checkbox"]),
+select,
+textarea {
+  font-family: inherit;
+  font-size: var(--sh-text-md);
+  line-height: var(--sh-leading);
   color: var(--sh-text);
   background: var(--sh-field);
   border: 1px solid var(--sh-field-line);
   border-radius: var(--sh-radius);
-  padding: 0 10px;
-  height: 36px;
+  padding: 0 var(--sh-space-3);
+  min-height: var(--sh-control);
+  transition: border-color 120ms ease;
+}
+
+textarea {
+  padding: var(--sh-space-2) var(--sh-space-3);
+  resize: vertical;
+}
+
+input:not([type="radio"], [type="checkbox"]):disabled,
+select:disabled,
+textarea:disabled {
+  background: var(--sh-disabled-bg);
+  color: var(--sh-disabled-text);
+}
+
+input[aria-invalid="true"]:not([type="radio"], [type="checkbox"]),
+select[aria-invalid="true"],
+textarea[aria-invalid="true"] {
+  border-color: var(--sh-alert);
 }
 
 /* The native arrow ignores the theme: draw a chevron in the muted colour instead. */
 select {
   appearance: none;
-  padding-right: 32px;
+  padding-right: var(--sh-space-6);
   cursor: pointer;
   background-image:
     linear-gradient(45deg, transparent 50%, var(--sh-muted) 50%),
@@ -137,27 +159,27 @@ select {
   background-repeat: no-repeat;
 }
 
-input[type="radio"] {
+input[type="radio"],
+input[type="checkbox"] {
   accent-color: var(--sh-heading);
   margin: 0;
   width: 16px;
   height: 16px;
 }
 
+/* Buttons, links, radios and checkboxes: outline ring. */
 :focus-visible {
-  outline: 3px solid var(--sh-dawn);
+  outline: 2px solid var(--sh-focus);
   outline-offset: 2px;
-  box-shadow: 0 0 0 2px var(--sh-heading);
 }
 
-/* Text fields show focus on their own border (heading colour, 3:1 on both themes) with a soft
-   dawn halo; the ring above stays for buttons, links and radios. */
-input:not([type="radio"]):focus-visible,
+/* Text fields show focus on their own border with a soft halo, no outline. */
+input:not([type="radio"], [type="checkbox"]):focus-visible,
 select:focus-visible,
 textarea:focus-visible {
   outline: none;
-  border-color: var(--sh-heading);
-  box-shadow: 0 0 0 3px rgb(232 176 75 / 35%);
+  border-color: var(--sh-focus);
+  box-shadow: 0 0 0 3px var(--sh-focus-halo);
 }
 
 /* Headings focused by script so screen readers announce them; not a keyboard stop, so no ring. */
@@ -169,47 +191,51 @@ textarea:focus-visible {
 fieldset {
   border: 0;
   padding: 0;
-  margin: 0 0 12px;
+  margin: 0 0 var(--sh-space-3);
   display: grid;
-  gap: 8px;
+  gap: var(--sh-space-2);
 }
 
 legend {
-  color: var(--sh-muted);
-  font-size: 0.875rem;
+  color: var(--sh-label);
+  font-size: var(--sh-text-sm);
   padding: 0;
-  margin-bottom: 8px;
+  margin-bottom: var(--sh-space-2);
 }
 
 /* A radio option is a row you can click anywhere on. */
 fieldset label {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
+  gap: var(--sh-space-3);
+  padding: var(--sh-space-3) var(--sh-space-4);
   border: 1px solid var(--sh-line);
   border-radius: var(--sh-radius);
+  background: var(--sh-surface);
   cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
 }
 
 fieldset label:has(:checked) {
   border-color: var(--sh-heading);
-  background: var(--sh-chip);
+  background: var(--sh-hover);
 }
 
 fieldset label:has(:disabled) {
   cursor: default;
-  opacity: 0.6;
+  color: var(--sh-disabled-text);
 }
 
 /* Messages */
 [role="alert"] {
   color: var(--sh-alert);
-  background: var(--sh-alert-bg);
+  background: var(--sh-notice-bg);
   border-left: 3px solid var(--sh-alert);
-  padding: 10px 14px;
+  padding: var(--sh-space-3) var(--sh-space-4);
   border-radius: 0 var(--sh-radius) var(--sh-radius) 0;
-  margin: 12px 0;
+  margin: var(--sh-space-3) 0;
 }
 
 [role="alert"] p {
@@ -228,6 +254,6 @@ fieldset label:has(:disabled) {
 
 @media (max-width: 480px) {
   #app {
-    padding: 32px 16px 56px;
+    padding: var(--sh-space-5) var(--sh-space-4) var(--sh-space-6);
   }
 }

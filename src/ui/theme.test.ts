@@ -131,11 +131,13 @@ describe("options theme", () => {
       .join("");
     expect(rule).toContain("appearance: none");
     expect(rule).toContain("var(--sh-muted)");
-    expect(rule).toMatch(/padding-right: \d+px/);
+    expect(rule).toMatch(/padding-right: var\(--sh-space-\d\)/);
   });
 
-  it("shows a dawn focus ring for keyboard focus", () => {
-    expect(css).toMatch(/:focus-visible\s*{[^}]*outline:[^;]*var\(--sh-dawn\)/);
+  it("shows a --sh-focus outline for keyboard focus", () => {
+    expect(css).toMatch(
+      /:focus-visible\s*{[^}]*outline:\s*2px solid var\(--sh-focus\)/,
+    );
   });
 
   it("is loaded by the options page", () => {
@@ -168,7 +170,7 @@ describe("empty live regions", () => {
 describe("split stylesheet", () => {
   it("every --sh-* used in base.css or components.css is declared in tokens.css", () => {
     const used = new Set(
-      [...(base + components).matchAll(/var\(--sh-[a-z-]+/g)].map((m) =>
+      [...(base + components).matchAll(/var\(--sh-[a-z0-9-]+/g)].map((m) =>
         m[0].slice(4),
       ),
     );

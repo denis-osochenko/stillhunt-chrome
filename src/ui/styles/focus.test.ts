@@ -13,19 +13,31 @@ function rule(css: string, selector: string): string {
 }
 
 describe("keyboard focus", () => {
-  it("keeps the dawn ring for buttons and links", () => {
-    expect(rule(base, ":focus-visible {")).toContain(
-      "outline: 3px solid var(--sh-dawn)",
-    );
+  it("rings buttons, links, radios and checkboxes with a --sh-focus outline", () => {
+    const ring = rule(base, ":focus-visible {");
+    expect(ring).toContain("outline: 2px solid var(--sh-focus)");
+    expect(ring).toContain("outline-offset: 2px");
   });
 
-  it("shows text-field focus on the field's border, not as a ring around it", () => {
-    const field = rule(base, 'input:not([type="radio"]):focus-visible,');
-    expect(base).toMatch(
-      /input:not\(\[type="radio"\]\):focus-visible,\s*select:focus-visible,\s*textarea:focus-visible \{/,
-    );
+  it("uses no dawn colour in any focus rule", () => {
+    for (const m of base.matchAll(/[^{}]*:focus-visible[^{]*{[^}]*}/g))
+      expect(m[0]).not.toContain("--sh-dawn");
+  });
+
+  it("shows text-field focus on the field's border with a halo, not as a ring around it", () => {
+    const sel =
+      /input:not\(\[type="radio"\], \[type="checkbox"\]\):focus-visible,\s*select:focus-visible,\s*textarea:focus-visible \{/;
+    expect(base).toMatch(sel);
+    const field = rule(base, "textarea:focus-visible {");
     expect(field).toContain("outline: none");
-    expect(field).toContain("border-color: var(--sh-heading)");
+    expect(field).toContain("border-color: var(--sh-focus)");
+    expect(field).toContain("box-shadow: 0 0 0 3px var(--sh-focus-halo)");
+  });
+
+  it("marks invalid fields with the alert border", () => {
+    expect(rule(base, 'input[aria-invalid="true"]')).toContain(
+      "border-color: var(--sh-alert)",
+    );
   });
 
   it("thickens the popup's underline fields and frames the Link box", () => {
