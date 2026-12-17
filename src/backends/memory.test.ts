@@ -91,7 +91,9 @@ describe("runOp", () => {
       type: "addLabels",
       defs: [{ label: "Custom", category: "Offer" }],
     });
+    await runOp(b, { type: "setSetting", key: "freshHours", value: "24" });
     const { schema, rows } = await b.load();
+    expect(schema.settings?.freshHours).toBe("24");
     expect(rows[0]?.notes).toBe("n");
     expect(schema.statusMode).toBe("history");
     expect(schema.labels.some((l) => l.label === "Custom")).toBe(true);

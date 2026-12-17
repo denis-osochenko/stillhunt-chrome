@@ -897,6 +897,30 @@ describe("setSetting (add-page HLD §6)", () => {
   });
 });
 
+describe("setSetting on a missing Settings tab", () => {
+  it("adds the tab and header with Settings requests only, no sort or formatting", async () => {
+    const rest: TrackerTables = { ...seedTables() };
+    delete rest.settings;
+    const { api, backend } = setup({
+      ...rest,
+      categories: categoriesNamesTable(),
+    });
+    await backend.load();
+    const before = api.calls.length;
+    await backend.setSetting("freshHours", "24");
+    const requests = api.calls
+      .slice(before)
+      .filter((c) => c.path.endsWith(":batchUpdate"))
+      .flatMap((c) => (c.body as { requests: object[] }).requests);
+    const kinds = requests.map((r) => Object.keys(r)[0]);
+    expect(kinds).toContain("addSheet");
+    expect(kinds).not.toContain("sortRange");
+    expect(kinds).not.toContain("addConditionalFormatRule");
+    expect(kinds).not.toContain("setDataValidation");
+    expect(settingAt(api.tables(), "Fresh posts window (hours)")).toBe("24");
+  });
+});
+
 describe("createSheetsTracker seeds", () => {
   it("writes the default status and fresh window rows", async () => {
     const api = createFakeSheetsApi({ main: [] });

@@ -6,7 +6,6 @@
  * a backend may store dates as serial numbers and blanks as '' / null /
  * missing trailing cells.
  */
-import { SEED_SETTINGS } from "../../src/tracker/settings";
 import { describe, expect, it } from "vitest";
 import { categoriesTable, SEED_CATEGORIES } from "../../src/tracker/categories";
 import {
@@ -19,6 +18,7 @@ import { rowKey } from "../../src/tracker/keys";
 import { SEED_LABELS } from "../../src/tracker/labels";
 import type { Cell, TrackerTables } from "../../src/tracker/parse";
 import type { NewRow } from "../../src/tracker/rows";
+import { SEED_SETTINGS } from "../../src/tracker/settings";
 import { settingsTable, statusesTable } from "../../src/tracker/tabs";
 import type { LocalDate, RowRef } from "../../src/tracker/types";
 import { TrackerError, type TrackerErrorCode } from "../../src/errors";

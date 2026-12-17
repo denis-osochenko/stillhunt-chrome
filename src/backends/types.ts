@@ -1,5 +1,5 @@
-import type { SettingKey } from "../tracker/settings";
 import type { NewRow } from "../tracker/rows";
+import type { SettingKey } from "../tracker/settings";
 import type {
   CellValues,
   LabelDef,

@@ -21,15 +21,10 @@ import {
   type TrackerTables,
 } from "../tracker/parse";
 import { resolveRow, rowToCells, type NewRow } from "../tracker/rows";
-import {
-  isValidFreshHours,
-  SEED_SETTINGS,
-  SETTING_KEYS,
-  type SettingKey,
-} from "../tracker/settings";
+import { SETTING_KEYS, type SettingKey } from "../tracker/settings";
 import { sortOrder } from "../tracker/sort";
 import { setStatusTransition } from "../tracker/status";
-import { settingsTable, statusesTable } from "../tracker/tabs";
+import { statusesTable } from "../tracker/tabs";
 import type {
   LabelDef,
   LocalDate,
@@ -39,6 +34,12 @@ import type {
   TrackerRow,
 } from "../tracker/types";
 import { TrackerError } from "../errors";
+import {
+  isBlankTable,
+  normalizeSetting,
+  seededSettings,
+  upsertSetting,
+} from "./settings-ops";
 import type { CellChanges, CellValues, StatusResult } from "./types";
 
 /** One cell write, 0-based with the header at row 0. A date's value is a LocalDate string. */
@@ -56,8 +57,7 @@ export interface TrackerDocument {
 }
 
 const text = (c: Cell | undefined): string => String(c ?? "").trim();
-export const isBlankTable = (t: Cell[][]): boolean =>
-  t.every((r) => r.every((c) => text(c) === ""));
+export { isBlankTable };
 /** The columns that hold dates. */
 export const DATE_COLUMNS: readonly StandardColumn[] = [
   "Added on",
@@ -117,29 +117,6 @@ function currentValue(
   if (DATE_COLUMNS.includes(col))
     return toLocalDate(cell ?? null) ?? text(cell);
   return text(cell);
-}
-
-/** A new tracker's Settings tab (add-page HLD §6). */
-const seededSettings = (): Cell[][] =>
-  settingsTable({ statusMode: "single", ...SEED_SETTINGS });
-
-function upsertSetting(
-  settings: Cell[][],
-  key: string,
-  value: string,
-): Cell[][] {
-  if (isBlankTable(settings)) {
-    return upsertSetting(seededSettings(), key, value);
-  }
-  const out = settings.map((r) => [...r]);
-  const row = out.find((r) => fold(r[0]) === fold(key));
-  if (row) {
-    while (row.length < 2) row.push("");
-    row[1] = value;
-  } else {
-    out.push([key, value]);
-  }
-  return out;
 }
 
 export function insertRow(
@@ -366,32 +343,19 @@ export function setStatusMode(
   return next;
 }
 
-/** add-page HLD §6: one validated Settings row. */
+/** add-page HLD §6: one validated Settings row (value trimmed). */
 export function setSetting(
   doc: TrackerDocument,
   key: SettingKey,
   value: string,
 ): TrackerDocument {
-  let stored = value.trim();
-  if (key === "defaultStatus" && stored !== "") {
-    const match = findLabel(stored, parseDocument(doc).schema.labels);
-    if (match === undefined)
-      throw new TrackerError(
-        "SchemaInvalid",
-        `"${stored}" is not a known status.`,
-      );
-    stored = match.label;
-  } else if (key === "freshHours" && !isValidFreshHours(stored)) {
-    throw new TrackerError(
-      "SchemaInvalid",
-      "The fresh posts window must be a whole number of hours from 1 to 168.",
-    );
-  }
+  const labels =
+    key === "defaultStatus" ? parseDocument(doc).schema.labels : [];
   const next = structuredClone(doc);
   next.tables.settings = upsertSetting(
     next.tables.settings,
     SETTING_KEYS[key],
-    stored,
+    normalizeSetting(key, value, labels),
   );
   return next;
 }
