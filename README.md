@@ -22,7 +22,7 @@ Stillhunt is an independent project. It is not affiliated with, endorsed by or s
 
 ## Install
 
-1. Open the [Chrome Web Store page](https://chromewebstore.google.com/detail/stillhunt/EXTENSION_ID) (placeholder: the real link is added when the listing is published) and click **Add to Chrome**.
+1. Open the [Chrome Web Store page](https://chromewebstore.google.com/detail/stillhunt/gkmmglekedfpmfdjdlphpmkbogbcehjo) and click **Add to Chrome**.
 2. Optional: pin the extension from the puzzle-piece menu so its settings are one click away.
 
 You need Google Chrome (or another Chromium browser with Manifest V3 support, version 140 or newer) and a Google account.
