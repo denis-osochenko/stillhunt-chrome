@@ -61,7 +61,7 @@ Open a LinkedIn job search (for example <https://www.linkedin.com/jobs/>). Still
 The full policy is at <https://denis-osochenko.github.io/stillhunt-chrome/privacy.html>. In short:
 
 - There is no Stillhunt server, no analytics and no telemetry.
-- Your tracker lives in your own Google Drive. Stillhunt asks for the `drive.file` permission only, so it sees just the spreadsheets it created or you picked, and the folder you choose.
+- Your tracker lives in your own Google Drive. Stillhunt asks for `drive.file` plus `openid`. `drive.file` is its only data access: it sees just the spreadsheets it created or you picked, and the folder you choose. `openid` only tells it which of your Google accounts signed in (an ID number, not your name, email or profile); that ID stays in this browser.
 - A copy of the tracker is kept in your browser. Only Stillhunt's own content script, in an isolated world, receives company, title, status and date per row (never your notes, salary or links), and it shows them inside closed shadow roots. LinkedIn's page scripts do not receive them.
 - Stillhunt never stores or sends LinkedIn data and sends no requests to LinkedIn.
 - It talks only to Google (sign-in, Sheets, Drive) and to one static page that hosts the Google file picker.

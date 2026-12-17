@@ -4,9 +4,9 @@ An opt-in suite that runs the extension's own Sheets code against the real Googl
 
 ## Get a token
 
-1. Load the built extension in Chrome and sign in through its options page.
+1. Load the built extension in Chrome and sign in through its options page. This stores which Google account you used.
 2. Open `chrome://extensions`, find Stillhunt and click "service worker" to open its console.
-3. Run `chrome.identity.getAuthToken({ interactive: false }, (t) => console.log(t))` and copy the printed token. It is a `drive.file` access token and expires after about an hour. Treat it as a password.
+3. Run `chrome.storage.local.get("sh:account").then(({ "sh:account": a }) => chrome.identity.getAuthToken({ interactive: false, scopes: ["https://www.googleapis.com/auth/drive.file"], account: a }, (t) => console.log(t)))` and copy the printed token. It works for whichever Google account you signed in with. It is a `drive.file` access token and expires after about an hour. Treat it as a password.
 
 ## Run
 
