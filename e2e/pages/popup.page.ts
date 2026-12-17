@@ -43,8 +43,8 @@ export class PopupPage extends ExtensionPage {
       hasText: "Already in your tracker",
     });
   }
-  get openRowButton(): Locator {
-    return this.page.getByRole("button", { name: "Open row in sheet" });
+  get openSheetButton(): Locator {
+    return this.page.getByRole("button", { name: "Open sheet" });
   }
   /** The confirmation view's heading after a queued add. */
   get queuedConfirmation(): Locator {

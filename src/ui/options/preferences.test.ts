@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { fireEvent, screen, waitFor } from "@testing-library/svelte";
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { TrackerSnapshot } from "../../service/snapshot";
 import { SEED_CATEGORIES } from "../../tracker/categories";
@@ -39,6 +40,27 @@ const opts = (s: HTMLSelectElement) =>
   Array.from(s.options).map((o) => [o.value, o.textContent]);
 
 describe("PreferencesSection", () => {
+  it("default status shows the tone dot of the chosen label; None has no dot", () => {
+    renderSection(PreferencesSection, {
+      snapshot: snap({ defaultStatus: "Offer" }),
+      rpc: vi.fn(),
+    });
+    const dot = () => document.querySelector('[data-testid="status-dot"]');
+    expect(dot()?.classList.contains("sh-tone-offer")).toBe(true);
+    fireEvent.change(sel(/Default status/), { target: { value: "" } });
+    expect(sel(/Default status/).value).toBe("");
+  });
+
+  it("the two fields stack in one column below 720px", () => {
+    const css = readFileSync(
+      "src/ui/options/PreferencesSection.svelte",
+      "utf8",
+    );
+    expect(css).toMatch(
+      /@media \(max-width: 719px\)\s*{\s*\.fields\s*{\s*grid-template-columns: minmax\(0, 1fr\)/,
+    );
+  });
+
   it("default status select lists labels and None; value is the resolved label", () => {
     renderSection(PreferencesSection, {
       snapshot: snap({ defaultStatus: "applied" }),

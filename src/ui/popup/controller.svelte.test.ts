@@ -309,6 +309,17 @@ describe("duplicate", () => {
     expect(ctl.status.text).toBe("Already in tracker");
   });
 
+  it("duplicateRow has an empty label and no tone for a row without status", async () => {
+    const { ctl } = setup(
+      {},
+      snap({ rows: [row({ status: [], addedOn: undefined })] }),
+    );
+    await ctl.init();
+    ctl.setField("company", "Acme");
+    ctl.setField("title", "Dev");
+    expect(ctl.duplicateRow).toEqual({ label: "", tone: null, added: "" });
+  });
+
   it("an empty title does not match a titled row", async () => {
     const { ctl } = setup({}, snap({ rows }));
     await ctl.init();

@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
-import { cleanup, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { createRawSnippet } from "svelte";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { findStyleViolations } from "../../../tools/style-rules";
 import BrandBar from "./BrandBar.svelte";
 import Notice from "./Notice.svelte";
 import Section from "./Section.svelte";
 import StatusPill from "./StatusPill.svelte";
+import StatusSelect from "./StatusSelect.svelte";
 
 afterEach(() => {
   cleanup();
@@ -147,6 +148,83 @@ describe("StatusPill", () => {
   });
 });
 
+describe("StatusPill count", () => {
+  it("is separated from the label for screen readers and drawn at full ink", () => {
+    render(StatusPill, {
+      props: { label: "Applied", tone: "quiet", count: 1 },
+    });
+    const pill = screen.getByText(/Applied/);
+    expect(pill.textContent).toBe("Applied, 1");
+    expect(pill.querySelector(".sr-only")?.textContent).toBe(", ");
+    const style = readFileSync("src/ui/kit/StatusPill.svelte", "utf8");
+    expect(style).not.toContain("opacity");
+  });
+});
+
+describe("StatusSelect", () => {
+  const options = [
+    { value: "", label: "None", tone: null },
+    { value: "Applied", label: "Applied", tone: "quiet" as const },
+    { value: "Offer", label: "Offer", tone: "offer" as const },
+  ];
+
+  it("labels the select, shows the tone dot of the value and none for no tone", () => {
+    render(StatusSelect, {
+      props: {
+        id: "s",
+        label: "Status",
+        value: "Offer",
+        options,
+        onchange: () => {},
+      },
+    });
+    const select = screen.getByLabelText("Status") as HTMLSelectElement;
+    expect(select.value).toBe("Offer");
+    const dot = document.querySelector('[data-testid="status-dot"]');
+    expect(dot?.classList.contains("sh-dot")).toBe(true);
+    expect(dot?.classList.contains("sh-tone-offer")).toBe(true);
+    cleanup();
+    render(StatusSelect, {
+      props: { id: "s", value: "", options, onchange: () => {} },
+    });
+    expect(document.querySelector('[data-testid="status-dot"]')).toBeNull();
+    expect(document.querySelector("label")).toBeNull();
+  });
+
+  it("reports the chosen value, passes disabled and describedby through", async () => {
+    const onchange = vi.fn();
+    render(StatusSelect, {
+      props: {
+        id: "s",
+        label: "Status",
+        value: "",
+        options,
+        describedby: "hint",
+        onchange,
+      },
+    });
+    const select = screen.getByLabelText("Status") as HTMLSelectElement;
+    expect(select.getAttribute("aria-describedby")).toBe("hint");
+    expect(select.disabled).toBe(false);
+    await fireEvent.change(select, { target: { value: "Applied" } });
+    expect(onchange).toHaveBeenCalledWith("Applied");
+    cleanup();
+    render(StatusSelect, {
+      props: {
+        id: "s",
+        label: "Status",
+        value: "",
+        options,
+        disabled: true,
+        onchange,
+      },
+    });
+    expect(
+      (screen.getByLabelText("Status") as HTMLSelectElement).disabled,
+    ).toBe(true);
+  });
+});
+
 describe("Notice", () => {
   it("renders the title, the children and the given role", () => {
     render(Notice, {
@@ -180,6 +258,7 @@ describe("kit style rules", () => {
     "Section.svelte",
     "StatusPill.svelte",
     "Notice.svelte",
+    "StatusSelect.svelte",
   ];
   for (const file of files) {
     it(`${file} has no style violations`, () => {

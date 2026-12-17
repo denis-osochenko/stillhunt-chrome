@@ -27,12 +27,8 @@
       {#if row.title !== ""}<span class="ti">{row.title}</span>{/if}
       {#if row.status !== "" || row.host !== ""}
         <span class="meta">
-          {#if row.status !== ""}
-            {#if row.tone}
-              <StatusPill label={row.status} tone={row.tone} />
-            {:else}
-              <span>{row.status}</span>
-            {/if}
+          {#if row.status !== "" && row.tone}
+            <StatusPill label={row.status} tone={row.tone} />
           {/if}
           {#if row.host !== ""}<span>on {row.host}</span>{/if}
         </span>
@@ -82,7 +78,7 @@
     display: grid;
     place-items: center;
     border-radius: 50%;
-    border: 1.5px solid var(--sh-moss);
+    border: 1.5px solid var(--sh-tone-quiet-dot);
   }
   .ring svg {
     width: 14px;

@@ -12,6 +12,7 @@ import type { TrackerSnapshot } from "../../service/snapshot";
 import { PRODUCT_NAME } from "../../config";
 import { currentScheme, setScheme } from "../color-scheme";
 import { findStyleViolations } from "../../../tools/style-rules";
+import { DUPLICATE_HINT } from "./controller.svelte";
 import Popup from "./Popup.svelte";
 import type { PopupServices } from "./services";
 
@@ -179,9 +180,7 @@ describe("Popup", () => {
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true);
-    await fireEvent.click(
-      screen.getByRole("button", { name: "Open row in sheet" }),
-    );
+    await fireEvent.click(screen.getByRole("button", { name: "Open sheet" }));
     expect(s.openSheet).toHaveBeenCalledWith("sheet1");
   });
 
@@ -412,7 +411,7 @@ describe("Popup form layout", () => {
     )) as HTMLSelectElement;
     const dot = () =>
       document.querySelector<HTMLElement>('[data-testid="status-dot"]');
-    expect(dot()?.classList.contains("quiet")).toBe(true);
+    expect(dot()?.classList.contains("sh-tone-quiet")).toBe(true);
     for (const [label, tone] of [
       ["Tech interview", "progress"],
       ["Offer", "offer"],
@@ -420,7 +419,7 @@ describe("Popup form layout", () => {
       ["Applied", "quiet"],
     ] as const) {
       await fireEvent.change(select, { target: { value: label } });
-      expect(dot()?.classList.contains(tone)).toBe(true);
+      expect(dot()?.classList.contains(`sh-tone-${tone}`)).toBe(true);
     }
     await fireEvent.change(select, { target: { value: "" } });
     expect(dot()).toBeNull();
@@ -470,8 +469,10 @@ describe("Popup form layout", () => {
       "sh-tone-quiet",
     );
     expect(within(notice).getByText("added 30 Oct")).toBeTruthy();
-    expect(notice.textContent).toContain(
-      "To add a different role at Acme, change the title. To update this one, edit its row.",
+    expect(notice.querySelector(".dup-hint")?.textContent).toBe(DUPLICATE_HINT);
+    // The form below stays fully readable: no dimming.
+    expect(document.querySelector(".rest")?.classList.contains("dim")).toBe(
+      false,
     );
     expect(notice.closest("[role=status]")).toBeNull();
     expect(document.querySelectorAll("[role=status]")).toHaveLength(1);
@@ -483,7 +484,7 @@ describe("Popup form layout", () => {
       title.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     await fireEvent.click(
-      within(notice).getByRole("button", { name: "Open row in sheet" }),
+      within(notice).getByRole("button", { name: "Open sheet" }),
     );
     expect(s.openSheet).toHaveBeenCalledWith("sheet1");
     expect(

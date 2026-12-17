@@ -3,7 +3,12 @@
   import { tick } from "svelte";
   import Notice from "../kit/Notice.svelte";
   import StatusPill from "../kit/StatusPill.svelte";
-  import { type Field, type createPopup } from "./controller.svelte";
+  import StatusSelect from "../kit/StatusSelect.svelte";
+  import {
+    DUPLICATE_HINT,
+    type Field,
+    type createPopup,
+  } from "./controller.svelte";
 
   let { ctl }: { ctl: ReturnType<typeof createPopup> } = $props();
   let company = $state<HTMLInputElement>();
@@ -25,12 +30,16 @@
     await tick();
     notes?.focus();
   };
-  const tone = $derived(ctl.statusTone(ctl.form.status));
+  const statusOptions = $derived([
+    { value: "", label: "", tone: null },
+    ...ctl.labels.map((l) => ({
+      value: l,
+      label: l,
+      tone: ctl.statusTone(l),
+    })),
+  ]);
   const duplicate = $derived(ctl.status.kind === "duplicate");
   const dup = $derived(ctl.duplicateRow);
-  const dupHint = $derived(
-    `To add a different role at ${ctl.form.company.trim()}, change the title. To update this one, edit its row.`,
-  );
   const adding = $derived(ctl.status.kind === "adding");
 </script>
 
@@ -84,18 +93,17 @@
               {/if}
             </div>
           {/if}
-          <p class="dup-hint">{dupHint}</p>
+          <p class="dup-hint">{DUPLICATE_HINT}</p>
           <button
             type="button"
             class="link"
-            onclick={() => void ctl.openSheet()}>Open row in sheet</button
+            onclick={() => void ctl.openSheet()}>Open sheet</button
           >
         </div>
       </Notice>
     {/if}
 
-    <!-- Below a duplicate notice the rest of the form reads as inactive. -->
-    <div class="rest" class:dim={duplicate}>
+    <div class="rest">
       <div class="field">
         <label for="pf-link">Link</label>
         <span class="box">
@@ -115,27 +123,13 @@
 
       <div class="pair">
         <div class="field">
-          <label for="pf-status">Status</label>
-          <span class="sel">
-            {#if tone}
-              <span
-                class="dot {tone}"
-                data-testid="status-dot"
-                aria-hidden="true"
-              ></span>
-            {/if}
-            <select
-              id="pf-status"
-              class:dotted={tone !== null}
-              value={ctl.form.status}
-              onchange={input("status")}
-            >
-              <option value=""></option>
-              {#each ctl.labels as l (l)}
-                <option value={l} selected={l === ctl.form.status}>{l}</option>
-              {/each}
-            </select>
-          </span>
+          <StatusSelect
+            id="pf-status"
+            label="Status"
+            value={ctl.form.status}
+            options={statusOptions}
+            onchange={(v) => ctl.setField("status", v)}
+          />
         </div>
         <div class="field">
           <label for="pf-salary">Salary</label>
@@ -215,9 +209,6 @@
     flex-direction: column;
     gap: var(--sh-space-4);
   }
-  .rest.dim {
-    opacity: 0.5;
-  }
   .field {
     display: flex;
     flex-direction: column;
@@ -238,8 +229,10 @@
     font-size: var(--sh-text-xs);
     color: var(--sh-muted);
   }
-  input,
-  select {
+  .field :global(select) {
+    min-height: var(--sh-control-lg);
+  }
+  input {
     width: 100%;
     min-height: var(--sh-control-lg);
   }
@@ -261,7 +254,7 @@
   }
   .box:focus-within {
     border-color: var(--sh-focus);
-    box-shadow: 0 0 0 3px var(--sh-focus-halo);
+    box-shadow: var(--sh-focus-ring);
   }
   .box svg {
     flex: none;
@@ -288,33 +281,6 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--sh-space-3);
-  }
-  .sel {
-    position: relative;
-    display: block;
-  }
-  .dot {
-    position: absolute;
-    left: var(--sh-space-3);
-    top: 50%;
-    width: 8px;
-    height: 8px;
-    transform: translateY(-50%);
-    border-radius: 50%;
-    pointer-events: none;
-    background: var(--sh-tone-quiet-dot);
-  }
-  .dot.progress {
-    background: var(--sh-tone-progress-dot);
-  }
-  .dot.offer {
-    background: var(--sh-tone-offer-dot);
-  }
-  .dot.closed {
-    background: var(--sh-tone-closed-dot);
-  }
-  select.dotted {
-    padding-left: calc(var(--sh-space-3) + var(--sh-space-4));
   }
   textarea {
     width: 100%;

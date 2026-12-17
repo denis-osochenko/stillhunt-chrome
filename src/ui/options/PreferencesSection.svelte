@@ -8,6 +8,8 @@
   import { canWrite } from "../access";
   import { describeError } from "../errors";
   import Section from "../kit/Section.svelte";
+  import StatusSelect from "../kit/StatusSelect.svelte";
+  import { statusTone } from "../popup/status-color";
   import { getServices } from "../services";
   import { describeOutcome } from "./outcome";
 
@@ -22,6 +24,14 @@
   const writable = $derived(canWrite(snapshot));
   const labels = $derived(snapshot.schema?.labels ?? []);
   const status = $derived(resolveDefaultStatus(snapshot.schema));
+  const statusOptions = $derived([
+    { value: "", label: "None", tone: null },
+    ...labels.map((l) => ({
+      value: l.label,
+      label: l.label,
+      tone: statusTone(labels, l.label),
+    })),
+  ]);
   const fresh = $derived(resolveFreshHours(snapshot.schema));
   const freshOptions = $derived(
     PRESETS.includes(fresh.hours)
@@ -71,19 +81,15 @@
   {#if writable}
     <div class="fields">
       <div class="field">
-        <label for="default-status">Default status</label>
-        <select
+        <StatusSelect
           id="default-status"
-          aria-describedby="default-status-hint"
+          label="Default status"
+          describedby="default-status-hint"
           disabled={busy}
           value={statusValue}
-          onchange={(e) => void save("defaultStatus", e.currentTarget.value)}
-        >
-          <option value="">None</option>
-          {#each labels as l (l.label)}
-            <option value={l.label}>{l.label}</option>
-          {/each}
-        </select>
+          options={statusOptions}
+          onchange={(v) => void save("defaultStatus", v)}
+        />
         <span id="default-status-hint" class="muted"
           >Status of a job you add from the popup.</span
         >
@@ -129,6 +135,11 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--sh-space-4) var(--sh-space-5);
+  }
+  @media (max-width: 719px) {
+    .fields {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
   .field {
     display: flex;

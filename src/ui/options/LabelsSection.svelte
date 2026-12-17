@@ -7,6 +7,7 @@
   import { describeError } from "../errors";
   import Section from "../kit/Section.svelte";
   import StatusPill from "../kit/StatusPill.svelte";
+  import StatusSelect from "../kit/StatusSelect.svelte";
   import { getServices } from "../services";
   import { categoryTone } from "./category-tone";
   import { describeOutcome } from "./outcome";
@@ -51,6 +52,14 @@
       ? chosen
       : (categories[0]?.name ?? ""),
   );
+  const categoryOptions = $derived([
+    ...categories.map((c) => ({
+      value: c.name,
+      label: c.name,
+      tone: categoryTone(c.name),
+    })),
+    { value: "", label: "No category", tone: null },
+  ]);
   let error = $state("");
   let message = $state("");
   let busy = $state(false);
@@ -95,7 +104,7 @@
     <div class="group">
       <div class="head">
         <span
-          class="swatch {g.tone}"
+          class="swatch sh-dot sh-tone-{g.tone}"
           class:own={g.color}
           aria-hidden="true"
           style:background-color={g.color}
@@ -120,7 +129,7 @@
   {#if uncategorised.length > 0}
     <div class="group">
       <div class="head">
-        <span class="swatch quiet" aria-hidden="true"></span>
+        <span class="swatch sh-dot sh-tone-quiet" aria-hidden="true"></span>
         <h3>No category</h3>
         {#if hasJobs}<span class="count">{jobs(sum(uncategorised))}</span>{/if}
       </div>
@@ -182,21 +191,13 @@
         />
       </div>
       <div class="field">
-        <label for="label-category">Category</label>
-        <!-- onchange, not bind:value: Svelte's select binding finds the choice with
-           `option:checked`, which happy-dom (the unit-test DOM) does not match, so the
-           binding never updates there. -->
-        <select
+        <StatusSelect
           id="label-category"
-          onchange={(e) => (chosen = e.currentTarget.value)}
-        >
-          {#each categories as c (c.name)}
-            <option value={c.name} selected={c.name === category}
-              >{c.name}</option
-            >
-          {/each}
-          <option value="" selected={category === ""}>No category</option>
-        </select>
+          label="Category"
+          value={category}
+          options={categoryOptions}
+          onchange={(v) => (chosen = v)}
+        />
       </div>
       <button type="submit" disabled={busy}>Add label</button>
     </form>
@@ -232,20 +233,9 @@
   }
 
   .swatch {
-    flex: none;
     width: 12px;
     height: 12px;
     border-radius: var(--sh-radius-sm);
-    background: var(--sh-tone-quiet-dot);
-  }
-  .swatch.progress {
-    background: var(--sh-tone-progress-dot);
-  }
-  .swatch.offer {
-    background: var(--sh-tone-offer-dot);
-  }
-  .swatch.closed {
-    background: var(--sh-tone-closed-dot);
   }
   /* A colour the sheet gives the category (set inline) wins over the tone. */
   .swatch.own {

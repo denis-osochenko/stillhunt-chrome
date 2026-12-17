@@ -87,7 +87,7 @@ test("a company and title already in the tracker disable Add", async ({
   await expect(popup.statusLine).toContainText("Already in tracker");
   await expect(popup.duplicateNotice).toContainText("Applied");
   await expect(popup.duplicateNotice).toContainText("added 30 Oct");
-  await expect(popup.openRowButton).toBeVisible();
+  await expect(popup.openSheetButton).toBeVisible();
   await expect(popup.addButton).toBeDisabled();
 });
 

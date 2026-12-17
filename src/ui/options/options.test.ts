@@ -247,6 +247,16 @@ describe("LabelsSection", () => {
     await vi.waitFor(() => expect(name.value).toBe(""));
   });
 
+  it("the Category select shows the tone dot of the chosen category", async () => {
+    renderSection(LabelsSection, { snapshot: snap(), rpc: vi.fn() });
+    const select = screen.getByLabelText("Category") as HTMLSelectElement;
+    const dot = () => document.querySelector('.add [data-testid="status-dot"]');
+    await fireEvent.change(select, { target: { value: "Offer" } });
+    expect(dot()?.classList.contains("sh-tone-offer")).toBe(true);
+    await fireEvent.change(select, { target: { value: "" } });
+    expect(dot()).toBeNull();
+  });
+
   it("each category heading shows a swatch of its sheet colour", async () => {
     const rpc = vi.fn(async () => done);
     const snapshot = snap();
@@ -270,7 +280,7 @@ describe("LabelsSection", () => {
     );
     // No sheet colour: no inline colour, the tone's dot shows instead.
     expect(swatch("Done").style.backgroundColor).toBe("");
-    expect(swatch("Done").classList).toContain("quiet");
+    expect(swatch("Done").classList).toContain("sh-tone-quiet");
   });
 
   it("shows job counts per status and per category, by current status", async () => {
