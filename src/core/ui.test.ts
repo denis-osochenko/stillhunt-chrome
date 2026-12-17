@@ -324,3 +324,17 @@ it("the tone fallbacks resolve on the chip, where the tone properties are set", 
   );
   expect(block(":host")).not.toContain("--chip-bg");
 });
+
+it("a LinkedIn-only chip is quiet: outline only, regular weight, muted text", () => {
+  const status = block('\\.chip\\[data-kind="linkedin"\\] \\.status');
+  expect(status).toMatch(/background:\s*transparent/);
+  expect(status).toMatch(/font-weight:\s*400/);
+  expect(status).toMatch(/color:\s*var\(--chip-fg\)/);
+  expect(block('\\.chip\\[data-kind="linkedin"\\]')).toMatch(
+    /box-shadow:\s*inset 0 0 0 1px var\(--chip-line\)/,
+  );
+  expect(v(block(":host"), "chip-line")).toBeTruthy();
+  expect(
+    v(block(':host\\(\\[data-sh-theme="dark"\\]\\)'), "chip-line"),
+  ).toBeTruthy();
+});
