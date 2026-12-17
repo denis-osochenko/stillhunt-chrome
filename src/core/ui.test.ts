@@ -3,10 +3,13 @@ import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { contrast } from "../../test/helpers/contrast";
 import { must } from "../../test/helpers/must";
+import type { Badge } from "./classify";
+import { toneFromColour } from "../tracker/tone";
 import { isOwnMutation } from "./observe";
 import {
   createButton,
   createPill,
+  pillKey,
   pillText,
   setButton,
   setPill,
@@ -20,24 +23,114 @@ const loaded: ButtonState = {
   description: "Tracker loaded 14:05, 212 rows. Click to reload.",
 };
 
-it("pillText returns the rendered reason and the light DOM stays empty", () => {
+const tone: Badge["tone"] = {
+  light: { bg: "#d9f0e0", ink: "#1d5a31", dot: "#2f8f4e" },
+  dark: { bg: "#1f3a29", ink: "#a8e6bd", dot: "#5fc27f" },
+};
+const tracked: Badge = {
+  status: "Applied",
+  details: "added 30 Oct · Viewed",
+  tone,
+  kind: "tracked",
+};
+const chipOf = (host: Element): Element =>
+  must(shadowOf(host)?.querySelector(".chip"));
+const chip = (level: "strong" | "light", reason: string, badge: Badge) => ({
+  level,
+  reason,
+  badge,
+});
+
+it("renders the split chip: both parts hidden from assistive tech, the sentence hidden visually", () => {
   const pill = createPill(document);
-  setPill(pill, "strong", "Already applied", false);
-  expect(pillText(pill)).toBe("Already applied");
+  const reason = "In tracker: Applied · added 30 Oct · Viewed";
+  setPill(pill, chip("strong", reason, tracked), false);
+  const c = chipOf(pill);
+  const status = must(c.querySelector(".seg.status"));
+  const details = must(c.querySelector(".seg.details"));
+  expect(status.textContent).toBe("Applied");
+  expect(status.getAttribute("aria-hidden")).toBe("true");
+  expect(status.querySelector(".dot")).not.toBeNull();
+  expect(details.textContent).toBe("added 30 Oct · Viewed");
+  expect(details.getAttribute("aria-hidden")).toBe("true");
+  const sr = must(c.querySelector(".sr"));
+  expect(sr.textContent).toBe(reason);
+  expect(sr.hasAttribute("aria-hidden")).toBe(false);
+  expect(pillText(pill)).toBe(reason);
+  expect(c.getAttribute("data-kind")).toBe("tracked");
+  // closed root: the page sees nothing
   expect(pill.classList.contains("sh-reason")).toBe(true);
   expect(pill.textContent).toBe("");
-  expect(pill.shadowRoot).toBeNull(); // closed
+  expect(pill.shadowRoot).toBeNull();
   expect(pill.title).toBe("");
-  setPill(pill, "light", "Company in tracker", true);
-  expect(pillText(pill)).toBe("Company in tracker");
-  expect(pill.textContent).toBe("");
+});
+
+it("tone colours go on the chip as custom properties", () => {
+  const pill = createPill(document);
+  setPill(pill, chip("strong", "r", tracked), false);
+  const style = (chipOf(pill) as HTMLElement).style;
+  expect(style.getPropertyValue("--tone-bg-light")).toBe("#d9f0e0");
+  expect(style.getPropertyValue("--tone-ink-light")).toBe("#1d5a31");
+  expect(style.getPropertyValue("--tone-dot-light")).toBe("#2f8f4e");
+  expect(style.getPropertyValue("--tone-bg-dark")).toBe("#1f3a29");
+  expect(style.getPropertyValue("--tone-ink-dark")).toBe("#a8e6bd");
+  expect(style.getPropertyValue("--tone-dot-dark")).toBe("#5fc27f");
+  setPill(pill, chip("strong", "r", { ...tracked, tone: null }), false);
+  expect(style.getPropertyValue("--tone-bg-light")).toBe("");
+  expect(style.getPropertyValue("--tone-dot-dark")).toBe("");
+});
+
+it("a badge without details has no right part", () => {
+  const pill = createPill(document);
+  setPill(pill, chip("strong", "r", { ...tracked, details: "" }), false);
+  expect(chipOf(pill).querySelector(".details")).toBeNull();
+});
+
+it("linkedin chips have no dot; company chips have a ring dot", () => {
+  const pill = createPill(document);
+  const linkedin: Badge = {
+    status: "Viewed on LinkedIn",
+    details: "",
+    tone: null,
+    kind: "linkedin",
+  };
+  setPill(pill, chip("strong", "Viewed on LinkedIn", linkedin), false);
+  expect(chipOf(pill).querySelector(".dot")).toBeNull();
+  expect(chipOf(pill).getAttribute("data-kind")).toBe("linkedin");
+  setPill(
+    pill,
+    chip("light", "r", { ...tracked, kind: "company", status: "Same company" }),
+    false,
+  );
+  expect(chipOf(pill).querySelector(".dot")).not.toBeNull();
+  expect(chipOf(pill).getAttribute("data-kind")).toBe("company");
+  expect(css).toMatch(
+    /\.chip\[data-kind="company"\] \.dot\s*{[^}]*width: 5px[^}]*border: 1\.5px solid/,
+  );
+  expect(css).toMatch(/\.dot\s*{[^}]*width: 7px[^}]*height: 7px/);
+});
+
+it("re-rendering identical content writes nothing; a tone change rewrites", () => {
+  const pill = createPill(document);
+  setPill(pill, chip("strong", "r", tracked), false);
+  const first = chipOf(pill).querySelector(".status");
+  const key = pillKey(pill);
+  setPill(pill, chip("strong", "r", tracked), true);
+  expect(chipOf(pill).querySelector(".status")).toBe(first);
+  const other = {
+    ...tracked,
+    tone: { ...must(tone), light: { ...must(tone).light, bg: "#ffffff" } },
+  };
+  setPill(pill, chip("strong", "r", other), true);
+  expect(pillKey(pill)).not.toBe(key);
+  expect(chipOf(pill).querySelector(".status")).not.toBe(first);
 });
 
 it("a dark pill sets data-sh-theme on the host", () => {
   const pill = createPill(document);
-  setPill(pill, "strong", "x", true);
+  setPill(pill, chip("strong", "x", tracked), true);
   expect(pill.getAttribute("data-sh-theme")).toBe("dark");
-  setPill(pill, "strong", "x", false);
+  setPill(pill, chip("strong", "x", tracked), false);
   expect(pill.hasAttribute("data-sh-theme")).toBe(false);
 });
 
@@ -91,7 +184,7 @@ it("falls back to a <style> element without constructable stylesheets", () => {
     const p2 = createPill(document);
     const root2 = must(shadowOf(p2));
     expect(root2.adoptedStyleSheets).toHaveLength(0);
-    expect(root2.querySelector("style")?.textContent).toContain(".pill");
+    expect(root2.querySelector("style")?.textContent).toContain(".chip");
   } finally {
     win.CSSStyleSheet = real;
   }
@@ -111,8 +204,8 @@ it("own shadow updates do not schedule a run", async () => {
     attributes: true,
   });
   try {
-    setPill(pill, "strong", "a", false);
-    setPill(pill, "light", "b", true);
+    setPill(pill, chip("strong", "a", tracked), false);
+    setPill(pill, chip("light", "b", { ...tracked, details: "" }), true);
     setButton(btn, loaded, true);
     await new Promise((r) => setTimeout(r, 0));
     expect(records.every((r) => isOwnMutation(r))).toBe(true);
@@ -134,8 +227,6 @@ it.each([
   ["dark", block(':host\\(\\[data-sh-theme="dark"\\]\\)')],
 ])("every text/background pair in ui.css passes 4.5:1 (%s)", (_t, b) => {
   for (const [fg, bg] of [
-    ["pill-strong-fg", "pill-strong-bg"],
-    ["pill-light-fg", "pill-light-bg"],
     ["btn-fg", "btn-bg"],
     ["btn-error-fg", "btn-bg"],
   ] as const)
@@ -144,6 +235,50 @@ it.each([
   expect(contrast(v(b, "btn-border"), v(b, "btn-bg"))).toBeGreaterThanOrEqual(
     3,
   );
+});
+
+/** Flattens an rgba(r,g,b,a) over an opaque #rrggbb background. */
+function over(fg: string, bg: string): string {
+  const m = must(/rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)/.exec(fg));
+  const a = Number(m[4]);
+  const hex = (i: number, c: string) =>
+    Math.round(Number(c) * a + parseInt(bg.slice(i, i + 2), 16) * (1 - a))
+      .toString(16)
+      .padStart(2, "0");
+  return `#${hex(1, must(m[1]))}${hex(3, must(m[2]))}${hex(5, must(m[3]))}`;
+}
+
+it.each([
+  ["light", block(":host"), "#ffffff"],
+  ["dark", block(':host\\(\\[data-sh-theme="dark"\\]\\)'), "#1b1f23"],
+])("chip details text passes 4.5:1 on the page (%s)", (_t, b, page) => {
+  const fg = must(/--chip-fg:\s*(rgba\([^)]*\))/.exec(b)?.[1]);
+  expect(contrast(over(fg, page), page)).toBeGreaterThanOrEqual(4.5);
+});
+
+it.each([
+  ["light", "#eceae4", "#3f4a46", "#7a8580"],
+  ["dark", "#2c3230", "#d6dcd9", "#9aa5a0"],
+])(
+  "the neutral chip fallbacks are the specified values and readable (%s)",
+  (t, bg, ink, dot) => {
+    for (const [name, value] of [
+      ["bg", bg],
+      ["ink", ink],
+      ["dot", dot],
+    ] as const)
+      expect(css).toContain(`var(--tone-${name}-${t}, ${value})`);
+    expect(contrast(must(ink), must(bg))).toBeGreaterThanOrEqual(4.5);
+  },
+);
+
+it("toneFromColour output is readable in the chip, in both themes", () => {
+  for (const hex of ["#ff0000", "#2e7d32", "#fbbc04", "#9e9e9e", "#4285f4"]) {
+    const t = must(toneFromColour(hex));
+    for (const th of [t.light, t.dark]) {
+      expect(contrast(th.ink, th.bg)).toBeGreaterThanOrEqual(4.5);
+    }
+  }
 });
 
 it("the live region is rewritten only when the meaning changes", () => {
@@ -171,22 +306,9 @@ it("the live region is rewritten only when the meaning changes", () => {
 
 it("dark colours are the specified values", () => {
   const b = block(':host\\(\\[data-sh-theme="dark"\\]\\)');
-  expect([
-    v(b, "pill-strong-bg"),
-    v(b, "pill-strong-fg"),
-    v(b, "pill-light-bg"),
-    v(b, "pill-light-fg"),
-    v(b, "btn-bg"),
-    v(b, "btn-fg"),
-  ]).toEqual([
-    "#3a3a3a",
-    "#e6e6e6",
-    "#4a3a10",
-    "#ffe2a6",
-    "#2b2b2b",
-    "#f0f0f0",
-  ]);
+  expect([v(b, "btn-bg"), v(b, "btn-fg")]).toEqual(["#2b2b2b", "#f0f0f0"]);
   expect(css).toMatch(/:focus-visible\s*{[^}]*outline:\s*2px/);
+  expect(css).not.toContain("--pill-");
 });
 
 it("the error button is amber, not red", () => {

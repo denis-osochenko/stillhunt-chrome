@@ -1,7 +1,7 @@
 import type { JobCard, SiteAdapter } from "../sites/types";
-import { classify, type PageRow } from "./classify";
+import { classify, type Badge, type PageRow, type Tones } from "./classify";
 import { FRESH_MINUTES, isFresh, sortCards } from "./time";
-import { createPill, pillText, setPill } from "./ui";
+import { chipKey, createPill, pillKey, setPill } from "./ui";
 
 const DIM_CLASS = { strong: "sh-dim-strong", light: "sh-dim-light" } as const;
 
@@ -18,6 +18,8 @@ type Level = "none" | "strong" | "light";
 interface Rendered {
   level: Level;
   reason: string | null;
+  /** chipKey of the badge: changes with the text or the tone. */
+  key: string | null;
   fresh: boolean;
   dark: boolean;
 }
@@ -70,10 +72,11 @@ function addPill(
   r: Read,
   level: "strong" | "light",
   reason: string,
+  badge: Badge,
   dark: boolean,
 ): void {
   const pill = createPill(r.el.ownerDocument);
-  setPill(pill, level, reason, dark);
+  setPill(pill, { level, reason, badge }, dark);
   r.reasonAfter.after(pill);
 }
 
@@ -88,7 +91,7 @@ function intact(r: Read, want: Rendered): boolean {
   const pills = r.border.querySelectorAll(".sh-reason");
   if (pills.length !== (want.reason ? 1 : 0)) return false;
   const pill = pills[0];
-  return !pill || pillText(pill) === want.reason;
+  return !pill || pillKey(pill) === want.key;
 }
 
 /**
@@ -107,6 +110,8 @@ export function decorate(
   marks = true,
   /** add-page HLD §4: the fresh-post window, from the snapshot. */
   freshMinutes: number = FRESH_MINUTES,
+  /** Label colours for the chip, from the snapshot. */
+  tones: Tones = {},
 ): DecorateStats {
   const stats: DecorateStats = {
     cards: 0,
@@ -150,18 +155,19 @@ export function decorate(
     list.classList.toggle("sh-dark", dark);
 
   for (const r of reads) {
-    const { level, reason } = classify(r.card, index);
+    const { level, reason, badge } = classify(r.card, index, tones);
+    const key = reason && badge ? chipKey(reason, badge) : null;
     const fresh = level === "none" && isFresh(r.ageMinutes, freshMinutes);
     if (level !== "none") stats[level]++;
     else if (fresh) stats.fresh++;
-    const want: Rendered = { level, reason, fresh, dark };
+    const want: Rendered = { level, reason, key, fresh, dark };
     const had = memory.rendered.get(r.el);
     if (had && had.dark === dark && intact(r, had)) {
       if (had.level === level && had.fresh === fresh) {
-        if (had.reason === reason) continue;
+        if (had.key === key) continue;
         const pill = r.border.querySelector(".sh-reason");
-        if (pill && reason && level !== "none") {
-          setPill(pill, level, reason, dark); // same pill, new text
+        if (pill && reason && badge && level !== "none") {
+          setPill(pill, { level, reason, badge }, dark); // same pill, new content
           memory.rendered.set(r.el, want);
           continue;
         }
@@ -170,7 +176,8 @@ export function decorate(
     clear(r);
     if (level !== "none") r.el.classList.add(DIM_CLASS[level]);
     else if (fresh) r.border.classList.add("sh-fresh");
-    if (reason && level !== "none") addPill(r, level, reason, dark);
+    if (reason && badge && level !== "none")
+      addPill(r, level, reason, badge, dark);
     memory.rendered.set(r.el, want);
   }
 

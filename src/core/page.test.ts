@@ -9,7 +9,7 @@ import { FIXTURE, loadFixture, parseHTML } from "../../test/helpers/dom";
 import { must } from "../../test/helpers/must";
 import type { TrackerRow } from "../tracker/types";
 import { startPage, type PageEnv, type PageSnapshot } from "./page";
-import { shadowOf } from "./ui";
+import { pillText, shadowOf } from "./ui";
 import type { PageHealth } from "../sites/types";
 
 const ALTEN = '[componentkey="job-card-component-ref-4492027424"]';
@@ -602,4 +602,26 @@ it("fresh window defaults to 12 h", async () => {
   await startPage(env).ready;
   expect(document.querySelectorAll(".sh-fresh").length).toBe(11);
   expect(freshOf(document, "4492011539")).toBe(true); // 120 min old
+});
+
+it("the snapshot's tones tint the chip; absent tones leave it neutral", async () => {
+  const tone = {
+    light: { bg: "#d9f0e0", ink: "#1d5a31", dot: "#2f8f4e" },
+    dark: { bg: "#1f3a29", ink: "#a8e6bd", dot: "#5fc27f" },
+  };
+  const bgOf = (d: Document): string => {
+    const host = must(
+      [...d.querySelectorAll(".sh-reason")].find((h) =>
+        pillText(h).includes('"Other"'),
+      ),
+    );
+    const chip = must(shadowOf(host)?.querySelector<HTMLElement>(".chip"));
+    return chip.style.getPropertyValue("--tone-bg-light");
+  };
+  const tinted = setup(snap([altenRow("Other")], { tones: { applied: tone } }));
+  await startPage(tinted.env).ready;
+  expect(bgOf(tinted.document)).toBe("#d9f0e0");
+  const plain = setup(snap([altenRow("Other")]));
+  await startPage(plain.env).ready;
+  expect(bgOf(plain.document)).toBe("");
 });

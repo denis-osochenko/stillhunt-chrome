@@ -1,6 +1,7 @@
 import type { JobCard } from "../sites/types";
 import { rowKey, normalize } from "../tracker/keys";
 import { currentLabel } from "../tracker/status";
+import { toneKey, type Tone } from "../tracker/tone";
 import type { TrackerRow } from "../tracker/types";
 
 /** The tracker fields the page reads; core never sees the rest of a row. */
@@ -10,9 +11,21 @@ export type PageRow = Pick<
 >;
 
 export type Level = "strong" | "light" | "none";
+/** The split chip: `status` on the left (tinted), `details` on the right. */
+export interface Badge {
+  status: string;
+  /** "" = no right part. */
+  details: string;
+  /** null = neutral. */
+  tone: Tone | null;
+  kind: "tracked" | "company" | "linkedin";
+}
+export type Tones = Record<string, Tone>;
 export interface Classification {
   level: Level;
+  /** The full sentence: accessibility text and change detection. */
   reason: string | null;
+  badge: Badge | null;
 }
 
 const MONTHS = [
@@ -71,6 +84,37 @@ function exactReason(row: PageRow, flags: string[]): string {
   return reason;
 }
 
+function toneOf(label: string | null | undefined, tones: Tones): Tone | null {
+  return label ? (tones[toneKey(label)] ?? null) : null;
+}
+
+function exactBadge(row: PageRow, flags: string[], tones: Tones): Badge {
+  const label = currentLabel(row.status);
+  const parts: string[] = [];
+  if (row.addedOn) parts.push(`added ${formatDate(row.addedOn)}`);
+  for (const f of flags) parts.push(capitalize(f));
+  return {
+    status: label || "In tracker",
+    details: parts.join(" · "),
+    tone: toneOf(label, tones),
+    kind: "tracked",
+  };
+}
+
+function companyBadge(rows: PageRow[], tones: Tones): Badge {
+  const row = mostRecent(rows);
+  const label = currentLabel(row.status);
+  const parts = [row.title];
+  if (label) parts.push(label);
+  if (rows.length > 1) parts.push(`+${rows.length - 1} more`);
+  return {
+    status: "Same company",
+    details: parts.join(" · "),
+    tone: toneOf(label, tones),
+    kind: "company",
+  };
+}
+
 function companyReason(rows: PageRow[]): string {
   const row = mostRecent(rows);
   const label = currentLabel(row.status);
@@ -83,6 +127,7 @@ function companyReason(rows: PageRow[]): string {
 export function classify(
   card: JobCard,
   index: Map<string, PageRow[]>,
+  tones: Tones = {},
 ): Classification {
   const companyRows = index.get(normalize(card.company)) ?? [];
   const key = rowKey(card.company, card.title);
@@ -90,22 +135,28 @@ export function classify(
   // add-page HLD §4: a row with an empty Title blocks the whole company; an exact row wins.
   const companyOnly = companyRows.filter((r) => normalize(r.title) === "");
 
-  if (exact.length)
+  const tracked = exact.length ? exact : companyOnly;
+  if (tracked.length) {
+    const row = mostRecent(tracked);
     return {
       level: "strong",
-      reason: exactReason(mostRecent(exact), card.flags),
+      reason: exactReason(row, card.flags),
+      badge: exactBadge(row, card.flags, tones),
     };
-  if (companyOnly.length)
+  }
+  if (card.flags.length) {
+    const status = `${card.flags.map(capitalize).join(" · ")} on LinkedIn`;
     return {
       level: "strong",
-      reason: exactReason(mostRecent(companyOnly), card.flags),
+      reason: status,
+      badge: { status, details: "", tone: null, kind: "linkedin" },
     };
-  if (card.flags.length)
-    return {
-      level: "strong",
-      reason: `${card.flags.map(capitalize).join(" · ")} on LinkedIn`,
-    };
+  }
   if (companyRows.length)
-    return { level: "light", reason: companyReason(companyRows) };
-  return { level: "none", reason: null };
+    return {
+      level: "light",
+      reason: companyReason(companyRows),
+      badge: companyBadge(companyRows, tones),
+    };
+  return { level: "none", reason: null, badge: null };
 }

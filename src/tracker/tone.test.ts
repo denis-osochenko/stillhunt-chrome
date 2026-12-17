@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contrastRatio, labelColour, toneFromColour } from "./tone";
+import { contrastRatio, labelColour, toneFromColour, toneKey } from "./tone";
 import type { Tone } from "./tone";
 import type { CategoryDef, LabelDef } from "./types";
 
@@ -154,5 +154,12 @@ describe("labelColour", () => {
     expect(labelColour(LABELS, CATEGORIES, "Ghost")).toBeNull();
     expect(labelColour(LABELS, CATEGORIES, "Offer")).toBeNull();
     expect(labelColour(LABELS, CATEGORIES, "Rejected")).toBeNull();
+  });
+});
+
+describe("toneKey", () => {
+  it("folds like labelColour: case and spacing", () => {
+    expect(toneKey("  Applied ")).toBe(toneKey("applied"));
+    expect(toneKey("")).toBe("");
   });
 });

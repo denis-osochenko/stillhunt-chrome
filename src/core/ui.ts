@@ -1,3 +1,4 @@
+import type { Badge } from "./classify";
 import uiCss from "./ui.css?inline";
 
 /** Closed shadow roots keep tracker text out of the page's reach; this map is our only handle. */
@@ -54,29 +55,84 @@ function markTheme(host: Element, dark: boolean): void {
 
 export function createPill(doc: Document): HTMLElement {
   const [host, root] = shell(doc, "sh-reason");
-  const pill = doc.createElement("span");
-  pill.className = "pill";
-  root.append(pill);
+  const chip = doc.createElement("span");
+  chip.className = "chip";
+  root.append(chip);
   return host;
 }
 
-export function setPill(
-  host: Element,
-  level: "strong" | "light",
-  text: string,
-  dark: boolean,
-): void {
-  const pill = shadows.get(host)?.querySelector(".pill");
-  if (!pill) return;
-  host.classList.remove("sh-reason-strong", "sh-reason-light");
-  host.classList.add(`sh-reason-${level}`);
-  markTheme(host, dark);
-  pill.setAttribute("data-level", level);
-  if (pill.textContent !== text) pill.textContent = text;
+/** What the chip shows: the sentence for assistive tech, the badge for the eyes. */
+export interface ChipContent {
+  level: "strong" | "light";
+  reason: string;
+  badge: Badge;
 }
 
+/** Changes whenever the visible chip would: text, kind and tone. */
+export const chipKey = (reason: string, badge: Badge): string =>
+  JSON.stringify([reason, badge]);
+
+const TONE_PROPS = ["bg", "ink", "dot"] as const;
+
+function paintTone(chip: HTMLElement, tone: Badge["tone"]): void {
+  for (const theme of ["light", "dark"] as const)
+    for (const prop of TONE_PROPS) {
+      const name = `--tone-${prop}-${theme}`;
+      if (tone) chip.style.setProperty(name, tone[theme][prop]);
+      else chip.style.removeProperty(name);
+    }
+}
+
+function renderChip(chip: HTMLElement, c: ChipContent): void {
+  const doc = chip.ownerDocument;
+  const { badge } = c;
+  chip.setAttribute("data-kind", badge.kind);
+  paintTone(chip, badge.tone);
+  const status = doc.createElement("span");
+  status.className = "seg status";
+  status.setAttribute("aria-hidden", "true");
+  if (badge.kind !== "linkedin") {
+    const dot = doc.createElement("span");
+    dot.className = "dot";
+    status.append(dot);
+  }
+  status.append(badge.status);
+  const parts: Element[] = [status];
+  if (badge.details) {
+    const details = doc.createElement("span");
+    details.className = "seg details";
+    details.setAttribute("aria-hidden", "true");
+    details.textContent = badge.details;
+    parts.push(details);
+  }
+  const sentence = doc.createElement("span");
+  sentence.className = "sr";
+  sentence.textContent = c.reason;
+  chip.replaceChildren(...parts, sentence);
+}
+
+export function setPill(host: Element, c: ChipContent, dark: boolean): void {
+  const chip = shadows.get(host)?.querySelector<HTMLElement>(".chip");
+  if (!chip) return;
+  host.classList.remove("sh-reason-strong", "sh-reason-light");
+  host.classList.add(`sh-reason-${c.level}`);
+  markTheme(host, dark);
+  const key = chipKey(c.reason, c.badge);
+  if (chip.getAttribute("data-key") === key) return;
+  chip.setAttribute("data-key", key);
+  renderChip(chip, c);
+}
+
+/** The full sentence the chip carries (its hidden text). */
 export function pillText(host: Element): string {
-  return shadows.get(host)?.querySelector(".pill")?.textContent ?? "";
+  return shadows.get(host)?.querySelector(".chip .sr")?.textContent ?? "";
+}
+
+/** What the chip last rendered, as `chipKey`; "" before the first render. */
+export function pillKey(host: Element): string {
+  return (
+    shadows.get(host)?.querySelector(".chip")?.getAttribute("data-key") ?? ""
+  );
 }
 
 /**

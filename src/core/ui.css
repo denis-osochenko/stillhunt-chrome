@@ -1,39 +1,79 @@
 :host {
   all: initial;
-  --pill-strong-bg: #ececec;
-  --pill-strong-fg: #333333;
-  --pill-light-bg: #fff3d6;
-  --pill-light-fg: #6b4b00;
+  --chip-bg: var(--tone-bg-light, #eceae4);
+  --chip-ink: var(--tone-ink-light, #3f4a46);
+  --chip-dot: var(--tone-dot-light, #7a8580);
+  --chip-fg: rgba(0, 0, 0, 0.72);
   --btn-bg: #ffffff;
   --btn-fg: #333333;
   --btn-error-fg: #8a5a12;
   --btn-border: #767676;
 }
 :host([data-sh-theme="dark"]) {
-  --pill-strong-bg: #3a3a3a;
-  --pill-strong-fg: #e6e6e6;
-  --pill-light-bg: #4a3a10;
-  --pill-light-fg: #ffe2a6;
+  --chip-bg: var(--tone-bg-dark, #2c3230);
+  --chip-ink: var(--tone-ink-dark, #d6dcd9);
+  --chip-dot: var(--tone-dot-dark, #9aa5a0);
+  --chip-fg: rgba(255, 255, 255, 0.75);
   --btn-bg: #2b2b2b;
   --btn-fg: #f0f0f0;
   --btn-error-fg: #e5a853;
   --btn-border: #9a9a9a;
 }
-.pill {
-  display: inline-block;
-  padding: 3px 8px;
-  border-radius: 4px;
+.chip {
+  display: inline-flex;
+  border-radius: 999px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--chip-bg);
   font:
-    12px/1.4 system-ui,
+    12px/1.4 -apple-system,
+    system-ui,
+    "Segoe UI",
+    Roboto,
     sans-serif;
 }
-.pill[data-level="strong"] {
-  background: var(--pill-strong-bg);
-  color: var(--pill-strong-fg);
+.chip[data-kind="company"] {
+  box-shadow: inset 0 0 0 1px var(--chip-dot);
 }
-.pill[data-level="light"] {
-  background: var(--pill-light-bg);
-  color: var(--pill-light-fg);
+.seg {
+  display: inline-flex;
+  align-items: center;
+}
+.status {
+  gap: 6px;
+  padding: 2px 10px 2px 8px;
+  font-weight: 600;
+  background: var(--chip-bg);
+  color: var(--chip-ink);
+}
+.chip[data-kind="company"] .status {
+  background: transparent;
+}
+.chip[data-kind="linkedin"] .status {
+  padding-left: 10px;
+}
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--chip-dot);
+}
+.chip[data-kind="company"] .dot {
+  width: 5px;
+  height: 5px;
+  border: 1.5px solid var(--chip-dot);
+  background: transparent;
+}
+.details {
+  padding: 2px 10px;
+  color: var(--chip-fg);
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .btn {
   padding: 6px 12px;

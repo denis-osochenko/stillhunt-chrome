@@ -145,3 +145,6 @@ export function labelColour(
   const name = fold(def.category);
   return categories.find((c) => fold(c.name) === name)?.color ?? null;
 }
+
+/** Key of a label in the page snapshot's `tones` map: the same folding labelColour matches by. */
+export const toneKey = (label: string): string => fold(label);
