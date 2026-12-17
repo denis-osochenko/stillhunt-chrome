@@ -218,10 +218,6 @@
   .banner :global(p:not(.title)) {
     margin: var(--sh-space-1) 0 0;
   }
-  ul {
-    margin: 0;
-    padding-left: var(--sh-space-5);
-  }
   /* A link dressed as a button, in the bar's colours. */
   .open-sheet {
     display: inline-flex;
