@@ -6,6 +6,7 @@ import type {
 } from "../backends/types";
 import { createRpc, type Caller } from "../platform/rpc";
 import type { NewRow } from "../tracker/rows";
+import type { SettingKey } from "../tracker/settings";
 import type { LabelDef, RowRef, StatusMode } from "../tracker/types";
 import type { PageHealth, PageSnapshot } from "./page-snapshot";
 import type { TrackerSnapshot } from "./snapshot";
@@ -36,6 +37,13 @@ export interface RpcMap {
   "tracker.create": { params: CreateParams; result: CreateResult };
   "tracker.open": { params: OpenParams; result: TrackerSnapshot };
   "tracker.discardPending": { params: undefined; result: undefined };
+  /** add-page HLD §6: writes one Settings row. */
+  "tracker.setSetting": {
+    params: { key: SettingKey; value: string };
+    result: WriteOutcome;
+  };
+  /** add-page HLD §4.2: re-checks access (Switch or Reconnect), then reloads. */
+  "tracker.reconnect": { params: undefined; result: TrackerSnapshot };
   /** The options page calls this after an interactive sign-in or sign-out. */
   "auth.changed": { params: { signedIn: boolean }; result: undefined };
   "ui.openOptions": { params: undefined; result: undefined };
@@ -69,6 +77,8 @@ export const RPC_CALLERS: Record<keyof RpcMap, readonly Caller[]> = {
   "tracker.discardPending": PAGE_ONLY,
   "tracker.inspect": PAGE_ONLY,
   "tracker.disconnect": PAGE_ONLY,
+  "tracker.setSetting": PAGE_ONLY,
+  "tracker.reconnect": PAGE_ONLY,
   "auth.changed": PAGE_ONLY,
 };
 

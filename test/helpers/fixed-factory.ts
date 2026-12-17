@@ -10,7 +10,8 @@ export function fixedFactory(
   return {
     current: async () => handle,
     forConfig: () => {
-      throw new TrackerError("NotConfigured");
+      if (handle === null) throw new TrackerError("NotConfigured");
+      return handle;
     },
     create: () => Promise.reject(new TrackerError("NotConfigured")),
     moveToFolder: () => Promise.resolve(),

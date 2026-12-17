@@ -1,5 +1,6 @@
 import { GENERIC_ERROR_MESSAGE, type TrackerErrorCode } from "../errors";
 import { STORAGE_KEYS, readKey, watchKey } from "../platform/storage";
+import { resolveFreshHours } from "../tracker/settings";
 import type { TrackerSnapshot } from "./snapshot";
 
 export type { PageHealth } from "../sites/types";
@@ -13,6 +14,8 @@ export interface PageSnapshot {
     addedOn?: string;
   }[];
   loadedAt: number | null;
+  /** Fresh-post window in minutes (add-page HLD §6); 720 when no schema is stored. */
+  freshMinutes: number;
   error?: { code: TrackerErrorCode; message: string };
 }
 
@@ -28,6 +31,7 @@ export function toPageSnapshot(s: TrackerSnapshot): PageSnapshot {
       return row;
     }),
     loadedAt: s.loadedAt,
+    freshMinutes: resolveFreshHours(s.schema).hours * 60,
   };
   // An Unknown error carries raw exception text (URLs, fetch details); a page never sees it.
   if (s.error)

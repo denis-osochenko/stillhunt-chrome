@@ -7,6 +7,7 @@ import {
   writeKey,
 } from "../platform/storage";
 import { toPageSnapshot } from "./page-snapshot";
+import type { BackendHandle } from "./types";
 import type { TrackerRow, TrackerSchema } from "../tracker/types";
 
 /** HLD §5. Stored in storage.local under sh:snapshot; must survive a JSON round trip. */
@@ -68,4 +69,51 @@ export function onSnapshot(cb: (s: TrackerSnapshot) => void): () => void {
   return watchKey<TrackerSnapshot>("local", STORAGE_KEYS.snapshot, (s) => {
     if (s) cb(s);
   });
+}
+
+type Counts = { pendingWrites: number; droppedWrites: number };
+
+/** The snapshot of no tracker (or one that cannot be read at all). */
+export function emptySnapshot(
+  error: TrackerErrorInfo,
+  counts: Counts,
+): TrackerSnapshot {
+  return {
+    backend: null,
+    source: null,
+    schema: null,
+    rows: [],
+    unknownLabels: [],
+    readOnly: false,
+    loadedAt: null,
+    stale: false,
+    error,
+    ...counts,
+  };
+}
+
+/** A failed load: keeps the last good copy, but only if it is of the same tracker. */
+export function staleSnapshot(
+  handle: BackendHandle,
+  prev: TrackerSnapshot | null,
+  readOnly: boolean,
+  error: TrackerErrorInfo,
+  counts: Counts,
+): TrackerSnapshot {
+  const keep =
+    prev !== null &&
+    prev.backend === handle.kind &&
+    prev.source?.id === handle.source?.id;
+  return {
+    backend: handle.kind,
+    source: keep ? prev.source : handle.source,
+    schema: keep ? prev.schema : null,
+    rows: keep ? prev.rows : [],
+    unknownLabels: keep ? prev.unknownLabels : [],
+    readOnly,
+    loadedAt: keep ? prev.loadedAt : null,
+    stale: true,
+    error,
+    ...counts,
+  };
 }

@@ -24,8 +24,8 @@ export interface LoadResult {
   schema: TrackerSchema;
   rows: TrackerRow[];
   unknownLabels: string[];
-  /** The sheet refused the cosmetic passes (view-only): rows are read, never coloured or sorted. */
-  readOnly?: true;
+  /** Formatting or sort got Forbidden: the service checks whether the sheet is view-only (add-page HLD §4.2). */
+  cosmeticRefused?: true;
 }
 
 /** What `tracker.inspect` tells the user about a file before it is connected. */

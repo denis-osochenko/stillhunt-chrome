@@ -71,7 +71,7 @@ export class SheetsBackend implements TrackerBackend {
   private readonly session: SheetSession;
   private formatOnLoad: boolean;
   private sortOnLoad: boolean;
-  private readOnly = false;
+  private cosmeticRefused = false;
 
   constructor(
     client: SheetsClient,
@@ -123,19 +123,19 @@ export class SheetsBackend implements TrackerBackend {
       schema: parsed.schema,
       rows: parsed.rows,
       unknownLabels: parsed.unknownLabels,
-      ...(this.readOnly ? { readOnly: true as const } : {}),
+      ...(this.cosmeticRefused ? { cosmeticRefused: true as const } : {}),
     };
   }
 
   /**
-   * A view-only sheet refuses every batchUpdate; stop trying (and warning) on each load.
+   * A view-only sheet refuses every batchUpdate; stop trying (and warning) on each load; the service decides (add-page HLD §4).
    * 429 maps to Offline (no status), so rate limits never trip this.
    */
   private noteForbidden(e: unknown): void {
     if (e instanceof TrackerError && e.code === "Forbidden") {
       this.formatOnLoad = false;
       this.sortOnLoad = false;
-      this.readOnly = true;
+      this.cosmeticRefused = true;
     }
   }
 

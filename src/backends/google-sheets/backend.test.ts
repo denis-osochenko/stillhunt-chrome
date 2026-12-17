@@ -1252,27 +1252,27 @@ describe("view-only sheets skip format on load (C)", () => {
     api.failOn(":batchUpdate", 403);
     const first = await backend.load();
     expect(first.rows).toHaveLength(2);
-    expect(first.readOnly).toBe(true);
+    expect(first.cosmeticRefused).toBe(true);
     expect(warn).toHaveBeenCalledTimes(1);
     const batches = () =>
       api.calls.filter((c) => c.path.endsWith(":batchUpdate")).length;
     expect(batches()).toBe(1);
-    expect((await backend.load()).readOnly).toBe(true);
+    expect((await backend.load()).cosmeticRefused).toBe(true);
     await backend.load();
     expect(batches()).toBe(1);
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it("an editable sheet loads without readOnly", async () => {
+  it("an editable sheet loads without cosmeticRefused", async () => {
     const { backend } = setup(stale(), {}, {});
-    expect("readOnly" in (await backend.load())).toBe(false);
+    expect("cosmeticRefused" in (await backend.load())).toBe(false);
   });
 
   it("a 403 that is not Forbidden does not mark the sheet view-only", async () => {
     const { api, backend } = setup(stale(), {}, {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
     api.failOn(":batchUpdate", 503);
-    expect((await backend.load()).readOnly).toBeUndefined();
+    expect((await backend.load()).cosmeticRefused).toBeUndefined();
   });
 
   it("a transient failure still retries on the next load", async () => {

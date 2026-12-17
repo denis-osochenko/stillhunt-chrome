@@ -38,6 +38,8 @@ describe("VALIDATORS", () => {
         "site.health",
         "tracker.inspect",
         "tracker.disconnect",
+        "tracker.setSetting",
+        "tracker.reconnect",
       ].sort(),
     );
   });
@@ -51,6 +53,36 @@ describe("VALIDATORS", () => {
       "ui.openOptions",
     ] as const)
       expect(VALIDATORS[m](undefined)).toBeUndefined();
+  });
+
+  it("tracker.insertRow accepts an empty title (company-only row)", () => {
+    expect(
+      VALIDATORS["tracker.insertRow"]({ company: "Acme", title: "" }),
+    ).toEqual({ company: "Acme", title: "" });
+  });
+
+  it("tracker.setSetting accepts the two setting keys only, value up to 100", () => {
+    expect(
+      VALIDATORS["tracker.setSetting"]({ key: "freshHours", value: "24" }),
+    ).toEqual({ key: "freshHours", value: "24" });
+    expect(
+      VALIDATORS["tracker.setSetting"]({
+        key: "defaultStatus",
+        value: "x".repeat(100),
+      }),
+    ).toEqual({ key: "defaultStatus", value: "x".repeat(100) });
+    rejects("tracker.setSetting", {
+      key: "freshHours",
+      value: "x".repeat(101),
+    });
+    rejects("tracker.setSetting", { key: "Default status", value: "a" });
+    rejects("tracker.setSetting", { key: "toString", value: "a" });
+    rejects("tracker.setSetting", { key: "freshHours", value: 5 });
+    rejects("tracker.setSetting", null);
+  });
+
+  it("tracker.reconnect takes no params", () => {
+    expect(VALIDATORS["tracker.reconnect"](undefined)).toBeUndefined();
   });
 
   it("tracker.insertRow", () => {
