@@ -6,6 +6,14 @@ import { describeError } from "./errors";
 const GENERIC = "Something went wrong. Try again.";
 
 describe("describeError", () => {
+  it("passes a ReadOnly message through", () => {
+    expect(
+      describeError(
+        new TrackerError("ReadOnly", "This spreadsheet is view-only."),
+      ),
+    ).toEqual({ message: "This spreadsheet is view-only." });
+  });
+
   it("maps Offline", () => {
     expect(describeError(new TrackerError("Offline", "boom"))).toEqual({
       message:

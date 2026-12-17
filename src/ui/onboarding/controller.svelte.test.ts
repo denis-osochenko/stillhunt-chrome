@@ -413,6 +413,19 @@ describe("onboarding controller", () => {
       expect(ctl.step).toBe("done");
     });
 
+    it("a ReadOnly refusal from open shows its own text", async () => {
+      const text = "This spreadsheet is view-only and has no tracker.";
+      const rpc = vi.fn(async (method: string) => {
+        if (method === "tracker.inspect") return preview();
+        if (method === "tracker.open") throw new TrackerError("ReadOnly", text);
+        return snap();
+      });
+      const { ctl } = await toChoice({ rpc, spreadsheet: picked() });
+      await ctl.chooseExisting();
+      expect(ctl.step).toBe("error");
+      expect(ctl.error?.copy.message).toBe(text);
+    });
+
     it("an inspect failure shows the error and Try again inspects again", async () => {
       let n = 0;
       const rpc = vi.fn(async (method: string) => {

@@ -183,6 +183,22 @@ describe("Popup", () => {
     );
   });
 
+  it("a ReadOnly refusal shows its own message", async () => {
+    const rpc = vi.fn(async () => ({
+      status: "failed",
+      error: { code: "ReadOnly", message: "This spreadsheet is view-only." },
+    }));
+    mountPopup(snap(), { rpc: rpc as never });
+    const company = await screen.findByLabelText(/^Company/);
+    await fireEvent.input(company, { target: { value: "Acme" } });
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Add to tracker" }),
+    );
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "This spreadsheet is view-only.",
+    );
+  });
+
   it("Settings link opens the settings page", async () => {
     const s = mountPopup();
     await screen.findByLabelText(/^Company/);

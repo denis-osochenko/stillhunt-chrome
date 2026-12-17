@@ -66,4 +66,5 @@ const PASS_THROUGH_CODES: ReadonlySet<string> = new Set([
   "RowNotFound",
   "AmbiguousRow",
   "SignInCancelled",
+  "ReadOnly",
 ]);

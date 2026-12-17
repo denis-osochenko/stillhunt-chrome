@@ -137,7 +137,7 @@ describe("PreferencesSection", () => {
     fireEvent.change(sel(/Fresh posts/), { target: { value: "24" } });
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toContain(
-        "Could not save",
+        "Could not save: This spreadsheet is view-only.",
       ),
     );
     expect(sel(/Fresh posts/).value).toBe("12");
