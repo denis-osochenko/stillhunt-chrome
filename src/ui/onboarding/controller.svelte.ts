@@ -244,7 +244,7 @@ export function createOnboarding(
     }
   }
 
-  /** Previews the picked file; only a spreadsheet that is not a tracker yet asks first. */
+  /** Previews the picked file; a spreadsheet that is not a tracker yet asks first, and a view-only one asks (read-only confirm) or is refused. */
   async function inspectThenOpen(file: PickedFile): Promise<void> {
     go("working");
     let preview: TrackerPreview;
@@ -256,6 +256,7 @@ export function createOnboarding(
     }
     confirm = null;
     readOnly = null;
+    // add-page HLD §8: a view-only file goes to the read-only steps
     if (!preview.canEdit) {
       readOnly = { file, preview };
       go(preview.isTracker ? "readOnlyConfirm" : "readOnlyRefused");
@@ -383,11 +384,12 @@ export function createOnboarding(
       const c = confirm;
       if (c) await openSheet(c.file, false);
     },
-    pickAnother() {
+    async pickAnother() {
       confirm = null;
       if (step === "readOnlyRefused") {
-        readOnly = null;
-        return chooseExisting();
+        // Keep the file name on screen while the Picker is open; inspectThenOpen resets it.
+        await chooseExisting();
+        return;
       }
       readOnly = null;
       go("newOrExisting");

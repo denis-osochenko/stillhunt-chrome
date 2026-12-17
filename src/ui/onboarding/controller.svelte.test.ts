@@ -328,6 +328,30 @@ describe("onboarding controller", () => {
         expect(spreadsheet).toHaveBeenCalledTimes(2);
       });
 
+      it("Pick another on the refused step keeps the file name while the Picker is open", async () => {
+        const rpc = rpcFor(viewForeign);
+        let finishPick!: (f: { fileId: string; name: string } | null) => void;
+        const spreadsheet = vi
+          .fn()
+          .mockResolvedValueOnce({ fileId: "f1", name: "Mine" })
+          .mockImplementationOnce(
+            () =>
+              new Promise((resolve) => {
+                finishPick = resolve;
+              }),
+          );
+        const { ctl } = await toChoice({ rpc, spreadsheet });
+        await ctl.chooseExisting();
+        expect(ctl.step).toBe("readOnlyRefused");
+        const picking = ctl.pickAnother();
+        expect(ctl.step).toBe("readOnlyRefused");
+        expect(ctl.readOnly?.file.name).toBe("Mine");
+        await until(() => spreadsheet.mock.calls.length === 2); // the Picker is open
+        finishPick(null);
+        await picking;
+        expect(ctl.step).toBe("newOrExisting");
+      });
+
       it("pending writes on read-only open ask to discard, then retry", async () => {
         let n = 0;
         const rpc = vi.fn(async (method: string) => {
