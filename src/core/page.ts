@@ -66,6 +66,7 @@ export function startPage(env: PageEnv): PageHandle {
   let activeList: Element | null = null; // the list the last successful run decorated
   let index = buildIndex([]);
   let snap: PageSnapshot | null = null;
+  let freshMinutes = FRESH_MINUTES; // survives a failed refresh, like index
   let newest = -Infinity; // highest non-null loadedAt applied so far
   let button: HTMLElement | null = null;
   let failure: string | null = null; // last refresh failure, until a snapshot arrives
@@ -155,7 +156,7 @@ export function startPage(env: PageEnv): PageHandle {
       memory,
       now,
       english,
-      snap?.freshMinutes ?? FRESH_MINUTES,
+      freshMinutes,
     );
     activeList = list;
     let next: PageHealth;
@@ -183,6 +184,7 @@ export function startPage(env: PageEnv): PageHandle {
     if (s.loadedAt !== null && s.loadedAt < newest) return;
     if (s.loadedAt !== null) newest = s.loadedAt;
     snap = s;
+    freshMinutes = s.freshMinutes ?? FRESH_MINUTES;
     failure = null;
     index = buildIndex(s.rows);
     paintButton();

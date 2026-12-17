@@ -569,19 +569,37 @@ it("describes one row in the singular", async () => {
   expect(descr(document)).toContain("1 row.");
 });
 
+const freshOf = (d: Document, id: string) =>
+  must(
+    linkedinAdapter.mountPoints(
+      must(d.querySelector(`[componentkey="job-card-component-ref-${id}"]`)),
+      must(linkedinAdapter.findResultsList(d)),
+    ),
+  ).border.classList.contains("sh-fresh");
+
 it("fresh window comes from the snapshot", async () => {
   const { env, document } = setup(snap([], { freshMinutes: 60 }));
   await startPage(env).ready;
-  const small = document.querySelectorAll(".sh-fresh").length;
-  const d2 = setup(snap([]));
-  await startPage(d2.env).ready;
-  const big = d2.document.querySelectorAll(".sh-fresh").length;
-  expect(big).toBe(11);
-  expect(small).toBeLessThan(big);
+  expect(freshOf(document, "4492011539")).toBe(false); // 120 min old
+  expect(freshOf(document, "4492027424")).toBe(true); // 23 min old
+});
+
+it("the fresh window survives a failed refresh", async () => {
+  const { env, document } = setup(snap([], { freshMinutes: 60 }));
+  const page = startPage(env);
+  await page.ready;
+  env.load = async () => {
+    throw new Error("Network down");
+  };
+  await page.refresh(true);
+  page.run();
+  expect(freshOf(document, "4492011539")).toBe(false);
+  expect(freshOf(document, "4492027424")).toBe(true);
 });
 
 it("fresh window defaults to 12 h", async () => {
   const { env, document } = setup(snap([]));
   await startPage(env).ready;
   expect(document.querySelectorAll(".sh-fresh").length).toBe(11);
+  expect(freshOf(document, "4492011539")).toBe(true); // 120 min old
 });

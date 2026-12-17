@@ -296,11 +296,11 @@ it("with marks off only tracker matches are decorated, no flags, freshness or or
 });
 
 it("decorate takes the fresh window as the last parameter", () => {
-  const count = (fm: number) => {
-    const c = list();
-    return decorate(adapter, c, buildIndex([]), createMemory(), 0, true, fm)
-      .fresh;
-  };
-  expect(count(720)).toBe(11);
-  expect(count(60)).toBeLessThan(11);
+  const c = list();
+  decorate(adapter, c, buildIndex([]), createMemory(), 0, true, 60);
+  expect(cardOf(c, "4492011539").classList.contains("sh-fresh")).toBe(false);
+  const { border } = must(adapter.mountPoints(cardOf(c, "4492011539"), c));
+  expect(border.classList.contains("sh-fresh")).toBe(false); // 120 min old
+  const young = must(adapter.mountPoints(cardOf(c, "4492027424"), c)).border;
+  expect(young.classList.contains("sh-fresh")).toBe(true); // 23 min old
 });
