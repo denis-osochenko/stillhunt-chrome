@@ -349,13 +349,18 @@ describe("submit", () => {
 
   it("shows Adding… while running", async () => {
     let finish: (v: unknown) => void = () => {};
+    let rpcCalled = false;
     const { ctl } = await ready({
-      rpc: vi.fn(() => new Promise((r) => (finish = r))) as never,
+      rpc: vi.fn(() => {
+        rpcCalled = true;
+        return new Promise((r) => (finish = r));
+      }) as never,
     });
     ctl.setField("company", "A");
     const p = ctl.submit();
     expect(ctl.status).toEqual({ kind: "adding", text: "Adding…" });
     expect(ctl.canSubmit).toBe(false);
+    await vi.waitFor(() => expect(rpcCalled).toBe(true));
     finish({ status: "done", result: null });
     await p;
     expect(ctl.status.kind).toBe("added");
@@ -419,7 +424,7 @@ describe("submit", () => {
     expect(ctl.status.kind).toBe("failed");
     expect(ctl.status.text).toMatch(/Google refused access/);
     expect(ctl.form.company).toBe("A");
-    expect(services.drafts.drop).not.toHaveBeenCalled();
+    expect(services.drafts.write).toHaveBeenCalled();
     expect(ctl.canSubmit).toBe(true);
   });
 
@@ -468,5 +473,88 @@ describe("navigation", () => {
     await ctl.openSheet();
     expect(services.openSheet).toHaveBeenCalledWith("sheet1");
     expect(services.close).toHaveBeenCalled();
+  });
+});
+
+describe("a finished draft never comes back", () => {
+  it("pagehide with no edits writes nothing", async () => {
+    const { ctl, services } = setup();
+    await ctl.init();
+    ctl.flush();
+    expect(services.drafts.write).not.toHaveBeenCalled();
+  });
+
+  it("pagehide during adding writes nothing; the draft is dropped first", async () => {
+    let finish: (v: unknown) => void = () => {};
+    const order: string[] = [];
+    const { ctl, services } = setup({
+      rpc: vi.fn(() => {
+        order.push("rpc");
+        return new Promise((r) => (finish = r));
+      }) as never,
+      drafts: {
+        read: vi.fn(async () => null),
+        write: vi.fn(async () => {}),
+        drop: vi.fn(async () => {
+          order.push("drop");
+        }),
+      },
+    });
+    await ctl.init();
+    ctl.setField("company", "A");
+    const p = ctl.submit();
+    ctl.flush();
+    vi.advanceTimersByTime(500);
+    await vi.waitFor(() => expect(order).toEqual(["drop", "rpc"]));
+    ctl.flush();
+    finish({ status: "done", result: null });
+    await p;
+    expect(services.drafts.write).not.toHaveBeenCalled();
+  });
+
+  it("pagehide after success or Clear writes nothing", async () => {
+    const { ctl, services } = setup();
+    await ctl.init();
+    ctl.setField("company", "A");
+    await ctl.submit();
+    ctl.flush();
+    ctl.setField("company", "B");
+    ctl.clear();
+    ctl.flush();
+    expect(services.drafts.write).not.toHaveBeenCalled();
+  });
+
+  it("a failed add saves the draft again", async () => {
+    const { ctl, services } = setup({
+      rpc: vi.fn(async () => ({
+        status: "failed",
+        error: { code: "Offline", message: "x" },
+      })) as never,
+    });
+    await ctl.init();
+    ctl.setField("company", "A");
+    await ctl.submit();
+    expect(services.drafts.write).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ company: "A" }),
+    );
+  });
+
+  it("a restored status missing from the labels becomes empty", async () => {
+    const d: Draft = {
+      company: "C",
+      title: "",
+      link: "",
+      linkEdited: true,
+      status: "Gone",
+      salary: "",
+      notes: "",
+      updatedAt: 1,
+    };
+    const { ctl } = setup({
+      drafts: { read: vi.fn(async () => d), write: vi.fn(), drop: vi.fn() },
+    });
+    await ctl.init();
+    expect(ctl.form.status).toBe("");
   });
 });

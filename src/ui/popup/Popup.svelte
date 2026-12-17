@@ -29,7 +29,7 @@
   const input = (name: Field) => (e: Event) =>
     ctl.setField(name, (e.currentTarget as HTMLInputElement).value);
   const onEnter = (e: KeyboardEvent) => {
-    if (e.key === "Enter") {
+    if (e.key === "Enter" && !e.isComposing) {
       e.preventDefault();
       void ctl.submit();
     }
@@ -67,13 +67,14 @@
       }}
     >
       <label>
-        <span>Company</span>
+        <span>Company<span aria-hidden="true">*</span></span>
         <input
           bind:this={company}
           value={ctl.form.company}
           oninput={input("company")}
           onkeydown={onEnter}
           required
+          aria-required="true"
           maxlength="200"
         />
       </label>
@@ -164,7 +165,7 @@
     display: block;
     margin-bottom: 10px;
   }
-  label span {
+  label > span {
     display: block;
     font-size: 0.8rem;
     color: var(--sh-muted);

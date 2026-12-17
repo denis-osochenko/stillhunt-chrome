@@ -61,7 +61,7 @@ describe("Popup", () => {
       }) as never,
     });
     expect(await screen.findByText("No tracker is set up yet.")).toBeTruthy();
-    expect(screen.queryByLabelText("Company")).toBeNull();
+    expect(screen.queryByLabelText(/^Company/)).toBeNull();
     await fireEvent.click(
       screen.getByRole("button", { name: "Set up tracker" }),
     );
@@ -87,14 +87,14 @@ describe("Popup", () => {
         "This spreadsheet is view-only, so jobs can't be added.",
       ),
     ).toBeTruthy();
-    expect(screen.queryByLabelText("Company")).toBeNull();
+    expect(screen.queryByLabelText(/^Company/)).toBeNull();
     await fireEvent.click(screen.getByRole("button", { name: "Open sheet" }));
     expect(s.openSheet).toHaveBeenCalledWith("sheet1");
   });
 
   it("form has a visible label per field and focuses Company", async () => {
     mountPopup();
-    const company = await screen.findByLabelText("Company");
+    const company = await screen.findByLabelText(/^Company/);
     for (const l of ["Title", "Link", "Status", "Salary", "Notes"])
       expect(screen.getByLabelText(l)).toBeTruthy();
     expect(document.activeElement).toBe(company);
@@ -108,13 +108,13 @@ describe("Popup", () => {
 
   it("status line is a role=status element, present when empty", async () => {
     mountPopup();
-    await screen.findByLabelText("Company");
+    await screen.findByLabelText(/^Company/);
     expect(screen.getByRole("status").textContent).toBe("");
   });
 
   it("Add is disabled without a company; Enter submits and reports", async () => {
     const s = mountPopup();
-    const company = await screen.findByLabelText("Company");
+    const company = await screen.findByLabelText(/^Company/);
     const add = screen.getByRole("button", { name: "Add to tracker" });
     expect((add as HTMLButtonElement).disabled).toBe(true);
     await fireEvent.input(company, { target: { value: "Acme" } });
@@ -146,7 +146,7 @@ describe("Popup", () => {
         ],
       }),
     );
-    const company = await screen.findByLabelText("Company");
+    const company = await screen.findByLabelText(/^Company/);
     await fireEvent.input(company, { target: { value: "Acme" } });
     expect(screen.getByRole("status").textContent).toBe(
       "Already in tracker: Applied · added 30 Oct",
@@ -171,7 +171,7 @@ describe("Popup", () => {
       })
       .mockResolvedValueOnce({ status: "done", result: null });
     mountPopup(snap(), { rpc: rpc as never });
-    const company = await screen.findByLabelText("Company");
+    const company = await screen.findByLabelText(/^Company/);
     await fireEvent.input(company, { target: { value: "Acme" } });
     await fireEvent.click(
       screen.getByRole("button", { name: "Add to tracker" }),
@@ -185,19 +185,36 @@ describe("Popup", () => {
 
   it("Settings link opens the settings page", async () => {
     const s = mountPopup();
-    await screen.findByLabelText("Company");
+    await screen.findByLabelText(/^Company/);
     await fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(s.openOptions).toHaveBeenCalledWith(false);
   });
 
   it("flushes the draft on pagehide", async () => {
     const s = mountPopup();
-    const company = await screen.findByLabelText("Company");
+    const company = await screen.findByLabelText(/^Company/);
     await fireEvent.input(company, { target: { value: "Acme" } });
     window.dispatchEvent(new Event("pagehide"));
     expect(s.drafts.write).toHaveBeenCalledWith(
       1,
       expect.objectContaining({ company: "Acme" }),
     );
+  });
+});
+
+describe("Popup keyboard", () => {
+  it("Enter during IME composition does not submit", async () => {
+    const s = mountPopup();
+    const company = await screen.findByLabelText(/^Company/);
+    await fireEvent.input(company, { target: { value: "Acme" } });
+    await fireEvent.keyDown(company, { key: "Enter", isComposing: true });
+    expect(s.rpc).not.toHaveBeenCalled();
+  });
+
+  it("marks Company as required", async () => {
+    mountPopup();
+    const company = await screen.findByLabelText(/^Company/);
+    expect(company.getAttribute("aria-required")).toBe("true");
+    expect(screen.getByText("*").getAttribute("aria-hidden")).toBe("true");
   });
 });

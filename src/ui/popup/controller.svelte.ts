@@ -3,6 +3,7 @@ import type { TrackerSnapshot } from "../../service/snapshot";
 import type { Draft } from "../../service/drafts";
 import { resolveDefaultStatus } from "../../tracker/settings";
 import { findRow, type NewRow } from "../../tracker/rows";
+import { canWrite } from "../access";
 import { currentLabel } from "../../tracker/status";
 import { describeError } from "../errors";
 import { formatDate } from "./date";
@@ -34,6 +35,8 @@ export function createPopup(services: PopupServices) {
   let adding = $state(false);
   let result = $state<PopupStatus | null>(null);
   let linkEdited = false;
+  // Edits not yet in the stored draft; a finished or cleared form is never written back.
+  let dirty = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const form = $state<Record<Field, string>>({
     company: "",
@@ -52,7 +55,7 @@ export function createPopup(services: PopupServices) {
         ? "setup"
         : snapshot.error?.code === "AuthExpired"
           ? "signin"
-          : snapshot.readOnly
+          : !canWrite(snapshot)
             ? "readonly"
             : "form",
   );
@@ -95,7 +98,8 @@ export function createPopup(services: PopupServices) {
   function writeDraft() {
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
-    if (tab === null) return;
+    if (tab === null || adding || !dirty) return;
+    dirty = false;
     const d: Draft = {
       company: form.company,
       title: form.title,
@@ -119,6 +123,7 @@ export function createPopup(services: PopupServices) {
     form.link = pageUrl(tab?.url);
     form.status = defaultStatus();
     linkEdited = false;
+    dirty = false;
   }
 
   async function dropDraft() {
@@ -142,7 +147,7 @@ export function createPopup(services: PopupServices) {
     if (draft) {
       form.company = draft.company;
       form.title = draft.title;
-      form.status = draft.status;
+      form.status = labels.includes(draft.status) ? draft.status : "";
       form.salary = draft.salary;
       form.notes = draft.notes;
       linkEdited = draft.linkEdited;
@@ -157,6 +162,7 @@ export function createPopup(services: PopupServices) {
   function setField(name: Field, value: string) {
     form[name] = value;
     if (name === "link") linkEdited = true;
+    dirty = true;
     result = null;
     if (timer !== undefined) clearTimeout(timer);
     timer = setTimeout(writeDraft, DRAFT_DELAY_MS);
@@ -172,9 +178,14 @@ export function createPopup(services: PopupServices) {
       const v = form[k].trim();
       if (v !== "") row[k] = v;
     }
+    // Drop the draft first: a popup closed during the add must not bring it back.
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+    let keep = false;
     adding = true;
     result = null;
     try {
+      await dropDraft();
       const out = await rpc("tracker.insertRow", row);
       if (out.status === "done") {
         result = {
@@ -182,20 +193,26 @@ export function createPopup(services: PopupServices) {
           text: `Added to ${snapshot?.source?.name ?? "the tracker"}.`,
         };
         reset();
-        await dropDraft();
       } else if (out.status === "queued") {
         result = { kind: "queued", text: QUEUED_TEXT };
         reset();
-        await dropDraft();
       } else if (out.error.code === "Duplicate") {
         result = { kind: "duplicate", text: duplicateText() };
+        keep = true;
       } else {
         result = { kind: "failed", text: describeError(out.error).message };
+        keep = true;
       }
     } catch (e) {
       result = { kind: "failed", text: describeError(e).message };
+      keep = true;
     } finally {
       adding = false;
+    }
+    // The form stays, so its draft comes back.
+    if (keep) {
+      dirty = true;
+      writeDraft();
     }
   }
 
