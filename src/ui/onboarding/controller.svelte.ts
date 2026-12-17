@@ -19,6 +19,8 @@ export type Step =
   | "statusMode"
   | "working"
   | "confirmOpen"
+  | "readOnlyConfirm"
+  | "readOnlyRefused"
   | "discard"
   | "done"
   | "error";
@@ -65,6 +67,9 @@ export function createOnboarding(
   let confirm = $state<{ file: PickedFile; preview: TrackerPreview } | null>(
     null,
   );
+  let readOnly = $state<{ file: PickedFile; preview: TrackerPreview } | null>(
+    null,
+  );
   let result = $state<Result | null>(null);
   // Non-reactive: the action behind Try again, and the one behind "Discard and continue".
   let retryAction: (() => Promise<void>) | null = null;
@@ -87,6 +92,9 @@ export function createOnboarding(
         return "Setting up your tracker";
       case "confirmOpen":
         return `Use “${confirm?.file.name ?? ""}” as your tracker?`;
+      case "readOnlyConfirm":
+      case "readOnlyRefused":
+        return "View-only spreadsheet";
       case "discard":
         return discard?.count == null
           ? "Discard pending writes?"
@@ -246,8 +254,14 @@ export function createOnboarding(
       await fail(e, () => inspectThenOpen(file));
       return;
     }
+    confirm = null;
+    readOnly = null;
+    if (!preview.canEdit) {
+      readOnly = { file, preview };
+      go(preview.isTracker ? "readOnlyConfirm" : "readOnlyRefused");
+      return;
+    }
     if (preview.isTracker) {
-      confirm = null;
       await openSheet(file, false);
       return;
     }
@@ -320,6 +334,9 @@ export function createOnboarding(
     get confirm() {
       return confirm;
     },
+    get readOnly() {
+      return readOnly;
+    },
     get result() {
       return result;
     },
@@ -357,6 +374,10 @@ export function createOnboarding(
       retryAction = null;
       if (step === "error" && error) go(error.backTo);
       else if (step === "statusMode") go("newOrExisting");
+      else if (step === "readOnlyRefused") {
+        readOnly = null;
+        go("newOrExisting");
+      }
     },
     async confirmOpen() {
       const c = confirm;
@@ -364,7 +385,16 @@ export function createOnboarding(
     },
     pickAnother() {
       confirm = null;
+      if (step === "readOnlyRefused") {
+        readOnly = null;
+        return chooseExisting();
+      }
+      readOnly = null;
       go("newOrExisting");
+    },
+    async useReadOnly() {
+      const c = readOnly;
+      if (c) await openSheet(c.file, false);
     },
     async discardAndContinue() {
       const go_ = discardAction;

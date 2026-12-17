@@ -10,6 +10,8 @@
   import DoneStep from "./steps/DoneStep.svelte";
   import ErrorStep from "./steps/ErrorStep.svelte";
   import NewTrackerStep from "./steps/NewTrackerStep.svelte";
+  import ReadOnlyConfirmStep from "./steps/ReadOnlyConfirmStep.svelte";
+  import ReadOnlyRefusedStep from "./steps/ReadOnlyRefusedStep.svelte";
   import SignInStep from "./steps/SignInStep.svelte";
   import WorkingStep from "./steps/WorkingStep.svelte";
 
@@ -55,6 +57,10 @@
     <WorkingStep {ctl} />
   {:else if ctl.step === "confirmOpen"}
     <ConfirmOpenStep {ctl} />
+  {:else if ctl.step === "readOnlyConfirm"}
+    <ReadOnlyConfirmStep {ctl} />
+  {:else if ctl.step === "readOnlyRefused"}
+    <ReadOnlyRefusedStep {ctl} />
   {:else if ctl.step === "discard"}
     <DiscardStep {ctl} />
   {:else if ctl.step === "done"}
