@@ -726,6 +726,31 @@ describe("AccountSection", () => {
     ).toBeTruthy();
   });
 
+  it("AuthExpired: says signed out of Google", () => {
+    account({
+      snapshot: snap({ error: { code: "AuthExpired", message: "x" } as never }),
+    });
+    expect(screen.getByText("Signed out of Google.")).toBeTruthy();
+    expect(screen.queryByText("Signed in with Google.")).toBeNull();
+  });
+
+  it("another backend: no Google wording", () => {
+    account({ snapshot: snap({ backend: "memory" }) });
+    expect(screen.queryByText(/Google\.$/)).toBeNull();
+    expect(screen.getByText("Connected to a tracker.")).toBeTruthy();
+  });
+
+  it("disabled prop disables Sign out and disconnect", () => {
+    account({ disabled: true });
+    expect(
+      (
+        screen.getByRole("button", {
+          name: /^Sign out and disconnect$/,
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+  });
+
   it("renders nothing without a tracker", () => {
     account({ snapshot: snap({ backend: null }) });
     expect(screen.queryByRole("heading", { name: "Account" })).toBeNull();

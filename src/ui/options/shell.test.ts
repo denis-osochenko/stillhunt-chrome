@@ -1,5 +1,12 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, within } from "@testing-library/svelte";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/svelte";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "../../config";
@@ -71,6 +78,37 @@ describe("Options shell", () => {
       "Adding jobs",
       "Account",
     ]);
+  });
+
+  it("renders the footer as the contentinfo landmark outside main", async () => {
+    page(snap());
+    const footer = await screen.findByRole("contentinfo");
+    expect(screen.getByRole("main").contains(footer)).toBe(false);
+    expect(
+      within(footer).getByRole("link", { name: "Privacy policy" }),
+    ).toBeTruthy();
+  });
+
+  it("Sign out disabled while Reconnect runs", async () => {
+    const view = snap({ readOnly: true });
+    let release: (s: TrackerSnapshot) => void = () => {};
+    const services = fakeServices({
+      rpc: vi.fn((m: string) =>
+        m === "tracker.reconnect"
+          ? new Promise<TrackerSnapshot>((r) => (release = r))
+          : Promise.resolve(view),
+      ) as never,
+      snapshots: { read: async () => view, subscribe: () => () => {} },
+    });
+    render(Options, { services, forceOnboarding: false } as never);
+    const out = (await screen.findByRole("button", {
+      name: /^Sign out and disconnect$/,
+    })) as HTMLButtonElement;
+    expect(out.disabled).toBe(false);
+    await fireEvent.click(screen.getByRole("button", { name: /^Reconnect$/ }));
+    expect(out.disabled).toBe(true);
+    release(view);
+    await waitFor(() => expect(out.disabled).toBe(false));
   });
 
   it("titles the bar for setup while onboarding, with no Open sheet link", async () => {

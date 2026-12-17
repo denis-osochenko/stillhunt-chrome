@@ -6,14 +6,24 @@
 
   type Props = {
     snapshot: TrackerSnapshot;
+    /** Another button on the page is working; Sign out waits. */
+    disabled?: boolean;
     /** The tracker was disconnected; gets the worker's new snapshot. */
     onDisconnected?: (s: TrackerSnapshot) => void;
   };
-  let { snapshot, onDisconnected }: Props = $props();
+  let { snapshot, disabled = false, onDisconnected }: Props = $props();
   const { rpc, auth } = getServices();
 
   let busy = $state(false);
   let problem = $state("");
+
+  const description = $derived(
+    snapshot.backend !== "google-sheets"
+      ? "Connected to a tracker."
+      : snapshot.error?.code === "AuthExpired"
+        ? "Signed out of Google."
+        : "Signed in with Google.",
+  );
 
   /** Signs out of Google (Sheets only), then forgets the tracker; the page re-enters onboarding. */
   async function signOutAndDisconnect() {
@@ -43,11 +53,11 @@
 </script>
 
 {#if snapshot.backend !== null}
-  <Section title="Account" description="Signed in with Google.">
+  <Section title="Account" {description}>
     <div class="stack">
       <button
         class="danger"
-        disabled={busy}
+        disabled={busy || disabled}
         aria-describedby="disconnect-note"
         onclick={signOutAndDisconnect}>Sign out and disconnect</button
       >

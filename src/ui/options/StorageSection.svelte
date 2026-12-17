@@ -13,8 +13,10 @@
     snapshot: TrackerSnapshot;
     /** Re-enters onboarding at sign-in. */
     onSwitch: () => void;
+    /** True while Refresh, Reconnect, Discard or Sign in runs; lets the page hold back Sign out. */
+    working?: boolean;
   };
-  let { snapshot, onSwitch }: Props = $props();
+  let { snapshot, onSwitch, working = $bindable(false) }: Props = $props();
   const { rpc, auth } = getServices();
 
   const authExpired = $derived(
@@ -28,6 +30,9 @@
   let refreshing = $state(false);
   let reconnecting = $state(false);
   let stillReadOnly = $state(false);
+  $effect(() => {
+    working = busy || refreshing || reconnecting;
+  });
   // add-page HLD §8: one gate for the alert and the Reconnect button.
   const viewOnly = $derived(snapshot.backend !== null && !canWrite(snapshot));
   // A note about the last Reconnect belongs to that tracker only.

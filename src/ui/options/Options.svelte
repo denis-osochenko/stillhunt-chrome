@@ -55,6 +55,8 @@
   // Decided once: the done step of onboarding must stay up after the snapshot turns configured.
   let onboarding = $state<boolean | null>(null);
   let switching = $state(false);
+  // Reconnect, Refresh, Discard or Sign in is running in the Tracker section.
+  let trackerWorking = $state(false);
   let loadError = $state("");
 
   const unconfigured = (s: TrackerSnapshot | null) =>
@@ -176,11 +178,19 @@
         </Notice>
       </div>
     {/if}
-    <StorageSection {snapshot} onSwitch={() => (switching = true)} />
+    <StorageSection
+      {snapshot}
+      onSwitch={() => (switching = true)}
+      bind:working={trackerWorking}
+    />
     <LabelsSection {snapshot} />
     <StatusModeSection {snapshot} />
     <PreferencesSection {snapshot} />
-    <AccountSection {snapshot} onDisconnected={disconnected} />
+    <AccountSection
+      {snapshot}
+      disabled={trackerWorking}
+      onDisconnected={disconnected}
+    />
     <Section title="Good to know" id="section-good-to-know">
       <ul class="muted">
         <li>
@@ -189,8 +199,8 @@
         </li>
       </ul>
     </Section>
-    <AboutFooter />
   </main>
+  <AboutFooter />
 {:else}
   <main class="column">
     <p role="alert">{loadError || describeError(undefined).message}</p>
