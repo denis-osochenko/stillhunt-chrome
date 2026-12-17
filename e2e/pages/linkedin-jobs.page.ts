@@ -161,6 +161,39 @@ export class LinkedInJobsPage {
     }, px);
   }
 
+  /**
+   * Rebuilds LinkedIn's real chip surroundings: the chip's parent is `display: contents` inside a
+   * grid whose column is sized by its content, so an item's minimum width can stretch the column.
+   */
+  async putChipsInAutoGrid(): Promise<void> {
+    await this.page.evaluate(() => {
+      for (const host of document.querySelectorAll(".sh-reason")) {
+        const wrapper = document.createElement("div");
+        wrapper.style.display = "contents";
+        const grid = host.parentElement as HTMLElement;
+        grid.style.display = "grid";
+        grid.style.gridTemplateColumns = "auto";
+        host.before(wrapper);
+        wrapper.append(host);
+      }
+    });
+  }
+
+  /** For every chip host, in DOM order: its width and the width of the grid (card column) holding it. */
+  async chipHostWidths(): Promise<{ host: number; card: number }[]> {
+    return this.page.evaluate(() =>
+      [...document.querySelectorAll(".sh-reason")].map((h) => {
+        let card = h.parentElement as HTMLElement;
+        while (getComputedStyle(card).display === "contents")
+          card = card.parentElement as HTMLElement;
+        return {
+          host: h.getBoundingClientRect().width,
+          card: card.getBoundingClientRect().width,
+        };
+      }),
+    );
+  }
+
   /** The CSS `order` of every card in the container, in DOM order. */
   async listOrders(): Promise<string[]> {
     return this.container.evaluate((list) =>

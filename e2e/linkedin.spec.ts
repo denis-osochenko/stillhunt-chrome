@@ -127,3 +127,47 @@ test("a long chip stays one line, fades at the edge and shows its full text on h
   expect((await tracked()).title).toBe("");
   expect((await flagged()).title).toBe("");
 });
+
+test("in a grid column sized by its content (LinkedIn), a long chip stays inside its card and fades", async ({
+  linkedin,
+  worker,
+}) => {
+  await expect(linkedin.refreshButton).toBeVisible();
+  // Same company, another title: the "Same company" chip carries this long title as its details.
+  const row = {
+    company: "ALTEN",
+    title:
+      "Senior Manager, Software Engineering (Card Platform, Payments Infrastructure, Risk and Fraud Prevention)",
+    status: ["Rejected"],
+    addedOn: "2026-11-01",
+  };
+  await expect
+    .poll(async () => {
+      await worker.set("session", "sh:page", {
+        rows: [row],
+        loadedAt: Date.now(),
+        freshMinutes: 720,
+        tones: {},
+      });
+      return (await linkedin.chips()).map((c) => c.kind);
+    })
+    .toContain("company");
+  // Narrower than the chip, still wider than the fixture card's own content.
+  await linkedin.setListWidth(420);
+  await linkedin.putChipsInAutoGrid();
+  const company = async () =>
+    must((await linkedin.chips()).find((c) => c.kind === "company"));
+  await expect.poll(async () => (await company()).clipped).toBe(true);
+
+  // No chip stretched its card: each sits 16px in from both sides and fits inside its box.
+  const chips = await linkedin.chips();
+  const boxes = await linkedin.chipHostWidths();
+  expect(boxes).toHaveLength(chips.length);
+  boxes.forEach((b, i) => {
+    expect(b.host).toBeLessThanOrEqual(b.card - 32 + 0.5);
+    expect(must(chips[i]).width).toBeLessThanOrEqual(b.host + 0.5);
+  });
+  expect((await company()).title).toContain(
+    "Senior Manager, Software Engineering",
+  );
+});

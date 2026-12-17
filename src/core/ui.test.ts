@@ -509,7 +509,17 @@ describe("one line: clipped text fades and the full text is the tooltip", () => 
     expect(block("\\.seg\\[data-clipped\\]")).toMatch(/-webkit-mask-image/);
     expect(css.match(/mask-image/g)).toHaveLength(2);
     expect(readFileSync("src/core/style.css", "utf8")).toMatch(
-      /\.sh-reason\s*{[^}]*max-width: calc\(100% - 32px\)/,
+      /\.sh-reason\s*{[^}]*(?<![-\w])width: calc\(100% - 32px\)/,
     );
   });
+});
+
+it("the chip's box never widens its card and lets clicks through; only the chip takes them", () => {
+  const page = readFileSync("src/core/style.css", "utf8");
+  const host = /\.sh-reason\s*{([^}]*)}/.exec(page)?.[1] ?? "";
+  expect(host).toMatch(/contain:\s*inline-size/);
+  expect(host).toMatch(/display:\s*block/);
+  expect(host).toMatch(/width:\s*calc\(100% - 32px\)/);
+  expect(host).toMatch(/pointer-events:\s*none/);
+  expect(block("\\.chip")).toMatch(/pointer-events:\s*auto/);
 });

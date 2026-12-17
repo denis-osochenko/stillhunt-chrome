@@ -32,6 +32,7 @@
     "Segoe UI",
     Roboto,
     sans-serif;
+  pointer-events: auto;
 }
 :host([data-sh-theme="dark"]) .chip {
   --chip-bg: var(--tone-bg-dark, #2c3230);
