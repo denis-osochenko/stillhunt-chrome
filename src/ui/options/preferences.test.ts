@@ -47,13 +47,37 @@ describe("PreferencesSection", () => {
       rpc: vi.fn(),
     });
     const dot = () =>
-      document.querySelector<HTMLElement>('[data-testid="status-dot"]');
+      sel(/Default status/).querySelector<HTMLElement>(
+        `option[value="${sel(/Default status/).value}"] [data-testid="status-dot"]`,
+      );
     const offer = SEED_CATEGORIES.find((c) => c.name === "Offer");
     expect(dot()?.style.getPropertyValue("--tone-dot-light")).toBe(
       toneFromColour(offer?.color)?.light.dot,
     );
     fireEvent.change(sel(/Default status/), { target: { value: "" } });
     expect(sel(/Default status/).value).toBe("");
+  });
+
+  it("default status lists the labels under their category headings", () => {
+    renderSection(PreferencesSection, {
+      snapshot: snap({ defaultStatus: "Offer" }),
+      rpc: vi.fn(),
+    });
+    const s = sel(/Default status/);
+    const groups = Array.from(s.querySelectorAll("optgroup"));
+    expect(groups.map((g) => g.getAttribute("label"))).toEqual([
+      ...new Set(SEED_LABELS.filter((l) => l.category).map((l) => l.category)),
+    ]);
+    for (const g of groups)
+      expect(
+        Array.from(g.querySelectorAll("option")).map((o) => o.value),
+      ).toEqual(
+        SEED_LABELS.filter((l) => l.category === g.getAttribute("label")).map(
+          (l) => l.label,
+        ),
+      );
+    // None stays outside any group, first.
+    expect(s.querySelector(':scope > option[value=""]')).not.toBeNull();
   });
 
   it("the two fields stack in one column below 720px", () => {

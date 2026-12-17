@@ -207,7 +207,9 @@ describe("StatusSelect", () => {
     });
     const select = screen.getByLabelText("Status") as HTMLSelectElement;
     expect(select.value).toBe("Offer");
-    const dot = document.querySelector('[data-testid="status-dot"]');
+    const dotOf = (v: string) =>
+      document.querySelector(`option[value="${v}"] [data-testid="status-dot"]`);
+    const dot = dotOf("Offer");
     expect(dot?.classList.contains("sh-dot")).toBe(true);
     expect(dot?.getAttribute("style")).toContain(
       `--tone-dot-light: ${must(toneFromColour("#2f855a")).light.dot}`,
@@ -216,15 +218,68 @@ describe("StatusSelect", () => {
     render(StatusSelect, {
       props: { id: "s", value: "Applied", options, onchange: () => {} },
     });
-    const neutral = document.querySelector('[data-testid="status-dot"]');
+    const neutral = dotOf("Applied");
     expect(neutral?.classList.contains("sh-dot")).toBe(true);
     expect(neutral?.getAttribute("style")).toBeNull();
     cleanup();
     render(StatusSelect, {
       props: { id: "s", value: "", options, onchange: () => {} },
     });
-    expect(document.querySelector('[data-testid="status-dot"]')).toBeNull();
+    expect(dotOf("")).toBeNull();
     expect(document.querySelector("label")).toBeNull();
+  });
+
+  it("lists ungrouped options first, then one optgroup per group in first-appearance order", () => {
+    render(StatusSelect, {
+      props: {
+        id: "s",
+        value: "",
+        options: [
+          { value: "a", label: "A", tone: null, group: "Zeta" },
+          { value: "", label: "None", tone: null },
+          { value: "b", label: "B", tone: null, group: "Alpha" },
+          { value: "c", label: "C", tone: null, group: "Zeta" },
+          { value: "d", label: "D", tone: null },
+        ],
+        onchange: () => {},
+      },
+    });
+    const select = document.querySelector("select") as HTMLSelectElement;
+    const kids = Array.from(select.children).filter(
+      (el) => el.tagName !== "BUTTON",
+    );
+    expect(
+      kids.map((el) =>
+        el.tagName === "OPTGROUP"
+          ? [
+              el.getAttribute("label"),
+              Array.from(el.querySelectorAll("option")).map((o) => o.value),
+            ]
+          : (el as HTMLOptionElement).value,
+      ),
+    ).toEqual(["", "d", ["Zeta", ["a", "c"]], ["Alpha", ["b"]]]);
+  });
+
+  it("paints the tone on the field only when tinted and the value is not empty", () => {
+    const props = { id: "s", value: "Offer", options, onchange: () => {} };
+    render(StatusSelect, { props: { ...props, tinted: true } });
+    expect(document.querySelector(".sel")?.getAttribute("style")).toContain(
+      `--tone-bg-light: ${must(toneFromColour("#2f855a")).light.bg}`,
+    );
+    cleanup();
+    render(StatusSelect, { props });
+    expect(document.querySelector(".sel")?.getAttribute("style")).toBeNull();
+    cleanup();
+    render(StatusSelect, { props: { ...props, value: "", tinted: true } });
+    expect(document.querySelector(".sel")?.getAttribute("style")).toBeNull();
+  });
+
+  it("draws the closed field and the open list with the customizable select", () => {
+    const css = readFileSync("src/ui/kit/StatusSelect.svelte", "utf8");
+    expect(css).toMatch(
+      /select,\s*select::picker\(select\)\s*{\s*appearance: base-select;/,
+    );
+    expect(css).toContain("<selectedcontent>");
   });
 
   it("reports the chosen value, passes disabled and describedby through", async () => {
