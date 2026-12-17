@@ -441,6 +441,57 @@ describe("Popup form layout", () => {
     expect(dot()).toBeNull();
   });
 
+  it("the band holds Company, Title and Link in order, each with a visually hidden label", async () => {
+    mountPopup();
+    await screen.findByLabelText(/^Company/);
+    const band = document.querySelector(".band") as HTMLElement;
+    const inputs = [...band.querySelectorAll("input")];
+    expect(inputs.map((i) => i.id)).toEqual([
+      "pf-company",
+      "pf-title",
+      "pf-link",
+    ]);
+    for (const [text, id] of [
+      ["Company", "pf-company"],
+      ["Title", "pf-title"],
+      ["Link", "pf-link"],
+    ]) {
+      const label = band.querySelector<HTMLElement>(`label[for="${id}"]`);
+      expect(label?.textContent).toBe(text);
+      expect(label?.classList.contains("sr-only")).toBe(true);
+    }
+    expect(screen.getByLabelText("Title")).toBe(inputs[1]);
+    expect(band.nextElementSibling?.classList.contains("body")).toBe(true);
+  });
+
+  it("the Company input is the headline size", () => {
+    const form = readFileSync("src/ui/popup/PopupForm.svelte", "utf8");
+    const rule = /input\.company\s*{([^}]*)}/.exec(form)?.[1] ?? "";
+    expect(rule).toMatch(/font-size:\s*var\(--sh-text-headline\)/);
+    expect(rule).toMatch(/font-weight:\s*var\(--sh-weight-bold\)/);
+    const tokens = readFileSync("src/ui/styles/tokens.css", "utf8");
+    expect(tokens).toMatch(/--sh-text-headline:\s*22px/);
+  });
+
+  it("Status offers an empty 'No status' choice and lists labels under their category", async () => {
+    const s = snap();
+    const schema = must(s.schema);
+    schema.labels = [
+      { label: "Saved", category: "" },
+      { label: "Applied", category: "Active" },
+    ];
+    mountPopup(s);
+    const select = (await screen.findByLabelText(
+      "Status",
+    )) as HTMLSelectElement;
+    expect(select.options[0]?.textContent?.trim()).toBe("No status");
+    expect(select.options[0]?.value).toBe("");
+    // Grouping and tint are StatusSelect props; the form must pass them.
+    const form = readFileSync("src/ui/popup/PopupForm.svelte", "utf8");
+    expect(form).toMatch(/group:\s*ctl\.statusGroup\(l\)/);
+    expect(form).toMatch(/<StatusSelect[^>]*\btinted\b/);
+  });
+
   it("Notes start collapsed and open on click with focus", async () => {
     mountPopup();
     await screen.findByLabelText(/^Company/);
@@ -474,7 +525,7 @@ describe("Popup form layout", () => {
     expect(notes.value).toBe("call back");
   });
 
-  it("a duplicate shows a notice under Title with the row's status; one live region announces message and hint", async () => {
+  it("a duplicate shows a notice at the top of the body, above the Status row, with the row's status; one live region announces message and hint", async () => {
     const s = mountPopup(tracked());
     const company = await screen.findByLabelText(/^Company/);
     await fireEvent.input(company, { target: { value: "Acme" } });
@@ -486,7 +537,7 @@ describe("Popup form layout", () => {
     expect(within(notice).getByText("added 30 Oct")).toBeTruthy();
     expect(notice.querySelector(".dup-hint")?.textContent).toBe(DUPLICATE_HINT);
     // The form below stays fully readable: no dimming.
-    expect(document.querySelector(".rest")?.classList.contains("dim")).toBe(
+    expect(document.querySelector(".body")?.classList.contains("dim")).toBe(
       false,
     );
     expect(notice.closest("[role=status]")).toBeNull();
@@ -494,10 +545,11 @@ describe("Popup form layout", () => {
     expect(live().textContent).toBe(
       "Already in tracker: Applied · added 30 Oct Change the company or title to add a different role. To update this one, edit its row in the sheet.",
     );
-    const title = screen.getByLabelText("Title");
+    const pair = document.querySelector(".pair") as HTMLElement;
     expect(
-      title.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING,
+      notice.compareDocumentPosition(pair) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    expect(document.querySelector(".body")?.firstElementChild).toBe(notice);
     await fireEvent.click(
       within(notice).getByRole("button", { name: "Open sheet" }),
     );
@@ -697,6 +749,7 @@ describe("popup control height", () => {
     expect(app).toMatch(/--sh-control:\s*var\(--sh-control-lg\)/);
   });
 
+  // The band's lines are the one exception: unboxed inputs sized by their type, not by a control height.
   it("no field or button of the form sets a height of its own", () => {
     const heights = [...form.matchAll(/min-height:\s*([^;]+);/g)].map(
       (m) => m[1],

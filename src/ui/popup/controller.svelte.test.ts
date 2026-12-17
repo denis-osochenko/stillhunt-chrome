@@ -323,6 +323,22 @@ describe("duplicate", () => {
     expect(ctl.duplicateRow?.tone).toEqual(toneFromColour("#B6D7A8"));
   });
 
+  it("statusGroup is the label's sheet category; undefined when uncategorised or unknown", async () => {
+    const s = snap({ rows });
+    const schema = s.schema;
+    if (!schema) throw new Error("no schema");
+    schema.labels = [
+      { label: "Applied", category: "Active" },
+      { label: "Saved", category: "" },
+    ];
+    const { ctl } = setup({}, s);
+    await ctl.init();
+    expect(ctl.statusGroup("Applied")).toBe("Active");
+    expect(ctl.statusGroup("Saved")).toBeUndefined();
+    expect(ctl.statusGroup("Nope")).toBeUndefined();
+    expect(ctl.statusGroup("")).toBeUndefined();
+  });
+
   it("omits missing label and date", async () => {
     const { ctl } = setup(
       {},

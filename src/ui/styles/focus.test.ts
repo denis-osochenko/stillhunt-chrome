@@ -40,14 +40,16 @@ describe("keyboard focus", () => {
     );
   });
 
-  it("frames the popup's Link box with the field focus border and halo", () => {
-    const box = rule(form, ".box:focus-within {");
-    expect(box).toContain("border-color: var(--sh-focus)");
-    expect(box).toContain("box-shadow: var(--sh-focus-ring)");
+  it("shows focus of the popup's band lines on their bottom rule, not as a box ring", () => {
+    const line = rule(form, ".line:focus-within {");
+    expect(line).toContain("border-bottom-color: var(--sh-bar-text)");
+    const input = rule(form, ".line input,");
+    expect(input).toContain("box-shadow: none");
+    expect(input).toContain("border: 0");
   });
 
-  it("boxes every popup field: no underline fields", () => {
-    expect(form).not.toContain("border-bottom");
+  it("keeps the boxed popup fields (Salary, Notes) on the shared field style", () => {
+    expect(form).not.toMatch(/\.field input\s*{[^}]*border/);
   });
 });
 
