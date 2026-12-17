@@ -97,6 +97,33 @@ describe("toneFromColour hue and grey", () => {
   });
 });
 
+describe("toneFromColour near-grey", () => {
+  const sat = (hex: string): number => {
+    const [r, g, b] = rgb(hex).map((v) => v / 255) as [number, number, number];
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    if (max === min) return 0;
+    const l = (max + min) / 2;
+    const d = max - min;
+    return (l > 0.5 ? d / (2 - max - min) : d / (max + min)) * 100;
+  };
+  it("keeps #E8EAED grey: HSL saturation <= 15 and contrast floors hold", () => {
+    const t = tone("#E8EAED");
+    for (const side of [t.light, t.dark]) {
+      expect(sat(side.ink)).toBeLessThanOrEqual(15);
+      expect(sat(side.dot)).toBeLessThanOrEqual(15);
+      expect(contrastRatio(side.ink, side.bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(side.dot, side.bg)).toBeGreaterThanOrEqual(2.5);
+    }
+  });
+  it("never raises a pale colour's saturation above its own", () => {
+    const own = sat("#E8EAED");
+    const t = tone("#E8EAED");
+    expect(sat(t.light.ink)).toBeLessThanOrEqual(own + 1);
+    expect(sat(t.dark.dot)).toBeLessThanOrEqual(own + 1);
+  });
+});
+
 describe("contrastRatio", () => {
   it("black on white is 21 and the ratio is symmetric", () => {
     expect(contrastRatio("#000000", "#ffffff").toFixed(2)).toBe("21.00");

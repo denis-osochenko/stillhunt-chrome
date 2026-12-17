@@ -110,23 +110,21 @@ export function toneFromColour(colour: string | null | undefined): Tone | null {
   const rgb = parseHex(colour);
   if (!rgb) return null;
   const [h, s] = toHsl(rgb[0], rgb[1], rgb[2]);
-  const grey = s < 8;
-  // Greys use s as is; coloured inputs keep their hue but sit inside a clamp.
-  const sat = (lo: number, hi: number) =>
-    grey ? s : Math.min(hi, Math.max(lo, s));
+  // Cap the input's own saturation, never raise it: pale and near-grey colours stay pale.
+  const sat = (hi: number) => Math.min(hi, s);
   const lightBg = hslToHex(h, Math.min(s, 60), 91);
   const darkBg = hslToHex(h, Math.min(s, 35), 19);
   return {
     light: {
       bg: lightBg,
-      ink: walkUntilReadable(h, sat(30, 60), lightBg, 28, 5, 4.5),
+      ink: walkUntilReadable(h, sat(60), lightBg, 28, 5, 4.5),
       // A bright dot (yellow, green) can wash out on a pale bg: darken until readable.
-      dot: walkUntilReadable(h, sat(35, 70), lightBg, 42, 20, 2.5),
+      dot: walkUntilReadable(h, sat(70), lightBg, 42, 20, 2.5),
     },
     dark: {
       bg: darkBg,
-      ink: walkUntilReadable(h, sat(25, 55), darkBg, 86, 98, 4.5),
-      dot: walkUntilReadable(h, sat(35, 70), darkBg, 62, 90, 2.5),
+      ink: walkUntilReadable(h, sat(55), darkBg, 86, 98, 4.5),
+      dot: walkUntilReadable(h, sat(70), darkBg, 62, 90, 2.5),
     },
   };
 }
