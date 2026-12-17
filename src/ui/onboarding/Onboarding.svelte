@@ -43,7 +43,7 @@
 </script>
 
 <main>
-  <Progress current={progressStep(ctl.step)} />
+  <Progress current={progressStep(ctl.step, ctl.error?.backTo)} />
 
   {#if ctl.checking}
     <p role="status">Checking sign-in…</p>

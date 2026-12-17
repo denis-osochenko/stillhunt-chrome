@@ -22,6 +22,13 @@ describe("progressStep", () => {
   }
 });
 
+describe("progressStep after an error", () => {
+  it("a sign-in failure stays on step 1", () =>
+    expect(progressStep("error", "signIn")).toBe(1));
+  it("a later failure stays on step 2", () =>
+    expect(progressStep("error", "newOrExisting")).toBe(2));
+});
+
 describe("onboarding style rules", () => {
   const files = [
     "Onboarding.svelte",
