@@ -28,6 +28,7 @@ function preview(over: Partial<TrackerPreview> = {}): TrackerPreview {
     missingColumns: [],
     missingTabs: [],
     dataRows: 0,
+    canEdit: true,
     ...over,
   };
 }

@@ -56,6 +56,7 @@ const TRACKER_PREVIEW = {
   missingColumns: [],
   missingTabs: [],
   dataRows: 0,
+  canEdit: true,
 };
 
 const created = () => ({ snapshot: snap(), folderMoveFailed: false });
@@ -433,6 +434,7 @@ describe("Onboarding", () => {
             missingColumns: ["Company", "Status"],
             missingTabs: ["Statuses", "Settings"],
             dataRows: 3,
+            canEdit: true,
           }
         : snap(),
     );
@@ -470,6 +472,7 @@ describe("Onboarding", () => {
             missingColumns: ["Company"],
             missingTabs: ["Statuses"],
             dataRows: 1,
+            canEdit: true,
           }
         : snap(),
     );
@@ -495,6 +498,7 @@ describe("Onboarding", () => {
             missingColumns: [],
             missingTabs: ["Statuses"],
             dataRows: 3,
+            canEdit: true,
           }
         : snap(),
     );

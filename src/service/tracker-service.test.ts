@@ -79,6 +79,7 @@ describe("TrackerService", () => {
         missingColumns: ["Status" as const],
         missingTabs: [],
         dataRows: 2,
+        canEdit: true,
       };
       const factory = {
         ...fixedFactory(null),

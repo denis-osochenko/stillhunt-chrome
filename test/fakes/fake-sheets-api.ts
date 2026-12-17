@@ -130,6 +130,8 @@ export interface FakeSheetsApi {
   };
   /** The main sheet's basic filter range, as sent, or null. */
   basicFilter(id?: string): object | null;
+  /** Drive `capabilities.canEdit` served for the spreadsheet (default true). */
+  setCanEdit(id: string, canEdit: boolean): void;
   /** The next request fails with this HTTP status (queued). */
   failNext(status: number): void;
   /** The next request whose path ends with `suffix` fails with this status. */
@@ -736,6 +738,7 @@ export function createFakeSheetsApi(
   }
   store.set(spreadsheetId, seeded);
 
+  const canEditById = new Map<string, boolean>();
   const get = (id = spreadsheetId): FakeSpreadsheet => {
     const ss = store.get(id);
     if (!ss) throw new Error(`fake Sheets API: no spreadsheet ${id}`);
@@ -861,6 +864,27 @@ export function createFakeSheetsApi(
     init?: RequestInit,
   ): Promise<Response> => {
     const url = new URL(input instanceof Request ? input.url : String(input));
+    const driveMatch =
+      url.origin === "https://www.googleapis.com" &&
+      (init?.method ?? "GET") === "GET"
+        ? /^\/drive\/v3\/files\/([^/]+)$/.exec(url.pathname)
+        : null;
+    if (driveMatch !== null) {
+      const fileId = decodeURIComponent(driveMatch[1] ?? "");
+      calls.push({
+        method: "GET",
+        path: `drive/v3/files/${fileId}`,
+        query: { fields: url.searchParams.getAll("fields") },
+      });
+      const auth = new Headers(init?.headers).get("Authorization") ?? "";
+      if (!/^Bearer \S+$/.test(auth)) return apiError(401, "Missing token");
+      if (url.searchParams.get("fields") !== "capabilities/canEdit")
+        unsupported(`Drive fields ${url.searchParams.get("fields") ?? ""}`);
+      if (!store.has(fileId)) return apiError(404, "File not found: " + fileId);
+      return respond(200, {
+        capabilities: { canEdit: canEditById.get(fileId) ?? true },
+      });
+    }
     if (
       url.origin !== "https://sheets.googleapis.com" ||
       !url.pathname.startsWith("/v4/")
@@ -902,6 +926,9 @@ export function createFakeSheetsApi(
     spreadsheetId,
     fetch: fetchFn as typeof fetch,
     calls,
+    setCanEdit(id, canEdit) {
+      canEditById.set(id, canEdit);
+    },
     tables(id) {
       const ss = get(id);
       const m = mainOf(ss);

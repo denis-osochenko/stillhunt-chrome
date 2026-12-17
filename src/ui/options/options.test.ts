@@ -832,6 +832,7 @@ describe("Options page", () => {
           missingColumns: [],
           missingTabs: [],
           dataRows: 0,
+          canEdit: true,
         };
       if (m === "tracker.open") {
         if (!(params as { discardPending?: boolean }).discardPending)

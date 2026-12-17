@@ -12,9 +12,12 @@ export interface BackendHandle {
 /** Everything the service needs from a storage backend; hides the concrete one. */
 export interface BackendFactory {
   /** Handle for the stored config, cached per config. Null when none is stored. */
-  current(): Promise<BackendHandle | null>;
+  current(opts?: { readOnly?: boolean }): Promise<BackendHandle | null>;
   /** Handle for a config that is not stored yet. Throws NotConfigured when incomplete. */
-  forConfig(config: BackendConfig): BackendHandle;
+  forConfig(
+    config: BackendConfig,
+    opts?: { readOnly?: boolean },
+  ): BackendHandle;
   /** Creates a new tracker and returns the config that points at it. */
   create(opts: {
     title: string;
@@ -23,6 +26,8 @@ export interface BackendFactory {
   moveToFolder(config: BackendConfig, folderId: string): Promise<void>;
   /** Previews a file: what opening it as a tracker would add. Reads only. */
   inspect(fileId: string): Promise<TrackerPreview>;
+  /** Whether the signed-in user may edit the spreadsheet (Drive capabilities). */
+  canEdit(sheetId: string): Promise<boolean>;
   /** Drops the cached handle (account switch, disconnect). */
   invalidate(): void;
 }

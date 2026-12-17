@@ -4,6 +4,7 @@ import { TrackerError } from "../../errors";
 import type { TrackerPreview } from "../types";
 import type { Metadata } from "./api-types";
 import { META_FIELDS } from "./api-types";
+import { canEdit } from "./access";
 import type { SheetsClient } from "./client";
 import {
   findSheet,
@@ -21,8 +22,8 @@ const SIDE_TABS = [
 ] as const;
 
 /**
- * Describes what opening the spreadsheet as a tracker would add. Two reads
- * (metadata, then the main tab's values), never a write.
+ * Describes what opening the spreadsheet as a tracker would add. Three reads
+ * (metadata, the main tab's values, Drive edit rights), never a write.
  */
 export async function inspectSpreadsheet(
   client: SheetsClient,
@@ -54,5 +55,6 @@ export async function inspectSpreadsheet(
     missingColumns: missing,
     missingTabs,
     dataRows,
+    canEdit: await canEdit(client, spreadsheetId),
   };
 }

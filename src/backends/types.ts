@@ -34,6 +34,8 @@ export interface TrackerPreview {
   missingColumns: StandardColumn[];
   missingTabs: ("Statuses" | "Categories" | "Settings")[];
   dataRows: number;
+  /** Whether the signed-in user may edit the file (Drive capabilities). */
+  canEdit: boolean;
 }
 
 /** HLD §6. Every method fails with a TrackerError. */
