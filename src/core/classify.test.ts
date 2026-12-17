@@ -131,3 +131,48 @@ it("date formatting does not shift with the timezone and uses English months", (
   expect(classify(card("D", "T"), i).reason).toBe("In tracker · added 1 Dec");
   expect(classify(card("E", "T"), i).reason).toBe("In tracker · added 9 Jan");
 });
+
+// add-page HLD §4: company-only rows (empty Title) dim strongly.
+const coIdx = (...rows: TrackerRow[]) => buildIndex(rows);
+
+it.each(["", "   "])(
+  "company-only row (title %j) is strong with the exact reason format",
+  (title) => {
+    const i = coIdx(row("Blocked Co", title, ["Not interested"], "2026-10-30"));
+    expect(classify(card("Blocked Co", "Any role", ["viewed"]), i)).toEqual({
+      level: "strong",
+      reason: "In tracker: Not interested · added 30 Oct · Viewed",
+    });
+  },
+);
+
+it("exact row for the same company wins over a company-only row", () => {
+  const i = coIdx(
+    row("Acme", "   ", ["Not interested"], "2026-11-01"),
+    row("Acme", "Dev", ["Applied"], "2026-10-01"),
+  );
+  expect(classify(card("Acme", "Dev"), i).reason).toBe(
+    "In tracker: Applied · added 1 Oct",
+  );
+});
+
+it("two company-only rows: the latest addedOn wins", () => {
+  const i = coIdx(
+    row("Acme", "", ["Old"], "2026-01-01"),
+    row("Acme", " ", ["New"], "2026-06-01"),
+  );
+  expect(classify(card("Acme", "Dev"), i).reason).toBe(
+    "In tracker: New · added 1 Jun",
+  );
+});
+
+it("company-only beats LinkedIn flags and the company-light rule", () => {
+  const i = coIdx(
+    row("Acme", "", ["Blocked"]),
+    row("Acme", "Other role", ["Applied"]),
+  );
+  expect(classify(card("Acme", "Dev", ["applied"]), i)).toEqual({
+    level: "strong",
+    reason: "In tracker: Blocked · Applied",
+  });
+});

@@ -18,3 +18,10 @@ it("sortCards puts untimed cards last, stable", () => {
     ]),
   ).toEqual([2, 1, 4, 0, 3]);
 });
+
+it("isFresh takes a window; default stays 720", () => {
+  expect(isFresh(100, 60)).toBe(false);
+  expect(isFresh(30, 60)).toBe(true);
+  expect(isFresh(719)).toBe(true);
+  expect(isFresh(720)).toBe(false);
+});

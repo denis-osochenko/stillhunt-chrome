@@ -568,3 +568,20 @@ it("describes one row in the singular", async () => {
   await startPage(env).ready;
   expect(descr(document)).toContain("1 row.");
 });
+
+it("fresh window comes from the snapshot", async () => {
+  const { env, document } = setup(snap([], { freshMinutes: 60 }));
+  await startPage(env).ready;
+  const small = document.querySelectorAll(".sh-fresh").length;
+  const d2 = setup(snap([]));
+  await startPage(d2.env).ready;
+  const big = d2.document.querySelectorAll(".sh-fresh").length;
+  expect(big).toBe(11);
+  expect(small).toBeLessThan(big);
+});
+
+it("fresh window defaults to 12 h", async () => {
+  const { env, document } = setup(snap([]));
+  await startPage(env).ready;
+  expect(document.querySelectorAll(".sh-fresh").length).toBe(11);
+});

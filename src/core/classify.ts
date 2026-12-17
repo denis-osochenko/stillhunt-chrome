@@ -87,11 +87,18 @@ export function classify(
   const companyRows = index.get(normalize(card.company)) ?? [];
   const key = rowKey(card.company, card.title);
   const exact = companyRows.filter((r) => rowKey(r.company, r.title) === key);
+  // add-page HLD §4: a row with an empty Title blocks the whole company; an exact row wins.
+  const companyOnly = companyRows.filter((r) => normalize(r.title) === "");
 
   if (exact.length)
     return {
       level: "strong",
       reason: exactReason(mostRecent(exact), card.flags),
+    };
+  if (companyOnly.length)
+    return {
+      level: "strong",
+      reason: exactReason(mostRecent(companyOnly), card.flags),
     };
   if (card.flags.length)
     return {

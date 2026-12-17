@@ -294,3 +294,13 @@ it("with marks off only tracker matches are decorated, no flags, freshness or or
     ),
   ).toHaveLength(0);
 });
+
+it("decorate takes the fresh window as the last parameter", () => {
+  const count = (fm: number) => {
+    const c = list();
+    return decorate(adapter, c, buildIndex([]), createMemory(), 0, true, fm)
+      .fresh;
+  };
+  expect(count(720)).toBe(11);
+  expect(count(60)).toBeLessThan(11);
+});
