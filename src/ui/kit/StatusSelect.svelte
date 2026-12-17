@@ -1,8 +1,9 @@
-<!-- A native select with the tone dot of the chosen option; the sh-dot and sh-tone-* classes carry the colour. -->
+<!-- A native select with the tone dot of the chosen option; the sh-dot class and the tone carry the colour; a chosen option without a tone shows the neutral dot. -->
 <script lang="ts">
-  import type { StatusTone } from "../popup/status-color";
+  import type { Tone } from "../../tracker/tone";
+  import { toneStyle } from "./tone-style";
 
-  type Option = { value: string; label: string; tone: StatusTone | null };
+  type Option = { value: string; label: string; tone: Tone | null };
 
   let {
     id,
@@ -22,14 +23,17 @@
     onchange: (value: string) => void;
   } = $props();
 
-  const tone = $derived(options.find((o) => o.value === value)?.tone ?? null);
+  const chosen = $derived(options.find((o) => o.value === value));
+  // The empty choice (None, No category) has no dot; any other shows one, neutral without a tone.
+  const dotted = $derived(value !== "" && chosen !== undefined);
 </script>
 
 {#if label !== undefined}<label for={id}>{label}</label>{/if}
 <span class="sel">
-  {#if tone}
+  {#if dotted}
     <span
-      class="sh-dot sh-tone-{tone}"
+      class="sh-dot"
+      style={toneStyle(chosen?.tone ?? null)}
       data-testid="status-dot"
       aria-hidden="true"
     ></span>
@@ -41,7 +45,7 @@
     {value}
     {disabled}
     aria-describedby={describedby}
-    class:dotted={tone !== null}
+    class:dotted
     onchange={(e) => onchange(e.currentTarget.value)}
   >
     {#each options as o (o.value)}

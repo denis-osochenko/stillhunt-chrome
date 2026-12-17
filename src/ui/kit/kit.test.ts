@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { createRawSnippet } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { findStyleViolations } from "../../../tools/style-rules";
+import { must } from "../../../test/helpers/must";
+import { toneFromColour } from "../../tracker/tone";
 import BrandBar from "./BrandBar.svelte";
 import Notice from "./Notice.svelte";
 import Section from "./Section.svelte";
@@ -127,23 +129,35 @@ describe("Section", () => {
 });
 
 describe("StatusPill", () => {
-  it("renders the label with its tone class", () => {
-    render(StatusPill, { props: { label: "Offer", tone: "offer" } });
-    const pill = screen.getByText("Offer");
+  it("passes the tone's light and dark colours as custom properties", () => {
+    const tone = must(toneFromColour("#B6D7A8"));
+    render(StatusPill, { props: { label: "Interview", tone } });
+    const pill = screen.getByText("Interview");
     expect(pill.classList.contains("sh-pill")).toBe(true);
-    expect(pill.classList.contains("sh-tone-offer")).toBe(true);
+    for (const mode of ["light", "dark"] as const)
+      for (const k of ["bg", "ink", "dot"] as const)
+        expect(pill.style.getPropertyValue(`--tone-${k}-${mode}`)).toBe(
+          tone[mode][k],
+        );
+  });
+
+  it("sets no custom properties without a tone, so the neutral tokens show", () => {
+    render(StatusPill, { props: { label: "Offer", tone: null } });
+    const pill = screen.getByText("Offer");
+    expect(pill.getAttribute("style")).toBeNull();
+    expect(pill.className).toBe("sh-pill");
   });
 
   it("shows the count only when given, including 0", () => {
     const { unmount } = render(StatusPill, {
-      props: { label: "Saved", tone: "quiet" },
+      props: { label: "Saved", tone: null },
     });
     expect(document.querySelector(".count")).toBeNull();
     unmount();
-    render(StatusPill, { props: { label: "Saved", tone: "quiet", count: 0 } });
+    render(StatusPill, { props: { label: "Saved", tone: null, count: 0 } });
     expect(document.querySelector(".count")?.textContent).toBe("0");
     cleanup();
-    render(StatusPill, { props: { label: "Saved", tone: "quiet", count: 3 } });
+    render(StatusPill, { props: { label: "Saved", tone: null, count: 3 } });
     expect(document.querySelector(".count")?.textContent).toBe("3");
   });
 });
@@ -151,7 +165,7 @@ describe("StatusPill", () => {
 describe("StatusPill count", () => {
   it("is separated from the label for screen readers and drawn at full ink", () => {
     render(StatusPill, {
-      props: { label: "Applied", tone: "quiet", count: 1 },
+      props: { label: "Applied", tone: null, count: 1 },
     });
     const pill = screen.getByText(/Applied/);
     expect(pill.textContent).toBe("Applied, 1");
@@ -164,11 +178,11 @@ describe("StatusPill count", () => {
 describe("StatusSelect", () => {
   const options = [
     { value: "", label: "None", tone: null },
-    { value: "Applied", label: "Applied", tone: "quiet" as const },
+    { value: "Applied", label: "Applied", tone: null as const },
     { value: "Offer", label: "Offer", tone: "offer" as const },
   ];
 
-  it("labels the select, shows the tone dot of the value and none for no tone", () => {
+  it("labels the select, shows the tone dot of the value, a neutral dot for a value without a tone and none for the empty choice", () => {
     render(StatusSelect, {
       props: {
         id: "s",
@@ -182,7 +196,16 @@ describe("StatusSelect", () => {
     expect(select.value).toBe("Offer");
     const dot = document.querySelector('[data-testid="status-dot"]');
     expect(dot?.classList.contains("sh-dot")).toBe(true);
-    expect(dot?.classList.contains("sh-tone-offer")).toBe(true);
+    expect(dot?.getAttribute("style")).toContain(
+      `--tone-dot-light: ${must(toneFromColour("#2f855a")).light.dot}`,
+    );
+    cleanup();
+    render(StatusSelect, {
+      props: { id: "s", value: "Applied", options, onchange: () => {} },
+    });
+    const neutral = document.querySelector('[data-testid="status-dot"]');
+    expect(neutral?.classList.contains("sh-dot")).toBe(true);
+    expect(neutral?.getAttribute("style")).toBeNull();
     cleanup();
     render(StatusSelect, {
       props: { id: "s", value: "", options, onchange: () => {} },

@@ -1,17 +1,20 @@
-<!-- A status label chip; the sh-pill and sh-tone-* classes carry the look. -->
+<!-- A status label chip; sh-pill carries the look, the tone (from the sheet colour) its colours; null is neutral. -->
 <script lang="ts">
+  import type { Tone } from "../../tracker/tone";
+  import { toneStyle } from "./tone-style";
+
   let {
     label,
     tone,
     count,
   }: {
     label: string;
-    tone: "quiet" | "progress" | "offer" | "closed";
+    tone: Tone | null;
     count?: number;
   } = $props();
 </script>
 
-<span class="sh-pill sh-tone-{tone}"
+<span class="sh-pill" style={toneStyle(tone)}
   >{label}{#if count !== undefined}<span class="sr-only">,&#32;</span><span
       class="count">{count}</span
     >{/if}</span

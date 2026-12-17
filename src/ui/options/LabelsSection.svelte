@@ -2,14 +2,15 @@
   import type { TrackerSnapshot } from "../../service/snapshot";
   import { fold } from "../../tracker/keys";
   import { findLabel, validateLabel } from "../../tracker/labels";
+  import { toneFromColour } from "../../tracker/tone";
   import type { LabelDef } from "../../tracker/types";
   import { canWrite } from "../access";
   import { describeError } from "../errors";
   import Section from "../kit/Section.svelte";
   import StatusPill from "../kit/StatusPill.svelte";
   import StatusSelect from "../kit/StatusSelect.svelte";
+  import { toneStyle } from "../kit/tone-style";
   import { getServices } from "../services";
-  import { categoryTone } from "./category-tone";
   import { describeOutcome } from "./outcome";
   import { countCurrent, countOf } from "./status-counts";
 
@@ -24,8 +25,7 @@
   const groups = $derived(
     categories.map((c) => ({
       name: c.name,
-      color: c.color,
-      tone: categoryTone(c.name),
+      tone: toneFromColour(c.color),
       labels: labels.filter((l) => fold(l.category) === fold(c.name)),
     })),
   );
@@ -56,7 +56,7 @@
     ...categories.map((c) => ({
       value: c.name,
       label: c.name,
-      tone: categoryTone(c.name),
+      tone: toneFromColour(c.color),
     })),
     { value: "", label: "No category", tone: null },
   ]);
@@ -98,16 +98,12 @@
 
 <Section
   title="Statuses"
-  description="Labels you give each job, grouped by category. A category sets the row colour in your sheet and the badge colour on LinkedIn."
+  description="Labels you give each job, grouped by category. A category's colour comes from the Categories tab in your sheet and tints its rows and status pills."
 >
   {#each groups as g (g.name)}
     <div class="group">
       <div class="head">
-        <span
-          class="swatch sh-dot sh-tone-{g.tone}"
-          class:own={g.color}
-          aria-hidden="true"
-          style:background-color={g.color}
+        <span class="swatch sh-dot" aria-hidden="true" style={toneStyle(g.tone)}
         ></span>
         <h3>{g.name}</h3>
         {#if hasJobs}<span class="count">{jobs(sum(g.labels))}</span>{/if}
@@ -129,7 +125,7 @@
   {#if uncategorised.length > 0}
     <div class="group">
       <div class="head">
-        <span class="swatch sh-dot sh-tone-quiet" aria-hidden="true"></span>
+        <span class="swatch sh-dot" aria-hidden="true"></span>
         <h3>No category</h3>
         {#if hasJobs}<span class="count">{jobs(sum(uncategorised))}</span>{/if}
       </div>
@@ -138,7 +134,7 @@
           <li>
             <StatusPill
               label={l.label}
-              tone="quiet"
+              tone={null}
               count={hasJobs ? countOf(counts, l.label) : undefined}
             />
           </li>
@@ -164,7 +160,7 @@
           <li>
             <StatusPill
               {label}
-              tone="quiet"
+              tone={null}
               count={hasJobs ? countOf(counts, label) : undefined}
             />
             {#if writable}<button
@@ -236,10 +232,6 @@
     width: 12px;
     height: 12px;
     border-radius: var(--sh-radius-sm);
-  }
-  /* A colour the sheet gives the category (set inline) wins over the tone. */
-  .swatch.own {
-    border: 1px solid var(--sh-field-line);
   }
 
   /* Job count right of a category name. */

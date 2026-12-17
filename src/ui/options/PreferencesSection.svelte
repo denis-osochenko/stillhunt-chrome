@@ -5,11 +5,11 @@
     resolveFreshHours,
     type SettingKey,
   } from "../../tracker/settings";
+  import { labelColour, toneFromColour } from "../../tracker/tone";
   import { canWrite } from "../access";
   import { describeError } from "../errors";
   import Section from "../kit/Section.svelte";
   import StatusSelect from "../kit/StatusSelect.svelte";
-  import { statusTone } from "../popup/status-color";
   import { getServices } from "../services";
   import { describeOutcome } from "./outcome";
 
@@ -23,13 +23,14 @@
 
   const writable = $derived(canWrite(snapshot));
   const labels = $derived(snapshot.schema?.labels ?? []);
+  const categories = $derived(snapshot.schema?.categories ?? []);
   const status = $derived(resolveDefaultStatus(snapshot.schema));
   const statusOptions = $derived([
     { value: "", label: "None", tone: null },
     ...labels.map((l) => ({
       value: l.label,
       label: l.label,
-      tone: statusTone(labels, l.label),
+      tone: toneFromColour(labelColour(labels, categories, l.label)),
     })),
   ]);
   const fresh = $derived(resolveFreshHours(snapshot.schema));

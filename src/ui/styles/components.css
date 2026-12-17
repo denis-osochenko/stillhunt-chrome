@@ -65,7 +65,10 @@ button.danger:disabled {
   margin-left: 0;
 }
 
-/* Status pill: a coloured dot and a label on a tinted ground. */
+/*
+ * Status pill: a coloured dot and a label on a tinted ground. A sheet colour arrives as the
+ * --tone-* custom properties (kit/tone-style.ts); without them the quiet tokens show.
+ */
 .sh-pill {
   display: inline-flex;
   align-items: center;
@@ -73,8 +76,8 @@ button.danger:disabled {
   min-height: 28px;
   padding: 0 var(--sh-space-3);
   border-radius: var(--sh-radius-pill);
-  background: var(--sh-tone-quiet-bg);
-  color: var(--sh-tone-quiet-ink);
+  background: var(--tone-bg-light, var(--sh-tone-quiet-bg));
+  color: var(--tone-ink-light, var(--sh-tone-quiet-ink));
   font-size: var(--sh-text-sm);
   font-weight: var(--sh-weight-semibold);
   line-height: 1;
@@ -87,43 +90,16 @@ button.danger:disabled {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--sh-tone-quiet-dot);
+  background: var(--tone-dot-light, var(--sh-tone-quiet-dot));
 }
 
-.sh-tone-quiet {
-  background: var(--sh-tone-quiet-bg);
-  color: var(--sh-tone-quiet-ink);
+:root[data-theme="dark"] .sh-pill {
+  background: var(--tone-bg-dark, var(--sh-tone-quiet-bg));
+  color: var(--tone-ink-dark, var(--sh-tone-quiet-ink));
 }
 
-.sh-tone-quiet::before {
-  background: var(--sh-tone-quiet-dot);
-}
-
-.sh-tone-progress {
-  background: var(--sh-tone-progress-bg);
-  color: var(--sh-tone-progress-ink);
-}
-
-.sh-tone-progress::before {
-  background: var(--sh-tone-progress-dot);
-}
-
-.sh-tone-offer {
-  background: var(--sh-tone-offer-bg);
-  color: var(--sh-tone-offer-ink);
-}
-
-.sh-tone-offer::before {
-  background: var(--sh-tone-offer-dot);
-}
-
-.sh-tone-closed {
-  background: var(--sh-tone-closed-bg);
-  color: var(--sh-tone-closed-ink);
-}
-
-.sh-tone-closed::before {
-  background: var(--sh-tone-closed-dot);
+:root[data-theme="dark"] .sh-pill::before {
+  background: var(--tone-dot-dark, var(--sh-tone-quiet-dot));
 }
 
 /* Notice: a calm amber box for things worth a look, not errors. */
@@ -136,29 +112,17 @@ button.danger:disabled {
   margin: 0;
 }
 
-/* A dot in a status tone, for selects and category headings. */
+/* A dot in a status tone, for selects and category headings; neutral without a tone. */
 .sh-dot {
   flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--sh-tone-quiet-dot);
+  background: var(--tone-dot-light, var(--sh-tone-quiet-dot));
 }
 
-.sh-dot.sh-tone-quiet {
-  background: var(--sh-tone-quiet-dot);
-}
-
-.sh-dot.sh-tone-progress {
-  background: var(--sh-tone-progress-dot);
-}
-
-.sh-dot.sh-tone-offer {
-  background: var(--sh-tone-offer-dot);
-}
-
-.sh-dot.sh-tone-closed {
-  background: var(--sh-tone-closed-dot);
+:root[data-theme="dark"] .sh-dot {
+  background: var(--tone-dot-dark, var(--sh-tone-quiet-dot));
 }
 
 /* Hidden from sight, still read by screen readers. */

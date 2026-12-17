@@ -27,7 +27,7 @@
       {#if row.title !== ""}<span class="ti">{row.title}</span>{/if}
       {#if row.status !== "" || row.host !== ""}
         <span class="meta">
-          {#if row.status !== "" && row.tone}
+          {#if row.status !== ""}
             <StatusPill label={row.status} tone={row.tone} />
           {/if}
           {#if row.host !== ""}<span>on {row.host}</span>{/if}

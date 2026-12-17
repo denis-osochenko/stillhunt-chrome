@@ -121,7 +121,7 @@ Roles used by the options page, onboarding and the Picker page. Every text color
 - Controls are 40px tall (44px in the popup) with 8px corners; option rows and notices have 10px corners; status pills are fully round.
 - Spacing follows a 4px grid: 4, 8, 12, 16, 24, 32, 48.
 - Buttons: one filled primary per view, secondary outlined on white, quiet text-only, destructive brick outline only for sign-out.
-- Status pills show a category's dot and a tinted ground (the tone colours from the Status colors table), with the label as the main signal.
+- Status pills show a category's dot and a tinted ground (colours derived from the category's colour in the sheet, see Status colors), with the label as the main signal.
 - Notices are amber boxes (`--sh-notice-*`) for things worth a look; problems get the same shape, never red.
 
 ### Motion
@@ -140,9 +140,7 @@ Shared by sheet rows, LinkedIn cards and the dashboard (PRD §5, §9). The hex v
 | Closed | `#EEEEEE` | `#718096` |
 | Fresh posting | none | `#2F855A` text and border |
 
-The UI pill tints per category are Saved/Applied `#E1E9E4`, In progress `#FBEBCB`, Offer `#DDF0E3`, Closed `#E6E9EE` (light theme), with ink colours `#24423A`, `#6E4709`, `#1E5A3B`, `#3D4656`.
-
-The popup and settings show the category as a dot (status select) or a pill (status lists).
+In the extension UI the colour of a status comes only from the sheet: the colour of the label's category on the Categories tab. `src/tracker/tone.ts` turns that colour into a pill ground, an ink and a dot for each theme, nudged until the ink reads at AA (4.5:1) and the dot at 2.5:1 on the ground. The popup and settings show it as a dot (status select, category heading) or a pill (status lists). A label whose category has no colour, no category, or no entry in the sheet shows the neutral pill (`--sh-tone-quiet-*`). No colour is chosen by category name.
 
 ### Icon
 

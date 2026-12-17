@@ -85,7 +85,7 @@
         <div class="dup">
           {#if dup}
             <div class="dup-row">
-              {#if dup.label !== "" && dup.tone}
+              {#if dup.label !== ""}
                 <StatusPill label={dup.label} tone={dup.tone} />
               {/if}
               {#if dup.added !== ""}

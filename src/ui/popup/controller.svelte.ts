@@ -6,7 +6,7 @@ import { findRow, type NewRow } from "../../tracker/rows";
 import { canWrite } from "../access";
 import { currentLabel } from "../../tracker/status";
 import { describeError } from "../errors";
-import { statusTone, type StatusTone } from "./status-color";
+import { labelColour, toneFromColour, type Tone } from "../../tracker/tone";
 import { formatDate } from "./date";
 import type { PopupServices } from "./services";
 
@@ -23,7 +23,7 @@ export interface AddedRow {
   company: string;
   title: string;
   status: string;
-  tone: StatusTone | null;
+  tone: Tone | null;
   /** Host of the link, "" without one. */
   host: string;
 }
@@ -87,6 +87,15 @@ export function createPopup(services: PopupServices) {
               : "form",
   );
 
+  // add-page HLD §5: the sheet's category colour is the only source of a status tone.
+  const toneOf = (label: string): Tone | null =>
+    toneFromColour(
+      labelColour(
+        snapshot?.schema?.labels ?? [],
+        snapshot?.schema?.categories ?? [],
+        label,
+      ),
+    );
   const labels = $derived((snapshot?.schema?.labels ?? []).map((l) => l.label));
   const defaultStatus = () =>
     resolveDefaultStatus(snapshot?.schema ?? null).label ?? "";
@@ -221,7 +230,7 @@ export function createPopup(services: PopupServices) {
           company: row.company,
           title: row.title,
           status: row.status ?? "",
-          tone: statusTone(snapshot?.schema?.labels ?? [], row.status ?? ""),
+          tone: toneOf(row.status ?? ""),
           host: hostOf(row.link ?? ""),
         };
       };
@@ -298,16 +307,15 @@ export function createPopup(services: PopupServices) {
     openNotes: () => {
       notesOpen = true;
     },
-    /** Tone of a status label's dot and pill; null for none. */
-    statusTone: (label: string) =>
-      statusTone(snapshot?.schema?.labels ?? [], label),
+    /** Tone of a status label's dot and pill, from its category's sheet colour; null is neutral. */
+    statusTone: toneOf,
     /** The tracker row matching the form's Company and Title; null when there is none. */
     get duplicateRow() {
       if (!duplicate) return null;
       const label = currentLabel(duplicate.status) ?? "";
       return {
         label,
-        tone: statusTone(snapshot?.schema?.labels ?? [], label),
+        tone: toneOf(label),
         added: duplicate.addedOn ? formatDate(duplicate.addedOn) : "",
       };
     },

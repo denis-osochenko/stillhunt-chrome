@@ -109,7 +109,7 @@ describe("options theme", () => {
         ),
         `${theme} notice`,
       ).toBeGreaterThanOrEqual(4.5);
-      for (const tone of ["quiet", "progress", "offer", "closed"])
+      for (const tone of ["quiet"])
         expect(
           contrast(
             themeHex(theme, `sh-tone-${tone}-ink`),
