@@ -3,11 +3,12 @@ import { fakeBrowser } from "wxt/testing/fake-browser";
 import { SheetsBackend } from "../backends/google-sheets/backend";
 import { SheetsClient } from "../backends/google-sheets/client";
 import { createFakeSheetsApi } from "../../test/fakes/fake-sheets-api";
+import { STANDARD_COLUMNS } from "../tracker/columns";
 import { writeBackendConfig } from "./backend-config";
 import { createBackendFactory } from "./backend-factory";
 
-function setup() {
-  const api = createFakeSheetsApi({ main: [] });
+function setup(main: string[][] = []) {
+  const api = createFakeSheetsApi({ main });
   const client = new SheetsClient({
     token: async () => "t",
     dropToken: async () => {},
@@ -105,5 +106,41 @@ describe("createBackendFactory", () => {
     await expect(
       factory.moveToFolder({ type: "google-sheets" }, "f1"),
     ).rejects.toMatchObject({ code: "NotConfigured" });
+  });
+
+  it("canEdit reads the Drive capability", async () => {
+    const { api, factory } = setup();
+    expect(await factory.canEdit(api.spreadsheetId)).toBe(true);
+    api.setCanEdit(api.spreadsheetId, false);
+    expect(await factory.canEdit(api.spreadsheetId)).toBe(false);
+  });
+
+  it("current({ readOnly }) is a separate handle that does not format on load", async () => {
+    const { api, factory } = setup([[...STANDARD_COLUMNS]]);
+    await writeBackendConfig({
+      type: "google-sheets",
+      sheetId: api.spreadsheetId,
+    });
+    const rw = await factory.current();
+    const ro = await factory.current({ readOnly: true });
+    expect(ro?.backend).not.toBe(rw?.backend);
+    expect((await factory.current({ readOnly: true }))?.backend).toBe(
+      ro?.backend,
+    );
+    const writes = () => api.calls.filter((c) => c.method === "POST").length;
+    await ro?.backend.load();
+    expect(writes()).toBe(0);
+    await rw?.backend.load();
+    expect(writes()).toBeGreaterThan(0);
+  });
+
+  it("forConfig({ readOnly }) does not format on load", async () => {
+    const { api, factory } = setup([[...STANDARD_COLUMNS]]);
+    const h = factory.forConfig(
+      { type: "google-sheets", sheetId: api.spreadsheetId },
+      { readOnly: true },
+    );
+    await h.backend.load();
+    expect(api.calls.filter((c) => c.method === "POST")).toHaveLength(0);
   });
 });

@@ -39,6 +39,7 @@ function fakeService() {
       throw new TrackerError("Unknown", "Not available yet");
     }),
     disconnect: vi.fn(async () => snap),
+    reconnect: vi.fn(async () => snap),
   };
 }
 
@@ -113,6 +114,8 @@ describe("startWorker", () => {
       "tracker.discardPending",
       "tracker.inspect",
       "tracker.disconnect",
+      "tracker.setSetting",
+      "tracker.reconnect",
       "auth.changed",
     ])
       expect(await sendAs(CONTENT_SENDER, { rpc, params: {} })).toMatchObject({
@@ -171,6 +174,7 @@ describe("startWorker", () => {
           },
         ],
         loadedAt: 9,
+        freshMinutes: 720,
       },
     });
     expect(service.load).toHaveBeenLastCalledWith({ maxAgeMs: 0 });
@@ -213,6 +217,19 @@ describe("startWorker", () => {
     expect(service.inspect).toHaveBeenCalledWith({
       fileId: "1AbCdEfGhIjKlMnOp",
     });
+  });
+
+  it("tracker.setSetting writes a setSetting op and tracker.reconnect reaches the service", async () => {
+    const service = fakeService();
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    await callRpc("tracker.setSetting", { key: "freshHours", value: "24" });
+    expect(service.write).toHaveBeenCalledWith({
+      type: "setSetting",
+      key: "freshHours",
+      value: "24",
+    });
+    expect(await callRpc("tracker.reconnect", undefined)).toEqual(snap);
+    expect(service.reconnect).toHaveBeenCalledTimes(1);
   });
 
   it("maps each write RPC to its WriteOp", async () => {

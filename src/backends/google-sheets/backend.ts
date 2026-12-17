@@ -2,6 +2,7 @@ import { formattingVersion, headerWidth } from "../../tracker/colors";
 import { mapHeader } from "../../tracker/columns";
 import { localDateToSerial, todayLocal } from "../../tracker/dates";
 import type { Cell } from "../../tracker/parse";
+import type { SettingKey } from "../../tracker/settings";
 import { rowToCells, type NewRow } from "../../tracker/rows";
 import { parseSettings } from "../../tracker/tabs";
 import type {
@@ -70,7 +71,6 @@ export class SheetsBackend implements TrackerBackend {
   private readonly session: SheetSession;
   private formatOnLoad: boolean;
   private sortOnLoad: boolean;
-  private readOnly = false;
 
   constructor(
     client: SheetsClient,
@@ -85,6 +85,7 @@ export class SheetsBackend implements TrackerBackend {
 
   async load(): Promise<LoadResult> {
     const state = await this.session.read();
+    let refused = false; // only this load's refusals are reported (add-page HLD §4.2)
     let parsed = ops.parseDocument(state.doc);
     const { schema } = parsed;
     const statusCol = schema.columns.Status;
@@ -106,7 +107,7 @@ export class SheetsBackend implements TrackerBackend {
       } catch (e) {
         // Formatting is cosmetic; the rows were read fine. The next load retries.
         console.warn("Could not update the tracker formatting", e);
-        this.noteForbidden(e);
+        refused = this.noteForbidden(e) || refused;
       }
     }
     if (this.sortOnLoad) {
@@ -115,27 +116,26 @@ export class SheetsBackend implements TrackerBackend {
       } catch (e) {
         // Sorting is cosmetic too: show the rows as they are; the next load retries.
         console.warn("Could not sort the tracker rows", e);
-        this.noteForbidden(e);
+        refused = this.noteForbidden(e) || refused;
       }
     }
     return {
       schema: parsed.schema,
       rows: parsed.rows,
       unknownLabels: parsed.unknownLabels,
-      ...(this.readOnly ? { readOnly: true as const } : {}),
+      ...(refused ? { cosmeticRefused: true as const } : {}),
     };
   }
 
   /**
-   * A view-only sheet refuses every batchUpdate; stop trying (and warning) on each load.
+   * A view-only sheet refuses every batchUpdate; stop trying (and warning) on each load; the service decides (add-page HLD §4).
    * 429 maps to Offline (no status), so rate limits never trip this.
    */
-  private noteForbidden(e: unknown): void {
-    if (e instanceof TrackerError && e.code === "Forbidden") {
-      this.formatOnLoad = false;
-      this.sortOnLoad = false;
-      this.readOnly = true;
-    }
+  private noteForbidden(e: unknown): boolean {
+    if (!(e instanceof TrackerError && e.code === "Forbidden")) return false;
+    this.formatOnLoad = false;
+    this.sortOnLoad = false;
+    return true;
   }
 
   insertRow(fields: NewRow): Promise<RowRef> {
@@ -322,6 +322,18 @@ export class SheetsBackend implements TrackerBackend {
     const state = await this.session.read();
     const next = ops.addLabels(state.doc, defs);
     const side = sideTabRequests(state, "statuses", next.tables.statuses);
+    await this.session.batchUpdate(side.requests, side.added);
+  }
+
+  setSetting(key: SettingKey, value: string): Promise<void> {
+    return this.session.retryStale(() => this.setSettingOnce(key, value));
+  }
+
+  /** add-page HLD §6: only the Settings cells change; no sort, no formatting. */
+  private async setSettingOnce(key: SettingKey, value: string): Promise<void> {
+    const state = await this.session.read();
+    const next = ops.setSetting(state.doc, key, value); // SchemaInvalid
+    const side = sideTabRequests(state, "settings", next.tables.settings);
     await this.session.batchUpdate(side.requests, side.added);
   }
 }

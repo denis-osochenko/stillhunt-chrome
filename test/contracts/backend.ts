@@ -18,6 +18,7 @@ import { rowKey } from "../../src/tracker/keys";
 import { SEED_LABELS } from "../../src/tracker/labels";
 import type { Cell, TrackerTables } from "../../src/tracker/parse";
 import type { NewRow } from "../../src/tracker/rows";
+import { SEED_SETTINGS } from "../../src/tracker/settings";
 import { settingsTable, statusesTable } from "../../src/tracker/tabs";
 import type { LocalDate, RowRef } from "../../src/tracker/types";
 import { TrackerError, type TrackerErrorCode } from "../../src/errors";
@@ -422,18 +423,29 @@ export function runBackendContract(name: string, make: ContractFactory): void {
         ).toHaveLength(1);
       });
 
-      it("refuses a blank Company or Title with SchemaInvalid", async () => {
+      it("refuses a blank Company with SchemaInvalid", async () => {
         const h = await setup();
         await expectRefused(
           h,
           () => h.backend.insertRow({ company: "  ", title: "X" }),
           "SchemaInvalid",
         );
+      });
+
+      it("accepts an empty Title (company-only row); a second one is a Duplicate, one with a Title is not", async () => {
+        const h = await setup();
+        await h.backend.insertRow({ company: "Initech", title: "" });
+        expect(
+          normTable((await h.read()).main).some(
+            (r) => r[0] === "Initech" && r[1] === "",
+          ),
+        ).toBe(true);
         await expectRefused(
           h,
-          () => h.backend.insertRow({ company: "X", title: "" }),
-          "SchemaInvalid",
+          () => h.backend.insertRow({ company: "Initech", title: "" }),
+          "Duplicate",
         );
+        await h.backend.insertRow({ company: "Initech", title: "Dev" });
       });
     });
 
@@ -803,6 +815,20 @@ export function runBackendContract(name: string, make: ContractFactory): void {
     });
 
     describe("ensureSchema", () => {
+      it("seeds the settings rows on a blank Settings tab only", async () => {
+        const blank = await setup({ main: baseTables().main });
+        await blank.backend.ensureSchema();
+        const t = await blank.read();
+        expect(settingAt(t, "Status mode")).toBe("Single");
+        expect(settingAt(t, "Default status")).toBe("Saved");
+        expect(settingAt(t, "Fresh posts window (hours)")).toBe("12");
+        const seed = baseTables();
+        seed.settings = settingsTable({ statusMode: "single" });
+        const kept = await setup(seed);
+        await kept.backend.ensureSchema();
+        expect(settingAt(await kept.read(), "Default status")).toBe("");
+      });
+
       it("appends only the missing standard columns at the right, in standard order", async () => {
         const h = await setup();
         const before = normTable((await h.read()).main);
@@ -882,7 +908,7 @@ export function runBackendContract(name: string, make: ContractFactory): void {
         );
         expect(t.statuses).toEqual(normTable(statusesTable(SEED_LABELS)));
         expect(t.settings).toEqual(
-          normTable(settingsTable({ statusMode: "single" })),
+          normTable(settingsTable({ statusMode: "single", ...SEED_SETTINGS })),
         );
       });
 
@@ -1008,6 +1034,62 @@ export function runBackendContract(name: string, make: ContractFactory): void {
         const h = await setup({ main: baseTables().main });
         await h.backend.setStatusMode("history");
         expect((await h.backend.load()).schema.statusMode).toBe("history");
+      });
+    });
+
+    describe("setSetting", () => {
+      it("stores the canonical label and round-trips through load", async () => {
+        const h = await setup();
+        await h.backend.setSetting("defaultStatus", "tech interview");
+        expect((await h.backend.load()).schema.settings?.defaultStatus).toBe(
+          "Tech interview",
+        );
+        expect(settingAt(await h.read(), "Default status")).toBe(
+          "Tech interview",
+        );
+        await h.backend.setSetting("defaultStatus", "");
+        expect((await h.backend.load()).schema.settings?.defaultStatus).toBe(
+          "",
+        );
+      });
+
+      it("stores freshHours, keeping other settings", async () => {
+        const seed = baseTables();
+        seed.settings = settingsTable({
+          statusMode: "history",
+          formattingVersion: "abcd1234",
+          freshHours: "12",
+        });
+        const h = await setup(seed);
+        await h.backend.setSetting("freshHours", "24");
+        const t = await h.read();
+        expect(settingAt(t, "Fresh posts window (hours)")).toBe("24");
+        expect(settingAt(t, "Status mode")).toBe("History");
+        expect(settingAt(t, "Formatting version")).toBe("abcd1234");
+        expect((await h.backend.load()).schema.settings?.freshHours).toBe("24");
+      });
+
+      it.each([
+        ["defaultStatus", "No such label"],
+        ["freshHours", "0"],
+        ["freshHours", "abc"],
+        ["freshHours", "169"],
+      ] as const)("refuses %s=%s with SchemaInvalid", async (key, value) => {
+        const h = await setup();
+        await expectRefused(
+          h,
+          () => h.backend.setSetting(key, value),
+          "SchemaInvalid",
+        );
+      });
+
+      it("seeds a blank Settings tab, then writes the value", async () => {
+        const h = await setup({ main: baseTables().main });
+        await h.backend.setSetting("freshHours", "48");
+        const t = await h.read();
+        expect(settingAt(t, "Status mode")).toBe("Single");
+        expect(settingAt(t, "Default status")).toBe("Saved");
+        expect(settingAt(t, "Fresh posts window (hours)")).toBe("48");
       });
     });
 

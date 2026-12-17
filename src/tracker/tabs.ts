@@ -1,7 +1,15 @@
 import { fold } from "./keys";
 import { validateLabel } from "./labels";
 import type { Cell } from "./parse";
+import { SETTING_KEYS } from "./settings";
 import type { CategoryDef, LabelDef, StatusMode } from "./types";
+
+export interface ParsedSettings {
+  statusMode: StatusMode;
+  formattingVersion?: string;
+  defaultStatus?: string;
+  freshHours?: string;
+}
 
 const str = (c: Cell | undefined): string => String(c ?? "").trim();
 
@@ -26,12 +34,11 @@ export function statusesTable(labels: readonly LabelDef[]): string[][] {
   return [["Label", "Category"], ...labels.map((l) => [l.label, l.category])];
 }
 
-export function parseSettings(table: Cell[][]): {
-  statusMode: StatusMode;
-  formattingVersion?: string;
-} {
+export function parseSettings(table: Cell[][]): ParsedSettings {
   let statusMode: StatusMode = "single";
   let formattingVersion: string | undefined;
+  let defaultStatus: string | undefined;
+  let freshHours: string | undefined;
   for (const row of table) {
     const key = fold(str(row[0]));
     const val = str(row[1]);
@@ -40,20 +47,28 @@ export function parseSettings(table: Cell[][]): {
       else if (fold(val) === "single") statusMode = "single";
     } else if (key === "formatting version" && val !== "")
       formattingVersion = val;
+    // New keys keep the raw trimmed text, even "" — the row is the signal
+    // (add-page HLD §6).
+    else if (key === fold(SETTING_KEYS.defaultStatus)) defaultStatus = val;
+    else if (key === fold(SETTING_KEYS.freshHours)) freshHours = val;
   }
-  return formattingVersion === undefined
-    ? { statusMode }
-    : { statusMode, formattingVersion };
+  const out: ParsedSettings = { statusMode };
+  if (formattingVersion !== undefined)
+    out.formattingVersion = formattingVersion;
+  if (defaultStatus !== undefined) out.defaultStatus = defaultStatus;
+  if (freshHours !== undefined) out.freshHours = freshHours;
+  return out;
 }
 
-export function settingsTable(s: {
-  statusMode: StatusMode;
-  formattingVersion?: string;
-}): string[][] {
-  const t = [
+export function settingsTable(s: ParsedSettings): string[][] {
+  const t: string[][] = [
     ["Key", "Value"],
     ["Status mode", s.statusMode === "history" ? "History" : "Single"],
   ];
+  if (s.defaultStatus !== undefined)
+    t.push([SETTING_KEYS.defaultStatus, s.defaultStatus]);
+  if (s.freshHours !== undefined)
+    t.push([SETTING_KEYS.freshHours, s.freshHours]);
   if (s.formattingVersion !== undefined)
     t.push(["Formatting version", s.formattingVersion]);
   return t;

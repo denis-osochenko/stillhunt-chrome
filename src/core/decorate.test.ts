@@ -294,3 +294,13 @@ it("with marks off only tracker matches are decorated, no flags, freshness or or
     ),
   ).toHaveLength(0);
 });
+
+it("decorate takes the fresh window as the last parameter", () => {
+  const c = list();
+  decorate(adapter, c, buildIndex([]), createMemory(), 0, true, 60);
+  expect(cardOf(c, "4492011539").classList.contains("sh-fresh")).toBe(false);
+  const { border } = must(adapter.mountPoints(cardOf(c, "4492011539"), c));
+  expect(border.classList.contains("sh-fresh")).toBe(false); // 120 min old
+  const young = must(adapter.mountPoints(cardOf(c, "4492027424"), c)).border;
+  expect(young.classList.contains("sh-fresh")).toBe(true); // 23 min old
+});

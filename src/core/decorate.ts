@@ -1,6 +1,6 @@
 import type { JobCard, SiteAdapter } from "../sites/types";
 import { classify, type PageRow } from "./classify";
-import { isFresh, sortCards } from "./time";
+import { FRESH_MINUTES, isFresh, sortCards } from "./time";
 import { createPill, pillText, setPill } from "./ui";
 
 const DIM_CLASS = { strong: "sh-dim-strong", light: "sh-dim-light" } as const;
@@ -105,6 +105,8 @@ export function decorate(
   now: number,
   /** false: tracker matches only; no LinkedIn flags, ages, freshness or reordering. */
   marks = true,
+  /** add-page HLD §4: the fresh-post window, from the snapshot. */
+  freshMinutes: number = FRESH_MINUTES,
 ): DecorateStats {
   const stats: DecorateStats = {
     cards: 0,
@@ -149,7 +151,7 @@ export function decorate(
 
   for (const r of reads) {
     const { level, reason } = classify(r.card, index);
-    const fresh = level === "none" && isFresh(r.ageMinutes);
+    const fresh = level === "none" && isFresh(r.ageMinutes, freshMinutes);
     if (level !== "none") stats[level]++;
     else if (fresh) stats.fresh++;
     const want: Rendered = { level, reason, fresh, dark };

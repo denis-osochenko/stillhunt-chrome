@@ -27,6 +27,7 @@ describe("inspectSpreadsheet", () => {
         missingColumns: [],
         missingTabs: [],
         dataRows: 2,
+        canEdit: true,
       },
     );
   });
@@ -50,6 +51,7 @@ describe("inspectSpreadsheet", () => {
         ],
         missingTabs: ["Statuses", "Categories", "Settings"],
         dataRows: 2,
+        canEdit: true,
       },
     );
   });
@@ -64,7 +66,14 @@ describe("inspectSpreadsheet", () => {
   it("inspect sends no write request", async () => {
     const api = createFakeSheetsApi({ main: [["Name"], ["x"]] });
     await inspectSpreadsheet(clientFor(api), api.spreadsheetId);
-    expect(api.calls).toHaveLength(2);
+    expect(api.calls).toHaveLength(3);
     expect(api.calls.every((c) => c.method === "GET")).toBe(true);
+  });
+
+  it("carries the Drive edit right", async () => {
+    const api = createFakeSheetsApi({ main: [] });
+    api.setCanEdit(api.spreadsheetId, false);
+    const p = await inspectSpreadsheet(clientFor(api), api.spreadsheetId);
+    expect(p.canEdit).toBe(false);
   });
 });

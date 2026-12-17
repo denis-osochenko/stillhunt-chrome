@@ -7,6 +7,7 @@
   import { setServices, type Services } from "../services";
   import Mark from "../Mark.svelte";
   import Onboarding from "../onboarding/Onboarding.svelte";
+  import PreferencesSection from "./PreferencesSection.svelte";
   import LabelsSection from "./LabelsSection.svelte";
   import StatusModeSection from "./StatusModeSection.svelte";
   import StorageSection from "./StorageSection.svelte";
@@ -152,6 +153,7 @@
       onDisconnected={disconnected}
     />
     <StatusModeSection {snapshot} />
+    <PreferencesSection {snapshot} />
     <LabelsSection {snapshot} />
     <section aria-label="Good to know">
       <h2>Good to know</h2>

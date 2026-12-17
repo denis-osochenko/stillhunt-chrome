@@ -1,4 +1,5 @@
 import type { NewRow } from "../tracker/rows";
+import type { SettingKey } from "../tracker/settings";
 import type {
   CellValues,
   LabelDef,
@@ -23,8 +24,8 @@ export interface LoadResult {
   schema: TrackerSchema;
   rows: TrackerRow[];
   unknownLabels: string[];
-  /** The sheet refused the cosmetic passes (view-only): rows are read, never coloured or sorted. */
-  readOnly?: true;
+  /** Formatting or sort got Forbidden: the service checks whether the sheet is view-only (add-page HLD §4.2). */
+  cosmeticRefused?: true;
 }
 
 /** What `tracker.inspect` tells the user about a file before it is connected. */
@@ -34,6 +35,8 @@ export interface TrackerPreview {
   missingColumns: StandardColumn[];
   missingTabs: ("Statuses" | "Categories" | "Settings")[];
   dataRows: number;
+  /** Whether the signed-in user may edit the file (Drive capabilities). */
+  canEdit: boolean;
 }
 
 /** HLD §6. Every method fails with a TrackerError. */
@@ -54,6 +57,8 @@ export interface TrackerBackend {
   ensureFormatting(): Promise<void>; // replace our validation + color rules only
   setStatusMode(mode: StatusMode): Promise<void>;
   addLabels(defs: LabelDef[]): Promise<void>;
+  /** Writes one Settings row (add-page HLD §6); SchemaInvalid on a bad value. */
+  setSetting(key: SettingKey, value: string): Promise<void>;
 }
 
 export type WriteOp =
@@ -66,7 +71,8 @@ export type WriteOp =
       expected: CellValues;
     }
   | { type: "setStatusMode"; mode: StatusMode }
-  | { type: "addLabels"; defs: LabelDef[] };
+  | { type: "addLabels"; defs: LabelDef[] }
+  | { type: "setSetting"; key: SettingKey; value: string };
 
 export function runOp(backend: TrackerBackend, op: WriteOp): Promise<unknown> {
   switch (op.type) {
@@ -80,5 +86,7 @@ export function runOp(backend: TrackerBackend, op: WriteOp): Promise<unknown> {
       return backend.setStatusMode(op.mode);
     case "addLabels":
       return backend.addLabels(op.defs);
+    case "setSetting":
+      return backend.setSetting(op.key, op.value);
   }
 }

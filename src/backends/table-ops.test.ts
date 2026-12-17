@@ -12,6 +12,7 @@ import {
   ensureFormatting,
   ensureSchema,
   insertRow,
+  setSetting,
   parseDocument,
   setStatus,
   setStatusMode,
@@ -106,6 +107,7 @@ describe("table ops do not mutate their input", () => {
     ["ensureSchema", (d) => ensureSchema(d)],
     ["ensureFormatting", (d) => ensureFormatting(d)],
     ["setStatusMode", (d) => setStatusMode(d, "history")],
+    ["setSetting", (d) => setSetting(d, "freshHours", "24")],
     [
       "addLabels",
       (d) => addLabels(d, [{ label: "Custom", category: "Offer" }]),
@@ -521,5 +523,80 @@ describe("sortDocument", () => {
       "",
       "",
     ]);
+  });
+});
+
+describe("optional Title and setSetting (add-page HLD §6)", () => {
+  const empty = (): TrackerDocument => ({
+    tables: { main: [], statuses: [], settings: [], categories: [] },
+    rules: [],
+  });
+  const seeded = (): TrackerDocument => ensureSchema(empty());
+  const value = (d: TrackerDocument, k: string): string | undefined =>
+    d.tables.settings.find((r) => r[0] === k)?.[1] as string | undefined;
+
+  it("insertRow accepts an empty Title; the same company again is a Duplicate", () => {
+    const { doc } = insertRow(seeded(), { company: "Acme", title: "" }, TODAY);
+    expect(() =>
+      insertRow(doc, { company: "Acme", title: "" }, TODAY),
+    ).toThrowError(expect.objectContaining({ code: "Duplicate" }));
+    insertRow(doc, { company: "Acme", title: "Dev" }, TODAY);
+  });
+
+  it("insertRow refuses an empty Company", () => {
+    expect(() =>
+      insertRow(seeded(), { company: " ", title: "X" }, TODAY),
+    ).toThrowError(
+      expect.objectContaining({
+        code: "SchemaInvalid",
+        message: "Company cannot be empty.",
+      }),
+    );
+  });
+
+  it("setSetting stores the canonical label spelling; empty is allowed", () => {
+    const doc = setSetting(seeded(), "defaultStatus", "tech interview");
+    expect(value(doc, "Default status")).toBe("Tech interview");
+    expect(value(setSetting(doc, "defaultStatus", ""), "Default status")).toBe(
+      "",
+    );
+  });
+
+  it.each([
+    ["defaultStatus", "nope"],
+    ["freshHours", "0"],
+    ["freshHours", "abc"],
+  ] as const)("setSetting %s=%s is SchemaInvalid", (k, v) => {
+    expect(() => setSetting(seeded(), k, v)).toThrowError(
+      expect.objectContaining({ code: "SchemaInvalid" }),
+    );
+  });
+
+  it("setSetting replaces a row, appends a missing one, leaves others", () => {
+    const d = seeded();
+    d.tables.settings = settingsTable({ statusMode: "history" });
+    const added = setSetting(d, "freshHours", "24");
+    expect(added.tables.settings).toEqual([
+      ["Key", "Value"],
+      ["Status mode", "History"],
+      ["Fresh posts window (hours)", "24"],
+    ]);
+    const replaced = setSetting(added, "freshHours", "48");
+    expect(value(replaced, "Fresh posts window (hours)")).toBe("48");
+    expect(value(replaced, "Status mode")).toBe("History");
+  });
+
+  it("setSetting on a blank Settings tab seeds first", () => {
+    const d = empty();
+    d.tables.main = [[...STANDARD_COLUMNS]];
+    const doc = setSetting(d, "freshHours", "24");
+    expect(value(doc, "Default status")).toBe("Saved");
+    expect(value(doc, "Fresh posts window (hours)")).toBe("24");
+  });
+
+  it("ensureSchema leaves an existing Settings tab without the rows alone", () => {
+    const d = seeded();
+    d.tables.settings = settingsTable({ statusMode: "single" });
+    expect(ensureSchema(d).tables.settings).toEqual(d.tables.settings);
   });
 });

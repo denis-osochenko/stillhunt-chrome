@@ -21,9 +21,10 @@ import {
   type TrackerTables,
 } from "../tracker/parse";
 import { resolveRow, rowToCells, type NewRow } from "../tracker/rows";
+import { SETTING_KEYS, type SettingKey } from "../tracker/settings";
 import { sortOrder } from "../tracker/sort";
 import { setStatusTransition } from "../tracker/status";
-import { settingsTable, statusesTable } from "../tracker/tabs";
+import { statusesTable } from "../tracker/tabs";
 import type {
   LabelDef,
   LocalDate,
@@ -33,6 +34,12 @@ import type {
   TrackerRow,
 } from "../tracker/types";
 import { TrackerError } from "../errors";
+import {
+  isBlankTable,
+  normalizeSetting,
+  seededSettings,
+  upsertSetting,
+} from "./settings-ops";
 import type { CellChanges, CellValues, StatusResult } from "./types";
 
 /** One cell write, 0-based with the header at row 0. A date's value is a LocalDate string. */
@@ -50,8 +57,7 @@ export interface TrackerDocument {
 }
 
 const text = (c: Cell | undefined): string => String(c ?? "").trim();
-export const isBlankTable = (t: Cell[][]): boolean =>
-  t.every((r) => r.every((c) => text(c) === ""));
+export { isBlankTable };
 /** The columns that hold dates. */
 export const DATE_COLUMNS: readonly StandardColumn[] = [
   "Added on",
@@ -113,36 +119,14 @@ function currentValue(
   return text(cell);
 }
 
-function upsertSetting(
-  settings: Cell[][],
-  key: string,
-  value: string,
-): Cell[][] {
-  if (isBlankTable(settings)) {
-    const t: Cell[][] = settingsTable({ statusMode: "single" });
-    return upsertSetting(t, key, value);
-  }
-  const out = settings.map((r) => [...r]);
-  const row = out.find((r) => fold(r[0]) === fold(key));
-  if (row) {
-    while (row.length < 2) row.push("");
-    row[1] = value;
-  } else {
-    out.push([key, value]);
-  }
-  return out;
-}
-
 export function insertRow(
   doc: TrackerDocument,
   fields: NewRow,
   today: LocalDate,
 ): { doc: TrackerDocument; ref: RowRef; fields: NewRow } {
-  if (fields.company.trim() === "" || fields.title.trim() === "") {
-    throw new TrackerError(
-      "SchemaInvalid",
-      "Company and Title cannot be empty.",
-    );
+  // add-page HLD §6: an empty Title is a company-only row.
+  if (fields.company.trim() === "") {
+    throw new TrackerError("SchemaInvalid", "Company cannot be empty.");
   }
   const { schema, rows } = parseDocument(doc);
   const key = rowKey(fields.company, fields.title);
@@ -301,7 +285,7 @@ export function ensureSchema(doc: TrackerDocument): TrackerDocument {
   if (isBlankTable(next.tables.categories))
     next.tables.categories = categoriesTable(SEED_CATEGORIES);
   if (isBlankTable(next.tables.settings))
-    next.tables.settings = settingsTable({ statusMode: "single" });
+    next.tables.settings = seededSettings();
   return next;
 }
 
@@ -355,6 +339,23 @@ export function setStatusMode(
     next.tables.settings,
     "Status mode",
     mode === "history" ? "History" : "Single",
+  );
+  return next;
+}
+
+/** add-page HLD §6: one validated Settings row (value trimmed). */
+export function setSetting(
+  doc: TrackerDocument,
+  key: SettingKey,
+  value: string,
+): TrackerDocument {
+  const labels =
+    key === "defaultStatus" ? parseDocument(doc).schema.labels : [];
+  const next = structuredClone(doc);
+  next.tables.settings = upsertSetting(
+    next.tables.settings,
+    SETTING_KEYS[key],
+    normalizeSetting(key, value, labels),
   );
   return next;
 }

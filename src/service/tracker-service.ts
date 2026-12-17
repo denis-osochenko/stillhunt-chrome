@@ -7,63 +7,45 @@ import {
 } from "../errors";
 import { runOp, type TrackerPreview, type WriteOp } from "../backends/types";
 import { trackerTitle } from "../tracker/title";
-import type { StatusMode } from "../tracker/types";
 import {
   configKey,
   readBackendConfig,
   writeBackendConfig,
   type BackendConfig,
 } from "./backend-config";
+import {
+  READ_ONLY_ERROR,
+  clearAccess,
+  failQueued,
+  demoteIfViewOnly,
+  readAccess,
+  requireTracker,
+  writeAccess,
+  type Access,
+} from "./access";
+import {
+  DISCARDED,
+  MAX_ATTEMPTS,
+  MAX_ENTRY_AGE_MS,
+  NOT_CONFIGURED,
+  STILL_QUEUED,
+  SWITCHED,
+  type CreateParams,
+  type CreateResult,
+  type OpenParams,
+  type WriteOutcome,
+} from "./outcomes";
+
+export type { CreateParams, CreateResult, OpenParams, WriteOutcome };
 import { WriteQueue } from "./queue";
 import type { BackendHandle, TrackerServiceDeps } from "./types";
-import { readSnapshot, writeSnapshot, type TrackerSnapshot } from "./snapshot";
-
-export type WriteOutcome =
-  | { status: "done"; result: unknown }
-  | { status: "failed"; error: TrackerErrorInfo }
-  | { status: "queued"; error: TrackerErrorInfo };
-
-export type CreateParams = {
-  type: "google-sheets";
-  statusMode: StatusMode;
-  title?: string;
-  discardPending?: boolean;
-  /** Drive folder picked by the user; the new file is moved there, best effort. */
-  folderId?: string;
-};
-
-export type CreateResult = {
-  snapshot: TrackerSnapshot;
-  folderMoveFailed: boolean;
-};
-
-export type OpenParams = {
-  type: "google-sheets";
-  fileId: string;
-  name: string;
-  discardPending?: boolean;
-};
-
-const NOT_CONFIGURED: TrackerErrorInfo = {
-  code: "NotConfigured",
-  message: "No tracker is connected yet.",
-};
-const DISCARDED: TrackerErrorInfo = {
-  code: "Conflict",
-  message: "The change was discarded before it was saved.",
-};
-const SWITCHED: TrackerErrorInfo = {
-  code: "Conflict",
-  message: "The tracker was changed before this edit could be saved.",
-};
-/** A retryable failure drops its entry after this many attempts or this age. */
-const MAX_ATTEMPTS = 20;
-const MAX_ENTRY_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-// Defensive: every persisted entry gets an outcome from the drain that sees it.
-const STILL_QUEUED: TrackerErrorInfo = {
-  code: "Unknown",
-  message: "The write is still queued.",
-};
+import {
+  emptySnapshot,
+  readSnapshot,
+  staleSnapshot,
+  writeSnapshot,
+  type TrackerSnapshot,
+} from "./snapshot";
 
 /**
  * HLD §7. The one owner of tracker state, living in the worker. Loads and queue
@@ -101,7 +83,7 @@ export class TrackerService {
     if (shared && (maxAgeMs > 0 || shared.maxAgeMs === 0))
       return shared.promise;
     const promise: Promise<TrackerSnapshot> = this.serial(async () => {
-      const handle = await this.deps.backends.current();
+      const handle = await this.handle();
       if (maxAgeMs > 0 && handle !== null) {
         const hit = await this.fresh(handle, maxAgeMs);
         if (hit) return hit;
@@ -112,6 +94,17 @@ export class TrackerService {
     });
     this.inflight = { promise, maxAgeMs };
     return promise;
+  }
+
+  /** add-page HLD §4: the stored access of the current tracker. */
+  private async access(): Promise<Access> {
+    return readAccess(configKey(await readBackendConfig()));
+  }
+
+  /** The current tracker's handle, built for the stored access (read-only: no formatting, no sort). */
+  private async handle(): Promise<BackendHandle | null> {
+    const readOnly = (await this.access()) === "read-only";
+    return this.deps.backends.current(readOnly ? { readOnly } : undefined);
   }
 
   /** The stored snapshot when it can stand in for a fetch; null otherwise. */
@@ -146,6 +139,7 @@ export class TrackerService {
     return this.serial(async () => {
       await this.queue.clear();
       await writeBackendConfig(null);
+      await clearAccess();
       this.deps.backends.invalidate();
       return this.loadNow(null);
     });
@@ -153,9 +147,7 @@ export class TrackerService {
 
   /** Drains every persisted entry, including ones left by an earlier worker. */
   retry(): Promise<void> {
-    return this.serial(async () => {
-      await this.drain();
-    });
+    return this.serial(() => this.drain());
   }
 
   /** Empties the persisted queue (D9). */
@@ -163,7 +155,7 @@ export class TrackerService {
     this.inflight = undefined; // later loads must see this change
     return this.serial(async () => {
       await this.queue.clear();
-      await this.loadNow(await this.deps.backends.current()); // pendingWrites -> 0
+      await this.loadNow(await this.handle()); // pendingWrites -> 0
     });
   }
 
@@ -193,6 +185,7 @@ export class TrackerService {
       });
       if (discard) await this.queue.clear(); // a failed create keeps the old writes
       // Stored before anything else can fail: the spreadsheet exists now.
+      await writeAccess(configKey(config) ?? "", "edit", this.deps.now());
       await writeBackendConfig(config);
       await this.queue.clearDropped(); // a count about the previous tracker
       let folderMoveFailed = false;
@@ -211,8 +204,9 @@ export class TrackerService {
   }
 
   /**
-   * Connects an existing Sheet: ensure its schema, store the config, format,
-   * load.
+   * Connects an existing Sheet. add-page HLD §4.2: asks Drive first. Editable:
+   * ensure its schema, store the config, format, load. View-only: read it as
+   * it is (it must already be a tracker), write nothing, store `read-only`.
    */
   open(params: OpenParams): Promise<TrackerSnapshot> {
     this.inflight = undefined; // later loads must see this change
@@ -222,14 +216,46 @@ export class TrackerService {
         sheetId: params.fileId,
         sheetName: params.name,
       };
-      const handle = this.deps.backends.forConfig(config);
       const discard = await this.guardPending(params.discardPending);
-      await handle.backend.ensureSchema();
+      const target = configKey(config) ?? "";
+      const editable = await this.deps.backends.canEdit(params.fileId);
+      const handle = this.deps.backends.forConfig(
+        config,
+        editable ? undefined : { readOnly: true },
+      );
+      if (editable) await handle.backend.ensureSchema();
+      else await requireTracker(handle, params.name); // read again by loadNow: accepted cost
       if (discard) await this.queue.clear(); // a failed open keeps the old writes
       // Stored only now: a failed open leaves the current tracker untouched.
+      const access = editable ? "edit" : "read-only";
+      await writeAccess(target, access, this.deps.now()); // before the config: a crash between the two leaves the old tracker reading as `edit`, which the Forbidden check corrects
       await writeBackendConfig(config);
       await this.queue.clearDropped(); // a count about the previous tracker
-      await this.formatQuietly(handle);
+      if (editable) await this.formatQuietly(handle);
+      return this.loadNow(handle);
+    });
+  }
+
+  /**
+   * add-page HLD §4.2: the user's Reconnect or Switch. Re-checks access,
+   * stores it and reloads; editable runs the formatting pass first. A failing
+   * check leaves the access as it was and rethrows.
+   */
+  reconnect(): Promise<TrackerSnapshot> {
+    this.inflight = undefined;
+    return this.serial(async () => {
+      const config = await readBackendConfig();
+      if (config === null || config.sheetId === undefined)
+        throw new TrackerError(NOT_CONFIGURED.code, NOT_CONFIGURED.message);
+      const editable = await this.deps.backends.canEdit(config.sheetId);
+      await writeAccess(
+        configKey(config) ?? "",
+        editable ? "edit" : "read-only",
+        this.deps.now(),
+      );
+      this.deps.backends.invalidate();
+      const handle = await this.handle();
+      if (editable && handle !== null) await this.formatQuietly(handle);
       return this.loadNow(handle);
     });
   }
@@ -244,15 +270,18 @@ export class TrackerService {
   }
 
   async write(op: WriteOp): Promise<WriteOutcome> {
-    if ((await this.deps.backends.current()) === null)
+    if ((await this.handle()) === null)
       return { status: "failed", error: NOT_CONFIGURED };
+    // add-page HLD §4.3: nothing is queued for a view-only tracker.
+    if ((await this.access()) === "read-only")
+      return { status: "failed", error: READ_ONLY_ERROR };
     // Stamped with the tracker it was made for, so a switch cannot redirect it.
     const target = configKey(await readBackendConfig());
     const entry = await this.queue.push(op, target); // persisted before any attempt
     try {
       return await this.serial(async () => {
         // A disconnect may have run between the check above and the push.
-        if ((await this.deps.backends.current()) === null) {
+        if ((await this.handle()) === null) {
           await this.queue.remove(entry.id);
           return { status: "failed", error: NOT_CONFIGURED } as WriteOutcome;
         }
@@ -291,7 +320,7 @@ export class TrackerService {
   private async drain(): Promise<void> {
     const entries = await this.queue.load();
     if (entries.length === 0) return;
-    const handle = await this.deps.backends.current();
+    let handle = await this.handle();
     if (handle === null) {
       for (const e of entries)
         this.settle(e.id, { status: "queued", error: NOT_CONFIGURED });
@@ -300,6 +329,7 @@ export class TrackerService {
     }
     const current = configKey(await readBackendConfig());
     let blocked: TrackerErrorInfo | undefined;
+    let readOnly = (await this.access()) === "read-only";
     for (const e of entries) {
       // Conflict (not NotConfigured): a tracker exists, this edit was meant for another.
       if (
@@ -309,6 +339,11 @@ export class TrackerService {
       ) {
         await this.queue.remove(e.id);
         this.settle(e.id, { status: "failed", error: SWITCHED });
+        continue;
+      }
+      if (readOnly) {
+        await this.queue.remove(e.id);
+        this.settle(e.id, { status: "failed", error: READ_ONLY_ERROR });
         continue;
       }
       if (blocked) {
@@ -322,7 +357,21 @@ export class TrackerService {
         if (e.op.type === "addLabels") await this.formatQuietly(handle);
         this.settle(e.id, { status: "done", result: result ?? null });
       } catch (err) {
-        const error = toErrorInfo(err);
+        let error = toErrorInfo(err);
+        // add-page HLD §4.2: a refused write may mean the file became view-only.
+        if (
+          error.code === "Forbidden" &&
+          handle.source !== null &&
+          (await demoteIfViewOnly(
+            (id) => this.deps.backends.canEdit(id),
+            current ?? "",
+            handle.source.id,
+            this.deps.now(),
+          ))
+        ) {
+          readOnly = true;
+          error = READ_ONLY_ERROR;
+        }
         const retryable = RETRYABLE.has(error.code);
         const exhausted =
           // A try that sent no request (signed out, offline) is not an attempt.
@@ -340,6 +389,7 @@ export class TrackerService {
         }
       }
     }
+    if (readOnly) handle = (await this.handle()) ?? handle;
     await this.loadNow(handle);
   }
 
@@ -348,57 +398,49 @@ export class TrackerService {
   ): Promise<TrackerSnapshot> {
     const pendingWrites = await this.queue.length();
     const droppedWrites = await this.queue.dropped();
+    const access = handle === null ? "edit" : await this.access();
     let snapshot: TrackerSnapshot; // built without undefined-valued keys (JSON-safe)
+    const counts = { pendingWrites, droppedWrites };
     if (handle === null) {
-      snapshot = {
-        backend: null,
-        source: null,
-        schema: null,
-        rows: [],
-        unknownLabels: [],
-        readOnly: false,
-        loadedAt: null,
-        stale: false,
-        error: NOT_CONFIGURED,
-        pendingWrites,
-        droppedWrites,
-      };
+      snapshot = emptySnapshot(NOT_CONFIGURED, counts);
     } else {
       try {
-        const { schema, rows, unknownLabels, readOnly } =
+        const { schema, rows, unknownLabels, cosmeticRefused } =
           await handle.backend.load();
+        // add-page HLD §4.2: a refused cosmetic write may mean view-only.
+        const flipped =
+          cosmeticRefused === true &&
+          access === "edit" &&
+          handle.source !== null &&
+          (await demoteIfViewOnly(
+            (id) => this.deps.backends.canEdit(id),
+            configKey(await readBackendConfig()) ?? "",
+            handle.source.id,
+            this.deps.now(),
+          ));
+        if (flipped) {
+          await failQueued(this.queue, (id, o) => this.settle(id, o));
+          counts.pendingWrites = 0;
+        }
         snapshot = {
           backend: handle.kind,
           source: handle.source,
           schema,
           rows,
           unknownLabels,
-          readOnly: readOnly === true,
+          readOnly: flipped || access === "read-only",
           loadedAt: this.deps.now(),
           stale: false,
-          pendingWrites,
-          droppedWrites,
+          ...counts,
         };
       } catch (err) {
-        // Keep the last good copy, but only if it is of the same tracker.
-        const prev = await readSnapshot();
-        const keep =
-          prev !== null &&
-          prev.backend === handle.kind &&
-          prev.source?.id === handle.source?.id;
-        snapshot = {
-          backend: handle.kind,
-          source: keep ? prev.source : handle.source,
-          schema: keep ? prev.schema : null,
-          rows: keep ? prev.rows : [],
-          unknownLabels: keep ? prev.unknownLabels : [],
-          readOnly: keep && prev.readOnly === true,
-          loadedAt: keep ? prev.loadedAt : null,
-          stale: true,
-          error: toErrorInfo(err),
-          pendingWrites,
-          droppedWrites,
-        };
+        snapshot = staleSnapshot(
+          handle,
+          await readSnapshot(),
+          access === "read-only",
+          toErrorInfo(err),
+          counts,
+        );
       }
     }
     await writeSnapshot(snapshot);

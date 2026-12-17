@@ -1,7 +1,7 @@
 import { SheetsClient } from "../backends/google-sheets/client";
 import { dropToken, getToken } from "../platform/auth";
-import { registerActionClick } from "../platform/action";
 import { onInstalled } from "../platform/install";
+import { registerDraftCleanup } from "../service/draft-cleanup";
 import { createStorageInit } from "../service/storage-init";
 import { createBackendFactory } from "../service/backend-factory";
 import { TrackerService } from "../service/tracker-service";
@@ -15,8 +15,11 @@ export default defineBackground(() => {
   const ready = createStorageInit();
   const backends = createBackendFactory({ client: defaultSheetsClient() });
   browser.runtime.onInstalled.addListener(onInstalled);
+  registerDraftCleanup({
+    tabRemoved: browser.tabs.onRemoved,
+    startup: browser.runtime.onStartup,
+  });
   const openOptions = () => browser.runtime.openOptionsPage();
-  registerActionClick(openOptions);
   startWorker({
     invalidate: backends.invalidate,
     service: new TrackerService({ backends, now: Date.now }),

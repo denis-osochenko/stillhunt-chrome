@@ -1,0 +1,66 @@
+import type { Worker } from "@playwright/test";
+import type { TrackerSnapshot } from "../../src/service/snapshot";
+
+type Area = "local" | "sync" | "session";
+
+/** The tracker every seeded snapshot points at; the backend config matches it. */
+export const E2E_SHEET_ID = "e2eSheet0000000000";
+export const E2E_SHEET_NAME = "E2E tracker";
+
+/** Runs code in the extension's service worker: storage reads and background event handlers. */
+export class ExtensionWorker {
+  constructor(private readonly worker: Worker) {}
+
+  /** Reads one key from a storage area; the value is `undefined` when the key is absent. */
+  async storageGet(area: Area, key: string): Promise<unknown> {
+    return this.worker.evaluate(
+      async (query: { area: Area; key: string }) => {
+        const storage = (
+          globalThis as unknown as {
+            chrome: {
+              storage: Record<
+                Area,
+                { get(k: string): Promise<Record<string, unknown>> }
+              >;
+            };
+          }
+        ).chrome.storage;
+        return (await storage[query.area].get(query.key))[query.key];
+      },
+      { area, key },
+    );
+  }
+
+  /** Writes one key to a storage area; the value must survive the JSON round trip. */
+  async set(area: Area, key: string, value: unknown): Promise<void> {
+    await this.worker.evaluate(
+      async (args: { area: Area; key: string; value: unknown }) => {
+        const storage = (
+          globalThis as unknown as {
+            chrome: {
+              storage: Record<
+                Area,
+                { set(items: Record<string, unknown>): Promise<void> }
+              >;
+            };
+          }
+        ).chrome.storage;
+        await storage[args.area].set({ [args.key]: args.value });
+      },
+      { area, key, value },
+    );
+  }
+
+  /**
+   * Seeds a configured tracker: the snapshot into storage.local and a Google
+   * Sheets backend into storage.sync, so the worker accepts writes against it.
+   */
+  async seedTracker(snapshot: TrackerSnapshot): Promise<void> {
+    await this.set("local", "sh:snapshot", snapshot);
+    await this.set("sync", "sh:backend", {
+      type: "google-sheets",
+      sheetId: E2E_SHEET_ID,
+      sheetName: E2E_SHEET_NAME,
+    });
+  }
+}

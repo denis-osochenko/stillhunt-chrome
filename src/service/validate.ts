@@ -3,6 +3,7 @@ import { MAX_NAME_LENGTH } from "../config";
 import { TrackerError } from "../errors";
 import { STANDARD_COLUMNS } from "../tracker/columns";
 import type { NewRow } from "../tracker/rows";
+import { SETTING_KEYS, type SettingKey } from "../tracker/settings";
 import type {
   CellValues,
   LabelDef,
@@ -183,6 +184,14 @@ export const VALIDATORS: Validators = {
     if (discard !== undefined) out.discardPending = discard;
     return out;
   },
+  "tracker.setSetting": (p) => {
+    const o = obj(p, "params");
+    const key = o["key"];
+    if (typeof key !== "string" || !Object.hasOwn(SETTING_KEYS, key))
+      bad("key");
+    return { key: key as SettingKey, value: str(o["value"], "value", 100) };
+  },
+  "tracker.reconnect": none,
   "tracker.inspect": (p) => ({
     fileId: id(obj(p, "params")["fileId"], "fileId"),
   }),

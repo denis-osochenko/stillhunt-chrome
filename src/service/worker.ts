@@ -15,6 +15,7 @@ export interface WorkerDeps {
     | "discardPending"
     | "inspect"
     | "disconnect"
+    | "reconnect"
   >;
   /** Drops the cached backend (account switch). */
   invalidate?: () => void;
@@ -61,6 +62,9 @@ export function startWorker({
       },
       "tracker.inspect": (params) => service.inspect(params),
       "tracker.disconnect": () => service.disconnect(),
+      "tracker.reconnect": () => service.reconnect(),
+      "tracker.setSetting": ({ key, value }) =>
+        service.write({ type: "setSetting", key, value }),
       "tracker.insertRow": (fields) =>
         service.write({ type: "insertRow", fields }),
       "tracker.setStatus": ({ ref, label, expected }) =>

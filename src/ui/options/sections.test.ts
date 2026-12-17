@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { fireEvent, render, screen } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "../../config";
 import type { TrackerSnapshot } from "../../service/snapshot";
@@ -397,28 +397,136 @@ describe("AboutFooter", () => {
   });
 });
 
-const VIEW_ONLY =
-  /View-only spreadsheet: .* can read it but can't colour or sort it\./;
+describe("read-only tracker (add-page HLD §8)", () => {
+  const ro = () => snap({ readOnly: true });
+  const ALERT = `“My tracker” is view-only. ${PRODUCT_NAME} can't add jobs, change settings, colour or sort it. Ask the owner for edit access, then Reconnect, or Switch to another tracker.`;
 
-describe("view-only note", () => {
-  it("a view-only sheet shows the note", () => {
-    renderSection(StorageSection, {
-      snapshot: snap({ readOnly: true }),
-      onSwitch: () => {},
+  it("storage shows the alert with Reconnect and Switch, and no old note", () => {
+    renderSection(StorageSection, { snapshot: ro(), onSwitch: () => {} });
+    const alerts = screen
+      .getAllByRole("alert")
+      .map((a) => a.textContent?.replace(/\s+/g, " ").trim());
+    expect(alerts).toContain(ALERT);
+    expect(screen.getByRole("button", { name: "Reconnect" })).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Switch" })).not.toBeNull();
+    expect(screen.queryByText(/can't colour or sort it\.$/)).toBeNull();
+  });
+
+  it("the alert comes right after the Storage heading", () => {
+    renderSection(StorageSection, { snapshot: ro(), onSwitch: () => {} });
+    const h = screen.getByRole("heading", { name: "Storage" });
+    expect(h.nextElementSibling?.textContent).toContain("is view-only");
+    expect(h.nextElementSibling?.getAttribute("role")).toBe("alert");
+  });
+
+  it("status mode shows nothing for an unknown mode", () => {
+    renderSection(StatusModeSection, {
+      snapshot: snap({ readOnly: true, schema: null }),
+      rpc: vi.fn(),
     });
-    expect(screen.getByText(VIEW_ONLY).textContent).toContain(PRODUCT_NAME);
+    expect(screen.queryByText(/one status per job/)).toBeNull();
   });
 
-  it("an editable sheet shows no note", () => {
+  it("Switch and Sign out are disabled while Reconnect runs", async () => {
+    const rpc = vi.fn(() => new Promise<TrackerSnapshot>(() => {}));
+    renderSection(StorageSection, { snapshot: ro(), onSwitch: () => {}, rpc });
+    click("Reconnect");
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "Switch" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(true),
+    );
+    expect(
+      (
+        screen.getByRole("button", {
+          name: /Sign out and disconnect/,
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+  });
+
+  it("an editable sheet shows no alert and no Reconnect", () => {
     renderSection(StorageSection, { snapshot: snap(), onSwitch: () => {} });
-    expect(screen.queryByText(VIEW_ONLY)).toBeNull();
+    expect(screen.queryByText(/is view-only/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reconnect" })).toBeNull();
   });
 
-  it("a snapshot stored before the flag existed shows no note", () => {
+  it("a snapshot stored before the flag existed shows no alert", () => {
     const old = snap() as Partial<TrackerSnapshot>;
     delete old.readOnly;
     renderSection(StorageSection, { snapshot: old, onSwitch: () => {} });
-    expect(screen.queryByText(VIEW_ONLY)).toBeNull();
+    expect(screen.queryByText(/is view-only/)).toBeNull();
+  });
+
+  it("Reconnect calls the worker, disables while running, and reports still view-only", async () => {
+    let finish: (s: TrackerSnapshot) => void = () => {};
+    const rpc = vi.fn(() => new Promise<TrackerSnapshot>((r) => (finish = r)));
+    renderSection(StorageSection, {
+      snapshot: ro(),
+      onSwitch: () => {},
+      rpc,
+    });
+    click("Reconnect");
+    expect(rpc).toHaveBeenCalledWith("tracker.reconnect", undefined);
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "Reconnect" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(true),
+    );
+    finish(ro());
+    await screen.findByText(/Still view-only\./);
+    expect(
+      (screen.getByRole("button", { name: "Reconnect" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+  });
+
+  it("Reconnect that regains edit access shows no 'Still view-only.'", async () => {
+    const rpc = vi.fn(async () => snap());
+    renderSection(StorageSection, {
+      snapshot: ro(),
+      onSwitch: () => {},
+      rpc,
+    });
+    click("Reconnect");
+    await waitFor(() => expect(rpc).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(screen.queryByText(/Still view-only\./)).toBeNull();
+  });
+
+  it("Switch in the alert calls onSwitch", () => {
+    const onSwitch = vi.fn();
+    renderSection(StorageSection, { snapshot: ro(), onSwitch });
+    click("Switch");
+    expect(onSwitch).toHaveBeenCalled();
+  });
+
+  it("status mode hides the radios and shows the mode as text", () => {
+    renderSection(StatusModeSection, { snapshot: ro(), rpc: vi.fn() });
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getByText(/Single: one status per job/)).not.toBeNull();
+  });
+
+  it("labels hide the add form and the found-label Add buttons", () => {
+    renderSection(LabelsSection, {
+      snapshot: snap({ readOnly: true, unknownLabels: ["Ghosted"] }),
+      rpc: vi.fn(),
+    });
+    expect(screen.queryByRole("button", { name: "Add label" })).toBeNull();
+    expect(screen.queryByText("Add a label")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add Ghosted" })).toBeNull();
+    expect(screen.getByText(/Ghosted/)).not.toBeNull();
+  });
+
+  it("an editable tracker keeps the add form and Add buttons", () => {
+    renderSection(LabelsSection, {
+      snapshot: snap({ unknownLabels: ["Ghosted"] }),
+      rpc: vi.fn(),
+    });
+    expect(screen.getByRole("button", { name: "Add label" })).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Add Ghosted" })).not.toBeNull();
   });
 });
 

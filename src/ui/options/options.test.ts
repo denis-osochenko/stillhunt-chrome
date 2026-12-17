@@ -180,7 +180,9 @@ describe("LabelsSection", () => {
       "Closed",
     ] as const)
       expect(screen.getAllByText(c).length).toBeGreaterThan(0);
-    expect(screen.getByText("HR screening")).toBeTruthy();
+    expect(
+      screen.getAllByText("HR screening").some((e) => e.closest("ul")),
+    ).toBe(true);
     expect(screen.getByText("Phone chat")).toBeTruthy();
     expect(screen.getByText("Contacted by Recruiter")).toBeTruthy();
     expect(
@@ -779,9 +781,12 @@ describe("Options page", () => {
     const h1 = await screen.findByRole("heading", { level: 1 });
     expect(h1.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
     expect(h1.textContent?.trim()).toBe(`${PRODUCT_NAME} settings`);
-    expect(screen.getByText("HR screening").closest("ul")?.className).toContain(
-      "chips",
-    );
+    expect(
+      screen
+        .getAllByText("HR screening")
+        .find((e) => e.closest("ul"))
+        ?.closest("ul")?.className,
+    ).toContain("chips");
     expect(
       screen.getByRole("button", { name: "Add label" }).classList,
     ).toContain("primary");
@@ -832,6 +837,7 @@ describe("Options page", () => {
           missingColumns: [],
           missingTabs: [],
           dataRows: 0,
+          canEdit: true,
         };
       if (m === "tracker.open") {
         if (!(params as { discardPending?: boolean }).discardPending)

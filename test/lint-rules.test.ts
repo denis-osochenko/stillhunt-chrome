@@ -206,6 +206,22 @@ describe("import zones", () => {
     ).toBe(1);
   });
 
+  it("the popup may not import the onboarding or options UI", async () => {
+    for (const mod of ["onboarding/focus", "options/outcome"])
+      expect(
+        await zoneErrors(
+          "src/ui/popup/controller.svelte.ts",
+          `import '../${mod}';`,
+        ),
+      ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/ui/popup/controller.svelte.ts",
+        "import '../errors';",
+      ),
+    ).toBe(0);
+  });
+
   it("linkedin content script may not import the UI", async () => {
     expect(
       await zoneErrors(

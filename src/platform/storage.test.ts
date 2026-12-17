@@ -24,8 +24,11 @@ describe("platform storage", () => {
       dropped: "sh:dropped",
       siteHealth: "sh:siteHealth",
       page: "sh:page",
+      drafts: "sh:drafts",
+      access: "sh:access",
       version: "sh:version",
       account: "sh:account",
+      theme: "sh:theme",
     });
   });
 

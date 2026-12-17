@@ -25,6 +25,8 @@ export const TRACKER_ERROR_CODES = [
   "Duplicate",
   "NotConfigured",
   "NotFound",
+  /** The spreadsheet is view-only for this account (add-page HLD §7); never retried. */
+  "ReadOnly",
   "PendingWrites",
   "Unknown",
 ] as const;

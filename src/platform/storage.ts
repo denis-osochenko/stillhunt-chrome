@@ -9,8 +9,11 @@ export const STORAGE_KEYS = {
   dropped: storageKey("dropped"), // storage.local: writes dropped at the retry cap
   siteHealth: storageKey("siteHealth"), // storage.local
   page: storageKey("page"), // storage.session: the minimal view a content script may read
+  drafts: storageKey("drafts"), // storage.local: popup drafts by tab id
+  access: storageKey("access"), // storage.local: view-only or editable, per tracker
   version: storageKey("version"), // storage.local
   account: storageKey("account"), // storage.local: { id } of the Google account that signed in
+  theme: storageKey("theme"), // storage.sync: "light" or "dark", the extension pages' colour scheme
 } as const;
 
 export type StorageArea = "local" | "sync" | "session";

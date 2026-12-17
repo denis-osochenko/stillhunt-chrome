@@ -36,6 +36,33 @@ function snapshot(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
   };
 }
 
+describe("toPageSnapshot freshMinutes", () => {
+  const schema = (freshHours?: string) =>
+    ({
+      columns: {},
+      labels: [],
+      categories: [],
+      statusMode: "single",
+      ...(freshHours === undefined ? {} : { settings: { freshHours } }),
+    }) as unknown as TrackerSnapshot["schema"];
+
+  it("is 1440 for a 24 hour window", () => {
+    expect(
+      toPageSnapshot(snapshot({ schema: schema("24") })).freshMinutes,
+    ).toBe(1440);
+  });
+
+  it("is 720 with no schema, no settings or an invalid value", () => {
+    expect(toPageSnapshot(snapshot()).freshMinutes).toBe(720);
+    expect(toPageSnapshot(snapshot({ schema: schema() })).freshMinutes).toBe(
+      720,
+    );
+    expect(
+      toPageSnapshot(snapshot({ schema: schema("abc") })).freshMinutes,
+    ).toBe(720);
+  });
+});
+
 describe("toPageSnapshot", () => {
   it("keeps only company, title, status, addedOn", () => {
     const out = toPageSnapshot(snapshot());
@@ -49,6 +76,7 @@ describe("toPageSnapshot", () => {
         },
       ],
       loadedAt: 42,
+      freshMinutes: 720,
     });
     expect(JSON.stringify(out)).not.toMatch(/secret|100k|example\.com|Bob/);
   });
@@ -83,6 +111,7 @@ describe("toPageSnapshot", () => {
     expect(out).toEqual({
       rows: [],
       loadedAt: null,
+      freshMinutes: 720,
       error: { code: "Offline", message: "down" },
     });
   });

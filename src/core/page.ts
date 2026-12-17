@@ -1,6 +1,7 @@
 import type { PageHealth, SiteAdapter } from "../sites/types";
 import { PRODUCT_NAME } from "../config";
 import { buildIndex, type PageRow } from "./classify";
+import { FRESH_MINUTES } from "./time";
 import { createMemory, decorate, undecorate } from "./decorate";
 import { debounce, isOwnMutation, type MutationLike } from "./observe";
 import { createButton, setButton, type ButtonState } from "./ui";
@@ -12,6 +13,8 @@ const MAX_WAIT_MS = 1000;
 export interface PageSnapshot {
   rows: PageRow[];
   loadedAt: number | null;
+  /** add-page HLD §4: fresh-post window in minutes; absent in older stored copies (12 h). */
+  freshMinutes?: number;
   error?: { code: string; message: string };
 }
 
@@ -63,6 +66,7 @@ export function startPage(env: PageEnv): PageHandle {
   let activeList: Element | null = null; // the list the last successful run decorated
   let index = buildIndex([]);
   let snap: PageSnapshot | null = null;
+  let freshMinutes = FRESH_MINUTES; // survives a failed refresh, like index
   let newest = -Infinity; // highest non-null loadedAt applied so far
   let button: HTMLElement | null = null;
   let failure: string | null = null; // last refresh failure, until a snapshot arrives
@@ -145,7 +149,15 @@ export function startPage(env: PageEnv): PageHandle {
     paintButton(); // the page theme may have changed
     const now = env.now ? env.now() : Date.now();
     const english = adapter.languageSupported(document);
-    const stats = decorate(adapter, list, index, memory, now, english);
+    const stats = decorate(
+      adapter,
+      list,
+      index,
+      memory,
+      now,
+      english,
+      freshMinutes,
+    );
     activeList = list;
     let next: PageHealth;
     if (!english) {
@@ -172,6 +184,7 @@ export function startPage(env: PageEnv): PageHandle {
     if (s.loadedAt !== null && s.loadedAt < newest) return;
     if (s.loadedAt !== null) newest = s.loadedAt;
     snap = s;
+    freshMinutes = s.freshMinutes ?? FRESH_MINUTES;
     failure = null;
     index = buildIndex(s.rows);
     paintButton();

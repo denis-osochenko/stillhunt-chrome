@@ -1,9 +1,10 @@
 # Stillhunt
 
-Stillhunt is a Chrome extension that organises your job search in a Google Sheet and brings that data to the job sites you browse. It does two things:
+Stillhunt is a Chrome extension that organises your job search in a Google Sheet and brings that data to the job sites you browse. It does three things:
 
 - **A tracker you own.** It creates, formats and colours a Google Sheet in your own Drive: one row per job, your own statuses and categories, rows coloured and sorted by status.
 - **Job sites that know your search.** On a job site, each job shows its current status from your tracker, and jobs you have already dealt with are dimmed.
+- Add any job page to your tracker from the toolbar: paste the company and title, and Stillhunt adds the row.
 
 LinkedIn is the only job site supported so far; more job sites are planned. On LinkedIn Jobs the results list answers three questions at a glance:
 
@@ -15,7 +16,7 @@ Nothing is hidden. Dimmed cards stay readable and clickable.
 
 ## Before you install
 
-LinkedIn's User Agreement does not permit browser extensions that change how its pages look. Stillhunt only dims, labels and reorders job cards in your own browser; it never automates actions and never copies LinkedIn data anywhere. LinkedIn may still restrict accounts that use such tools. Use it at your own risk.
+LinkedIn's User Agreement does not permit browser extensions that change how its pages look. Stillhunt only dims, labels and reorders job cards in your own browser; it never automates actions and never reads or copies LinkedIn data on its own; only what you paste into it goes to your own sheet. LinkedIn may still restrict accounts that use such tools. Use it at your own risk.
 
 Stillhunt is an independent project. It is not affiliated with, endorsed by or sponsored by LinkedIn or Google.
 

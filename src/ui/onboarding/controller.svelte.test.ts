@@ -28,6 +28,7 @@ function preview(over: Partial<TrackerPreview> = {}): TrackerPreview {
     missingColumns: [],
     missingTabs: [],
     dataRows: 0,
+    canEdit: true,
     ...over,
   };
 }
@@ -276,6 +277,105 @@ describe("onboarding controller", () => {
       expect(ctl.step).toBe("done");
     });
 
+    describe("view-only spreadsheet", () => {
+      const viewTracker = preview({ canEdit: false });
+      const viewForeign = preview({ canEdit: false, isTracker: false });
+
+      it("a view-only tracker asks first and opens read-only on confirm", async () => {
+        const rpc = rpcFor(viewTracker);
+        const { ctl } = await toChoice({ rpc, spreadsheet: picked() });
+        await ctl.chooseExisting();
+        expect(ctl.step).toBe("readOnlyConfirm");
+        expect(ctl.heading).toBe("View-only spreadsheet");
+        expect(ctl.readOnly?.file.name).toBe("Mine");
+        expect(opened(rpc)).toBe(false);
+        await ctl.useReadOnly();
+        expect(rpc).toHaveBeenLastCalledWith("tracker.open", {
+          type: "google-sheets",
+          fileId: "f1",
+          name: "Mine",
+        });
+        expect(ctl.step).toBe("done");
+      });
+
+      it("Pick another on the confirm step returns to the choice", async () => {
+        const rpc = rpcFor(viewTracker);
+        const { ctl } = await toChoice({ rpc, spreadsheet: picked() });
+        await ctl.chooseExisting();
+        ctl.pickAnother();
+        expect(ctl.step).toBe("newOrExisting");
+        expect(ctl.readOnly).toBeNull();
+        expect(opened(rpc)).toBe(false);
+      });
+
+      it("a view-only non-tracker is refused and opens nothing", async () => {
+        const rpc = rpcFor(viewForeign);
+        const { ctl } = await toChoice({ rpc, spreadsheet: picked() });
+        await ctl.chooseExisting();
+        expect(ctl.step).toBe("readOnlyRefused");
+        expect(ctl.heading).toBe("View-only spreadsheet");
+        expect(opened(rpc)).toBe(false);
+        ctl.back();
+        expect(ctl.step).toBe("newOrExisting");
+      });
+
+      it("Pick another on the refused step reopens the Picker", async () => {
+        const rpc = rpcFor(viewForeign);
+        const spreadsheet = picked();
+        const { ctl } = await toChoice({ rpc, spreadsheet });
+        await ctl.chooseExisting();
+        await ctl.pickAnother();
+        expect(spreadsheet).toHaveBeenCalledTimes(2);
+      });
+
+      it("Pick another on the refused step keeps the file name while the Picker is open", async () => {
+        const rpc = rpcFor(viewForeign);
+        let finishPick!: (f: { fileId: string; name: string } | null) => void;
+        const spreadsheet = vi
+          .fn()
+          .mockResolvedValueOnce({ fileId: "f1", name: "Mine" })
+          .mockImplementationOnce(
+            () =>
+              new Promise((resolve) => {
+                finishPick = resolve;
+              }),
+          );
+        const { ctl } = await toChoice({ rpc, spreadsheet });
+        await ctl.chooseExisting();
+        expect(ctl.step).toBe("readOnlyRefused");
+        const picking = ctl.pickAnother();
+        expect(ctl.step).toBe("readOnlyRefused");
+        expect(ctl.readOnly?.file.name).toBe("Mine");
+        await until(() => spreadsheet.mock.calls.length === 2); // the Picker is open
+        finishPick(null);
+        await picking;
+        expect(ctl.step).toBe("newOrExisting");
+      });
+
+      it("pending writes on read-only open ask to discard, then retry", async () => {
+        let n = 0;
+        const rpc = vi.fn(async (method: string) => {
+          if (method === "tracker.inspect") return viewTracker;
+          if (method === "tracker.load") return snap({ pendingWrites: 2 });
+          if (method === "tracker.open" && n++ === 0)
+            throw Object.assign(new Error("p"), { code: "PendingWrites" });
+          return snap();
+        });
+        const { ctl } = await toChoice({ rpc, spreadsheet: picked() });
+        await ctl.chooseExisting();
+        await ctl.useReadOnly();
+        expect(ctl.step).toBe("discard");
+        await ctl.discardAndContinue();
+        expect(rpc).toHaveBeenLastCalledWith("tracker.open", {
+          type: "google-sheets",
+          fileId: "f1",
+          name: "Mine",
+          discardPending: true,
+        });
+        expect(ctl.step).toBe("done");
+      });
+    });
+
     it("an expired sign-in during inspect shows the error step and opens nothing", async () => {
       const rpc = vi.fn(async (method: string) => {
         if (method === "tracker.inspect")
@@ -311,6 +411,19 @@ describe("onboarding controller", () => {
       expect(inspects).toHaveLength(2);
       expect(opened(rpc)).toBe(true);
       expect(ctl.step).toBe("done");
+    });
+
+    it("a ReadOnly refusal from open shows its own text", async () => {
+      const text = "This spreadsheet is view-only and has no tracker.";
+      const rpc = vi.fn(async (method: string) => {
+        if (method === "tracker.inspect") return preview();
+        if (method === "tracker.open") throw new TrackerError("ReadOnly", text);
+        return snap();
+      });
+      const { ctl } = await toChoice({ rpc, spreadsheet: picked() });
+      await ctl.chooseExisting();
+      expect(ctl.step).toBe("error");
+      expect(ctl.error?.copy.message).toBe(text);
     });
 
     it("an inspect failure shows the error and Try again inspects again", async () => {

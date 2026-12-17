@@ -1,6 +1,7 @@
 import { todayLocal } from "../tracker/dates";
 import type { NewRow } from "../tracker/rows";
 import type { LabelDef, LocalDate, RowRef, StatusMode } from "../tracker/types";
+import type { SettingKey } from "../tracker/settings";
 import { TrackerError, type TrackerErrorCode } from "../errors";
 import * as ops from "./table-ops";
 import type { TrackerDocument } from "./table-ops";
@@ -110,5 +111,10 @@ export class MemoryBackend implements TrackerBackend {
   async addLabels(defs: LabelDef[]): Promise<void> {
     this.check();
     this.doc = ops.addLabels(this.doc, defs);
+  }
+
+  async setSetting(key: SettingKey, value: string): Promise<void> {
+    this.check();
+    this.doc = ops.setSetting(this.doc, key, value);
   }
 }

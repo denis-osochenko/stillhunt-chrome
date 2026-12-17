@@ -876,6 +876,65 @@ describe("recreated tabs get the header style and the Category dropdown", () => 
   });
 });
 
+describe("setSetting (add-page HLD §6)", () => {
+  it("sends only Settings cells: no sort, no formatting requests", async () => {
+    const { api, backend } = setup({
+      ...seedTables(),
+      categories: categoriesNamesTable(),
+    });
+    await backend.load();
+    const before = api.calls.length;
+    await backend.setSetting("freshHours", "24");
+    const requests = api.calls
+      .slice(before)
+      .filter((c) => c.path.endsWith(":batchUpdate"))
+      .flatMap((c) => (c.body as { requests: object[] }).requests);
+    expect(requests.length).toBeGreaterThan(0);
+    for (const r of requests) {
+      expect(Object.keys(r)).toEqual(["updateCells"]);
+    }
+    expect(settingAt(api.tables(), "Fresh posts window (hours)")).toBe("24");
+  });
+});
+
+describe("setSetting on a missing Settings tab", () => {
+  it("adds the tab and header with Settings requests only, no sort or formatting", async () => {
+    const rest: TrackerTables = { ...seedTables() };
+    delete rest.settings;
+    const { api, backend } = setup({
+      ...rest,
+      categories: categoriesNamesTable(),
+    });
+    await backend.load();
+    const before = api.calls.length;
+    await backend.setSetting("freshHours", "24");
+    const requests = api.calls
+      .slice(before)
+      .filter((c) => c.path.endsWith(":batchUpdate"))
+      .flatMap((c) => (c.body as { requests: object[] }).requests);
+    const kinds = requests.map((r) => Object.keys(r)[0]);
+    expect(kinds).toContain("addSheet");
+    expect(kinds).not.toContain("sortRange");
+    expect(kinds).not.toContain("addConditionalFormatRule");
+    expect(kinds).not.toContain("setDataValidation");
+    expect(settingAt(api.tables(), "Fresh posts window (hours)")).toBe("24");
+  });
+});
+
+describe("createSheetsTracker seeds", () => {
+  it("writes the default status and fresh window rows", async () => {
+    const api = createFakeSheetsApi({ main: [] });
+    const { client } = clientFor(api.fetch);
+    const res = await createSheetsTracker(client, {
+      title: "J",
+      statusMode: "single",
+    });
+    const t = api.tables(res.spreadsheetId);
+    expect(settingAt(t, "Default status")).toBe("Saved");
+    expect(settingAt(t, "Fresh posts window (hours)")).toBe("12");
+  });
+});
+
 describe("createSheetsTracker", () => {
   it.each(["single", "history"] as const)(
     "%s: three tabs, header row, Status mode setting",
@@ -1193,27 +1252,27 @@ describe("view-only sheets skip format on load (C)", () => {
     api.failOn(":batchUpdate", 403);
     const first = await backend.load();
     expect(first.rows).toHaveLength(2);
-    expect(first.readOnly).toBe(true);
+    expect(first.cosmeticRefused).toBe(true);
     expect(warn).toHaveBeenCalledTimes(1);
     const batches = () =>
       api.calls.filter((c) => c.path.endsWith(":batchUpdate")).length;
     expect(batches()).toBe(1);
-    expect((await backend.load()).readOnly).toBe(true);
+    expect((await backend.load()).cosmeticRefused).toBeUndefined();
     await backend.load();
     expect(batches()).toBe(1);
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it("an editable sheet loads without readOnly", async () => {
+  it("an editable sheet loads without cosmeticRefused", async () => {
     const { backend } = setup(stale(), {}, {});
-    expect("readOnly" in (await backend.load())).toBe(false);
+    expect("cosmeticRefused" in (await backend.load())).toBe(false);
   });
 
   it("a 403 that is not Forbidden does not mark the sheet view-only", async () => {
     const { api, backend } = setup(stale(), {}, {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
     api.failOn(":batchUpdate", 503);
-    expect((await backend.load()).readOnly).toBeUndefined();
+    expect((await backend.load()).cosmeticRefused).toBeUndefined();
   });
 
   it("a transient failure still retries on the next load", async () => {

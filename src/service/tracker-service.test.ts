@@ -79,6 +79,7 @@ describe("TrackerService", () => {
         missingColumns: ["Status" as const],
         missingTabs: [],
         dataRows: 2,
+        canEdit: true,
       };
       const factory = {
         ...fixedFactory(null),
@@ -161,27 +162,6 @@ describe("TrackerService", () => {
         set.mockRestore();
         warn.mockRestore();
       }
-    });
-
-    it("copies LoadResult.readOnly into the snapshot and keeps it on a stale copy", async () => {
-      const b = await seeded();
-      const load = b.load.bind(b);
-      let readOnly = true;
-      b.load = async () => ({
-        ...(await load()),
-        ...(readOnly ? { readOnly } : {}),
-      });
-      const w = offline(b);
-      w.on = false;
-      const svc = serviceFor(w.backend);
-      expect((await svc.load()).readOnly).toBe(true);
-      w.on = true;
-      const stale = await svc.load();
-      expect(stale.stale).toBe(true);
-      expect(stale.readOnly).toBe(true);
-      w.on = false;
-      readOnly = false;
-      expect((await svc.load()).readOnly).toBe(false);
     });
 
     it("stores a JSON-safe snapshot under sh:snapshot", async () => {

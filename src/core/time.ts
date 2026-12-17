@@ -1,10 +1,11 @@
 export const FRESH_MINUTES = 720; // 12 hours
 
-export function isFresh(ageMinutes: number | null | undefined): boolean {
+export function isFresh(
+  ageMinutes: number | null | undefined,
+  freshMinutes: number = FRESH_MINUTES,
+): boolean {
   return (
-    ageMinutes !== null &&
-    ageMinutes !== undefined &&
-    ageMinutes < FRESH_MINUTES
+    ageMinutes !== null && ageMinutes !== undefined && ageMinutes < freshMinutes
   );
 }
 

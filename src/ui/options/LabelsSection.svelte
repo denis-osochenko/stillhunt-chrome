@@ -3,6 +3,7 @@
   import { fold } from "../../tracker/keys";
   import { findLabel, validateLabel } from "../../tracker/labels";
   import type { LabelDef } from "../../tracker/types";
+  import { canWrite } from "../access";
   import { describeError } from "../errors";
   import { getServices } from "../services";
   import { describeOutcome } from "./outcome";
@@ -12,6 +13,8 @@
   let { snapshot }: Props = $props();
   const { rpc } = getServices();
 
+  // add-page HLD §8: no Add controls on a view-only tracker.
+  const writable = $derived(canWrite(snapshot));
   const categories = $derived(snapshot.schema?.categories ?? []);
   const labels = $derived(snapshot.schema?.labels ?? []);
   const groups = $derived(
@@ -132,42 +135,45 @@
         <li>
           {label}
           {#if hasJobs}<span class="count">{countOf(counts, label)}</span>{/if}
-          <button
-            disabled={busy}
-            aria-label={`Add ${label}`}
-            onclick={() => addUnknown(label)}>Add</button
-          >
+          {#if writable}<button
+              disabled={busy}
+              aria-label={`Add ${label}`}
+              onclick={() => addUnknown(label)}>Add</button
+            >{/if}
         </li>
       {/each}
     </ul>
   {/if}
 
-  <h3>Add a label</h3>
-  <form class="field-row" onsubmit={add}>
-    <label
-      >Label name
-      <input
-        bind:value={name}
-        aria-invalid={error ? "true" : undefined}
-        aria-describedby={error ? "label-error" : undefined}
-      /></label
-    >
-    <label>
-      Category
-      <!-- onchange, not bind:value: Svelte's select binding finds the choice with
+  {#if writable}
+    <h3>Add a label</h3>
+    <form class="field-row" onsubmit={add}>
+      <label
+        >Label name
+        <input
+          bind:value={name}
+          aria-invalid={error ? "true" : undefined}
+          aria-describedby={error ? "label-error" : undefined}
+        /></label
+      >
+      <label>
+        Category
+        <!-- onchange, not bind:value: Svelte's select binding finds the choice with
            `option:checked`, which happy-dom (the unit-test DOM) does not match, so the
            binding never updates there. -->
-      <select onchange={(e) => (chosen = e.currentTarget.value)}>
-        {#each categories as c (c.name)}
-          <option value={c.name} selected={c.name === category}>{c.name}</option
-          >
-        {/each}
-        <option value="" selected={category === ""}>No category</option>
-      </select>
-    </label>
-    <button class="primary" type="submit" disabled={busy}>Add label</button>
-  </form>
-  <p role="alert" id="label-error">{error}</p>
+        <select onchange={(e) => (chosen = e.currentTarget.value)}>
+          {#each categories as c (c.name)}
+            <option value={c.name} selected={c.name === category}
+              >{c.name}</option
+            >
+          {/each}
+          <option value="" selected={category === ""}>No category</option>
+        </select>
+      </label>
+      <button class="primary" type="submit" disabled={busy}>Add label</button>
+    </form>
+    <p role="alert" id="label-error">{error}</p>
+  {/if}
   <p role="status">{message}</p>
 </section>
 

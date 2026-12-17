@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { TrackerSnapshot } from "../../service/snapshot";
   import type { StatusMode } from "../../tracker/types";
+  import { canWrite } from "../access";
   import { describeError } from "../errors";
   import { getServices } from "../services";
   import { STATUS_EXAMPLES } from "../status-examples";
@@ -11,6 +12,8 @@
   let { snapshot }: Props = $props();
   const { rpc } = getServices();
 
+  // add-page HLD §8: write controls only when the tracker is writable.
+  const writable = $derived(canWrite(snapshot));
   const mode = $derived(snapshot.schema?.statusMode ?? null);
   const chains = $derived(countChains(snapshot.rows));
   // What the radios show; follows the snapshot, and is put back when a change is not made.
@@ -71,39 +74,49 @@
 
 <section>
   <h2>Status mode</h2>
-  <fieldset>
-    <legend>How statuses are stored</legend>
-    <label>
-      <input
-        type="radio"
-        name="status-mode"
-        disabled={mode === null || busy}
-        checked={selected === "single"}
-        onchange={() => choose("single")}
-      />
-      <span class="option"
-        ><span>Single: one status per job</span><span class="muted"
-          >{STATUS_EXAMPLES.single}</span
-        ></span
-      >
-    </label>
-    <label>
-      <input
-        type="radio"
-        name="status-mode"
-        disabled={mode === null || busy}
-        checked={selected === "history"}
-        onchange={() => choose("history")}
-      />
-      <span class="option"
-        ><span>History: several labels per job</span><span class="muted"
-          >{STATUS_EXAMPLES.history}</span
-        ></span
-      >
-    </label>
-  </fieldset>
+  {#if writable}
+    <fieldset>
+      <legend>How statuses are stored</legend>
+      <label>
+        <input
+          type="radio"
+          name="status-mode"
+          disabled={mode === null || busy}
+          checked={selected === "single"}
+          onchange={() => choose("single")}
+        />
+        <span class="option"
+          ><span>Single: one status per job</span><span class="muted"
+            >{STATUS_EXAMPLES.single}</span
+          ></span
+        >
+      </label>
+      <label>
+        <input
+          type="radio"
+          name="status-mode"
+          disabled={mode === null || busy}
+          checked={selected === "history"}
+          onchange={() => choose("history")}
+        />
+        <span class="option"
+          ><span>History: several labels per job</span><span class="muted"
+            >{STATUS_EXAMPLES.history}</span
+          ></span
+        >
+      </label>
+    </fieldset>
+  {:else}
+    {#if mode !== null}
+      <p>
+        {mode === "history"
+          ? "History: several labels per job"
+          : "Single: one status per job"}
+      </p>
+    {/if}
+  {/if}
   <p role="alert">{warning}</p>
-  {#if confirming}
+  {#if confirming && writable}
     <div class="actions">
       <button class="primary" onclick={confirm}>Switch to single</button>
       <button onclick={cancel}>Cancel</button>
