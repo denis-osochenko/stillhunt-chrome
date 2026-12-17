@@ -25,6 +25,7 @@ export function findRow<
   let best: R | undefined;
   for (const r of rows) {
     if (rowKey(r.company, r.title) !== key) continue;
+    // YYYY-MM-DD sorts lexicographically, so "" (undated) is oldest.
     if (best === undefined || (r.addedOn ?? "") > (best.addedOn ?? ""))
       best = r;
   }

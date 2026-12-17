@@ -105,7 +105,8 @@ describe("setting constants", () => {
     ]);
   });
   it("isValidFreshHours accepts 1..168 whole numbers only", () => {
-    expect(["1", "12", "168"].map(isValidFreshHours)).toEqual([
+    expect(["1", "12", "168", "0012"].map(isValidFreshHours)).toEqual([
+      true,
       true,
       true,
       true,
@@ -123,27 +124,27 @@ describe("parseSettings", () => {
         ["Key", "Value"],
         ["Fresh posts window (hours)", 12],
       ]),
-    ).toEqual({ statusMode: "single", freshHours: "12" });
+    ).toStrictEqual({ statusMode: "single", freshHours: "12" });
     expect(
       parseSettings([
         ["KEY", "value"],
         ["default   status", " Saved "],
         ["FRESH POSTS WINDOW (HOURS)", "  24 "],
       ]),
-    ).toEqual({
+    ).toStrictEqual({
       statusMode: "single",
       defaultStatus: "Saved",
       freshHours: "24",
     });
   });
   it("omits keys whose rows are missing", () => {
-    expect(parseSettings([])).toEqual({ statusMode: "single" });
+    expect(parseSettings([])).toStrictEqual({ statusMode: "single" });
     expect(
       parseSettings([
         ["Key", "Value"],
         ["Status mode", "history"],
       ]),
-    ).toEqual({ statusMode: "history" });
+    ).toStrictEqual({ statusMode: "history" });
   });
 });
 
@@ -156,14 +157,14 @@ describe("settingsTable", () => {
         freshHours: "12",
         formattingVersion: "v1",
       }),
-    ).toEqual([
+    ).toStrictEqual([
       ["Key", "Value"],
       ["Status mode", "Single"],
       ["Default status", "Saved"],
       ["Fresh posts window (hours)", "12"],
       ["Formatting version", "v1"],
     ]);
-    expect(settingsTable({ statusMode: "history" })).toEqual([
+    expect(settingsTable({ statusMode: "history" })).toStrictEqual([
       ["Key", "Value"],
       ["Status mode", "History"],
     ]);
@@ -178,7 +179,7 @@ describe("parseTracker settings", () => {
         ["A", "B"],
       ],
     });
-    expect(bare.schema.settings).toEqual({});
+    expect(bare.schema.settings).toStrictEqual({});
     const withValues = parseTracker({
       main: [
         ["Company", "Title"],
@@ -190,17 +191,15 @@ describe("parseTracker settings", () => {
         ["Fresh posts window (hours)", "24"],
       ],
     });
-    expect(withValues.schema.settings).toEqual({
+    expect(withValues.schema.settings).toStrictEqual({
       defaultStatus: "Saved",
       freshHours: "24",
     });
-    const round = JSON.parse(
-      JSON.stringify(withValues.schema.settings),
-    ) as unknown;
-    expect(round).toEqual(withValues.schema.settings);
-    expect(JSON.parse(JSON.stringify(bare.schema.settings))).toEqual(
-      bare.schema.settings,
+    // The whole schema is plain JSON: no undefined-valued keys anywhere.
+    expect(JSON.parse(JSON.stringify(withValues.schema))).toStrictEqual(
+      withValues.schema,
     );
+    expect(JSON.parse(JSON.stringify(bare.schema))).toStrictEqual(bare.schema);
   });
 });
 
@@ -220,6 +219,8 @@ describe("findRow", () => {
   });
   it("an empty title matches only an empty title", () => {
     expect(findRow(rows, "ACME", "")?.addedOn).toBe("2026-05-05");
+    // A whitespace-only title counts as empty.
+    expect(findRow(rows, "ACME", "  ")?.addedOn).toBe("2026-05-05");
     expect(findRow(rows, "Other", "")).toBeUndefined();
   });
   it("the latest addedOn wins; undated is oldest; ties keep the first", () => {
