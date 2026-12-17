@@ -10,6 +10,7 @@ import {
   fakeServices,
   renderSection,
 } from "../../../test/helpers/services";
+import AccountSection from "./AccountSection.svelte";
 import AboutFooter from "./AboutFooter.svelte";
 import LabelsSection from "./LabelsSection.svelte";
 import Options from "./Options.svelte";
@@ -93,7 +94,7 @@ describe("Options loading", () => {
     expect(alert.textContent).toMatch(/Something went wrong/);
     await click(/Try again/);
     expect(
-      await screen.findByRole("heading", { name: "Storage" }),
+      await screen.findByRole("heading", { name: "Tracker" }),
     ).toBeTruthy();
   });
 
@@ -110,7 +111,7 @@ describe("Options loading", () => {
     push(snap({ loadedAt: 5 }));
     release(notConfigured);
     expect(
-      await screen.findByRole("heading", { name: "Storage" }),
+      await screen.findByRole("heading", { name: "Tracker" }),
     ).toBeTruthy();
   });
 
@@ -146,12 +147,12 @@ describe("StatusModeSection", () => {
   it("the radio stays on the new mode after a successful change", async () => {
     const rpc = vi.fn(async () => done);
     renderSection(StatusModeSection, { snapshot: snap(), rpc });
-    await fireEvent.click(screen.getByLabelText(/History/));
+    await fireEvent.click(screen.getByLabelText(/Keep history/));
     await vi.waitFor(() => expect(rpc).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 5));
-    expect((screen.getByLabelText(/History/) as HTMLInputElement).checked).toBe(
-      true,
-    );
+    expect(
+      (screen.getByLabelText(/Keep history/) as HTMLInputElement).checked,
+    ).toBe(true);
   });
 
   it("the radio goes back when the change fails", async () => {
@@ -160,10 +161,10 @@ describe("StatusModeSection", () => {
       error: { code: "SchemaInvalid", message: "nope" },
     }));
     renderSection(StatusModeSection, { snapshot: snap(), rpc });
-    await fireEvent.click(screen.getByLabelText(/History/));
+    await fireEvent.click(screen.getByLabelText(/Keep history/));
     await vi.waitFor(() =>
       expect(
-        (screen.getByLabelText(/Single/) as HTMLInputElement).checked,
+        (screen.getByLabelText(/Replace/) as HTMLInputElement).checked,
       ).toBe(true),
     );
   });
@@ -179,7 +180,7 @@ describe("LabelsSection", () => {
   it("Enter adds the label", async () => {
     const rpc = vi.fn(async () => done);
     renderSection(LabelsSection, { snapshot: snap(), rpc });
-    const input = screen.getByLabelText(/Label name/);
+    const input = screen.getByLabelText(/New label/);
     await fireEvent.input(input, { target: { value: "Coffee" } });
     const form = input.closest("form");
     expect(form).not.toBeNull();
@@ -195,7 +196,7 @@ describe("LabelsSection", () => {
   it("an invalid label marks the input invalid and points at the message", async () => {
     const rpc = vi.fn();
     renderSection(LabelsSection, { snapshot: snap(), rpc });
-    const input = screen.getByLabelText(/Label name/);
+    const input = screen.getByLabelText(/New label/);
     expect(input.getAttribute("aria-invalid")).not.toBe("true");
     await fireEvent.input(input, { target: { value: "a, b" } });
     await fireEvent.submit(input.closest("form") as HTMLFormElement);
@@ -278,10 +279,9 @@ describe("StorageSection", () => {
       throw new Error("worker asleep");
     });
     const onDisconnected = vi.fn();
-    renderSection(StorageSection, {
+    renderSection(AccountSection, {
       snapshot: snap(),
       rpc,
-      onSwitch: vi.fn(),
       onDisconnected,
     });
     expect(
@@ -331,12 +331,12 @@ describe("raw error text never reaches the page", () => {
         error: { code: "Offline", message: RAW },
       });
     renderSection(StatusModeSection, { snapshot: snap(), rpc });
-    await fireEvent.click(screen.getByLabelText(/History/));
+    await fireEvent.click(screen.getByLabelText(/Keep history/));
     await vi.waitFor(() =>
       expect(screen.getByRole("status").textContent).toMatch(/refused access/),
     );
     expect(document.body.textContent).not.toContain(RAW);
-    await fireEvent.click(screen.getByLabelText(/History/));
+    await fireEvent.click(screen.getByLabelText(/Keep history/));
     await vi.waitFor(() =>
       expect(screen.getByRole("status").textContent).toMatch(/Not saved yet/),
     );
@@ -406,17 +406,23 @@ describe("read-only tracker (add-page HLD §8)", () => {
     const alerts = screen
       .getAllByRole("alert")
       .map((a) => a.textContent?.replace(/\s+/g, " ").trim());
-    expect(alerts).toContain(ALERT);
+    expect(alerts.some((a) => a?.includes(ALERT))).toBe(true);
     expect(screen.getByRole("button", { name: "Reconnect" })).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Switch" })).not.toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Switch tracker" }),
+    ).not.toBeNull();
     expect(screen.queryByText(/can't colour or sort it\.$/)).toBeNull();
   });
 
-  it("the alert comes right after the Storage heading", () => {
+  it("the alert is the first thing in the Tracker section's controls", () => {
     renderSection(StorageSection, { snapshot: ro(), onSwitch: () => {} });
-    const h = screen.getByRole("heading", { name: "Storage" });
-    expect(h.nextElementSibling?.textContent).toContain("is view-only");
-    expect(h.nextElementSibling?.getAttribute("role")).toBe("alert");
+    const body = screen
+      .getByRole("heading", { name: "Tracker" })
+      .closest("section")
+      ?.querySelector(".body");
+    const first = body?.firstElementChild?.firstElementChild;
+    expect(first?.textContent).toContain("is view-only");
+    expect(first?.getAttribute("role")).toBe("alert");
   });
 
   it("status mode shows nothing for an unknown mode", () => {
@@ -427,23 +433,19 @@ describe("read-only tracker (add-page HLD §8)", () => {
     expect(screen.queryByText(/one status per job/)).toBeNull();
   });
 
-  it("Switch and Sign out are disabled while Reconnect runs", async () => {
+  it("Switch is disabled while Reconnect runs", async () => {
     const rpc = vi.fn(() => new Promise<TrackerSnapshot>(() => {}));
     renderSection(StorageSection, { snapshot: ro(), onSwitch: () => {}, rpc });
     click("Reconnect");
     await waitFor(() =>
       expect(
-        (screen.getByRole("button", { name: "Switch" }) as HTMLButtonElement)
-          .disabled,
+        (
+          screen.getByRole("button", {
+            name: "Switch tracker",
+          }) as HTMLButtonElement
+        ).disabled,
       ).toBe(true),
     );
-    expect(
-      (
-        screen.getByRole("button", {
-          name: /Sign out and disconnect/,
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
   });
 
   it("an editable sheet shows no alert and no Reconnect", () => {
@@ -499,14 +501,14 @@ describe("read-only tracker (add-page HLD §8)", () => {
   it("Switch in the alert calls onSwitch", () => {
     const onSwitch = vi.fn();
     renderSection(StorageSection, { snapshot: ro(), onSwitch });
-    click("Switch");
+    click("Switch tracker");
     expect(onSwitch).toHaveBeenCalled();
   });
 
   it("status mode hides the radios and shows the mode as text", () => {
     renderSection(StatusModeSection, { snapshot: ro(), rpc: vi.fn() });
     expect(screen.queryByRole("radio")).toBeNull();
-    expect(screen.getByText(/Single: one status per job/)).not.toBeNull();
+    expect(screen.getByText(/Replace: one status per job/)).not.toBeNull();
   });
 
   it("labels hide the add form and the found-label Add buttons", () => {
@@ -548,7 +550,7 @@ describe("layout banner", () => {
       forceOnboarding: false,
       now: () => NOW,
     } as never);
-    await screen.findByRole("heading", { name: "Storage" });
+    await screen.findByRole("heading", { name: "Tracker" });
   }
   const banner = () => screen.queryByText(/changed its page layout on/);
 

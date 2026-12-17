@@ -164,12 +164,8 @@ describe("PreferencesSection", () => {
       rpc: vi.fn(),
     });
     expect(screen.queryByRole("combobox")).toBeNull();
-    expect(
-      screen.getByText("Default status for new jobs: Saved"),
-    ).not.toBeNull();
-    expect(
-      screen.getByText("Fresh posts on LinkedIn: 12 hours"),
-    ).not.toBeNull();
+    expect(screen.getByText("Default status: Saved")).not.toBeNull();
+    expect(screen.getByText("Fresh posts: 12 hours")).not.toBeNull();
   });
 
   it("read-only shows None for an empty default", () => {
@@ -177,9 +173,7 @@ describe("PreferencesSection", () => {
       snapshot: snap({ defaultStatus: "" }, { readOnly: true }),
       rpc: vi.fn(),
     });
-    expect(
-      screen.getByText("Default status for new jobs: None"),
-    ).not.toBeNull();
+    expect(screen.getByText("Default status: None")).not.toBeNull();
   });
 
   it("a pick follows later snapshots and does not outlive a tracker switch", async () => {

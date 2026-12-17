@@ -1,6 +1,9 @@
 <script lang="ts">
   import { PRODUCT_NAME } from "../../config";
   import { trackingSummary } from "./tracker-stats";
+  import Notice from "../kit/Notice.svelte";
+  import Section from "../kit/Section.svelte";
+  import { sheetUrl as sheetLink } from "./sheet-url";
   import { canWrite } from "../access";
   import { describeError } from "../errors";
   import { getServices } from "../services";
@@ -10,10 +13,8 @@
     snapshot: TrackerSnapshot;
     /** Re-enters onboarding at sign-in. */
     onSwitch: () => void;
-    /** The tracker was disconnected; gets the worker's new snapshot. */
-    onDisconnected?: (s: TrackerSnapshot) => void;
   };
-  let { snapshot, onSwitch, onDisconnected }: Props = $props();
+  let { snapshot, onSwitch }: Props = $props();
   const { rpc, auth } = getServices();
 
   const authExpired = $derived(
@@ -21,11 +22,7 @@
       snapshot.backend === "google-sheets",
   );
 
-  const sheetUrl = $derived(
-    snapshot.backend === "google-sheets" && snapshot.source && !authExpired
-      ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(snapshot.source.id)}/edit`
-      : null,
-  );
+  const sheetUrl = $derived(sheetLink(snapshot));
 
   let busy = $state(false);
   let refreshing = $state(false);
@@ -116,119 +113,123 @@
     }
   }
 
-  /** Signs out of Google (Sheets only), then forgets the tracker; the page re-enters onboarding. */
-  async function signOutAndDisconnect() {
-    busy = true;
-    problem = "";
-    let signedOut = false;
-    try {
-      if (snapshot.backend === "google-sheets") {
-        await auth.signOut();
-        signedOut = true;
-      }
-      onDisconnected?.(await rpc("tracker.disconnect", undefined));
-    } catch (e) {
-      problem = describeError(e).message;
-      // Signed out but still connected: let the worker drop its backend.
-      if (signedOut) {
-        try {
-          await rpc("auth.changed", { signedIn: false });
-        } catch {
-          /* best effort */
-        }
-      }
-    } finally {
-      busy = false;
-    }
-  }
   const summary = $derived(trackingSummary(snapshot.rows));
 </script>
 
-<section>
-  <h2>Storage</h2>
-  {#if viewOnly}
-    <p role="alert">
-      “{snapshot.source?.name ?? ""}” is view-only. {PRODUCT_NAME} can't add jobs,
-      change settings, colour or sort it. Ask the owner for edit access, then
-      <strong>Reconnect</strong>, or <strong>Switch</strong> to another tracker.
-      {#if stillReadOnly}Still view-only.{/if}
-    </p>
-  {/if}
-  <p>
-    <span
-      >{snapshot.backend === "google-sheets" ? "Google Sheets" : "None"}</span
-    >{#if snapshot.source}: {#if sheetUrl}<a
-          href={sheetUrl}
-          target="_blank"
-          rel="noreferrer"><strong>{snapshot.source.name}</strong></a
-        >{:else}<strong>{snapshot.source.name}</strong>{/if}{/if}
-  </p>
-  {#if snapshot.source && summary}
-    <p class="muted">{summary}</p>
-  {/if}
-  {#if snapshot.pendingWrites > 0}
-    <p class="muted">
-      {snapshot.pendingWrites}
-      {snapshot.pendingWrites === 1 ? "change" : "changes"} waiting to be saved.
-      {#if !confirmingDiscard}
-        <button disabled={busy} onclick={() => (confirmingDiscard = true)}
-          >Discard</button
-        >
-      {/if}
-    </p>
-    {#if confirmingDiscard}
-      <p>Discard them? They are lost for good.</p>
-      <div class="actions">
-        <button class="primary" disabled={busy} onclick={discard}
-          >Discard changes</button
-        >
-        <button disabled={busy} onclick={() => (confirmingDiscard = false)}
-          >Cancel</button
-        >
+<Section
+  title="Tracker"
+  description="The Google Sheet your jobs are kept in."
+  id="section-storage"
+>
+  <div class="stack">
+    {#if viewOnly}
+      <Notice title="Can't edit this tracker" role="alert">
+        <p>
+          “{snapshot.source?.name ?? ""}” is view-only. {PRODUCT_NAME} can't add jobs,
+          change settings, colour or sort it. Ask the owner for edit access, then
+          <strong>Reconnect</strong>, or <strong>Switch</strong> to another
+          tracker.
+          {#if stillReadOnly}Still view-only.{/if}
+        </p>
+      </Notice>
+    {/if}
+    <div class="source">
+      <svg class="sheet-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="3" y="2.5" width="18" height="19" rx="2.5" />
+        <path d="M7 8h10M7 12h10M7 16h10M11.5 8v9" />
+      </svg>
+      <div class="names">
+        {#if snapshot.source}
+          {#if sheetUrl}<a href={sheetUrl} target="_blank" rel="noreferrer"
+              ><strong>{snapshot.source.name}</strong></a
+            >{:else}<strong>{snapshot.source.name}</strong>{/if}
+        {/if}
+        {#if snapshot.source && summary}
+          <span class="muted">{summary}</span>
+        {/if}
       </div>
+    </div>
+    {#if snapshot.pendingWrites > 0}
+      <p class="muted">
+        {snapshot.pendingWrites}
+        {snapshot.pendingWrites === 1 ? "change" : "changes"} waiting to be saved.
+        {#if !confirmingDiscard}
+          <button
+            class="quiet"
+            disabled={busy}
+            onclick={() => (confirmingDiscard = true)}>Discard</button
+          >
+        {/if}
+      </p>
+      {#if confirmingDiscard}
+        <p>Discard them? They are lost for good.</p>
+        <div class="actions">
+          <button class="primary" disabled={busy} onclick={discard}
+            >Discard changes</button
+          >
+          <button disabled={busy} onclick={() => (confirmingDiscard = false)}
+            >Cancel</button
+          >
+        </div>
+      {/if}
     {/if}
-  {/if}
-  {#if (snapshot.droppedWrites ?? 0) > 0}
-    <p class="muted">
-      {snapshot.droppedWrites}
-      {snapshot.droppedWrites === 1 ? "change" : "changes"} could not be saved after
-      repeated tries and {snapshot.droppedWrites === 1 ? "was" : "were"} dropped.
-    </p>
-  {/if}
-  <p role="status">{statusText}</p>
-  <p role="alert">{alertText}</p>
+    {#if (snapshot.droppedWrites ?? 0) > 0}
+      <p class="muted">
+        {snapshot.droppedWrites}
+        {snapshot.droppedWrites === 1 ? "change" : "changes"} could not be saved after
+        repeated tries and {snapshot.droppedWrites === 1 ? "was" : "were"} dropped.
+      </p>
+    {/if}
+    <p role="status">{statusText}</p>
+    <p role="alert">{alertText}</p>
 
-  <div class="actions">
-    {#if authExpired}
-      <button class="primary" disabled={busy} onclick={signIn}>Sign in</button>
-    {:else}
-      <button disabled={refreshing} onclick={refresh}>Refresh</button>
-      {#if viewOnly}
-        <button disabled={reconnecting || busy} onclick={reconnect}
-          >Reconnect</button
+    <div class="actions">
+      {#if authExpired}
+        <button class="primary" disabled={busy} onclick={signIn}>Sign in</button
+        >
+      {:else}
+        <button disabled={refreshing} onclick={refresh}>Refresh</button>
+        {#if viewOnly}
+          <button disabled={reconnecting || busy} onclick={reconnect}
+            >Reconnect</button
+          >
+        {/if}
+        <button disabled={busy || reconnecting} onclick={onSwitch}
+          >Switch tracker</button
         >
       {/if}
-      <button disabled={busy || reconnecting} onclick={onSwitch}>Switch</button>
-    {/if}
-    {#if snapshot.backend !== null}
-      <button
-        class="danger"
-        disabled={busy || reconnecting}
-        aria-describedby="disconnect-note"
-        onclick={signOutAndDisconnect}>Sign out and disconnect</button
-      >
-    {/if}
+    </div>
   </div>
-  {#if snapshot.backend !== null}
-    <p id="disconnect-note" class="muted">
-      Signs you out of Google and forgets the tracker in this browser. Your
-      spreadsheet is not changed.
-    </p>
-  {/if}
-</section>
+</Section>
 
 <style>
-  #disconnect-note {
-    margin: 8px 0 0;
+  /* Space sits above each filled child, so the empty live regions leave no gap. */
+  .stack > :global(:not(:first-child, :empty)) {
+    margin-top: var(--sh-space-4);
+  }
+  .stack :global(p) {
+    margin-bottom: 0;
+  }
+  .source {
+    display: flex;
+    align-items: center;
+    gap: var(--sh-space-3);
+  }
+  .sheet-icon {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    fill: none;
+    stroke: var(--sh-tone-offer-dot);
+    stroke-width: 1.4;
+  }
+  .sheet-icon rect {
+    fill: var(--sh-tone-offer-bg);
+  }
+  .names {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sh-space-1);
+    font-size: var(--sh-text-md);
   }
 </style>

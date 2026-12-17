@@ -18,6 +18,7 @@ import { ABOUT, renderSection } from "../../../test/helpers/services";
 import LabelsSection from "./LabelsSection.svelte";
 import Options from "./Options.svelte";
 import StatusModeSection from "./StatusModeSection.svelte";
+import AccountSection from "./AccountSection.svelte";
 import StorageSection from "./StorageSection.svelte";
 
 const row = (status: string[], n: number): TrackerRow => ({
@@ -76,7 +77,7 @@ describe("StatusModeSection", () => {
       ]),
       rpc,
     });
-    await fireEvent.click(screen.getByLabelText(/Single/));
+    await fireEvent.click(screen.getByLabelText(/Replace/));
     expect(
       screen.getByText(
         "2 rows have a status history. They stay as they are until their status next changes, then the whole cell is replaced.",
@@ -95,13 +96,13 @@ describe("StatusModeSection", () => {
       snapshot: withMode("history", [row(["a", "b"], 1)]),
       rpc,
     });
-    await fireEvent.click(screen.getByLabelText(/Single/));
+    await fireEvent.click(screen.getByLabelText(/Replace/));
     await click(/Cancel/);
     expect(rpc).not.toHaveBeenCalled();
     expect(screen.queryByText(/status history\./)).toBeNull();
-    expect((screen.getByLabelText(/History/) as HTMLInputElement).checked).toBe(
-      true,
-    );
+    expect(
+      (screen.getByLabelText(/Keep history/) as HTMLInputElement).checked,
+    ).toBe(true);
   });
 
   it("History to Single with no chains needs no confirmation", async () => {
@@ -110,7 +111,7 @@ describe("StatusModeSection", () => {
       snapshot: withMode("history", [row(["Saved"], 1)]),
       rpc,
     });
-    await fireEvent.click(screen.getByLabelText(/Single/));
+    await fireEvent.click(screen.getByLabelText(/Replace/));
     expect(rpc).toHaveBeenCalledWith("tracker.setStatusMode", {
       mode: "single",
     });
@@ -119,7 +120,7 @@ describe("StatusModeSection", () => {
   it("Single to History writes straight away", async () => {
     const rpc = vi.fn(async () => done);
     renderSection(StatusModeSection, { snapshot: withMode("single"), rpc });
-    await fireEvent.click(screen.getByLabelText(/History/));
+    await fireEvent.click(screen.getByLabelText(/Keep history/));
     expect(rpc).toHaveBeenCalledWith("tracker.setStatusMode", {
       mode: "history",
     });
@@ -137,9 +138,9 @@ describe("StatusModeSection", () => {
         error: { code: "Offline", message: "No connection" },
       });
     renderSection(StatusModeSection, { snapshot: withMode("single"), rpc });
-    await fireEvent.click(screen.getByLabelText(/History/));
+    await fireEvent.click(screen.getByLabelText(/Keep history/));
     expect(await screen.findByText(/Formula is too long/)).toBeTruthy();
-    await fireEvent.click(screen.getByLabelText(/History/));
+    await fireEvent.click(screen.getByLabelText(/Keep history/));
     expect(await screen.findByText(/will be saved when/)).toBeTruthy();
   });
 
@@ -148,7 +149,7 @@ describe("StatusModeSection", () => {
       snapshot: withMode("single"),
       rpc: vi.fn(),
     });
-    const group = screen.getByRole("group", { name: /statuses/i });
+    const group = screen.getByRole("group", { name: /status history/i });
     expect(group.querySelectorAll("input[type=radio]")).toHaveLength(2);
   });
 
@@ -157,9 +158,9 @@ describe("StatusModeSection", () => {
       snapshot: snap({ schema: null }),
       rpc: vi.fn(),
     });
-    expect((screen.getByLabelText(/Single/) as HTMLInputElement).disabled).toBe(
-      true,
-    );
+    expect(
+      (screen.getByLabelText(/Replace/) as HTMLInputElement).disabled,
+    ).toBe(true);
   });
 });
 
@@ -185,9 +186,7 @@ describe("LabelsSection", () => {
     ).toBe(true);
     expect(screen.getByText("Phone chat")).toBeTruthy();
     expect(screen.getByText("Contacted by Recruiter")).toBeTruthy();
-    expect(
-      screen.getByText("No category", { selector: "h3 span" }),
-    ).toBeTruthy();
+    expect(screen.getByText("No category", { selector: "h3" })).toBeTruthy();
     expect(screen.getByText("Ghosted")).toBeTruthy();
     // labels have no controls
     expect(screen.queryByRole("button", { name: /remove|delete/i })).toBeNull();
@@ -196,7 +195,7 @@ describe("LabelsSection", () => {
   it("adding 'a, b' shows the comma error and sends nothing", async () => {
     const rpc = vi.fn();
     renderSection(LabelsSection, { snapshot: snap(), rpc });
-    await fireEvent.input(screen.getByLabelText(/Label name/), {
+    await fireEvent.input(screen.getByLabelText(/New label/), {
       target: { value: "a, b" },
     });
     await click(/Add label/);
@@ -219,7 +218,7 @@ describe("LabelsSection", () => {
   it("a label that already exists is refused inline", async () => {
     const rpc = vi.fn();
     renderSection(LabelsSection, { snapshot: snap(), rpc });
-    await fireEvent.input(screen.getByLabelText(/Label name/), {
+    await fireEvent.input(screen.getByLabelText(/New label/), {
       target: { value: "  hr   SCREENING " },
     });
     await click(/Add label/);
@@ -230,7 +229,7 @@ describe("LabelsSection", () => {
   it("adds a custom label with its category, then clears the form", async () => {
     const rpc = vi.fn(async () => done);
     renderSection(LabelsSection, { snapshot: snap(), rpc });
-    const name = screen.getByLabelText(/Label name/) as HTMLInputElement;
+    const name = screen.getByLabelText(/New label/) as HTMLInputElement;
     await fireEvent.input(name, { target: { value: "Phone chat" } });
     // happy-dom does not apply `select.value = ...`; selecting the option does.
     const select = screen.getByLabelText(/Category/) as HTMLSelectElement;
@@ -260,8 +259,8 @@ describe("LabelsSection", () => {
     const swatch = (name: string) =>
       must(
         screen
-          .getByText(name, { selector: "h3 span" })
-          .closest("h3")
+          .getByText(name, { selector: "h3" })
+          .closest(".head")
           ?.querySelector<HTMLElement>(".swatch"),
       );
     const coloured = swatch("Interviewing");
@@ -269,7 +268,9 @@ describe("LabelsSection", () => {
     expect(coloured.style.backgroundColor.toLowerCase()).toMatch(
       /#b6d7a8|rgb\(182, 215, 168\)/,
     );
+    // No sheet colour: no inline colour, the tone's dot shows instead.
     expect(swatch("Done").style.backgroundColor).toBe("");
+    expect(swatch("Done").classList).toContain("quiet");
   });
 
   it("shows job counts per status and per category, by current status", async () => {
@@ -305,12 +306,12 @@ describe("LabelsSection", () => {
       el?.querySelector(".count")?.textContent?.trim();
     expect(
       countIn(
-        screen.getByText("Interviewing", { selector: "h3 span" }).closest("h3"),
+        screen.getByText("Interviewing", { selector: "h3" }).closest(".head"),
       ),
-    ).toBe("3");
+    ).toBe("3 jobs");
     expect(
-      countIn(screen.getByText("Done", { selector: "h3 span" }).closest("h3")),
-    ).toBe("0");
+      countIn(screen.getByText("Done", { selector: "h3" }).closest(".head")),
+    ).toBe("0 jobs");
     expect(countIn(screen.getByText("Phone").closest("li"))).toBe("1");
     expect(countIn(screen.getByText("Onsite").closest("li"))).toBe("2");
     expect(countIn(screen.getByText("Rejected").closest("li"))).toBe("0");
@@ -336,16 +337,14 @@ describe("LabelsSection", () => {
     ];
     schema.labels = [{ label: "Phone", category: "Interviewing" }];
     renderSection(LabelsSection, { snapshot, rpc });
-    expect(
-      screen.getByText("Interviewing", { selector: "h3 span" }),
-    ).toBeTruthy();
+    expect(screen.getByText("Interviewing", { selector: "h3" })).toBeTruthy();
     const select = screen.getByLabelText(/Category/) as HTMLSelectElement;
     expect([...select.options].map((o) => o.text)).toEqual([
       "Interviewing",
       "Done",
       "No category",
     ]);
-    await fireEvent.input(screen.getByLabelText(/Label name/), {
+    await fireEvent.input(screen.getByLabelText(/New label/), {
       target: { value: "Coffee" },
     });
     await click(/Add label/);
@@ -366,7 +365,7 @@ describe("LabelsSection", () => {
       c.name === "In progress" ? { ...c, name: "Won" } : c,
     );
     await rerender({ snapshot: renamed } as never);
-    await fireEvent.input(screen.getByLabelText(/Label name/), {
+    await fireEvent.input(screen.getByLabelText(/New label/), {
       target: { value: "Coffee" },
     });
     await click(/Add label/);
@@ -402,7 +401,7 @@ describe("LabelsSection", () => {
   it("sends a label def without a colour key", async () => {
     const rpc = vi.fn(async () => done);
     renderSection(LabelsSection, { snapshot: snap(), rpc });
-    await fireEvent.input(screen.getByLabelText(/Label name/), {
+    await fireEvent.input(screen.getByLabelText(/New label/), {
       target: { value: "Coffee" },
     });
     await click(/Add label/);
@@ -456,26 +455,34 @@ function storage(over: Record<string, unknown> = {}) {
   return props;
 }
 
+function account(over: Record<string, unknown> = {}) {
+  const props = {
+    snapshot: snap(),
+    onDisconnected: vi.fn(),
+    rpc: vi.fn(async () => snap()),
+    signOut: vi.fn(async () => undefined),
+    ...over,
+  };
+  renderSection(AccountSection, props);
+  return props;
+}
+
 describe("StorageSection", () => {
-  it("shows the backend and source name, and Switch calls onSwitch", async () => {
+  it("shows the source name as the sheet link, and Switch tracker calls onSwitch", async () => {
     const p = storage();
-    expect(
-      screen.getByText("Google Sheets").closest("p")?.textContent?.trim(),
-    ).toBe("Google Sheets: My tracker");
+    expect(screen.getByRole("link", { name: "My tracker" })).toBeTruthy();
     expect(
       screen.queryByRole("button", {
         name: /reconnect|choose file|allow editing/i,
       }),
     ).toBeNull();
-    await click(/Switch/);
+    await click(/Switch tracker/);
     expect(p.onSwitch).toHaveBeenCalledTimes(1);
   });
 
   it("shows no source name without a connected tracker", () => {
     storage({ snapshot: snap({ backend: null, source: null }) });
-    expect(screen.getByText("None").closest("p")?.textContent?.trim()).toBe(
-      "None",
-    );
+    expect(screen.queryByText("My tracker")).toBeNull();
   });
 
   it("shows how many jobs and companies the tracker holds", () => {
@@ -502,7 +509,7 @@ describe("StorageSection", () => {
     const signOut = vi.fn(async () => {
       order.push("signOut");
     });
-    const p = storage({ rpc, signOut, onDisconnected: vi.fn() });
+    const p = account({ rpc, signOut, onDisconnected: vi.fn() });
     await click(/^Sign out and disconnect$/);
     await vi.waitFor(() => expect(p.onDisconnected).toHaveBeenCalledTimes(1));
     expect(order).toEqual(["signOut", "tracker.disconnect"]);
@@ -519,7 +526,7 @@ describe("StorageSection", () => {
   it("a non-Sheets backend skips signOut", async () => {
     const signOut = vi.fn();
     const rpc = vi.fn(async () => snap({ backend: null }));
-    const p = storage({
+    const p = account({
       snapshot: snap({ backend: "other" as never }),
       rpc,
       signOut,
@@ -532,7 +539,7 @@ describe("StorageSection", () => {
   });
 
   it("the button is described by the note", () => {
-    storage();
+    account();
     const btn = screen.getByRole("button", {
       name: /^Sign out and disconnect$/,
     });
@@ -595,7 +602,7 @@ describe("StorageSection", () => {
   it("a failed sign-out shows the error and neither disconnects nor tells the worker", async () => {
     const rpc = vi.fn();
     const onDisconnected = vi.fn();
-    storage({
+    account({
       rpc,
       onDisconnected,
       signOut: vi.fn(async () => {
@@ -615,7 +622,7 @@ describe("StorageSection", () => {
       return undefined;
     });
     const onDisconnected = vi.fn();
-    storage({ rpc, onDisconnected });
+    account({ rpc, onDisconnected });
     await click(/^Sign out and disconnect$/);
     expect(await screen.findByText(/Something went wrong/)).toBeTruthy();
     expect(rpc).toHaveBeenCalledWith("auth.changed", { signedIn: false });
@@ -626,7 +633,7 @@ describe("StorageSection", () => {
 describe("StorageSection refresh, link and signed-out state", () => {
   const section = () =>
     screen
-      .getByRole("heading", { name: "Storage" })
+      .getByRole("heading", { name: "Tracker" })
       .closest("section") as HTMLElement;
   const refreshBtn = () =>
     within(section()).getByRole("button", {
@@ -675,7 +682,7 @@ describe("StorageSection refresh, link and signed-out state", () => {
     expect(document.body.textContent).not.toContain("Worker unavailable");
   });
 
-  it("AuthExpired: calm status, no alert; Sign in and Sign out and disconnect, no Refresh/Switch, no sheet link", () => {
+  it("AuthExpired: calm status, no alert; Sign in, no Refresh/Switch/Sign out, no sheet link", () => {
     storage({
       snapshot: snap({
         error: { code: "AuthExpired", message: "Sign in again." },
@@ -689,8 +696,8 @@ describe("StorageSection refresh, link and signed-out state", () => {
       "Signed out of Google. Sign in to sync with your tracker.",
     );
     expect(
-      screen.getByRole("button", { name: /^Sign out and disconnect$/ }),
-    ).toBeTruthy();
+      screen.queryByRole("button", { name: /^Sign out and disconnect$/ }),
+    ).toBeNull();
     expect(screen.getByRole("button", { name: /^Sign in$/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Switch/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Refresh/ })).toBeNull();
@@ -699,16 +706,29 @@ describe("StorageSection refresh, link and signed-out state", () => {
     expect(screen.getByText(/2 changes waiting to be saved/)).toBeTruthy();
   });
 
-  it("other errors still show as an alert with Sign out and disconnect", () => {
+  it("other errors still show as an alert", () => {
     storage({
       snapshot: snap({ error: { code: "Offline", message: "No connection" } }),
     });
     expect(screen.getByRole("alert").textContent).toBe(
       "Can't reach Google right now. Check your connection and try again.",
     );
+  });
+});
+
+describe("AccountSection", () => {
+  it("sits under its own heading and has the sign-out button", () => {
+    account();
+    expect(screen.getByRole("heading", { name: "Account" })).toBeTruthy();
+    expect(screen.getByText("Signed in with Google.")).toBeTruthy();
     expect(
       screen.getByRole("button", { name: /^Sign out and disconnect$/ }),
     ).toBeTruthy();
+  });
+
+  it("renders nothing without a tracker", () => {
+    account({ snapshot: snap({ backend: null }) });
+    expect(screen.queryByRole("heading", { name: "Account" })).toBeNull();
   });
 });
 
@@ -771,16 +791,16 @@ describe("Options page", () => {
     const { props } = optionsProps(snap());
     render(Options, props as never);
     expect(
-      await screen.findByRole("heading", { name: "Storage" }),
+      await screen.findByRole("heading", { name: "Tracker" }),
     ).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Status mode" })).toBeTruthy();
     expect(
-      screen.getByRole("heading", { name: "Categories and Statuses" }),
+      screen.getByRole("heading", { name: "Status history" }),
     ).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Statuses" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Refresh/ })).toBeTruthy();
-    const h1 = await screen.findByRole("heading", { level: 1 });
-    expect(h1.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
-    expect(h1.textContent?.trim()).toBe(`${PRODUCT_NAME} settings`);
+    const bar = await screen.findByRole("banner");
+    expect(bar.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    expect(bar.textContent).toContain(`${PRODUCT_NAME} settings`);
     expect(
       screen
         .getAllByText("HR screening")
@@ -789,7 +809,7 @@ describe("Options page", () => {
     ).toContain("chips");
     expect(
       screen.getByRole("button", { name: "Add label" }).classList,
-    ).toContain("primary");
+    ).not.toContain("primary");
     const notes = screen.getByRole("region", { name: /Good to know/ });
     expect(notes.textContent).toMatch(
       /Status dropdown you deleted|deleted the Status dropdown/,
@@ -818,7 +838,7 @@ describe("Options page", () => {
     ).toBeTruthy();
     await click(/Cancel/);
     expect(
-      await screen.findByRole("heading", { name: "Storage" }),
+      await screen.findByRole("heading", { name: "Tracker" }),
     ).toBeTruthy();
   });
 
@@ -857,7 +877,7 @@ describe("Options page", () => {
     await screen.findByText("All set");
     await click(/Done/);
     expect(
-      await screen.findByRole("heading", { name: "Storage" }),
+      await screen.findByRole("heading", { name: "Tracker" }),
     ).toBeTruthy();
   });
 

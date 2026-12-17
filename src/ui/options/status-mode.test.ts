@@ -41,12 +41,13 @@ describe("StatusModeSection", () => {
       snapshot: withMode("single"),
       rpc: vi.fn(),
     });
-    const single = screen.getByLabelText(/Single/).parentElement as HTMLElement;
-    const history = screen.getByLabelText(/History/)
+    const single = screen.getByLabelText(/Replace/)
       .parentElement as HTMLElement;
-    expect(single.textContent).toContain("Status: Tech interview");
+    const history = screen.getByLabelText(/Keep history/)
+      .parentElement as HTMLElement;
+    expect(single.textContent).toContain("Tech interview");
     expect(history.textContent).toContain(
-      "Status: Applied, Recruiter screen, Tech interview",
+      "Applied, Recruiter screen, Tech interview",
     );
   });
 
@@ -56,20 +57,20 @@ describe("StatusModeSection", () => {
       snapshot: withMode("history", [row(["Applied", "HR screening"], 1)]),
       rpc,
     });
-    fireEvent.click(screen.getByLabelText(/Single/));
+    fireEvent.click(screen.getByLabelText(/Replace/));
     expect(
       screen.queryByRole("button", { name: /Switch to single/ }),
     ).not.toBeNull();
-    fireEvent.click(screen.getByLabelText(/History/));
+    fireEvent.click(screen.getByLabelText(/Keep history/));
     expect(
       screen.queryByRole("button", { name: /Switch to single/ }),
     ).toBeNull();
     expect(screen.queryByText(/has a status history/)).toBeNull();
     expect(rpc).not.toHaveBeenCalled();
-    expect((screen.getByLabelText(/History/) as HTMLInputElement).checked).toBe(
-      true,
-    );
-    fireEvent.click(screen.getByLabelText(/Single/));
+    expect(
+      (screen.getByLabelText(/Keep history/) as HTMLInputElement).checked,
+    ).toBe(true);
+    fireEvent.click(screen.getByLabelText(/Replace/));
     expect(
       screen.getByRole("button", { name: /Switch to single/ }),
     ).not.toBeNull();
