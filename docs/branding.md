@@ -97,7 +97,7 @@ Calm, plain and precise, like a good colleague keeping notes for you.
 
 ### Extension page colors
 
-Roles used by the options page, onboarding and the Picker page. Every text color passes WCAG AA (4.5:1) on its background. The dark theme follows the OS setting.
+Roles used by the options page, onboarding and the Picker page. Every text color passes WCAG AA (4.5:1) on its background. The pages follow the OS setting until the user picks light or dark with the popup's toggle, and the choice is remembered.
 
 | Role | Light | Dark |
 |---|---|---|
@@ -128,6 +128,8 @@ Shared by sheet rows, LinkedIn cards and the dashboard (PRD §5, §9). The hex v
 | Offer | `#E3F4E8` | `#2F855A` |
 | Closed | `#EEEEEE` | `#718096` |
 | Fresh posting | none | `#2F855A` text and border |
+
+The popup's Status field shows the category's chip/accent colour as a small dot beside the label, with no dot for the empty choice.
 
 ### Icon
 
