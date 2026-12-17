@@ -90,10 +90,11 @@ Calm, plain and precise, like a good colleague keeping notes for you.
 | Token | Hex | Use |
 |---|---|---|
 | `brand-ink` | `#1F3A34` | Primary: icon, headings, primary buttons in extension pages. Deep pine, calm and distinct from LinkedIn blue. |
-| `brand-moss` | `#5E7D6E` | Borders, chips and icons on brand surfaces. Too light for small text on paper (4.1:1): secondary text uses the shade in the table below. |
-| `brand-dawn` | `#E8B04B` | Accent: focus rings, highlights, the dot in the icon. Never text or a ring on its own on paper (1.8:1). |
-| `brand-paper` | `#F6F4EF` | Background of extension pages (light theme). |
-| `brand-night` | `#14201D` | Background of extension pages (dark theme). |
+| `brand-moss` | `#5E7D6E` | Borders, chips and icons on brand surfaces. Too light for small text on fog (4.0:1): secondary text uses the shade in the table below. |
+| `brand-dawn` | `#E8B04B` | Accent: focus rings, highlights, the dot in the icon. Never text or a ring on its own on fog (1.7:1). |
+| `brand-paper` | `#F6F4EF` | Text on pine: the brand bar, primary buttons and the icon ripples. |
+| `brand-fog` | `#EEF2EF` | Background of extension pages (light theme). |
+| `brand-night` | `#111B19` | Background of extension pages (dark theme). |
 
 ### Extension page colors
 
@@ -101,13 +102,14 @@ Roles used by the options page, onboarding and the Picker page. Every text color
 
 | Role | Light | Dark |
 |---|---|---|
-| Background | `#F6F4EF` (`brand-paper`) | `#14201D` (`brand-night`) |
-| Body text | `#2A302E` | `#E7ECE9` |
+| Background | `#EEF2EF` (`brand-fog`) | `#111B19` (`brand-night`) |
+| Body text | `#18211F` | `#E4ECE8` |
 | Headings, primary buttons | `#1F3A34` (`brand-ink`) | `#B9D3C6` |
-| Secondary text | `#4D6A5C` | `#9DB5A9` |
-| Error messages | `#8A5A12` on `#FFF1D6` | `#E5A853` |
+| Secondary text | `#4A6358` | `#9DB5A9` |
+| Field labels | `#3F5A4E` | `#A9C0B4` |
+| Error messages | `#8A5A12` | `#E5A853` |
 
-- Secondary text is for captions, field labels and hints such as examples. Values and choices the user reads or edits use body text.
+- Cards and fields sit on a surface (`#FFFFFF` light, `#152220` dark; fields `#172522` dark). Secondary text is for captions and hints such as examples. Values and choices the user reads or edits use body text.
 - One primary (filled) button per view; every other button is outlined.
 - Errors use the in-progress amber, darkened for contrast, never red: the brand doesn't alarm.
 - Keyboard focus: buttons, links and radios get a `brand-dawn` ring with a thin heading-colored inner ring, so it reaches 3:1 on both themes. Text fields show focus on their own border instead: it turns heading-colored with a soft dawn halo, and an underline-only field gets a thicker heading-colored underline.
@@ -144,8 +146,9 @@ Concept: **a still pond seen from above**, drawn as a rounded square in `brand-i
 
 ### Type
 
-- Extension pages use the system UI font stack (`system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`), so nothing is downloaded and the pages feel native to the OS.
-- The wordmark "Stillhunt" is set in the same stack at semibold weight, with slightly tightened tracking. No custom typeface for v2.
+- Extension pages use Atkinson Hyperlegible Next, bundled with the extension (400, 600 and 700, latin subset), so nothing is downloaded at run time. It is chosen for legibility: distinct letterforms keep small text readable. The system UI font stack is the fallback.
+- Sizes: 28 px page heading, 18 px section title, 15 px body and inputs, 14 px buttons and descriptions, 13 px field labels and meta. Line height 1.5, 1.2 for headings.
+- The wordmark "Stillhunt" is set in the same family at bold weight.
 
 ## 5. Usage rules
 

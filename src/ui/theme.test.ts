@@ -6,6 +6,7 @@ const tokens = readFileSync("src/ui/styles/tokens.css", "utf8");
 const base = readFileSync("src/ui/styles/base.css", "utf8");
 const components = readFileSync("src/ui/styles/components.css", "utf8");
 const css = tokens + base + components;
+const fonts = readFileSync("src/ui/styles/fonts.css", "utf8");
 const branding = readFileSync("docs/branding.md", "utf8");
 
 /** `brand-*` tokens and hex values from the Brand colors table of branding.md. */
@@ -26,7 +27,7 @@ const dark = /:root\[data-theme="dark"\]\s*{([\s\S]*?)\n}/.exec(css)?.[1] ?? "";
 describe("options theme", () => {
   it("defines every brand colour with the value from branding.md", () => {
     const tokens = brandTokens();
-    expect(tokens.size).toBe(5);
+    expect(tokens.size).toBe(6);
     for (const [name, hex] of tokens)
       expect(css).toContain(`--sh-${name.replace("brand-", "")}: ${hex};`);
   });
@@ -43,7 +44,7 @@ describe("options theme", () => {
     const roles: [string, string][] = [
       ["Body text", "sh-text"],
       ["Secondary text", "sh-muted"],
-      ["Error messages", "sh-alert"],
+      ["Field labels", "sh-label"],
     ];
     for (const [role, v] of roles) {
       expect(rows.get(role), role).toEqual([
@@ -51,28 +52,77 @@ describe("options theme", () => {
         must(varIn(dark, v)),
       ]);
     }
+    expect(rows.get("Error messages")).toEqual([
+      must(varIn(light, "sh-alert")),
+      must(varIn(dark, "sh-alert")),
+    ]);
+    const brand = brandTokens();
+    expect(rows.get("Background")).toEqual([
+      must(brand.get("brand-fog")),
+      must(brand.get("brand-night")),
+    ]);
     const [lightHeading, darkHeading] = must(
       rows.get("Headings, primary buttons")?.join(" "),
     ).split(" ");
-    expect(lightHeading).toBe(brandTokens().get("brand-ink"));
+    expect(lightHeading).toBe(brand.get("brand-ink"));
+    expect(varIn(light, "sh-heading")).toBe(lightHeading);
     expect(varIn(dark, "sh-heading")).toBe(darkHeading);
+    expect(varIn(light, "sh-primary-bg")).toBe(lightHeading);
     expect(varIn(dark, "sh-primary-bg")).toBe(darkHeading);
   });
 
   it("has a dark theme and respects reduced motion", () => {
+    expect(light).toContain("--sh-bg: var(--sh-fog)");
     expect(dark).toContain("--sh-bg: var(--sh-night)");
     expect(css).toContain("@media (prefers-reduced-motion: reduce)");
   });
 
-  it("keeps body and muted text at WCAG AA (4.5:1) in both themes", () => {
-    const paper = "#f6f4ef";
-    const night = "#14201d";
-    for (const v of ["sh-text", "sh-muted", "sh-alert"])
-      expect(contrast(must(varIn(light, v)), paper)).toBeGreaterThanOrEqual(
-        4.5,
-      );
-    for (const v of ["sh-text", "sh-muted", "sh-heading", "sh-alert"])
-      expect(contrast(must(varIn(dark, v)), night)).toBeGreaterThanOrEqual(4.5);
+  it("keeps text roles at WCAG AA (4.5:1) on page and surface in both themes", () => {
+    const roles = ["sh-text", "sh-muted", "sh-label", "sh-alert", "sh-heading"];
+    const brand = brandTokens();
+    for (const [theme, block, page] of [
+      ["light", light, must(brand.get("brand-fog"))],
+      ["dark", dark, must(brand.get("brand-night"))],
+    ] as const)
+      for (const [bgName, bg] of [
+        ["sh-bg", page],
+        ["sh-surface", must(varIn(block, "sh-surface"))],
+      ] as const)
+        for (const v of roles)
+          expect(
+            contrast(must(varIn(block, v)), bg),
+            `${theme} ${v} on ${bgName}`,
+          ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("keeps notice text and tone ink at AA on their backgrounds (light)", () => {
+    expect(
+      contrast(
+        must(varIn(light, "sh-notice-text")),
+        must(varIn(light, "sh-notice-bg")),
+      ),
+    ).toBeGreaterThanOrEqual(4.5);
+    for (const tone of ["quiet", "progress", "offer", "closed"])
+      expect(
+        contrast(
+          must(varIn(light, `sh-tone-${tone}-ink`)),
+          must(varIn(light, `sh-tone-${tone}-bg`)),
+        ),
+        tone,
+      ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("bundles exactly the three latin woff2 files of the page font", () => {
+    const files = [...fonts.matchAll(/files\/([a-z0-9-]+\.[a-z0-9]+)"/g)].map(
+      (m) => m[1],
+    );
+    expect(files.sort()).toEqual(
+      [400, 600, 700].map(
+        (w) => `atkinson-hyperlegible-next-latin-${w}-normal.woff2`,
+      ),
+    );
+    expect(fonts.match(/font-display: block;/g)).toHaveLength(3);
+    expect(tokens).toContain('"Atkinson Hyperlegible Next"');
   });
 
   it("replaces the native select arrow with a themed chevron", () => {
