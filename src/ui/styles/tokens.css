@@ -28,21 +28,24 @@
   --sh-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --sh-bg: var(--sh-night);
-    --sh-text: #e7ece9;
-    --sh-heading: #b9d3c6;
-    --sh-muted: #9db5a9;
-    --sh-line: rgb(185 211 198 / 16%);
-    --sh-field: #1a2925;
-    --sh-field-line: rgb(185 211 198 / 30%);
-    --sh-chip: rgb(185 211 198 / 10%);
-    --sh-primary-bg: #b9d3c6;
-    --sh-primary-text: var(--sh-night);
-    --sh-alert: #e5a853;
-    --sh-alert-bg: rgb(232 176 75 / 10%);
-    --sh-danger: #e08a7a;
-    --sh-danger-text: var(--sh-night);
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --sh-bg: var(--sh-night);
+  --sh-text: #e7ece9;
+  --sh-heading: #b9d3c6;
+  --sh-muted: #9db5a9;
+  --sh-line: rgb(185 211 198 / 16%);
+  --sh-field: #1a2925;
+  --sh-field-line: rgb(185 211 198 / 30%);
+  --sh-chip: rgb(185 211 198 / 10%);
+  --sh-primary-bg: #b9d3c6;
+  --sh-primary-text: var(--sh-night);
+  --sh-alert: #e5a853;
+  --sh-alert-bg: rgb(232 176 75 / 10%);
+  --sh-danger: #e08a7a;
+  --sh-danger-text: var(--sh-night);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
 }

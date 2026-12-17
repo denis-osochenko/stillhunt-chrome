@@ -20,9 +20,8 @@ function brandTokens(): Map<string, string> {
 
 const varIn = (block: string, name: string) =>
   new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`).exec(block)?.[1];
-const light = css.slice(0, css.indexOf("@media (prefers-color-scheme: dark)"));
-const dark =
-  /@media \(prefers-color-scheme: dark\)\s*{([\s\S]*?)\n}/.exec(css)?.[1] ?? "";
+const light = css.slice(0, css.indexOf(':root[data-theme="dark"]'));
+const dark = /:root\[data-theme="dark"\]\s*{([\s\S]*?)\n}/.exec(css)?.[1] ?? "";
 
 describe("options theme", () => {
   it("defines every brand colour with the value from branding.md", () => {
