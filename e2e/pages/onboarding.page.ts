@@ -20,6 +20,13 @@ export class OnboardingPage extends ExtensionPage {
     return this.page.getByText(/^Step \d of 3:/);
   }
 
+  /** The second sign-in promise. */
+  get neverReadsPromise(): Locator {
+    return this.page.getByText(
+      "It never reads your email, contacts or other files.",
+    );
+  }
+
   /** The tab the extension opened on install, or undefined while it has not appeared yet. */
   static findInstalledTab(
     context: BrowserContext,
