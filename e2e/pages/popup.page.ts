@@ -39,9 +39,9 @@ export class PopupPage extends ExtensionPage {
   }
   /** The confirmation view's heading after a queued add. */
   get queuedConfirmation(): Locator {
-    return this.page.getByText(
-      "Saved here. It will be added when the tracker is reachable.",
-    );
+    return this.page.getByRole("heading", {
+      name: "Saved here. It will be added when the tracker is reachable.",
+    });
   }
   get addAnotherButton(): Locator {
     return this.page.getByRole("button", { name: "Add another" });

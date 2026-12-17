@@ -663,4 +663,34 @@ describe("confirmation and notes", () => {
     await b.ctl.init();
     expect(b.ctl.notesOpen).toBe(true);
   });
+
+  it("flush after addAnother writes no draft", async () => {
+    const { ctl, services } = setup();
+    await ctl.init();
+    fill(ctl);
+    await ctl.submit();
+    ctl.addAnother();
+    ctl.flush();
+    expect(services.drafts.write).not.toHaveBeenCalled();
+  });
+
+  it("host of a link without a scheme, with a port, or not an address", async () => {
+    const hosts: string[] = [];
+    for (const link of [
+      "localhost:3000/x",
+      "https://www.jobs.test/a",
+      "jobs.test/a",
+      "http://[bad",
+    ]) {
+      const { ctl } = setup({
+        activeTab: vi.fn(async () => ({ id: 7, url: "chrome://x" })),
+      });
+      await ctl.init();
+      ctl.setField("company", "A");
+      ctl.setField("link", link);
+      await ctl.submit();
+      hosts.push(ctl.added?.host ?? "?");
+    }
+    expect(hosts).toEqual(["localhost", "jobs.test", "jobs.test", ""]);
+  });
 });

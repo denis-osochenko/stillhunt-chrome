@@ -1,9 +1,13 @@
 <!-- add-page HLD §5: the confirmation after an add (done or queued), with the row just written. -->
 <script lang="ts">
+  import { onMount } from "svelte";
   import type { createPopup } from "./controller.svelte";
 
   let { ctl }: { ctl: ReturnType<typeof createPopup> } = $props();
   const row = $derived(ctl.added);
+  let heading = $state<HTMLHeadingElement>();
+  // Keyboard focus would otherwise fall to the page when the form unmounts.
+  onMount(() => heading?.focus());
 </script>
 
 {#if row}
@@ -14,7 +18,7 @@
           <path d="M5 12.5l4.5 4.5L19 7.5" />
         </svg>
       </span>
-      <p role="status">{ctl.status.text}</p>
+      <h2 tabindex="-1" bind:this={heading}>{ctl.status.text}</h2>
     </div>
 
     <div class="written">
@@ -70,7 +74,7 @@
     align-items: center;
     gap: 10px;
   }
-  .done p {
+  .done h2 {
     margin: 0;
     font-size: 16px;
     font-weight: 600;

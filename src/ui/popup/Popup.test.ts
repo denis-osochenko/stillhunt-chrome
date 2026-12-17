@@ -1,5 +1,11 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TrackerSnapshot } from "../../service/snapshot";
 import { PRODUCT_NAME } from "../../config";
@@ -17,6 +23,10 @@ afterEach(() => {
   vi.mocked(currentScheme).mockReturnValue("light");
   vi.mocked(setScheme).mockClear();
 });
+
+/** Visible text only: the hidden live region repeats every outcome. */
+const inMain = () => within(document.querySelector("main") as HTMLElement);
+const live = () => screen.getByRole("status");
 
 function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
   return {
@@ -71,7 +81,7 @@ describe("Popup", () => {
         throw new Error("x");
       }) as never,
     });
-    expect(await screen.findByText("No tracker is set up yet.")).toBeTruthy();
+    expect(await inMain().findByText("No tracker is set up yet.")).toBeTruthy();
     expect(screen.queryByLabelText(/^Company/)).toBeNull();
     await fireEvent.click(
       screen.getByRole("button", { name: "Set up tracker" }),
@@ -84,7 +94,7 @@ describe("Popup", () => {
       snap({ error: { code: "AuthExpired", message: "x" } }),
     );
     expect(
-      await screen.findByText("Sign in to Google to add jobs."),
+      await inMain().findByText("Sign in to Google to add jobs."),
     ).toBeTruthy();
     await fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(s.openOptions).toHaveBeenCalledWith(false);
@@ -94,7 +104,7 @@ describe("Popup", () => {
   it("read-only view", async () => {
     const s = mountPopup(snap({ readOnly: true }));
     expect(
-      await screen.findByText(
+      await inMain().findByText(
         "This spreadsheet is view-only, so jobs can't be added.",
       ),
     ).toBeTruthy();
@@ -108,7 +118,7 @@ describe("Popup", () => {
     const company = await screen.findByLabelText(/^Company/);
     for (const l of ["Title", "Link", "Status", "Salary"])
       expect(screen.getByLabelText(l)).toBeTruthy();
-    expect(screen.getByText("(required)")).toBeTruthy();
+    expect(inMain().getByText("(required)")).toBeTruthy();
     expect(document.activeElement).toBe(company);
     expect((screen.getByLabelText("Link") as HTMLInputElement).value).toBe(
       "https://x.test/j",
@@ -138,7 +148,7 @@ describe("Popup", () => {
       link: "https://x.test/j",
       status: "Saved",
     });
-    expect(await screen.findByText("Added to My tracker.")).toBeTruthy();
+    expect(await inMain().findByText("Added to My tracker.")).toBeTruthy();
   });
 
   it("duplicate disables Add and offers Open sheet", async () => {
@@ -159,7 +169,7 @@ describe("Popup", () => {
     const company = await screen.findByLabelText(/^Company/);
     await fireEvent.input(company, { target: { value: "Acme" } });
     expect(
-      screen.getByText("Already in tracker: Applied · added 30 Oct"),
+      inMain().getByText("Already in tracker: Applied · added 30 Oct"),
     ).toBeTruthy();
     expect(
       (
@@ -186,9 +196,9 @@ describe("Popup", () => {
     await fireEvent.click(
       screen.getByRole("button", { name: "Add to tracker" }),
     );
-    await screen.findByText(/Can't reach Google/);
+    await inMain().findByText(/Can't reach Google/);
     await fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText("Added to My tracker.")).toBeTruthy();
+    expect(await inMain().findByText("Added to My tracker.")).toBeTruthy();
   });
 
   it("a ReadOnly refusal shows its own message", async () => {
@@ -203,7 +213,7 @@ describe("Popup", () => {
       screen.getByRole("button", { name: "Add to tracker" }),
     );
     expect(
-      await screen.findByText("This spreadsheet is view-only."),
+      await inMain().findByText("This spreadsheet is view-only."),
     ).toBeTruthy();
   });
 
@@ -231,7 +241,7 @@ describe("Popup", () => {
     await fireEvent.click(
       screen.getByRole("button", { name: "Add to tracker" }),
     );
-    await screen.findByText(/view-only, so jobs can't be added/);
+    await inMain().findByText(/view-only, so jobs can't be added/);
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
@@ -320,9 +330,17 @@ describe("Popup header", () => {
     mountPopup();
     await screen.findByLabelText(/^Company/);
     expect(screen.getByRole("heading", { name: PRODUCT_NAME })).toBeTruthy();
-    expect(screen.getByText("My tracker").parentElement?.textContent).toBe(
+    expect(inMain().getByText("My tracker").parentElement?.textContent).toBe(
       "Adding to My tracker",
     );
+  });
+
+  it("shows the tracker line only in the form and added views", async () => {
+    mountPopup(snap({ readOnly: true }));
+    await inMain().findByText(
+      "This spreadsheet is view-only, so jobs can't be added.",
+    );
+    expect(screen.queryByText(/Adding to/)).toBeNull();
   });
 
   it("omits the tracker line without a tracker", async () => {
@@ -331,8 +349,8 @@ describe("Popup header", () => {
         throw new Error("x");
       }) as never,
     });
-    await screen.findByText("No tracker is set up yet.");
-    expect(screen.queryByText(/Adding to/)).toBeNull();
+    await inMain().findByText("No tracker is set up yet.");
+    expect(inMain().queryByText(/Adding to/)).toBeNull();
   });
 
   it("the theme toggle sets the opposite scheme and flips its label", async () => {
@@ -423,25 +441,30 @@ describe("Popup form layout", () => {
     expect(notes.value).toBe("call back");
   });
 
-  it("a duplicate shows an amber notice under Title with Open sheet and the hint", async () => {
+  it("a duplicate shows an amber notice under Title; one live region announces message and hint", async () => {
     const s = mountPopup(tracked());
     const company = await screen.findByLabelText(/^Company/);
     await fireEvent.input(company, { target: { value: "Acme" } });
-    const notice = screen.getByRole("status");
+    const notice = document.querySelector(".notice") as HTMLElement;
     expect(notice.textContent).toContain(
       "Already in tracker: Applied · added 30 Oct",
+    );
+    expect(notice.closest("[role=status]")).toBeNull();
+    expect(document.querySelectorAll("[role=status]")).toHaveLength(1);
+    expect(live().textContent).toBe(
+      "Already in tracker: Applied · added 30 Oct Change the company or title to add a different role. To update this one, edit its row in the sheet.",
     );
     const title = screen.getByLabelText("Title");
     expect(
       title.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      screen.getByText(
+      inMain().getByText(
         "Change the company or title to add a different role. To update this one, edit its row in the sheet.",
       ),
     ).toBeTruthy();
     await fireEvent.click(
-      notice.querySelector<HTMLButtonElement>("button") as HTMLElement,
+      within(notice).getByRole("button", { name: "Open sheet" }),
     );
     expect(s.openSheet).toHaveBeenCalledWith("sheet1");
     expect(
@@ -483,13 +506,15 @@ describe("Popup confirmation", () => {
       status: "done",
       result: null,
     });
-    expect(await screen.findByText("Added to My tracker.")).toBeTruthy();
-    expect(screen.getByText("Ajaib")).toBeTruthy();
-    expect(screen.getByText("Backend")).toBeTruthy();
-    expect(screen.getByText("Tech interview")).toBeTruthy();
-    expect(screen.getByText("on apply.test")).toBeTruthy();
+    expect(await inMain().findByText("Added to My tracker.")).toBeTruthy();
+    expect(inMain().getByText("Ajaib")).toBeTruthy();
+    expect(inMain().getByText("Backend")).toBeTruthy();
+    expect(inMain().getByText("Tech interview")).toBeTruthy();
+    expect(inMain().getByText("on apply.test")).toBeTruthy();
     expect(
-      screen.getByText("LinkedIn cards for this company now show its status."),
+      inMain().getByText(
+        "LinkedIn cards for this company now show its status.",
+      ),
     ).toBeTruthy();
     expect(screen.queryByLabelText(/^Company/)).toBeNull();
     await fireEvent.click(screen.getByRole("button", { name: "Open sheet" }));
@@ -502,12 +527,12 @@ describe("Popup confirmation", () => {
       error: { code: "Offline", message: "x" },
     });
     expect(
-      await screen.findByText(
+      await inMain().findByText(
         "Saved here. It will be added when the tracker is reachable.",
       ),
     ).toBeTruthy();
-    expect(screen.getByText("Ajaib")).toBeTruthy();
-    expect(screen.queryByText(/LinkedIn cards/)).toBeNull();
+    expect(inMain().getByText("Ajaib")).toBeTruthy();
+    expect(inMain().queryByText(/LinkedIn cards/)).toBeNull();
   });
 
   it("Add another returns to an empty form with the tab's Link", async () => {
@@ -531,9 +556,86 @@ describe("Popup confirmation", () => {
       status: "failed",
       error: { code: "Offline", message: "x" },
     });
-    await screen.findByText(/Can't reach Google/);
+    await inMain().findByText(/Can't reach Google/);
     expect(screen.getByLabelText(/^Company/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Add another" })).toBeNull();
+  });
+});
+
+describe("Popup accessibility and edge cases", () => {
+  const addAcme = async (services: Partial<PopupServices>, s = snap()) => {
+    const m = mountPopup(s, services);
+    const company = await screen.findByLabelText(/^Company/);
+    await fireEvent.input(company, { target: { value: "Acme" } });
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Add to tracker" }),
+    );
+    return m;
+  };
+
+  it("after an add, focus is in the confirmation and the one live region holds the outcome", async () => {
+    const region = (mountPopup(), live());
+    await screen.findByLabelText(/^Company/);
+    await fireEvent.input(screen.getByLabelText(/^Company/), {
+      target: { value: "Acme" },
+    });
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Add to tracker" }),
+    );
+    const heading = await screen.findByRole("heading", {
+      name: "Added to My tracker.",
+    });
+    expect(document.activeElement).toBe(heading);
+    expect(heading.getAttribute("tabindex")).toBe("-1");
+    expect(document.querySelectorAll("[role=status]")).toHaveLength(1);
+    expect(live()).toBe(region);
+    expect(region.textContent).toBe("Added to My tracker.");
+  });
+
+  it("Try again follows the last form field and precedes the footer buttons", async () => {
+    await addAcme({
+      rpc: vi.fn(async () => ({
+        status: "failed",
+        error: { code: "Offline", message: "x" },
+      })) as never,
+    });
+    await screen.findByRole("button", { name: "Try again" });
+    await fireEvent.click(screen.getByRole("button", { name: "Add a note" }));
+    const order = [
+      ...document.querySelectorAll("input, select, textarea, button"),
+    ];
+    const at = (el: Element) => order.indexOf(el);
+    const again = screen.getByRole("button", { name: "Try again" });
+    expect(at(again)).toBeGreaterThan(at(screen.getByLabelText("Notes")));
+    expect(at(again)).toBeLessThan(
+      at(screen.getByRole("button", { name: "Clear" })),
+    );
+    // Outside the scrolling body, so it stays in view.
+    expect(again.closest(".body")).toBeNull();
+  });
+
+  it("the confirmation stays when the snapshot turns read-only; Add another then shows the read-only view", async () => {
+    let push: (s: TrackerSnapshot) => void = () => {};
+    await addAcme({
+      snapshots: {
+        read: async () => snap(),
+        subscribe: (cb) => {
+          push = cb;
+          return () => {};
+        },
+      },
+    });
+    await screen.findByRole("heading", { name: "Added to My tracker." });
+    push(snap({ readOnly: true }));
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Add another" }),
+    );
+    expect(
+      await inMain().findByText(
+        "This spreadsheet is view-only, so jobs can't be added.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText(/^Company/)).toBeNull();
   });
 });

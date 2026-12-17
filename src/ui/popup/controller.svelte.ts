@@ -30,19 +30,20 @@ export interface AddedRow {
 export type Field =
   "company" | "title" | "link" | "status" | "salary" | "notes";
 
+export const DUPLICATE_HINT =
+  "Change the company or title to add a different role. To update this one, edit its row in the sheet.";
 const DRAFT_DELAY_MS = 200;
 const QUEUED_TEXT =
   "Saved here. It will be added when the tracker is reachable.";
 
-const hostOf = (link: string): string => {
-  for (const u of [link, `https://${link}`]) {
-    try {
-      return new URL(u).hostname.replace(/^www\./, "");
-    } catch {
-      // Not an address; try it with a scheme.
-    }
+/** Host of a link typed with or without a scheme ("localhost:3000/x" has none); "" when it is no address. */
+export const hostOf = (link: string): string => {
+  const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(link) ? link : `https://${link}`;
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
   }
-  return "";
 };
 
 const pageUrl = (url: string | undefined): string =>

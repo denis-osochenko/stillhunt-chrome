@@ -1,7 +1,7 @@
 <!-- add-page HLD §5: the toolbar popup. Rendering only; the rules live in the controller. -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import { createPopup } from "./controller.svelte";
+  import { createPopup, DUPLICATE_HINT } from "./controller.svelte";
   import AddedView from "./AddedView.svelte";
   import PopupForm from "./PopupForm.svelte";
   import PopupHeader from "./PopupHeader.svelte";
@@ -21,11 +21,21 @@
       ctl.destroy();
     };
   });
+
+  // The one live region: it exists before its text changes, so every outcome is announced once.
+  const announce = $derived(
+    ctl.status.kind === "duplicate"
+      ? `${ctl.status.text} ${DUPLICATE_HINT}`
+      : ctl.status.text,
+  );
+  const showTracker = $derived(ctl.view === "form" || ctl.view === "added");
 </script>
+
+<div role="status" class="sr-only">{announce}</div>
 
 <main class:tall={ctl.view === "form" || ctl.view === "added"}>
   <PopupHeader
-    tracker={ctl.sheetName}
+    tracker={showTracker ? ctl.sheetName : ""}
     onsettings={() => void ctl.openSettings()}
   />
 
@@ -53,13 +63,20 @@
           onclick={() => void ctl.openSheet()}>Open sheet</button
         >
       {/if}
-      <!-- Stays in the page when empty so screen readers announce changes. -->
-      <p role="status">{ctl.status.text}</p>
+      <p class="out">{ctl.status.text}</p>
     </div>
   {/if}
 </main>
 
 <style>
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   main {
     width: 360px;
     box-sizing: border-box;
@@ -75,7 +92,7 @@
   .body p {
     margin: 0 0 12px;
   }
-  .body p[role="status"]:empty {
+  .body p.out:empty {
     margin: 0;
   }
 </style>

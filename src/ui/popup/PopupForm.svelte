@@ -1,7 +1,11 @@
 <!-- add-page HLD §5: the add form: body (scrolls) and a fixed footer. -->
 <script lang="ts">
   import { tick } from "svelte";
-  import type { Field, createPopup } from "./controller.svelte";
+  import {
+    DUPLICATE_HINT,
+    type Field,
+    type createPopup,
+  } from "./controller.svelte";
 
   let { ctl }: { ctl: ReturnType<typeof createPopup> } = $props();
   let company = $state<HTMLInputElement>();
@@ -60,34 +64,20 @@
       />
     </label>
 
-    <!-- One fixed place for the outcome; it stays in the page when empty so screen readers announce changes. -->
-    <div role="status" class="out" class:notice={duplicate}>
-      {#if ctl.status.text !== ""}
-        {#if duplicate}<span class="pp-dot amber" aria-hidden="true"
-          ></span>{/if}
+    <!-- Not a live region: the popup's single one announces the outcome. -->
+    {#if duplicate}
+      <div class="notice">
+        <span class="pp-dot amber" aria-hidden="true"></span>
         <div class="msg">
           <p>{ctl.status.text}</p>
-          {#if duplicate}
-            <button
-              type="button"
-              class="pp-quiet inline"
-              onclick={() => void ctl.openSheet()}>Open sheet</button
-            >
-          {:else if ctl.status.kind === "failed"}
-            <button
-              type="button"
-              class="pp-quiet inline"
-              onclick={() => void ctl.submit()}>Try again</button
-            >
-          {/if}
+          <button
+            type="button"
+            class="pp-quiet inline"
+            onclick={() => void ctl.openSheet()}>Open sheet</button
+          >
         </div>
-      {/if}
-    </div>
-    {#if duplicate}
-      <p class="hint">
-        Change the company or title to add a different role. To update this one,
-        edit its row in the sheet.
-      </p>
+      </div>
+      <p class="hint">{DUPLICATE_HINT}</p>
     {/if}
 
     <label class="row">
@@ -163,6 +153,18 @@
       </button>
     {/if}
   </div>
+
+  <!-- Above the footer, outside the scrolling body, so it is always in view; after the fields in tab order. -->
+  {#if ctl.status.kind === "failed"}
+    <div class="fail">
+      <p>{ctl.status.text}</p>
+      <button
+        type="button"
+        class="pp-quiet inline"
+        onclick={() => void ctl.submit()}>Try again</button
+      >
+    </div>
+  {/if}
 
   <footer class="pp-footer">
     <button
@@ -311,45 +313,41 @@
     stroke-width: 2;
     stroke-linecap: round;
   }
-  .out {
-    order: 10;
+  .notice {
     display: flex;
     gap: 10px;
     align-items: flex-start;
-    margin: 0;
+    padding: 12px;
+    border-radius: 8px;
+    background: var(--sh-alert-bg);
   }
-  /* Empty, it stays in the accessibility tree but takes no space. */
-  .out:empty {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-  }
-  .out p,
+  .notice p,
+  .fail p,
   .hint {
     margin: 0;
   }
   .msg {
     display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 6px 12px;
-    min-width: 0;
-  }
-  .out.notice {
-    order: 0;
-    padding: 12px;
-    border-radius: 8px;
-    background: var(--sh-alert-bg);
-  }
-  .out.notice .msg {
     flex-direction: column;
     align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
   }
-  .out.notice p {
+  .notice p {
     font-size: 14px;
     line-height: 1.4;
     color: var(--sh-text);
+  }
+  .fail {
+    display: flex;
+    align-items: baseline;
+    gap: 8px 12px;
+    padding: 10px 16px 0;
+    color: var(--sh-muted);
+    font-size: 0.9rem;
+  }
+  .fail p {
+    flex: 1;
   }
   .amber {
     margin-top: 6px;
@@ -367,7 +365,7 @@
     text-underline-offset: 3px;
     color: var(--sh-heading);
   }
-  .out :global(button.inline:hover:not(:disabled)) {
+  button.inline:hover:not(:disabled) {
     text-decoration-thickness: 2px;
   }
 </style>
