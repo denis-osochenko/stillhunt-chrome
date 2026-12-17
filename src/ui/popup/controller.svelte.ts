@@ -6,15 +6,26 @@ import { findRow, type NewRow } from "../../tracker/rows";
 import { canWrite } from "../access";
 import { currentLabel } from "../../tracker/status";
 import { describeError } from "../errors";
+import { statusColor } from "./status-color";
 import { formatDate } from "./date";
 import type { PopupServices } from "./services";
 
-export type View = "loading" | "setup" | "signin" | "readonly" | "form";
+export type View =
+  "loading" | "setup" | "signin" | "readonly" | "form" | "added";
 export type StatusKind =
   "idle" | "duplicate" | "adding" | "added" | "queued" | "failed";
 export interface PopupStatus {
   kind: StatusKind;
   text: string;
+}
+/** The row just written, for the confirmation view. */
+export interface AddedRow {
+  company: string;
+  title: string;
+  status: string;
+  color: string | null;
+  /** Host of the link, "" without one. */
+  host: string;
 }
 export type Field =
   "company" | "title" | "link" | "status" | "salary" | "notes";
@@ -22,6 +33,17 @@ export type Field =
 const DRAFT_DELAY_MS = 200;
 const QUEUED_TEXT =
   "Saved here. It will be added when the tracker is reachable.";
+
+const hostOf = (link: string): string => {
+  for (const u of [link, `https://${link}`]) {
+    try {
+      return new URL(u).hostname.replace(/^www\./, "");
+    } catch {
+      // Not an address; try it with a scheme.
+    }
+  }
+  return "";
+};
 
 const pageUrl = (url: string | undefined): string =>
   url !== undefined && /^https?:\/\//i.test(url) ? url : "";
@@ -34,6 +56,8 @@ export function createPopup(services: PopupServices) {
   let tab: { id: number; url: string } | null = null;
   let adding = $state(false);
   let result = $state<PopupStatus | null>(null);
+  let written = $state<AddedRow | null>(null);
+  let notesOpen = $state(false);
   let linkEdited = false;
   // Edits not yet in the stored draft; a finished or cleared form is never written back.
   let dirty = false;
@@ -51,13 +75,15 @@ export function createPopup(services: PopupServices) {
   const view = $derived<View>(
     !ready
       ? "loading"
-      : snapshot === null || snapshot.backend === null
-        ? "setup"
-        : snapshot.error?.code === "AuthExpired"
-          ? "signin"
-          : !canWrite(snapshot)
-            ? "readonly"
-            : "form",
+      : written !== null
+        ? "added"
+        : snapshot === null || snapshot.backend === null
+          ? "setup"
+          : snapshot.error?.code === "AuthExpired"
+            ? "signin"
+            : !canWrite(snapshot)
+              ? "readonly"
+              : "form",
   );
 
   const labels = $derived((snapshot?.schema?.labels ?? []).map((l) => l.label));
@@ -123,6 +149,7 @@ export function createPopup(services: PopupServices) {
     form.link = pageUrl(tab?.url);
     form.status = defaultStatus();
     linkEdited = false;
+    notesOpen = false;
     dirty = false;
   }
 
@@ -150,6 +177,7 @@ export function createPopup(services: PopupServices) {
       form.status = labels.includes(draft.status) ? draft.status : "";
       form.salary = draft.salary;
       form.notes = draft.notes;
+      notesOpen = draft.notes !== "";
       linkEdited = draft.linkEdited;
       form.link = draft.linkEdited ? draft.link : tabLink;
     } else {
@@ -187,13 +215,24 @@ export function createPopup(services: PopupServices) {
     try {
       await dropDraft();
       const out = await rpc("tracker.insertRow", row);
+      const mark = () => {
+        written = {
+          company: row.company,
+          title: row.title,
+          status: row.status ?? "",
+          color: statusColor(snapshot?.schema?.labels ?? [], row.status ?? ""),
+          host: hostOf(row.link ?? ""),
+        };
+      };
       if (out.status === "done") {
+        mark();
         result = {
           kind: "added",
           text: `Added to ${snapshot?.source?.name ?? "the tracker"}.`,
         };
         reset();
       } else if (out.status === "queued") {
+        mark();
         result = { kind: "queued", text: QUEUED_TEXT };
         reset();
       } else if (out.error.code === "Duplicate") {
@@ -222,6 +261,13 @@ export function createPopup(services: PopupServices) {
     void dropDraft();
   }
 
+  /** Back to an empty form, Link from the current tab. */
+  function addAnother() {
+    written = null;
+    result = null;
+    reset();
+  }
+
   async function open(p: Promise<void>) {
     await p;
     services.close();
@@ -241,6 +287,20 @@ export function createPopup(services: PopupServices) {
     get canSubmit() {
       return canSubmit;
     },
+    /** The row just written; the confirmation view shows while it is set. */
+    get added() {
+      return written;
+    },
+    get notesOpen() {
+      return notesOpen;
+    },
+    openNotes: () => {
+      notesOpen = true;
+    },
+    /** Dot colour for a status label; null for none. */
+    statusColor: (label: string) =>
+      statusColor(snapshot?.schema?.labels ?? [], label),
+    addAnother,
     get sheetName() {
       return snapshot?.source?.name ?? "";
     },
