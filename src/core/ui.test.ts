@@ -188,3 +188,8 @@ it("dark colours are the specified values", () => {
   ]);
   expect(css).toMatch(/:focus-visible\s*{[^}]*outline:\s*2px/);
 });
+
+it("the error button is amber, not red", () => {
+  expect(css).toContain("--btn-error-fg: #8a5a12");
+  expect(css).not.toContain("#c0392b");
+});
