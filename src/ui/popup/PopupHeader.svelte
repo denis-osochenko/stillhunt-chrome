@@ -48,10 +48,12 @@
     onclick={() => onsettings()}
   >
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <circle cx="12" cy="12" r="3" />
+      <!-- A cog (eight teeth), not rays: it must not read as the sun of the theme toggle. -->
       <path
-        d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"
+        class="cog"
+        d="M18.64 9.78 L18.82 10.43 L21.09 10.56 L21.09 13.44 L18.82 13.57 L18.64 14.22 L18.26 15.12 L17.94 15.71 L19.44 17.41 L17.41 19.44 L15.71 17.94 L15.12 18.26 L14.22 18.64 L13.57 18.82 L13.44 21.09 L10.56 21.09 L10.43 18.82 L9.78 18.64 L8.88 18.26 L8.29 17.94 L6.59 19.44 L4.56 17.41 L6.06 15.71 L5.74 15.12 L5.36 14.22 L5.18 13.57 L2.91 13.44 L2.91 10.56 L5.18 10.43 L5.36 9.78 L5.74 8.88 L6.06 8.29 L4.56 6.59 L6.59 4.56 L8.29 6.06 L8.88 5.74 L9.78 5.36 L10.43 5.18 L10.56 2.91 L13.44 2.91 L13.57 5.18 L14.22 5.36 L15.12 5.74 L15.71 6.06 L17.41 4.56 L19.44 6.59 L17.94 8.29 L18.26 8.88 Z"
       />
+      <circle cx="12" cy="12" r="3" />
     </svg>
   </button>
 </header>
@@ -64,9 +66,11 @@
     padding: 14px 16px 12px;
     border-bottom: 1px solid var(--sh-line);
   }
+  /* As tall as the name and tracker lines beside it. */
   header :global(.sh-mark) {
-    width: 22px;
-    height: 22px;
+    flex: none;
+    width: 36px;
+    height: 36px;
   }
   .names {
     display: flex;
@@ -90,6 +94,9 @@
   }
   .name {
     color: var(--sh-text);
+  }
+  .cog {
+    stroke-linejoin: round;
   }
   header :global(.pp-icon + .pp-icon) {
     margin-left: -6px;

@@ -268,6 +268,18 @@ describe("Popup", () => {
     expect(s.openOptions).toHaveBeenCalledWith(false);
   });
 
+  it("draws Settings as a cog, unlike the sun of the theme toggle", async () => {
+    vi.mocked(currentScheme).mockReturnValue("dark");
+    mountPopup();
+    await screen.findByLabelText(/^Company/);
+    const settings = screen.getByRole("button", { name: "Settings" });
+    const theme = screen.getByRole("button", { name: "Use light theme" });
+    expect(settings.querySelector("path.cog")).not.toBeNull();
+    expect(settings.querySelector("svg")?.innerHTML).not.toBe(
+      theme.querySelector("svg")?.innerHTML,
+    );
+  });
+
   it("flushes the draft on pagehide", async () => {
     const s = mountPopup();
     const company = await screen.findByLabelText(/^Company/);

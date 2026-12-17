@@ -220,6 +220,13 @@
     padding: 4px 0 6px;
     font-size: 15px;
   }
+  /* Underline fields: focus thickens the underline in the heading colour, no box. */
+  input.co:focus-visible,
+  input.ti:focus-visible {
+    box-shadow: none;
+    border-bottom: 2px solid var(--sh-heading);
+    padding-bottom: 5px;
+  }
   input.co {
     border-bottom-width: 1.5px;
     color: var(--sh-heading);
@@ -244,6 +251,14 @@
     stroke: var(--sh-muted);
     stroke-width: 2;
     stroke-linecap: round;
+  }
+  /* The Link box carries the focus of the input inside it. */
+  .box:focus-within {
+    border-color: var(--sh-heading);
+    box-shadow: 0 0 0 3px rgb(232 176 75 / 35%);
+  }
+  input.li:focus-visible {
+    box-shadow: none;
   }
   input.li {
     flex: 1;

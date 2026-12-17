@@ -110,7 +110,7 @@ Roles used by the options page, onboarding and the Picker page. Every text color
 - Secondary text is for captions, field labels and hints such as examples. Values and choices the user reads or edits use body text.
 - One primary (filled) button per view; every other button is outlined.
 - Errors use the in-progress amber, darkened for contrast, never red: the brand doesn't alarm.
-- Keyboard focus: a `brand-dawn` ring with a thin heading-colored inner ring, so it reaches 3:1 on both themes.
+- Keyboard focus: buttons, links and radios get a `brand-dawn` ring with a thin heading-colored inner ring, so it reaches 3:1 on both themes. Text fields show focus on their own border instead: it turns heading-colored with a soft dawn halo, and an underline-only field gets a thicker heading-colored underline.
 - Sections are separated by space and a hairline, not boxed in cards.
 
 ### Motion

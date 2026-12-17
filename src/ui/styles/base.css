@@ -150,6 +150,16 @@ input[type="radio"] {
   box-shadow: 0 0 0 2px var(--sh-heading);
 }
 
+/* Text fields show focus on their own border (heading colour, 3:1 on both themes) with a soft
+   dawn halo; the ring above stays for buttons, links and radios. */
+input:not([type="radio"]):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--sh-heading);
+  box-shadow: 0 0 0 3px rgb(232 176 75 / 35%);
+}
+
 /* Headings focused by script so screen readers announce them; not a keyboard stop, so no ring. */
 [tabindex="-1"]:focus-visible {
   outline: none;
