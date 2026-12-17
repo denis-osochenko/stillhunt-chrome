@@ -20,7 +20,7 @@ test("the page cannot see the tracker", async ({ linkedin }) => {
   expect(text).not.toMatch(/Viewed on LinkedIn|In tracker|Company in tracker/);
 });
 
-test("flag-only badges are a neutral chip without a dot", async ({
+test("flag-only badges are a quiet chip: no fill, no dot", async ({
   linkedin,
 }) => {
   await expect(linkedin.reasons.first()).toBeAttached();
@@ -32,7 +32,7 @@ test("flag-only badges are a neutral chip without a dot", async ({
     expect(c.details).toBe("");
     expect(c.sentence).toBe(c.status);
     expect(c.partsHidden).toBe(true);
-    expect(c.statusBackground).toBe("rgb(236, 234, 228)"); // neutral light fallback
+    expect(c.statusBackground).toBe("rgba(0, 0, 0, 0)"); // outline only, no fill
   }
 });
 
