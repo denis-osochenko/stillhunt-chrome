@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { contrast } from "../../test/helpers/contrast";
 import { must } from "../../test/helpers/must";
 import type { Badge } from "./classify";
@@ -362,6 +362,15 @@ describe("one line: clipped text fades and the full text is the tooltip", () => 
   beforeEach(() => {
     for (const o of observers) o.seen.clear();
   });
+  afterEach(() => {
+    for (const p of document.querySelectorAll(".sh-reason")) p.remove();
+  });
+  /** On the page, as in real use: a detached chip is unobserved instead of refitted. */
+  const attached = () => {
+    const p = createPill(document);
+    document.body.append(p);
+    return p;
+  };
   /** happy-dom has no layout: say how wide a part's text is and how much room it has. */
   const size = (el: Element, scroll: number, client: number) => {
     Object.defineProperty(el, "scrollWidth", {
@@ -385,7 +394,7 @@ describe("one line: clipped text fades and the full text is the tooltip", () => 
   };
 
   it("wraps both parts in one aria-hidden face; the sentence stays outside it", () => {
-    const pill = createPill(document);
+    const pill = attached();
     setPill(pill, chip("strong", "In tracker: Applied", tracked), false);
     const f = face(pill);
     expect(f.getAttribute("aria-hidden")).toBe("true");
@@ -395,7 +404,7 @@ describe("one line: clipped text fades and the full text is the tooltip", () => 
   });
 
   it("a clipped details part is marked and the face gets the joined text as title", () => {
-    const pill = createPill(document);
+    const pill = attached();
     setPill(pill, chip("strong", "r", tracked), false);
     const details = must(chipOf(pill).querySelector(".details"));
     size(details, 200, 80);
@@ -410,7 +419,7 @@ describe("one line: clipped text fades and the full text is the tooltip", () => 
   });
 
   it("a part that fits gets neither marker nor title", () => {
-    const pill = createPill(document);
+    const pill = attached();
     setPill(pill, chip("strong", "r", tracked), false);
     size(must(chipOf(pill).querySelector(".details")), 80, 80);
     resize();
@@ -419,7 +428,7 @@ describe("one line: clipped text fades and the full text is the tooltip", () => 
   });
 
   it("a linkedin chip clips its status part", () => {
-    const pill = createPill(document);
+    const pill = attached();
     setPill(pill, chip("strong", "Viewed on LinkedIn", linkedin), false);
     const status = must(chipOf(pill).querySelector(".status"));
     size(status, 150, 90);
@@ -429,7 +438,7 @@ describe("one line: clipped text fades and the full text is the tooltip", () => 
   });
 
   it("a size change that makes it fit removes both; a later squeeze brings them back", () => {
-    const pill = createPill(document);
+    const pill = attached();
     setPill(pill, chip("strong", "r", tracked), false);
     const details = must(chipOf(pill).querySelector(".details"));
     size(details, 200, 80);
@@ -444,7 +453,7 @@ describe("one line: clipped text fades and the full text is the tooltip", () => 
   });
 
   it("re-setting the same content refits without rebuilding", () => {
-    const pill = createPill(document);
+    const pill = attached();
     setPill(pill, chip("strong", "r", tracked), false);
     const f = face(pill);
     size(must(chipOf(pill).querySelector(".details")), 200, 80);
@@ -465,6 +474,17 @@ describe("one line: clipped text fades and the full text is the tooltip", () => 
     expect(observers[0]?.seen.has(chipOf(a))).toBe(false);
     expect(observers[0]?.seen.has(chipOf(b))).toBe(true);
     expect(a.isConnected).toBe(false);
+  });
+
+  it("a chip the page removed is no longer watched (no leak of detached chips)", () => {
+    const a = createPill(document);
+    setPill(a, chip("strong", "r", tracked), false);
+    document.body.append(a);
+    const o = must(observers[0]);
+    expect(o.seen.has(chipOf(a))).toBe(true);
+    a.remove(); // LinkedIn drops the card; removePill never runs
+    o.cb([{ target: chipOf(a) }]);
+    expect(o.seen.has(chipOf(a))).toBe(false);
   });
 
   it("works without ResizeObserver", () => {

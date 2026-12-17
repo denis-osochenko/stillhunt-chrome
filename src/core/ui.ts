@@ -108,9 +108,14 @@ function watch(chip: HTMLElement): void {
   if (!RO) return;
   let observer = observers.get(doc);
   if (!observer) {
-    observer = new RO((entries) => {
-      for (const e of entries) fit(e.target);
+    // A chip the page took away (LinkedIn drops cards as you scroll) reports once more, detached:
+    // stop watching it then, or the observer would keep every removed chip alive.
+    const o = new RO((entries) => {
+      for (const e of entries)
+        if (e.target.isConnected) fit(e.target);
+        else o.unobserve(e.target);
     });
+    observer = o;
     observers.set(doc, observer);
   }
   observer.observe(chip);
