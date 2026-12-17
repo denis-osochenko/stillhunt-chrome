@@ -199,6 +199,50 @@ describe("Popup", () => {
     );
   });
 
+  it("no Try again once the view turns read-only", async () => {
+    let push: (s: TrackerSnapshot) => void = () => {};
+    const rpc = vi.fn(async () => {
+      push(snap({ readOnly: true }));
+      return {
+        status: "failed",
+        error: { code: "ReadOnly", message: "This spreadsheet is view-only." },
+      };
+    });
+    mountPopup(snap(), {
+      rpc: rpc as never,
+      snapshots: {
+        read: async () => snap(),
+        subscribe: (cb) => {
+          push = cb;
+          return () => {};
+        },
+      },
+    });
+    const company = await screen.findByLabelText(/^Company/);
+    await fireEvent.input(company, { target: { value: "Acme" } });
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Add to tracker" }),
+    );
+    await screen.findByText(/view-only, so jobs can't be added/);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("Clear is disabled while an add is running", async () => {
+    let finish: (v: unknown) => void = () => {};
+    const rpc = vi.fn(() => new Promise((r) => (finish = r)));
+    mountPopup(snap(), { rpc: rpc as never });
+    const company = await screen.findByLabelText(/^Company/);
+    await fireEvent.input(company, { target: { value: "Acme" } });
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Add to tracker" }),
+    );
+    const clear = (await screen.findByRole("button", {
+      name: "Clear",
+    })) as HTMLButtonElement;
+    expect(clear.disabled).toBe(true);
+    finish({ status: "done", result: null });
+  });
+
   it("Settings link opens the settings page", async () => {
     const s = mountPopup();
     await screen.findByLabelText(/^Company/);

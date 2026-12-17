@@ -126,7 +126,11 @@
         <button type="submit" class="primary" disabled={!ctl.canSubmit}
           >{ctl.status.kind === "adding" ? "Adding…" : "Add to tracker"}</button
         >
-        <button type="button" onclick={() => ctl.clear()}>Clear</button>
+        <button
+          type="button"
+          disabled={ctl.status.kind === "adding"}
+          onclick={() => ctl.clear()}>Clear</button
+        >
       </div>
     </form>
   {/if}
@@ -138,7 +142,7 @@
       <button type="button" class="link" onclick={() => void ctl.openSheet()}
         >Open sheet</button
       >
-    {:else if ctl.status.kind === "failed"}
+    {:else if ctl.status.kind === "failed" && ctl.view === "form"}
       <button type="button" class="link" onclick={() => void ctl.submit()}
         >Try again</button
       >
