@@ -36,7 +36,13 @@ button.danger:hover:not(:disabled) {
 }
 
 button.primary:disabled,
-button.quiet:disabled,
+/* A quiet button has no box, so disabled it stays boxless: only its text dims. */
+button.quiet:disabled {
+  background: transparent;
+  border-color: transparent;
+  color: var(--sh-disabled-text);
+}
+
 button.danger:disabled {
   background: var(--sh-disabled-bg);
   border-color: var(--sh-disabled-bg);

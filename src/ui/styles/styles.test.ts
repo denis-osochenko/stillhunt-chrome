@@ -34,3 +34,23 @@ describe("status colours", () => {
     ]);
   });
 });
+
+describe("disabled quiet button", () => {
+  const css = readFileSync("src/ui/styles/components.css", "utf8").replace(
+    /\/\*[\s\S]*?\*\//g,
+    "",
+  );
+  const rule = (sel: string) =>
+    [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+      .filter((m) => m[1]?.split(",").some((s) => s.trim() === sel))
+      .map((m) => m[2] ?? "")
+      .join("\n");
+
+  it("stays transparent with no box, only its text dims", () => {
+    const r = rule("button.quiet:disabled");
+    expect(r).toMatch(/background:\s*transparent/);
+    expect(r).toMatch(/border-color:\s*transparent/);
+    expect(r).toMatch(/color:\s*var\(--sh-disabled-text\)/);
+    expect(r).not.toMatch(/var\(--sh-disabled-bg\)/);
+  });
+});
