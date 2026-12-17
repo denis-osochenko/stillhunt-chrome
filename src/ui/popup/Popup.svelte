@@ -33,7 +33,7 @@
 
 <div role="status" class="sr-only">{announce}</div>
 
-<main class:tall={ctl.view === "form" || ctl.view === "added"}>
+<main>
   <PopupHeader
     tracker={showTracker ? ctl.sheetName : ""}
     onsettings={() => void ctl.openSettings()}
@@ -77,20 +77,22 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
+  /* Chrome sizes the popup to its content up to 600px; past that the form body scrolls above its footer. */
   main {
-    width: 360px;
-    box-sizing: border-box;
     display: flex;
     flex-direction: column;
+    max-height: 600px;
   }
-  main.tall {
-    height: 520px;
+  /* Bar and footer keep their size; only the form body gives way. */
+  main > :global(header),
+  main :global(.pp-footer) {
+    flex: none;
   }
   .body {
-    padding: 16px;
+    padding: var(--sh-space-5) var(--sh-space-4) var(--sh-space-4);
   }
   .body p {
-    margin: 0 0 12px;
+    margin: 0 0 var(--sh-space-3);
   }
   .body p.out:empty {
     margin: 0;

@@ -6,74 +6,33 @@
   width: 360px;
 }
 
-/* Shared by the popup's components: footer bar, buttons, dots. */
+/* The bar at the foot of the form and of the confirmation: quiet action left, main action right. */
 .pp-footer {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 16px 14px;
+  justify-content: space-between;
+  padding: var(--sh-space-3) var(--sh-space-4);
   border-top: 1px solid var(--sh-line);
+  background: var(--sh-surface);
 }
 
 .pp-footer button + button {
-  margin-left: auto;
+  margin-left: 0;
 }
 
-button.pp-icon {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
-  padding: 0;
-  margin: 0;
-  border: 0;
-  border-radius: 8px;
-  color: var(--sh-muted);
+/* The quiet action's text lines up with the content above it. */
+.pp-footer .quiet {
+  margin-left: calc(var(--sh-space-3) * -1);
+  padding: 0 var(--sh-space-3);
 }
 
-button.pp-icon:hover:not(:disabled) {
-  color: var(--sh-heading);
-  background: var(--sh-chip);
+.pp-footer .primary {
+  min-height: var(--sh-control-lg);
+  padding: 0 var(--sh-space-5);
+  font-size: var(--sh-text-md);
 }
 
-.pp-icon svg {
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-/* Quiet text button: Clear, Add another, Add a note, inline links. */
-button.pp-quiet {
-  border: 0;
-  padding: 10px 4px;
-  min-height: 0;
-  font-size: 0.8125rem;
-  font-weight: 400;
-  color: var(--sh-muted);
-}
-
-button.pp-quiet:hover:not(:disabled) {
-  border: 0;
-  background: none;
-  color: var(--sh-heading);
-}
-
-button.pp-footer-main {
-  min-height: 40px;
-  padding: 0 18px;
-  border-radius: 8px;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.pp-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+/* The bar's action slot shares its class name with the button-row class of components.css, which adds a top margin. */
+.bar .actions {
+  margin-top: 0;
 }

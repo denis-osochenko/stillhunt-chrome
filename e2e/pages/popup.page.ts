@@ -37,6 +37,15 @@ export class PopupPage extends ExtensionPage {
   get settingsButton(): Locator {
     return this.page.getByRole("button", { name: "Settings" });
   }
+  /** The notice shown when Company and Title match a tracker row. */
+  get duplicateNotice(): Locator {
+    return this.page.locator(".sh-notice", {
+      hasText: "Already in your tracker",
+    });
+  }
+  get openRowButton(): Locator {
+    return this.page.getByRole("button", { name: "Open row in sheet" });
+  }
   /** The confirmation view's heading after a queued add. */
   get queuedConfirmation(): Locator {
     return this.page.getByRole("heading", {

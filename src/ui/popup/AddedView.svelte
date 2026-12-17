@@ -1,6 +1,7 @@
 <!-- add-page HLD §5: the confirmation after an add (done or queued), with the row just written. -->
 <script lang="ts">
   import { onMount } from "svelte";
+  import StatusPill from "../kit/StatusPill.svelte";
   import type { createPopup } from "./controller.svelte";
 
   let { ctl }: { ctl: ReturnType<typeof createPopup> } = $props();
@@ -27,14 +28,11 @@
       {#if row.status !== "" || row.host !== ""}
         <span class="meta">
           {#if row.status !== ""}
-            {#if row.color}
-              <span
-                class="pp-dot"
-                style:background-color={row.color}
-                aria-hidden="true"
-              ></span>
+            {#if row.tone}
+              <StatusPill label={row.status} tone={row.tone} />
+            {:else}
+              <span>{row.status}</span>
             {/if}
-            <span class="st">{row.status}</span>
           {/if}
           {#if row.host !== ""}<span>on {row.host}</span>{/if}
         </span>
@@ -47,14 +45,12 @@
   </div>
 
   <footer class="pp-footer">
-    <button type="button" class="pp-quiet" onclick={() => ctl.addAnother()}
+    <button type="button" class="quiet" onclick={() => ctl.addAnother()}
       >Add another</button
     >
     {#if ctl.sheetName !== ""}
-      <button
-        type="button"
-        class="pp-footer-main"
-        onclick={() => void ctl.openSheet()}>Open sheet</button
+      <button type="button" class="primary" onclick={() => void ctl.openSheet()}
+        >Open sheet</button
       >
     {/if}
   </footer>
@@ -65,19 +61,18 @@
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 20px;
-    padding: 28px 16px 16px;
+    gap: var(--sh-space-5);
+    padding: var(--sh-space-5) var(--sh-space-4) var(--sh-space-4);
     overflow: auto;
   }
   .done {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--sh-space-3);
   }
   .done h2 {
     margin: 0;
-    font-size: 16px;
-    font-weight: 600;
+    font-size: var(--sh-text-md);
     color: var(--sh-text);
   }
   .ring {
@@ -101,39 +96,34 @@
   .written {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 16px 0;
+    gap: var(--sh-space-1);
+    padding: var(--sh-space-4) 0;
     border-top: 1px solid var(--sh-line);
     border-bottom: 1px solid var(--sh-line);
     min-width: 0;
   }
   .co {
-    font-size: 22px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    font-size: var(--sh-text-lg);
+    font-weight: var(--sh-weight-bold);
     color: var(--sh-heading);
     overflow-wrap: anywhere;
   }
   .ti {
-    font-size: 15px;
     color: var(--sh-text);
     overflow-wrap: anywhere;
   }
   .meta {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-top: 6px;
-    font-size: 13px;
+    flex-wrap: wrap;
+    gap: var(--sh-space-3);
+    margin-top: var(--sh-space-2);
+    font-size: var(--sh-text-xs);
     color: var(--sh-muted);
-  }
-  .st {
-    color: var(--sh-text);
   }
   .hint {
     margin: 0;
-    font-size: 13px;
-    line-height: 1.45;
+    font-size: var(--sh-text-xs);
     color: var(--sh-muted);
   }
 </style>

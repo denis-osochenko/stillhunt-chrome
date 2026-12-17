@@ -40,20 +40,23 @@ describe("keyboard focus", () => {
     );
   });
 
-  it("thickens the popup's underline fields and frames the Link box", () => {
-    const underline = rule(form, "input.co:focus-visible,");
-    expect(underline).toContain("box-shadow: none");
-    expect(underline).toContain("border-bottom: 2px solid var(--sh-heading)");
-    expect(rule(form, ".box:focus-within {")).toContain(
-      "border-color: var(--sh-heading)",
-    );
+  it("frames the popup's Link box with the field focus border and halo", () => {
+    const box = rule(form, ".box:focus-within {");
+    expect(box).toContain("border-color: var(--sh-focus)");
+    expect(box).toContain("box-shadow: 0 0 0 3px var(--sh-focus-halo)");
+  });
+
+  it("boxes every popup field: no underline fields", () => {
+    expect(form).not.toContain("border-bottom");
   });
 });
 
 describe("popup header", () => {
-  it("draws the mark as tall as the two lines beside it", () => {
-    const mark = rule(header, "header :global(.sh-mark) {");
-    expect(mark).toContain("width: 36px");
-    expect(mark).toContain("height: 36px");
+  it("builds on the brand bar with 40px icon buttons in the bar icon colour", () => {
+    expect(header).toContain("<BrandBar");
+    expect(header).toContain('size="popup"');
+    const icon = rule(header, "button.icon {");
+    expect(icon).toContain("width: var(--sh-control)");
+    expect(icon).toContain("color: var(--sh-bar-icon)");
   });
 });

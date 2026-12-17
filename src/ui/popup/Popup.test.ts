@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import {
   cleanup,
   fireEvent,
@@ -10,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TrackerSnapshot } from "../../service/snapshot";
 import { PRODUCT_NAME } from "../../config";
 import { currentScheme, setScheme } from "../color-scheme";
+import { findStyleViolations } from "../../../tools/style-rules";
 import Popup from "./Popup.svelte";
 import type { PopupServices } from "./services";
 
@@ -118,7 +120,7 @@ describe("Popup", () => {
     const company = await screen.findByLabelText(/^Company/);
     for (const l of ["Title", "Link", "Status", "Salary"])
       expect(screen.getByLabelText(l)).toBeTruthy();
-    expect(inMain().getByText("(required)")).toBeTruthy();
+    expect(inMain().getByText("Required")).toBeTruthy();
     expect(document.activeElement).toBe(company);
     expect((screen.getByLabelText("Link") as HTMLInputElement).value).toBe(
       "https://x.test/j",
@@ -168,9 +170,8 @@ describe("Popup", () => {
     );
     const company = await screen.findByLabelText(/^Company/);
     await fireEvent.input(company, { target: { value: "Acme" } });
-    expect(
-      inMain().getByText("Already in tracker: Applied · added 30 Oct"),
-    ).toBeTruthy();
+    expect(inMain().getByText("Already in your tracker")).toBeTruthy();
+    expect(inMain().getByText("added 30 Oct")).toBeTruthy();
     expect(
       (
         screen.getByRole("button", {
@@ -178,7 +179,9 @@ describe("Popup", () => {
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true);
-    await fireEvent.click(screen.getByRole("button", { name: "Open sheet" }));
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Open row in sheet" }),
+    );
     expect(s.openSheet).toHaveBeenCalledWith("sheet1");
   });
 
@@ -341,10 +344,11 @@ describe("Popup header", () => {
   it("shows the product name and the tracker line", async () => {
     mountPopup();
     await screen.findByLabelText(/^Company/);
-    expect(screen.getByRole("heading", { name: PRODUCT_NAME })).toBeTruthy();
+    expect(inMain().getByText(PRODUCT_NAME)).toBeTruthy();
     expect(inMain().getByText("My tracker").parentElement?.textContent).toBe(
       "Adding to My tracker",
     );
+    expect(inMain().getByText("My tracker").tagName).toBe("STRONG");
   });
 
   it("shows the tracker line only in the form and added views", async () => {
@@ -406,15 +410,15 @@ describe("Popup form layout", () => {
     )) as HTMLSelectElement;
     const dot = () =>
       document.querySelector<HTMLElement>('[data-testid="status-dot"]');
-    expect(dot()?.style.backgroundColor.toLowerCase()).toBe("#5e7d6e");
-    for (const [label, hex] of [
-      ["Tech interview", "#b7791f"],
-      ["Offer", "#2f855a"],
-      ["Rejected", "#718096"],
-      ["Applied", "#5e7d6e"],
+    expect(dot()?.classList.contains("quiet")).toBe(true);
+    for (const [label, tone] of [
+      ["Tech interview", "progress"],
+      ["Offer", "offer"],
+      ["Rejected", "closed"],
+      ["Applied", "quiet"],
     ] as const) {
       await fireEvent.change(select, { target: { value: label } });
-      expect(dot()?.style.backgroundColor.toLowerCase()).toBe(hex);
+      expect(dot()?.classList.contains(tone)).toBe(true);
     }
     await fireEvent.change(select, { target: { value: "" } });
     expect(dot()).toBeNull();
@@ -453,13 +457,19 @@ describe("Popup form layout", () => {
     expect(notes.value).toBe("call back");
   });
 
-  it("a duplicate shows an amber notice under Title; one live region announces message and hint", async () => {
+  it("a duplicate shows a notice under Title with the row's status; one live region announces message and hint", async () => {
     const s = mountPopup(tracked());
     const company = await screen.findByLabelText(/^Company/);
     await fireEvent.input(company, { target: { value: "Acme" } });
-    const notice = document.querySelector(".notice") as HTMLElement;
+    const notice = document.querySelector(".sh-notice") as HTMLElement;
+    expect(within(notice).getByText("Already in your tracker")).toBeTruthy();
+    expect(notice.querySelector(".sh-pill")?.textContent).toBe("Applied");
+    expect(notice.querySelector(".sh-pill")?.className).toContain(
+      "sh-tone-quiet",
+    );
+    expect(within(notice).getByText("added 30 Oct")).toBeTruthy();
     expect(notice.textContent).toContain(
-      "Already in tracker: Applied · added 30 Oct",
+      "To add a different role at Acme, change the title. To update this one, edit its row.",
     );
     expect(notice.closest("[role=status]")).toBeNull();
     expect(document.querySelectorAll("[role=status]")).toHaveLength(1);
@@ -470,13 +480,8 @@ describe("Popup form layout", () => {
     expect(
       title.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(
-      inMain().getByText(
-        "Change the company or title to add a different role. To update this one, edit its row in the sheet.",
-      ),
-    ).toBeTruthy();
     await fireEvent.click(
-      within(notice).getByRole("button", { name: "Open sheet" }),
+      within(notice).getByRole("button", { name: "Open row in sheet" }),
     );
     expect(s.openSheet).toHaveBeenCalledWith("sheet1");
     expect(
@@ -649,5 +654,18 @@ describe("Popup accessibility and edge cases", () => {
       ),
     ).toBeTruthy();
     expect(screen.queryByLabelText(/^Company/)).toBeNull();
+  });
+});
+
+describe("Popup styles", () => {
+  it.each([
+    "Popup.svelte",
+    "PopupHeader.svelte",
+    "PopupForm.svelte",
+    "AddedView.svelte",
+    "popup.css",
+  ])("%s follows the design-system style rules", (file) => {
+    const path = `src/ui/popup/${file}`;
+    expect(findStyleViolations(path, readFileSync(path, "utf8"))).toEqual([]);
   });
 });
