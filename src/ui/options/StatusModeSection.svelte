@@ -123,7 +123,9 @@
   <p role="alert">{warning}</p>
   {#if confirming && writable}
     <div class="actions">
-      <button class="primary" onclick={confirm}>Switch to single</button>
+      <button class="primary" onclick={confirm}
+        >Switch to one status per job</button
+      >
       <button onclick={cancel}>Cancel</button>
     </div>
   {/if}

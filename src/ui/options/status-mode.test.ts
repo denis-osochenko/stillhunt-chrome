@@ -59,11 +59,11 @@ describe("StatusModeSection", () => {
     });
     fireEvent.click(screen.getByLabelText(/Replace/));
     expect(
-      screen.queryByRole("button", { name: /Switch to single/ }),
+      screen.queryByRole("button", { name: /Switch to one status per job/ }),
     ).not.toBeNull();
     fireEvent.click(screen.getByLabelText(/Keep history/));
     expect(
-      screen.queryByRole("button", { name: /Switch to single/ }),
+      screen.queryByRole("button", { name: /Switch to one status per job/ }),
     ).toBeNull();
     expect(screen.queryByText(/has a status history/)).toBeNull();
     expect(rpc).not.toHaveBeenCalled();
@@ -72,7 +72,7 @@ describe("StatusModeSection", () => {
     ).toBe(true);
     fireEvent.click(screen.getByLabelText(/Replace/));
     expect(
-      screen.getByRole("button", { name: /Switch to single/ }),
+      screen.getByRole("button", { name: /Switch to one status per job/ }),
     ).not.toBeNull();
   });
 });

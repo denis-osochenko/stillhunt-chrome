@@ -84,7 +84,7 @@ describe("StatusModeSection", () => {
       ),
     ).toBeTruthy();
     expect(rpc).not.toHaveBeenCalled();
-    await click(/Switch to single/);
+    await click(/Switch to one status per job/);
     expect(rpc).toHaveBeenCalledWith("tracker.setStatusMode", {
       mode: "single",
     });
