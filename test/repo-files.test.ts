@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { TERMS_NOTE } from "./helpers/terms-note";
+import { STORE_URL } from "./helpers/store-url";
 import { SITE_URL } from "../src/config";
 
 const root = path.resolve(__dirname, "..");
@@ -33,6 +34,12 @@ describe("repository licence and community files", () => {
     expect(
       fs.existsSync(path.join(root, ".github/PULL_REQUEST_TEMPLATE.md")),
     ).toBe(true);
+  });
+
+  it("README's install step links the published store listing", () => {
+    const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+    expect(readme).toContain(`(${STORE_URL})`);
+    expect(readme).not.toMatch(/EXTENSION_ID|placeholder/i);
   });
 
   it("README links the privacy policy and carries the not-affiliated line", () => {

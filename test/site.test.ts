@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { TERMS_NOTE } from "./helpers/terms-note";
+import { STORE_URL } from "./helpers/store-url";
 
 const root = path.resolve(__dirname, "..");
 
@@ -78,6 +79,12 @@ describe("site pages", () => {
     expect(intro).toMatch(/google sheet/i);
     expect(intro).toMatch(/only site supported so far/i);
     expect(html).not.toMatch(/<title>[^<]*for LinkedIn/i);
+  });
+
+  it("the homepage store button links to the published listing", () => {
+    expect(read("index.html").replace(/\s+/g, " ")).toContain(
+      `<a id="store-link" href="${STORE_URL}"`,
+    );
   });
 
   it("the homepage carries the terms note", () => {
