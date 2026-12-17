@@ -687,3 +687,17 @@ describe("Popup styles", () => {
     expect(findStyleViolations(path, readFileSync(path, "utf8"))).toEqual([]);
   });
 });
+
+describe("footer quiet action (Clear, Add one more)", () => {
+  const css = readFileSync("src/ui/popup/popup.css", "utf8");
+  const rule = /\.pp-footer \.quiet\s*{([^}]*)}/.exec(css)?.[1] ?? "";
+
+  it("sits inside the footer padding, so its hover box lines up with the fields", () => {
+    expect(rule).not.toMatch(/margin-left:\s*calc\(.*-1\)/);
+    expect(rule).not.toMatch(/margin-left:\s*-/);
+  });
+
+  it("is as tall as the main action beside it", () => {
+    expect(rule).toMatch(/min-height:\s*var\(--sh-control-lg\)/);
+  });
+});
