@@ -17,6 +17,11 @@ const PERCENT = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)%$/;
 const SPACE_VAR = /^var\(\s*--sh-space-[\w-]+\s*\)$/;
 const RADIUS_VAR = /^var\(\s*--sh-radius[\w-]*\s*\)$/;
 const UNIT = /\d(?:px|rem|em|%|pt|vh|vw|vmin|vmax|ch|ex|cm|mm|in|pc|q)\b/i;
+const FONT_LEN = /\d(?:px|rem|em|pt)\b|\d%/i;
+const STYLE_ATTR = /style\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+const STYLE_DIRECTIVE = /style:([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+const SVG_COLOUR_ATTR =
+  /\b(fill|stroke|stop-color|flood-color|lighting-color)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 
 const SPACING_PROPS = new Set([
   "padding",
@@ -75,11 +80,26 @@ export function findStyleViolations(
       const start = (m.index ?? 0) + m[0].indexOf(">") + 1;
       scanRegion(m[1] ?? "", start, ctx);
     }
-    for (const m of clean.matchAll(/style\s*=\s*"([^"]*)"/g)) {
-      const value = m[1] ?? "";
+    const markup = maskBlocks(clean); // script/style bodies are not markup
+    for (const m of markup.matchAll(STYLE_ATTR)) {
+      const value = m[1] ?? m[2] ?? "";
       if (value.includes("{")) continue; // dynamic binding, not static
-      const start = (m.index ?? 0) + m[0].indexOf('"') + 1;
+      const start = (m.index ?? 0) + m[0].search(/["']/) + 1;
       scanRegion(value, start, ctx);
+    }
+    for (const m of markup.matchAll(STYLE_DIRECTIVE)) {
+      const value = m[2] ?? m[3] ?? "";
+      if (!m[1] || value.includes("{")) continue;
+      handleDecl(`${m[1]}: ${value}`, m.index ?? 0, ctx);
+    }
+    for (const m of markup.matchAll(SVG_COLOUR_ATTR)) {
+      const value = m[2] ?? m[3] ?? "";
+      if (!m[1] || value.includes("{") || !hasColour(value)) continue;
+      ctx.push(m.index ?? 0, {
+        line: ctx.lineAt(m.index ?? 0),
+        rule: "colour",
+        text: `${m[1]}="${value}"`,
+      });
     }
   }
   found.sort((a, b) => a.offset - b.offset);
@@ -171,8 +191,7 @@ function handleDecl(text: string, absStart: number, ctx: Ctx): void {
   const prop = trimmed.slice(0, colon).trim();
   const value = trimmed.slice(colon + 1).trim();
   if (!prop || prop.startsWith("--")) return; // custom properties
-  const rule = classify(prop, value);
-  if (rule)
+  for (const rule of classify(prop, value))
     ctx.push(absStart + lead, {
       line: startLine,
       rule,
@@ -180,25 +199,78 @@ function handleDecl(text: string, absStart: number, ctx: Ctx): void {
     });
 }
 
-function classify(prop: string, value: string): Rule | null {
-  if (hasColour(value)) return "colour";
-  if (prop === "font-size")
-    return /^var\(\s*--sh-text-[^)]*\)$/.test(value) || value === "inherit"
-      ? null
-      : "font-size";
-  if (prop === "font-weight")
-    return /^var\(\s*--sh-weight-[^)]*\)$/.test(value) || value === "inherit"
-      ? null
-      : "font-weight";
-  if (SPACING_PROPS.has(prop))
-    return splitParts(value).every(okSpacingPart) ? null : "spacing";
-  if (RADIUS_PROPS.has(prop))
-    return splitParts(value).every(okRadiusPart) ? null : "radius";
-  return null;
+function classify(prop: string, value: string): Rule[] {
+  const rules: Rule[] = [];
+  if (hasColour(value)) rules.push("colour");
+  if (prop === "font") {
+    const bare = stripVars(value); // literals outside var(...) only
+    if (FONT_LEN.test(bare)) rules.push("font-size");
+    if (hasBareWeight(bare)) rules.push("font-weight");
+    return rules;
+  }
+  if (prop === "font-size") {
+    if (!/^var\(\s*--sh-text-[^)]*\)$/.test(value) && value !== "inherit")
+      rules.push("font-size");
+    return rules;
+  }
+  if (prop === "font-weight") {
+    if (!/^var\(\s*--sh-weight-[^)]*\)$/.test(value) && value !== "inherit")
+      rules.push("font-weight");
+    return rules;
+  }
+  if (SPACING_PROPS.has(prop) && !splitParts(value).every(okSpacingPart))
+    rules.push("spacing");
+  if (RADIUS_PROPS.has(prop) && !splitParts(value).every(okRadiusPart))
+    rules.push("radius");
+  return rules;
 }
 
 function hasColour(value: string): boolean {
   return HEX.test(value) || COLOUR_FN.test(value) || NAMED_COLOUR.test(value);
+}
+
+/** Blanks var(...) regions (balanced) so their contents are not literals. */
+function stripVars(value: string): string {
+  let out = "";
+  let i = 0;
+  while (i < value.length) {
+    if (!value.startsWith("var(", i)) {
+      out += value.charAt(i);
+      i++;
+      continue;
+    }
+    let depth = 0;
+    let j = i;
+    for (; j < value.length; j++) {
+      if (value[j] === "(") depth++;
+      else if (value[j] === ")") {
+        depth--;
+        if (depth === 0) break;
+      }
+    }
+    out += " ".repeat(j - i + 1);
+    i = j + 1;
+  }
+  return out;
+}
+
+/** A bare numeric weight (100-900) or bold/bolder/lighter word. */
+function hasBareWeight(bare: string): boolean {
+  if (/\b(?:bold|bolder|lighter)\b/i.test(bare)) return true;
+  return splitParts(bare).some((part) => /^[1-9]\d{2}$/.test(part));
+}
+
+/** Blanks the bodies of <script> and <style> blocks, keeping offsets. */
+function maskBlocks(source: string): string {
+  return source.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, (m) => {
+    const open = m.indexOf(">") + 1;
+    const close = m.lastIndexOf("<");
+    return (
+      m.slice(0, open) +
+      m.slice(open, close).replace(/[^\n]/g, " ") +
+      m.slice(close)
+    );
+  });
 }
 
 /** Splits a value on whitespace outside parentheses (calc keeps together). */

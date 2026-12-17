@@ -112,6 +112,32 @@ describe("radius rule", () => {
   });
 });
 
+describe("font shorthand", () => {
+  it("flags lengths and bare weights outside var()", () => {
+    expect(
+      css("  font: 600 14px system-ui;")
+        .map((v) => v.rule)
+        .sort(),
+    ).toEqual(["font-size", "font-weight"]);
+    expect(
+      css("  font: bold 1rem serif;")
+        .map((v) => v.rule)
+        .sort(),
+    ).toEqual(["font-size", "font-weight"]);
+    expect(css("  font: 12pt/1.4 Georgia;")).toHaveLength(1);
+  });
+
+  it("accepts inherit, tokens and plain families", () => {
+    expect(
+      css(
+        "  font: inherit;\n" +
+          "  font: var(--sh-weight-bold) var(--sh-text-md)/1.5 var(--sh-font);\n" +
+          "  font: var(--sh-text-md) system-ui;",
+      ),
+    ).toEqual([]);
+  });
+});
+
 describe("source handling", () => {
   it("reports original line numbers inside svelte style blocks", () => {
     const src = [
@@ -177,5 +203,86 @@ describe("source handling", () => {
 
   it("returns nothing for other file types", () => {
     expect(findStyleViolations("a.ts", "color: #fff")).toEqual([]);
+  });
+});
+
+describe("single-quoted style attributes", () => {
+  it("scans style='...' like style=\"...\"", () => {
+    const src = "<div style='color: #fff; padding: 12px'></div>";
+    expect(findStyleViolations("card.svelte", src)).toEqual([
+      { line: 1, rule: "colour", text: "color: #fff" },
+      { line: 1, rule: "spacing", text: "padding: 12px" },
+    ]);
+  });
+
+  it("skips dynamic and tokenised single-quoted values", () => {
+    expect(
+      findStyleViolations("a.svelte", "<div style='color: {c}'></div>"),
+    ).toEqual([]);
+    expect(
+      findStyleViolations(
+        "a.svelte",
+        "<div style='color: var(--sh-fg)'></div>",
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("style directives", () => {
+  it("treats literal directive values as declarations", () => {
+    const src = [
+      "<div",
+      '  style:color="#fff"',
+      '  style:font-size="14px"',
+      "  style:padding='12px'",
+      "></div>",
+    ].join("\n");
+    expect(findStyleViolations("card.svelte", src)).toEqual([
+      { line: 2, rule: "colour", text: "color: #fff" },
+      { line: 3, rule: "font-size", text: "font-size: 14px" },
+      { line: 4, rule: "spacing", text: "padding: 12px" },
+    ]);
+  });
+
+  it("skips braced and valueless directives", () => {
+    expect(
+      findStyleViolations(
+        "a.svelte",
+        '<div style:color={c} style:padding="{p}" style:color></div>',
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("SVG presentation attributes", () => {
+  it("flags colour literals in markup", () => {
+    const src = [
+      "<svg>",
+      '  <linearGradient><stop stop-color="#fff" /></linearGradient>',
+      '  <circle fill="red" stroke="rgb(0, 0, 0)" />',
+      "</svg>",
+    ].join("\n");
+    expect(findStyleViolations("icon.svelte", src)).toEqual([
+      { line: 2, rule: "colour", text: 'stop-color="#fff"' },
+      { line: 3, rule: "colour", text: 'fill="red"' },
+      { line: 3, rule: "colour", text: 'stroke="rgb(0, 0, 0)"' },
+    ]);
+  });
+
+  it("accepts neutral values, tokens and braces", () => {
+    const src =
+      '<svg><path fill="none" stroke="currentColor" stop-color="transparent" ' +
+      'flood-color="inherit" lighting-color="var(--sh-fg)" fill={c} /></svg>';
+    expect(findStyleViolations("icon.svelte", src)).toEqual([]);
+  });
+
+  it("never scans script blocks", () => {
+    const src = [
+      "<script>",
+      '  const icon = \'<circle fill="#fff" stroke="red" />\';',
+      "</script>",
+      "<div></div>",
+    ].join("\n");
+    expect(findStyleViolations("a.svelte", src)).toEqual([]);
   });
 });
