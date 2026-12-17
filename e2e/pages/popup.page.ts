@@ -34,8 +34,17 @@ export class PopupPage extends ExtensionPage {
   get statusLine(): Locator {
     return this.page.getByRole("status");
   }
-  get settingsLink(): Locator {
+  get settingsButton(): Locator {
     return this.page.getByRole("button", { name: "Settings" });
+  }
+  /** The confirmation view's heading after a queued add. */
+  get queuedConfirmation(): Locator {
+    return this.page.getByText(
+      "Saved here. It will be added when the tracker is reachable.",
+    );
+  }
+  get addAnotherButton(): Locator {
+    return this.page.getByRole("button", { name: "Add another" });
   }
   /** The setup view's message, shown when no tracker is connected. */
   get setupMessage(): Locator {
