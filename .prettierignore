@@ -1,6 +1,8 @@
 test-data/
 test/fixtures/
 *.md
+picker/dist/
+site/dist/
 .output/
 .wxt/
 node_modules/

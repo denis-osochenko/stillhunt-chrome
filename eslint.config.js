@@ -14,6 +14,7 @@ export default tseslint.config(
       ".superpowers/**",
       "test-data/**",
       "picker/dist/**",
+      "site/dist/**",
       "playwright-report/**",
       "test-results/**",
     ],

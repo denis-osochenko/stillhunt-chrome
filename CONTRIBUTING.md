@@ -21,6 +21,8 @@ npm run test:live    # opt-in tests against the real Google Sheets API (see belo
 
 npm run picker:serve # serve the Picker page on http://localhost:5174/
 npm run picker:build # bundle the Picker page into picker/dist/
+npm run site:serve # serve the website on http://localhost:5175/
+npm run site:build # bundle the website into site/dist/
 ```
 
 The full gate before a pull request: `npm run typecheck && npm run lint && npm run format:check && WXT_PICKER_URL=https://picker.invalid/ npm run build && npm test && npm run check:bundle`.
@@ -31,7 +33,7 @@ The full gate before a pull request: `npm run typecheck && npm run lint && npm r
 - `src/tracker/`: pure tracker format logic. `src/backends/`: storage backends (Google Sheets and in-memory). `src/service/`: the worker's tracker service and write queue. `src/platform/`: sign-in, storage, RPC and Picker client.
 - `src/core/`: site-independent page logic (classification, freshness, sorting, decoration, observer, wiring). `src/sites/`: site adapters (`linkedin/` holds all LinkedIn-specific markup and strings).
 - `src/ui/`: the options page (Svelte).
-- `picker/`: the Google Picker page (TypeScript, bundled by Vite). `site/`: the public homepage and privacy policy.
+- `picker/`: the Google Picker page (TypeScript, bundled by Vite). `site/`: the public homepage and privacy policy (bundled by Vite; shares the extension's design tokens and font).
 - `e2e/`: Playwright smoke test. `test/`: test-only code (shared contract suites, fakes, helpers, fixtures, live tests and cross-cutting tests). Unit tests sit next to the code as `*.test.ts`.
 - `tools/`: dev scripts. `docs/`: [requirements](docs/prds/2026-12-16-initial.md), [high-level design](docs/hlds/2026-12-16-initial.md), [low-level design](docs/llds/2026-12-16-initial.md) (read its section 1 before changing code).
 

@@ -30,6 +30,8 @@
     "extract-fixture": "node --experimental-strip-types tools/extract-fixture.ts",
     "picker:serve": "vite --config picker/vite.config.ts --port 5174 --strictPort",
     "picker:build": "vite build --config picker/vite.config.ts",
+    "site:serve": "vite --config site/vite.config.ts --port 5175 --strictPort",
+    "site:build": "vite build --config site/vite.config.ts",
     "icons": "node --experimental-strip-types tools/render-icons.ts",
     "zip": "WXT_RELEASE=1 wxt zip",
     "coverage": "vitest run --coverage",

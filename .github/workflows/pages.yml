@@ -2,7 +2,13 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: ["site/**", "picker/**", ".github/workflows/pages.yml"]
+    paths:
+      [
+        "site/**",
+        "picker/**",
+        "src/ui/styles/**",
+        ".github/workflows/pages.yml",
+      ]
   workflow_dispatch:
 permissions: {}
 concurrency:
@@ -22,10 +28,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run site:build
       - run: npm run picker:build
         env:
           PICKER_ALLOWED_ORIGINS: ${{ vars.PICKER_ALLOWED_ORIGINS }}
-      - run: mkdir -p _site && cp -R site/. _site/ && mkdir -p _site/picker && cp -R picker/dist/. _site/picker/
+      - run: mkdir -p _site && cp -R site/dist/. _site/ && mkdir -p _site/picker && cp -R picker/dist/. _site/picker/
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site

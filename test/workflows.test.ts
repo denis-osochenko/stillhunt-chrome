@@ -32,14 +32,23 @@ describe("pages workflow", () => {
     );
   });
 
+  it("builds the site before assembling, and redeploys when the shared styles change", () => {
+    const text = read();
+    expect(text).toMatch(/- run: npm run site:build\n/);
+    expect(text.indexOf("npm run site:build")).toBeLessThan(
+      text.indexOf("mkdir -p _site"),
+    );
+    expect(text).toContain('"src/ui/styles/**"');
+  });
+
   it("copies the picker under /picker/", () => {
     const text = read();
     const assemble = text.match(
-      /run: (mkdir -p _site && cp -R site\/\. _site\/ && mkdir -p _site\/picker && cp -R picker\/dist\/\. _site\/picker\/)/,
+      /run: (mkdir -p _site && cp -R site\/dist\/\. _site\/ && mkdir -p _site\/picker && cp -R picker\/dist\/\. _site\/picker\/)/,
     );
     expect(
       assemble,
-      "assemble step copies site/ and picker/dist into _site/",
+      "assemble step copies site/dist and picker/dist into _site/",
     ).not.toBeNull();
   });
 
