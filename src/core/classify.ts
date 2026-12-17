@@ -76,11 +76,15 @@ function formatDate(date: string): string {
 const capitalize = (s: string): string =>
   s.charAt(0).toUpperCase() + s.slice(1);
 
+/** LinkedIn's own marks, named as LinkedIn's so "Saved" is never read as a tracker status. */
+const linkedInMarks = (flags: string[]): string =>
+  `${flags.map(capitalize).join(" · ")} on LinkedIn`;
+
 function exactReason(row: PageRow, flags: string[]): string {
   const label = currentLabel(row.status);
   let reason = label ? `In tracker: ${label}` : "In tracker";
   if (row.addedOn) reason += ` · added ${formatDate(row.addedOn)}`;
-  for (const f of flags) reason += ` · ${capitalize(f)}`;
+  if (flags.length) reason += ` · ${linkedInMarks(flags)}`;
   return reason;
 }
 
@@ -92,7 +96,7 @@ function exactBadge(row: PageRow, flags: string[], tones: Tones): Badge {
   const label = currentLabel(row.status);
   const parts: string[] = [];
   if (row.addedOn) parts.push(`added ${formatDate(row.addedOn)}`);
-  for (const f of flags) parts.push(capitalize(f));
+  if (flags.length) parts.push(linkedInMarks(flags));
   return {
     status: label || "In tracker",
     details: parts.join(" · "),
@@ -145,7 +149,7 @@ export function classify(
     };
   }
   if (card.flags.length) {
-    const status = `${card.flags.map(capitalize).join(" · ")} on LinkedIn`;
+    const status = linkedInMarks(card.flags);
     return {
       level: "strong",
       reason: status,

@@ -60,7 +60,7 @@ it("exact match plus flags capitalizes them", () => {
   expect(
     classify(card("Supabase", "Engineering Manager - Spark", ["viewed"]), idx)
       .reason,
-  ).toBe("In tracker: Applied · added 30 Oct · Viewed");
+  ).toBe("In tracker: Applied · added 30 Oct · Viewed on LinkedIn");
 });
 
 it("exact match uses the current (last) label of the chain", () => {
@@ -147,7 +147,7 @@ it.each(["", "   "])(
       classify(card("Blocked Co", "Any role", ["viewed"]), i),
     ).toMatchObject({
       level: "strong",
-      reason: "In tracker: Not interested · added 30 Oct · Viewed",
+      reason: "In tracker: Not interested · added 30 Oct · Viewed on LinkedIn",
     });
   },
 );
@@ -179,7 +179,7 @@ it("company-only beats LinkedIn flags and the company-light rule", () => {
   ]);
   expect(classify(card("Acme", "Dev", ["applied"]), i)).toMatchObject({
     level: "strong",
-    reason: "In tracker: Blocked · Applied",
+    reason: "In tracker: Blocked · Applied on LinkedIn",
   });
 });
 
@@ -201,7 +201,7 @@ it("tracked badge: label, then date and flags; tone from the label", () => {
     ).badge,
   ).toEqual({
     status: "Applied",
-    details: "added 30 Oct · Viewed",
+    details: "added 30 Oct · Viewed on LinkedIn",
     tone: applied,
     kind: "tracked",
   });
@@ -245,7 +245,7 @@ it("company-only row gives a tracked badge", () => {
     classify(card("Blocked Co", "Any", ["saved"]), i, tones).badge,
   ).toEqual({
     status: "Applied",
-    details: "added 30 Oct · Saved",
+    details: "added 30 Oct · Saved on LinkedIn",
     tone: applied,
     kind: "tracked",
   });
@@ -285,4 +285,13 @@ it("company badge: title, label, +N more; tone of the most recent row's label", 
 
 it("no badge for none", () => {
   expect(classify(card("Globex", "VP"), idx, tones).badge).toBeNull();
+});
+
+it("LinkedIn's marks on a tracked job say 'on LinkedIn' once, after the last mark", () => {
+  const i = buildIndex([row("Acme", "Dev", ["Saved"], "2026-10-30")]);
+  const c = classify(card("Acme", "Dev", ["viewed", "saved"]), i, tones);
+  expect(c.badge?.details).toBe("added 30 Oct · Viewed · Saved on LinkedIn");
+  expect(c.reason).toBe(
+    "In tracker: Saved · added 30 Oct · Viewed · Saved on LinkedIn",
+  );
 });
