@@ -25,6 +25,7 @@ describe("platform storage", () => {
       siteHealth: "sh:siteHealth",
       page: "sh:page",
       version: "sh:version",
+      account: "sh:account",
     });
   });
 

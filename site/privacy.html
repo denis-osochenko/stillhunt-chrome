@@ -28,19 +28,26 @@
       </p>
       <h2>Google access</h2>
       <p>
-        The extension asks for one Google permission, <code>drive.file</code>.
-        It reaches only the spreadsheets the extension created or you picked,
-        and the folders you picked. It cannot see the rest of your Drive.
-        Tracker rows are read from and written to your own Google Sheet through
-        the Google Sheets and Drive APIs, directly from your browser.
+        The extension asks for two Google permissions:
+        <code>drive.file</code> and <code>openid</code>. The
+        <code>drive.file</code> permission is its only access to your data. It
+        reaches only the spreadsheets the extension created or you picked, and
+        the folders you picked. It cannot see the rest of your Drive. The
+        <code>openid</code> permission only tells the extension which of your
+        Google accounts signed in, as an ID number, not your name, email or
+        profile. That ID stays in this browser and is used only to sign in again
+        quietly with the same account. Tracker rows are read from and written to
+        your own Google Sheet through the Google Sheets and Drive APIs, directly
+        from your browser.
       </p>
       <h2>What is stored in your browser</h2>
       <p>
         Stillhunt keeps a copy of your tracker, pending changes that haven't
         reached the sheet yet, and which spreadsheet is connected. That last
-        item syncs through your Chrome profile. It also keeps a small
-        page-health record: whether the last LinkedIn page could be read, and
-        when. That record holds no personal data.
+        item syncs through your Chrome profile. It also keeps the ID of the
+        Google account you signed in with; that stays on this device. It also
+        keeps a small page-health record: whether the last LinkedIn page could
+        be read, and when. That record holds no personal data.
       </p>
       <h2>Who receives tracker data on LinkedIn pages</h2>
       <p>

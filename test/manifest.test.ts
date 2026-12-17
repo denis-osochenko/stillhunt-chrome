@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { GOOGLE_SCOPE, PRODUCT_NAME, SITE_URL } from "../src/config";
+import { GOOGLE_SCOPES, PRODUCT_NAME, SITE_URL } from "../src/config";
 
 const file = path.resolve(__dirname, "../.output/chrome-mv3/manifest.json");
 const built = fs.existsSync(file);
@@ -54,7 +54,7 @@ describe.skipIf(!built)("built manifest", () => {
   });
 
   it("declares the OAuth client and drive.file scope", () => {
-    expect(m.oauth2.scopes).toEqual([GOOGLE_SCOPE]);
+    expect(m.oauth2.scopes).toEqual([...GOOGLE_SCOPES]);
     expect(typeof m.oauth2.client_id).toBe("string");
     expect(m.oauth2.client_id.length).toBeGreaterThan(0);
   });

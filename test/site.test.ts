@@ -36,10 +36,12 @@ describe("site pages", () => {
     expect(text(read("privacy.html"))).toContain(squeeze(LIMIT_USE));
   });
 
-  it("the privacy policy names drive.file", () => {
-    expect(text(read("privacy.html"))).toContain(
-      "The extension asks for one Google permission, drive.file.",
+  it("the privacy policy names drive.file and openid", () => {
+    const policy = text(read("privacy.html"));
+    expect(policy).toContain(
+      "The extension asks for two Google permissions: drive.file and openid.",
     );
+    expect(policy).toContain("not your name, email or profile");
   });
 
   it("the privacy policy says nothing is sold", () => {
