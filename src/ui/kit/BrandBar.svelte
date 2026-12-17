@@ -1,4 +1,4 @@
-<!-- The dark green band at the top of every extension page (branding.md §3). -->
+<!-- The dark green band at the top of every extension page (branding.md §4). -->
 <script lang="ts">
   import type { Snippet } from "svelte";
   import Mark from "../Mark.svelte";

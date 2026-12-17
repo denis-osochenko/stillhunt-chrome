@@ -1,4 +1,4 @@
-<!-- One settings section: heading and description left, controls right (options HLD §8). -->
+<!-- One settings section: heading and description left, controls right (branding.md §4). -->
 <script lang="ts">
   import type { Snippet } from "svelte";
 

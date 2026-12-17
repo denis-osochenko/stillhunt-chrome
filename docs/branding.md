@@ -110,10 +110,19 @@ Roles used by the options page, onboarding and the Picker page. Every text color
 | Error messages | `#8A5A12` | `#E5A853` |
 
 - Cards and fields sit on a surface (`#FFFFFF` light, `#152220` dark; fields `#172522` dark). Secondary text is for captions and hints such as examples. Values and choices the user reads or edits use body text.
-- One primary (filled) button per view; every other button is outlined.
 - Errors use the in-progress amber, darkened for contrast, never red: the brand doesn't alarm.
-- Keyboard focus: buttons, links and radios get a `brand-dawn` ring with a thin heading-colored inner ring, so it reaches 3:1 on both themes. Text fields show focus on their own border instead: it turns heading-colored with a soft dawn halo, and an underline-only field gets a thicker heading-colored underline.
-- Sections are separated by space and a hairline, not boxed in cards.
+- Keyboard focus: text fields show focus as a 1.5px pine border (`--sh-focus`) with a soft moss halo; buttons, links, radios and checkboxes get a 2px pine outline 2px outside. Dawn is never used for focus. Dark theme uses the pale pine (`#B9D3C6`) instead of pine.
+
+### Layout and components
+
+- The brand bar is a pine band at the top of the popup, settings and set-up pages, holding the mark, the page title and the actions. The mark's ripples continue faintly across the band, the only ornament.
+- The page column is 960px, centred, on the fog background.
+- Settings sections are two columns: title and one-line description left (260px), controls right. They are separated by a hairline and space, never boxed in cards, and carry no shadows.
+- Controls are 40px tall (44px in the popup) with 8px corners; option rows and notices have 10px corners; status pills are fully round.
+- Spacing follows a 4px grid: 4, 8, 12, 16, 24, 32, 48.
+- Buttons: one filled primary per view, secondary outlined on white, quiet text-only, destructive brick outline only for sign-out.
+- Status pills show a category's dot and a tinted ground (the tone colours from the Status colors table), with the label as the main signal.
+- Notices are amber boxes (`--sh-notice-*`) for things worth a look; problems get the same shape, never red.
 
 ### Motion
 
@@ -131,7 +140,9 @@ Shared by sheet rows, LinkedIn cards and the dashboard (PRD §5, §9). The hex v
 | Closed | `#EEEEEE` | `#718096` |
 | Fresh posting | none | `#2F855A` text and border |
 
-The popup's Status field shows the category's chip/accent colour as a small dot beside the label, with no dot for the empty choice.
+The UI pill tints per category are Saved/Applied `#E1E9E4`, In progress `#FBEBCB`, Offer `#DDF0E3`, Closed `#E6E9EE` (light theme), with ink colours `#24423A`, `#6E4709`, `#1E5A3B`, `#3D4656`.
+
+The popup and settings show the category as a dot (status select) or a pill (status lists).
 
 ### Icon
 
@@ -147,7 +158,8 @@ Concept: **a still pond seen from above**, drawn as a rounded square in `brand-i
 ### Type
 
 - Extension pages use Atkinson Hyperlegible Next, bundled with the extension (400, 600 and 700, latin subset), so nothing is downloaded at run time. It is chosen for legibility: distinct letterforms keep small text readable. The system UI font stack is the fallback.
-- Sizes: 28 px page heading, 18 px section title, 15 px body and inputs, 14 px buttons and descriptions, 13 px field labels and meta. Line height 1.5, 1.2 for headings.
+- Sizes: 28 px page heading, 18 px section title and company, 15 px body and fields, 14 px buttons and descriptions, 13 px labels and captions. Line height 1.5, 1.2 for headings.
+- The Picker page keeps the system font.
 - The wordmark "Stillhunt" is set in the same family at bold weight.
 
 ## 5. Usage rules
@@ -156,3 +168,4 @@ Concept: **a still pond seen from above**, drawn as a rounded square in `brand-i
 - The README footer and store listing include: *"Stillhunt is not affiliated with, endorsed by, or sponsored by LinkedIn Corporation. LinkedIn is a trademark of LinkedIn Corporation."*
 - Screenshots of LinkedIn in store assets and the README use a demo profile and blur other people's names and photos.
 - Code identifiers move from `ljf` to `sh`: CSS classes `sh-…`, storage keys `sh:…`, and the global namespace `Stillhunt`. This happens as part of M0 in the PRD.
+- Design values live in `src/ui/styles/tokens.css`; components use token roles only (enforced by `test/style-guard.test.ts`).
