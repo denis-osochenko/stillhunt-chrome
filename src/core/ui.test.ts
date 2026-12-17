@@ -1,14 +1,6 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
-import {
-  afterAll,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { contrast } from "../../test/helpers/contrast";
 import { must } from "../../test/helpers/must";
 import type { Badge } from "./classify";
