@@ -84,6 +84,20 @@ describe("site pages", () => {
     expect(text(read("index.html"))).toContain(squeeze(TERMS_NOTE));
   });
 
+  it("the homepage carries the add-a-job feature line", () => {
+    expect(text(read("index.html"))).toContain(
+      "Add any job page to your tracker from the toolbar: paste the company and title, and Stillhunt adds the row.",
+    );
+  });
+
+  it("the old phrase is gone from README.md and the homepage", () => {
+    const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+    expect(readme).not.toContain("never copies LinkedIn data anywhere");
+    expect(text(read("index.html"))).not.toContain(
+      "never copies LinkedIn data anywhere",
+    );
+  });
+
   it("no page has a script tag or an http(s) resource other than links", () => {
     for (const file of ["index.html", "privacy.html", "site.css"]) {
       const content = read(file);
