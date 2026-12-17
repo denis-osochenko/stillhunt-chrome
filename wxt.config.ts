@@ -1,7 +1,7 @@
 import { defineConfig } from "wxt";
 import { resolvePickerUrl } from "./tools/picker-url";
 import { checkReleaseEnv, extensionKey, isRelease } from "./tools/release-env";
-import { GOOGLE_SCOPE, PRODUCT_NAME, SITE_URL } from "./src/config";
+import { GOOGLE_SCOPES, PRODUCT_NAME, SITE_URL } from "./src/config";
 
 // WXT loads .env / .env.local into process.env before it evaluates the manifest function.
 // A fake client_id keeps CI and fresh checkouts building; Google sign-in only works with a real one.
@@ -43,7 +43,7 @@ export default defineConfig({
       oauth2: {
         client_id:
           process.env.WXT_GOOGLE_CLIENT_ID?.trim() || PLACEHOLDER_CLIENT_ID,
-        scopes: [GOOGLE_SCOPE],
+        scopes: [...GOOGLE_SCOPES],
       },
       ...(key ? { key } : {}),
     };

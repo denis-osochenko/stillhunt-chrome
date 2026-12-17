@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dropToken, getToken, signOut } from "./auth";
-import { GOOGLE_SCOPE } from "../config";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { GOOGLE_SCOPE, GOOGLE_SCOPES } from "../config";
+import { readKey, STORAGE_KEYS, writeKey } from "./storage";
 
 const identity = {
   getAuthToken: vi.fn(),
@@ -9,6 +11,7 @@ const identity = {
 };
 
 beforeEach(() => {
+  fakeBrowser.reset();
   for (const f of Object.values(identity))
     f.mockReset().mockResolvedValue(undefined);
   (browser as unknown as { identity: unknown }).identity = identity;
@@ -16,7 +19,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("getToken", () => {
-  it("requests the drive.file scope and accepts the object form", async () => {
+  it("requests the sign-in scopes and accepts the object form", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response("{}")),
@@ -25,7 +28,7 @@ describe("getToken", () => {
     await expect(getToken(true)).resolves.toBe("tok");
     expect(identity.getAuthToken).toHaveBeenCalledWith({
       interactive: true,
-      scopes: [GOOGLE_SCOPE],
+      scopes: [...GOOGLE_SCOPES],
     });
   });
   it("accepts the string form", async () => {
@@ -212,5 +215,116 @@ describe("getToken interactive validation", () => {
     await expect(getToken(true)).rejects.toMatchObject({
       code: "SignInCancelled",
     });
+  });
+});
+
+describe("account binding", () => {
+  const info = (body: unknown, status = 200) =>
+    vi.fn(async () => new Response(JSON.stringify(body), { status }));
+  const stored = () => readKey("local", STORAGE_KEYS.account);
+
+  it("a silent call after an interactive sign-in names the account that signed in", async () => {
+    vi.stubGlobal("fetch", info({ sub: "123" }));
+    identity.getAuthToken.mockResolvedValue({ token: "tok" });
+    await getToken(true);
+    expect(await stored()).toEqual({ id: "123" });
+    await getToken(false);
+    expect(identity.getAuthToken).toHaveBeenLastCalledWith({
+      interactive: false,
+      scopes: [...GOOGLE_SCOPES],
+      account: { id: "123" },
+    });
+  });
+  it("with no stored account a silent call uses drive.file alone and no account", async () => {
+    identity.getAuthToken.mockResolvedValue({ token: "tok" });
+    await getToken(false);
+    expect(identity.getAuthToken).toHaveBeenLastCalledWith({
+      interactive: false,
+      scopes: [GOOGLE_SCOPE],
+    });
+  });
+  it("an interactive call never names an account", async () => {
+    await writeKey("local", STORAGE_KEYS.account, { id: "old" });
+    vi.stubGlobal("fetch", info({ sub: "new" }));
+    identity.getAuthToken.mockResolvedValue({ token: "tok" });
+    await getToken(true);
+    expect(identity.getAuthToken).toHaveBeenLastCalledWith({
+      interactive: true,
+      scopes: [...GOOGLE_SCOPES],
+    });
+  });
+  it("a second sign-in with another account overwrites the first", async () => {
+    identity.getAuthToken.mockResolvedValue({ token: "tok" });
+    vi.stubGlobal("fetch", info({ sub: "1" }));
+    await getToken(true);
+    vi.stubGlobal("fetch", info({ sub: "2" }));
+    await getToken(true);
+    expect(await stored()).toEqual({ id: "2" });
+  });
+  it.each([
+    ["no sub", () => info({ scope: "x" })],
+    ["an empty sub", () => info({ sub: "" })],
+    ["a 5xx", () => info({}, 503)],
+    [
+      "a network error",
+      () => vi.fn(async () => Promise.reject(new Error("x"))),
+    ],
+    ["a non-JSON body", () => vi.fn(async () => new Response("nope"))],
+  ])("tokeninfo with %s leaves the stored account unchanged", async (_n, f) => {
+    await writeKey("local", STORAGE_KEYS.account, { id: "keep" });
+    vi.stubGlobal("fetch", f());
+    identity.getAuthToken.mockResolvedValue({ token: "tok" });
+    await expect(getToken(true)).resolves.toBe("tok");
+    expect(await stored()).toEqual({ id: "keep" });
+  });
+  it("the retry after a rejected token stores the new account", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.includes("stale")
+          ? new Response("{}", { status: 400 })
+          : new Response(JSON.stringify({ sub: "9" })),
+      ),
+    );
+    identity.getAuthToken
+      .mockResolvedValueOnce({ token: "stale" })
+      .mockResolvedValueOnce({ token: "fresh" });
+    await getToken(true);
+    expect(await stored()).toEqual({ id: "9" });
+  });
+  it("a rejected token stores nothing", async () => {
+    vi.stubGlobal("fetch", info({ sub: "7" }, 400));
+    identity.getAuthToken.mockResolvedValue({ token: "t" });
+    await expect(getToken(true)).rejects.toMatchObject({ code: "AuthExpired" });
+    expect(await stored()).toBeUndefined();
+  });
+  it.each([[null], ["x"], [{}], [{ id: "" }], [{ id: 5 }]])(
+    "a malformed stored value %j reads as no account",
+    async (value) => {
+      await writeKey("local", STORAGE_KEYS.account, value);
+      identity.getAuthToken.mockResolvedValue({ token: "tok" });
+      await getToken(false);
+      expect(identity.getAuthToken).toHaveBeenLastCalledWith({
+        interactive: false,
+        scopes: [GOOGLE_SCOPE],
+      });
+    },
+  );
+  it("signOut removes the account, online and offline", async () => {
+    identity.getAuthToken.mockResolvedValue({ token: "tok" });
+    await writeKey("local", STORAGE_KEYS.account, { id: "1" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}")),
+    );
+    await signOut();
+    expect(await stored()).toBeUndefined();
+    await writeKey("local", STORAGE_KEYS.account, { id: "1" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Promise.reject(new Error("off"))),
+    );
+    await signOut();
+    expect(await stored()).toBeUndefined();
   });
 });

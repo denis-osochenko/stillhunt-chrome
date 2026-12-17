@@ -10,6 +10,7 @@ export const STORAGE_KEYS = {
   siteHealth: storageKey("siteHealth"), // storage.local
   page: storageKey("page"), // storage.session: the minimal view a content script may read
   version: storageKey("version"), // storage.local
+  account: storageKey("account"), // storage.local: { id } of the Google account that signed in
 } as const;
 
 export type StorageArea = "local" | "sync" | "session";

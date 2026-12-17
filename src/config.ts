@@ -8,6 +8,9 @@ export function storageKey(name: string): string {
 }
 
 export const GOOGLE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+/** Lets the extension learn which Google account signed in (an ID number only). */
+export const OPENID_SCOPE = "openid";
+export const GOOGLE_SCOPES: readonly string[] = [OPENID_SCOPE, GOOGLE_SCOPE];
 export const PICKER_URL: string =
   import.meta.env.WXT_PICKER_URL || "http://localhost:5174/";
 export const PICKER_API_KEY: string = import.meta.env.WXT_PICKER_API_KEY ?? "";
