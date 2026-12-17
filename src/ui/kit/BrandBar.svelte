@@ -26,13 +26,13 @@
       <Mark />
     </div>
     <div class="text">
-      <span class="title">{title}</span>
+      <h1 class="title">{title}</h1>
       {#if subtitle}
         <span class="subtitle">{@render subtitle()}</span>
       {/if}
     </div>
     {#if actions}
-      <div class="actions">{@render actions()}</div>
+      <div class="bar-actions">{@render actions()}</div>
     {/if}
   </div>
 </header>
@@ -99,6 +99,9 @@
     min-width: 0;
   }
   .title {
+    display: block;
+    margin: 0;
+    line-height: var(--sh-leading);
     color: var(--sh-bar-text);
     font-weight: var(--sh-weight-bold);
     font-size: var(--sh-text-md);
@@ -110,7 +113,7 @@
     color: var(--sh-bar-muted);
     font-size: var(--sh-text-xs);
   }
-  .actions {
+  .bar-actions {
     margin-left: auto;
   }
 </style>

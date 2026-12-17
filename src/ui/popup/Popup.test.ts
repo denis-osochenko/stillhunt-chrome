@@ -344,7 +344,9 @@ describe("Popup header", () => {
   it("shows the product name and the tracker line", async () => {
     mountPopup();
     await screen.findByLabelText(/^Company/);
-    expect(inMain().getByText(PRODUCT_NAME)).toBeTruthy();
+    expect(
+      inMain().getByRole("heading", { level: 1, name: PRODUCT_NAME }),
+    ).toBeTruthy();
     expect(inMain().getByText("My tracker").parentElement?.textContent).toBe(
       "Adding to My tracker",
     );

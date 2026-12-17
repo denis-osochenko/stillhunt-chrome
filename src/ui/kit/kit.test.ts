@@ -19,9 +19,8 @@ const snippet = (html: string) =>
 describe("BrandBar", () => {
   it("renders the title in a popup bar", () => {
     render(BrandBar, { props: { title: "StillHunt", size: "popup" } });
-    expect(screen.getByText("StillHunt").classList.contains("title")).toBe(
-      true,
-    );
+    const title = screen.getByRole("heading", { level: 1, name: "StillHunt" });
+    expect(title.classList.contains("title")).toBe(true);
     const bar = document.querySelector("header.bar");
     expect(bar?.classList.contains("popup")).toBe(true);
     expect(bar?.classList.contains("page")).toBe(false);
@@ -43,7 +42,9 @@ describe("BrandBar", () => {
       },
     });
     expect(screen.getByText("LinkedIn")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Settings" })).toBeTruthy();
+    const button = screen.getByRole("button", { name: "Settings" });
+    expect(button.parentElement?.classList.contains("bar-actions")).toBe(true);
+    expect(button.parentElement?.classList.contains("actions")).toBe(false);
     cleanup();
     render(BrandBar, { props: { title: "StillHunt", size: "popup" } });
     expect(screen.queryByText("LinkedIn")).toBeNull();

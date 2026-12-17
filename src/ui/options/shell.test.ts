@@ -1,5 +1,11 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor } from "@testing-library/svelte";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/svelte";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "../../config";
@@ -43,7 +49,12 @@ describe("Options shell", () => {
   it("shows the settings title and an Open sheet link in the bar", async () => {
     page(snap());
     const bar = await screen.findByRole("banner");
-    expect(bar.textContent).toContain(`${PRODUCT_NAME} settings`);
+    expect(
+      within(bar).getByRole("heading", {
+        level: 1,
+        name: `${PRODUCT_NAME} settings`,
+      }),
+    ).toBeTruthy();
     const link = (await screen.findByRole("link", {
       name: "Open sheet",
     })) as HTMLAnchorElement;
@@ -70,11 +81,12 @@ describe("Options shell", () => {
 
   it("titles the bar for setup while onboarding, with no Open sheet link", async () => {
     page(null, true);
-    await waitFor(() =>
-      expect(screen.getByRole("banner").textContent).toContain(
-        `Set up ${PRODUCT_NAME}`,
-      ),
-    );
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: `Set up ${PRODUCT_NAME}`,
+      }),
+    ).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Open sheet" })).toBeNull();
   });
 });
