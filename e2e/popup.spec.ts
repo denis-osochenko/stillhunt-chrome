@@ -94,6 +94,46 @@ test("every boxed control of the add form is the same height; the band lines sha
   for (const e of edges) expect(e).toEqual(edges[0]);
 });
 
+test("in a popup sized to its content, the open status list never covers the field", async ({
+  popup,
+  worker,
+}) => {
+  await expect.poll(() => worker.storageGet("local", "sh:version")).toBe(1);
+  const stages = [
+    "Recruiter screen",
+    "Hiring manager",
+    "Take-home",
+    "Tech interview",
+    "System design",
+    "Onsite",
+    "Final round",
+    "Reference check",
+  ];
+  const labels = [
+    { label: "Saved", category: "Saved" },
+    { label: "Applied", category: "Applied" },
+    ...stages.map((label) => ({ label, category: "In progress" })),
+    { label: "Offer", category: "Offer" },
+    { label: "Rejected", category: "Closed" },
+  ];
+  await worker.seedTracker({
+    ...SEED,
+    schema: {
+      ...SEED.schema,
+      labels,
+      categories: [...new Set(labels.map((l) => l.category))].map((name) => ({
+        name,
+        color: null,
+        meaning: "",
+      })),
+    },
+  });
+  await popup.open();
+  await popup.status.selectOption("Tech interview");
+  await popup.fitToContent();
+  expect(await popup.statusListCoversField()).toBe(false);
+});
+
 test("a company and title already in the tracker disable Add", async ({
   popup,
   worker,

@@ -175,13 +175,17 @@
     white-space: nowrap;
   }
 
-  /* The open list. */
+  /* The open list: below or above the field, on whichever side has more room (the popup is
+     only as tall as its form), never over the field; it fills that side and scrolls past it. */
   select::picker(select) {
     box-sizing: border-box;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block;
+    position-try-order: most-block-size;
     margin: var(--sh-space-1) 0;
     padding: var(--sh-space-1) 0;
     min-width: max(anchor-size(width), 220px);
-    max-height: 320px; /* style-ok: a list of any length scrolls, whatever the window */
+    max-height: stretch;
     overflow-y: auto;
     background: var(--sh-surface);
     border: 1px solid var(--sh-line);

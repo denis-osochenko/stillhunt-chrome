@@ -416,8 +416,12 @@ describe("Popup form layout", () => {
     const select = (await screen.findByLabelText(
       "Status",
     )) as HTMLSelectElement;
+    // The chosen option's dot is the one the closed field shows.
     const dot = () =>
-      document.querySelector<HTMLElement>('[data-testid="status-dot"]');
+      select.querySelector<HTMLElement>(
+        `option[value="${CSS.escape(select.value)}"] [data-testid="status-dot"]`,
+      );
+    const field = () => select.closest<HTMLElement>(".sel");
     // The default status has no sheet colour: a dot, but no custom properties.
     expect(dot()?.getAttribute("style")).toBeNull();
     for (const [label, colour] of [
@@ -428,9 +432,10 @@ describe("Popup form layout", () => {
       const tone = must(toneFromColour(colour));
       for (const mode of ["light", "dark"] as const)
         for (const k of ["bg", "ink", "dot"] as const)
-          expect(dot()?.style.getPropertyValue(`--tone-${k}-${mode}`)).toBe(
-            tone[mode][k],
-          );
+          for (const el of [dot(), field()])
+            expect(el?.style.getPropertyValue(`--tone-${k}-${mode}`)).toBe(
+              tone[mode][k],
+            );
     }
     // "Offer" has no colour in the sheet: neutral, not green.
     for (const label of ["Offer", "Applied"]) {
