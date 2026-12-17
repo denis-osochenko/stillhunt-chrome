@@ -24,3 +24,17 @@ test("extension pages draw no empty message boxes and no ring on the focused hea
     { role: "status", height: 0, border: "0px" },
   ]);
 });
+
+test("onboarding shows step 1 of 3 and the two promises", async ({
+  onboarding,
+}) => {
+  await onboarding.open();
+  await expect(onboarding.progressCaption).toHaveText(
+    "Step 1 of 3: connect, pick a tracker, done",
+  );
+  await expect(
+    onboarding.page.getByText(
+      "It never reads your email, contacts or other files.",
+    ),
+  ).toBeVisible();
+});

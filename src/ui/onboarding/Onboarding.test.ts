@@ -150,12 +150,10 @@ describe("Onboarding", () => {
     });
   });
 
-  it("marks the heading icon decorative and one primary action per step", async () => {
+  it("renders no page title (the shell owns it) and one primary action per step", async () => {
     setup();
     await screen.findByRole("button", { name: /Sign in/ });
-    const h1 = screen.getByRole("heading", { level: 1 });
-    expect(h1.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
-    expect(h1.textContent?.trim()).toBe(`Set up ${PRODUCT_NAME}`);
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
     const primary = () =>
       screen
         .getAllByRole("button")
@@ -167,6 +165,32 @@ describe("Onboarding", () => {
     expect(primary().map((b) => b.textContent?.trim())).toEqual([
       "Create a new tracker",
     ]);
+  });
+
+  it("shows the progress caption and decorative segments per step, and the two promises", async () => {
+    setup();
+    await screen.findByRole("button", { name: /Sign in/ });
+    expect(
+      screen.getByText("Step 1 of 3: connect, pick a tracker, done"),
+    ).toBeTruthy();
+    const segs = () => document.querySelectorAll(".segment.reached").length;
+    expect(
+      document.querySelector(".segments")?.getAttribute("aria-hidden"),
+    ).toBe("true");
+    expect(segs()).toBe(1);
+    expect(
+      screen.getByText(
+        `${PRODUCT_NAME} opens only the spreadsheets it creates or you pick.`,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("It never reads your email, contacts or other files."),
+    ).toBeTruthy();
+    await click(/Sign in/);
+    expect(
+      screen.getByText("Step 2 of 3: connect, pick a tracker, done"),
+    ).toBeTruthy();
+    expect(segs()).toBe(2);
   });
 
   it("signs in, creates with the chosen mode and shows the link", async () => {

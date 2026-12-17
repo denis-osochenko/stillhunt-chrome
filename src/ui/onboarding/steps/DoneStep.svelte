@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Notice from "../../kit/Notice.svelte";
   import { focusOnMount } from "../focus";
   import type { Onboarding } from "../controller.svelte";
 
@@ -8,13 +9,12 @@
 
 <h2 tabindex="-1" use:focusOnMount>{ctl.heading}</h2>
 {#if ctl.loadProblem}
-  <div role="alert">
-    <p>{ctl.loadProblem}</p>
+  <Notice title={ctl.loadProblem} role="alert">
     <p>
       The tracker is set up. Fix the problem above, then use Refresh on the
       settings page.
     </p>
-  </div>
+  </Notice>
 {/if}
 <p>Tracker: <strong>{ctl.result?.snapshot.source?.name ?? ""}</strong></p>
 {#if ctl.result?.folderMoveFailed && folder}

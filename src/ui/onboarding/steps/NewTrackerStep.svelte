@@ -75,30 +75,43 @@
 </form>
 
 <style>
-  /* Label | value | action rows under a caption; right edge flush with the content above.
-     Labels are muted, values are body text (docs/branding.md §4). */
+  /* Layout only; field looks come from base.css. */
+  form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sh-space-5);
+  }
+
+  fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sh-space-3);
+  }
+
   .form-grid {
     display: grid;
     grid-template-columns: auto 1fr auto;
     align-items: center;
-    gap: 8px 12px;
-    margin-bottom: 12px;
+    gap: var(--sh-space-2) var(--sh-space-3);
+  }
+
+  .form-grid .caption,
+  .form-grid .form-label {
+    color: var(--sh-muted);
+    font-size: var(--sh-text-sm);
   }
 
   .form-grid .caption {
     grid-column: 1 / -1;
-    color: var(--sh-muted);
-    font-size: 0.875rem;
-  }
-
-  .form-grid .form-label {
-    color: var(--sh-muted);
-    font-size: 0.875rem;
   }
 
   /* A field with no action button fills the value and action columns. */
   .form-grid input {
     grid-column: 2 / -1;
     min-width: 0;
+  }
+
+  form .actions {
+    margin-top: 0;
   }
 </style>
