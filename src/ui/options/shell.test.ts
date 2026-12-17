@@ -1,11 +1,5 @@
 // @vitest-environment happy-dom
-import {
-  cleanup,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/svelte";
+import { cleanup, render, screen, within } from "@testing-library/svelte";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "../../config";
