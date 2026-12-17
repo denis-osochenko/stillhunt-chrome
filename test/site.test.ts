@@ -62,6 +62,13 @@ describe("site pages", () => {
     );
   });
 
+  it("the homepage carries the Google Search Console verification tag in its head", () => {
+    const head = read("index.html").split("</head>")[0] ?? "";
+    expect(head.replace(/\s+/g, " ")).toContain(
+      '<meta name="google-site-verification" content="zrYAsajuNNot3O8cwEfXcBwmAyii7s976APsO4kZfrI" />',
+    );
+  });
+
   it("the homepage presents the Google Sheets tracker and names LinkedIn as the supported site", () => {
     const html = read("index.html");
     const t = text(html);
