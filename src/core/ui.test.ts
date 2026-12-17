@@ -1,6 +1,14 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
-import { expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { contrast } from "../../test/helpers/contrast";
 import { must } from "../../test/helpers/must";
 import type { Badge } from "./classify";
@@ -11,11 +19,30 @@ import {
   createPill,
   pillKey,
   pillText,
+  removePill,
   setButton,
   setPill,
   shadowOf,
   type ButtonState,
 } from "./ui";
+
+type Cb = (entries: { target: Element }[]) => void;
+/** Every ResizeObserver ui.ts creates. happy-dom has a real one, and ui.ts keeps its observer per document for good, so the stub is installed before any test runs. */
+const observers: { cb: Cb; seen: Set<Element> }[] = [];
+(
+  document.defaultView as unknown as { ResizeObserver: unknown }
+).ResizeObserver = class {
+  seen = new Set<Element>();
+  constructor(public cb: Cb) {
+    observers.push(this);
+  }
+  observe(e: Element) {
+    this.seen.add(e);
+  }
+  unobserve(e: Element) {
+    this.seen.delete(e);
+  }
+};
 
 const loaded: ButtonState = {
   kind: "loaded",
@@ -337,4 +364,140 @@ it("a LinkedIn-only chip is quiet: outline only, regular weight, muted text", ()
   expect(
     v(block(':host\\(\\[data-sh-theme="dark"\\]\\)'), "chip-line"),
   ).toBeTruthy();
+});
+
+describe("one line: clipped text fades and the full text is the tooltip", () => {
+  beforeEach(() => {
+    for (const o of observers) o.seen.clear();
+  });
+  /** happy-dom has no layout: say how wide a part's text is and how much room it has. */
+  const size = (el: Element, scroll: number, client: number) => {
+    Object.defineProperty(el, "scrollWidth", {
+      value: scroll,
+      configurable: true,
+    });
+    Object.defineProperty(el, "clientWidth", {
+      value: client,
+      configurable: true,
+    });
+  };
+  const face = (pill: Element) => must(chipOf(pill).querySelector(".face"));
+  const linkedin: Badge = {
+    status: "Viewed on LinkedIn",
+    details: "",
+    tone: null,
+    kind: "linkedin",
+  };
+  const resize = () => {
+    for (const o of observers) o.cb([...o.seen].map((target) => ({ target })));
+  };
+
+  it("wraps both parts in one aria-hidden face; the sentence stays outside it", () => {
+    const pill = createPill(document);
+    setPill(pill, chip("strong", "In tracker: Applied", tracked), false);
+    const f = face(pill);
+    expect(f.getAttribute("aria-hidden")).toBe("true");
+    expect(f.querySelectorAll(".seg")).toHaveLength(2);
+    expect(f.querySelector(".sr")).toBeNull();
+    expect(pillText(pill)).toBe("In tracker: Applied");
+  });
+
+  it("a clipped details part is marked and the face gets the joined text as title", () => {
+    const pill = createPill(document);
+    setPill(pill, chip("strong", "r", tracked), false);
+    const details = must(chipOf(pill).querySelector(".details"));
+    size(details, 200, 80);
+    resize();
+    expect(details.hasAttribute("data-clipped")).toBe(true);
+    expect(face(pill).getAttribute("title")).toBe(
+      "Applied · added 30 Oct · Viewed",
+    );
+    expect(
+      must(chipOf(pill).querySelector(".status")).hasAttribute("data-clipped"),
+    ).toBe(false);
+  });
+
+  it("a part that fits gets neither marker nor title", () => {
+    const pill = createPill(document);
+    setPill(pill, chip("strong", "r", tracked), false);
+    size(must(chipOf(pill).querySelector(".details")), 80, 80);
+    resize();
+    expect(chipOf(pill).querySelector("[data-clipped]")).toBeNull();
+    expect(face(pill).hasAttribute("title")).toBe(false);
+  });
+
+  it("a linkedin chip clips its status part", () => {
+    const pill = createPill(document);
+    setPill(pill, chip("strong", "Viewed on LinkedIn", linkedin), false);
+    const status = must(chipOf(pill).querySelector(".status"));
+    size(status, 150, 90);
+    resize();
+    expect(status.hasAttribute("data-clipped")).toBe(true);
+    expect(face(pill).getAttribute("title")).toBe("Viewed on LinkedIn");
+  });
+
+  it("a size change that makes it fit removes both; a later squeeze brings them back", () => {
+    const pill = createPill(document);
+    setPill(pill, chip("strong", "r", tracked), false);
+    const details = must(chipOf(pill).querySelector(".details"));
+    size(details, 200, 80);
+    resize();
+    size(details, 200, 200);
+    resize();
+    expect(details.hasAttribute("data-clipped")).toBe(false);
+    expect(face(pill).hasAttribute("title")).toBe(false);
+    size(details, 200, 100);
+    resize();
+    expect(face(pill).hasAttribute("title")).toBe(true);
+  });
+
+  it("re-setting the same content refits without rebuilding", () => {
+    const pill = createPill(document);
+    setPill(pill, chip("strong", "r", tracked), false);
+    const f = face(pill);
+    size(must(chipOf(pill).querySelector(".details")), 200, 80);
+    setPill(pill, chip("strong", "r", tracked), false);
+    expect(face(pill)).toBe(f);
+    expect(f.getAttribute("title")).toBe("Applied · added 30 Oct · Viewed");
+  });
+
+  it("one observer per document watches every chip; removePill stops watching", () => {
+    const a = createPill(document);
+    const b = createPill(document);
+    setPill(a, chip("strong", "r", tracked), false);
+    setPill(b, chip("strong", "r", tracked), false);
+    expect(observers).toHaveLength(1);
+    expect(observers[0]?.seen.size).toBe(2);
+    document.body.append(a);
+    removePill(a);
+    expect(observers[0]?.seen.has(chipOf(a))).toBe(false);
+    expect(observers[0]?.seen.has(chipOf(b))).toBe(true);
+    expect(a.isConnected).toBe(false);
+  });
+
+  it("works without ResizeObserver", () => {
+    const bare = document.implementation.createHTMLDocument("");
+    const pill = createPill(bare);
+    expect(() =>
+      setPill(pill, chip("strong", "r", tracked), false),
+    ).not.toThrow();
+  });
+
+  it("ui.css keeps the chip on one line, shrinks only the last part and fades only when clipped", () => {
+    expect(block("\\.seg")).toMatch(/white-space: nowrap/);
+    expect(block("\\.seg:not\\(:last-child\\)")).toMatch(/flex: none/);
+    const last = block("\\.seg:last-child");
+    expect(last).toMatch(/flex: 0 1 auto/);
+    expect(last).toMatch(/min-width: 0/);
+    expect(last).toMatch(/overflow: hidden/);
+    expect(block("\\.chip")).toMatch(/max-width: 100%/);
+    expect(block("\\.seg\\[data-clipped\\]")).toMatch(
+      /mask-image: linear-gradient/,
+    );
+    expect(block("\\.seg\\[data-clipped\\]")).toMatch(/-webkit-mask-image/);
+    expect(css.match(/mask-image/g)).toHaveLength(2);
+    expect(readFileSync("src/core/style.css", "utf8")).toMatch(
+      /\.sh-reason\s*{[^}]*max-width: calc\(100% - 32px\)/,
+    );
+  });
 });

@@ -4,6 +4,8 @@ import uiCss from "./ui.css?inline";
 /** Closed shadow roots keep tracker text out of the page's reach; this map is our only handle. */
 const shadows = new WeakMap<Element, ShadowRoot>();
 const sheets = new WeakMap<object, CSSStyleSheet>();
+/** One observer per document; it watches every chip there and refits it when its width changes. */
+const observers = new WeakMap<object, ResizeObserver>();
 
 export type ButtonState = {
   kind:
@@ -83,6 +85,44 @@ function paintTone(chip: HTMLElement, tone: Badge["tone"]): void {
     }
 }
 
+/** The last visible part is the one that gives way when the chip is narrower than its text. */
+function fit(chip: Element): void {
+  const face = chip.querySelector<HTMLElement>(".face");
+  const last = face?.lastElementChild as HTMLElement | null | undefined;
+  if (!face || !last) return;
+  const clipped = last.scrollWidth > last.clientWidth;
+  if (last.hasAttribute("data-clipped") !== clipped)
+    last.toggleAttribute("data-clipped", clipped);
+  const title = clipped
+    ? [...face.children].map((p) => p.textContent).join(" · ")
+    : "";
+  if ((face.getAttribute("title") ?? "") !== title) {
+    if (title) face.setAttribute("title", title);
+    else face.removeAttribute("title");
+  }
+}
+
+function watch(chip: HTMLElement): void {
+  const doc = chip.ownerDocument;
+  const RO = doc.defaultView?.ResizeObserver;
+  if (!RO) return;
+  let observer = observers.get(doc);
+  if (!observer) {
+    observer = new RO((entries) => {
+      for (const e of entries) fit(e.target);
+    });
+    observers.set(doc, observer);
+  }
+  observer.observe(chip);
+}
+
+/** Take a pill out of the page; its chip stops being observed. */
+export function removePill(host: Element): void {
+  const chip = shadows.get(host)?.querySelector(".chip");
+  if (chip) observers.get(host.ownerDocument)?.unobserve(chip);
+  host.remove();
+}
+
 function renderChip(chip: HTMLElement, c: ChipContent): void {
   const doc = chip.ownerDocument;
   const { badge } = c;
@@ -108,7 +148,14 @@ function renderChip(chip: HTMLElement, c: ChipContent): void {
   const sentence = doc.createElement("span");
   sentence.className = "sr";
   sentence.textContent = c.reason;
-  chip.replaceChildren(...parts, sentence);
+  // The face is what eyes see and carries the tooltip; the sentence is what assistive tech hears.
+  const face = doc.createElement("span");
+  face.className = "face";
+  face.setAttribute("aria-hidden", "true");
+  face.append(...parts);
+  chip.replaceChildren(face, sentence);
+  watch(chip);
+  fit(chip);
 }
 
 export function setPill(host: Element, c: ChipContent, dark: boolean): void {
@@ -118,9 +165,10 @@ export function setPill(host: Element, c: ChipContent, dark: boolean): void {
   host.classList.add(`sh-reason-${c.level}`);
   markTheme(host, dark);
   const key = chipKey(c.reason, c.badge);
-  if (chip.getAttribute("data-key") === key) return;
-  chip.setAttribute("data-key", key);
-  renderChip(chip, c);
+  if (chip.getAttribute("data-key") !== key) {
+    chip.setAttribute("data-key", key);
+    renderChip(chip, c);
+  } else fit(chip);
 }
 
 /** The full sentence the chip carries (its hidden text). */

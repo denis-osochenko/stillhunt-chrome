@@ -23,6 +23,7 @@
 /* Hosts of the shadow-root pill and button; their look is in ui.css. */
 .sh-reason {
   display: inline-block;
+  max-width: calc(100% - 32px);
   margin: 0 16px 10px;
   opacity: 1;
 }

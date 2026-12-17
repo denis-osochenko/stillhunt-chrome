@@ -1,7 +1,7 @@
 import type { JobCard, SiteAdapter } from "../sites/types";
 import { classify, type Badge, type PageRow, type Tones } from "./classify";
 import { FRESH_MINUTES, isFresh, sortCards } from "./time";
-import { chipKey, createPill, pillKey, setPill } from "./ui";
+import { chipKey, createPill, pillKey, removePill, setPill } from "./ui";
 
 const DIM_CLASS = { strong: "sh-dim-strong", light: "sh-dim-light" } as const;
 
@@ -65,7 +65,7 @@ function remember(
 function clear(r: Read): void {
   r.el.classList.remove(DIM_CLASS.strong, DIM_CLASS.light);
   r.border.classList.remove("sh-fresh");
-  for (const pill of r.border.querySelectorAll(".sh-reason")) pill.remove();
+  for (const pill of r.border.querySelectorAll(".sh-reason")) removePill(pill);
 }
 
 function addPill(
@@ -192,7 +192,7 @@ export function decorate(
 
 /** Remove everything `decorate` added anywhere in the document, then restore the page's own order. */
 export function undecorate(adapter: SiteAdapter, doc: Document): void {
-  for (const pill of doc.querySelectorAll(".sh-reason")) pill.remove();
+  for (const pill of doc.querySelectorAll(".sh-reason")) removePill(pill);
   for (const el of doc.querySelectorAll(".sh-dim-strong, .sh-dim-light"))
     el.classList.remove(DIM_CLASS.strong, DIM_CLASS.light);
   for (const el of doc.querySelectorAll(".sh-fresh"))

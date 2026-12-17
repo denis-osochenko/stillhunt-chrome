@@ -21,6 +21,8 @@
   --chip-ink: var(--tone-ink-light, #3f4a46);
   --chip-dot: var(--tone-dot-light, #7a8580);
   display: inline-flex;
+  max-width: 100%;
+  vertical-align: top;
   border-radius: 999px;
   overflow: hidden;
   box-shadow: inset 0 0 0 1px var(--chip-bg);
@@ -39,9 +41,32 @@
 .chip[data-kind="company"] {
   box-shadow: inset 0 0 0 1px var(--chip-dot);
 }
+/* One line, whatever the text: the last part gives way and fades; the status part keeps its size. */
+.face {
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+}
 .seg {
   display: inline-flex;
   align-items: center;
+  white-space: nowrap;
+}
+.seg:not(:last-child) {
+  flex: none;
+}
+.seg:last-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+.seg[data-clipped] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    #000 calc(100% - 28px),
+    transparent
+  );
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
 }
 .status {
   gap: 6px;
