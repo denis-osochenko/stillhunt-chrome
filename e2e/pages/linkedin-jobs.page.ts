@@ -3,6 +3,45 @@ import type { CDPSession, Locator, Page } from "@playwright/test";
 /** The search results URL; the fixture's network rule serves a local copy and aborts everything else. */
 export const SEARCH_URL = "https://www.linkedin.com/jobs/search/";
 
+/** One badge as the user sees it, read through the closed shadow root. */
+export interface ChipInfo {
+  kind: string;
+  /** Left part text ("" when absent). */
+  status: string;
+  /** Right part text ("" when absent). */
+  details: string;
+  /** The visually hidden full sentence. */
+  sentence: string;
+  /** Both visual parts carry aria-hidden="true". */
+  partsHidden: boolean;
+  /** Computed background of the left part, e.g. "rgb(217, 240, 224)". */
+  statusBackground: string;
+}
+
+interface CdpNode {
+  nodeId: number;
+  nodeName: string;
+  attributes?: string[];
+  children?: CdpNode[];
+  shadowRoots?: CdpNode[];
+}
+
+const attr = (n: CdpNode, name: string): string => {
+  const a = n.attributes ?? [];
+  const i = a.indexOf(name);
+  return i >= 0 && i % 2 === 0 ? (a[i + 1] ?? "") : "";
+};
+const hasClass = (n: CdpNode, c: string): boolean =>
+  attr(n, "class").split(/\s+/).includes(c);
+const textOf = (n: CdpNode): string =>
+  n.nodeName === "#text"
+    ? ((n as CdpNode & { nodeValue?: string }).nodeValue ?? "")
+    : (n.children ?? []).map(textOf).join("");
+function descendants(n: CdpNode): CdpNode[] {
+  const kids = [...(n.shadowRoots ?? []), ...(n.children ?? [])];
+  return kids.flatMap((k) => [k, ...descendants(k)]);
+}
+
 /** The LinkedIn results page with the content script's decorations. */
 export class LinkedInJobsPage {
   /** The isolated-world session, found on first use and reused. */
@@ -41,6 +80,60 @@ export class LinkedInJobsPage {
   /** The tracker's own results container. */
   get container(): Locator {
     return this.page.locator(".sh-container");
+  }
+
+  /** Every badge, read with CDP, which sees into the closed shadow roots. */
+  async chips(): Promise<ChipInfo[]> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.readChips();
+      } catch (e) {
+        // The page re-rendered a chip between the DOM snapshot and the style query.
+        if (attempt >= 3) throw e;
+      }
+    }
+  }
+
+  private async readChips(): Promise<ChipInfo[]> {
+    const cdp = await this.page.context().newCDPSession(this.page);
+    try {
+      await cdp.send("DOM.enable");
+      await cdp.send("CSS.enable");
+      const { root } = (await cdp.send("DOM.getDocument", {
+        depth: -1,
+        pierce: true,
+      })) as { root: CdpNode };
+      const out: ChipInfo[] = [];
+      for (const chip of descendants(root).filter((n) => hasClass(n, "chip"))) {
+        const parts = descendants(chip);
+        const status = parts.find((n) => hasClass(n, "status"));
+        const details = parts.find((n) => hasClass(n, "details"));
+        const sentence = parts.find((n) => hasClass(n, "sr"));
+        let statusBackground = "";
+        if (status) {
+          const { computedStyle } = (await cdp.send(
+            "CSS.getComputedStyleForNode",
+            { nodeId: status.nodeId },
+          )) as { computedStyle: { name: string; value: string }[] };
+          statusBackground =
+            computedStyle.find((p) => p.name === "background-color")?.value ??
+            "";
+        }
+        out.push({
+          kind: attr(chip, "data-kind"),
+          status: status ? textOf(status) : "",
+          details: details ? textOf(details) : "",
+          sentence: sentence ? textOf(sentence) : "",
+          partsHidden: [status, details].every(
+            (n) => !n || attr(n, "aria-hidden") === "true",
+          ),
+          statusBackground,
+        });
+      }
+      return out;
+    } finally {
+      await cdp.detach();
+    }
   }
 
   /** The CSS `order` of every card in the container, in DOM order. */

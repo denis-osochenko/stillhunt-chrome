@@ -315,3 +315,12 @@ it("the error button is amber, not red", () => {
   expect(css).toContain("--btn-error-fg: #8a5a12");
   expect(css).not.toContain("#c0392b");
 });
+
+it("the tone fallbacks resolve on the chip, where the tone properties are set", () => {
+  // Custom properties set on .chip are invisible to :host, so --chip-* must be declared on .chip.
+  expect(block("\\.chip")).toContain("--chip-bg: var(--tone-bg-light");
+  expect(block(':host\\(\\[data-sh-theme="dark"\\]\\) \\.chip')).toContain(
+    "--chip-bg: var(--tone-bg-dark",
+  );
+  expect(block(":host")).not.toContain("--chip-bg");
+});
