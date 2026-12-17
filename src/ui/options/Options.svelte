@@ -135,6 +135,7 @@
 <!-- add-page HLD §8: the bar spans the window, the column below it is page-w wide. -->
 <BrandBar
   size="page"
+  narrow={onboarding === true || switching}
   title={onboarding || switching
     ? `Set up ${PRODUCT_NAME}`
     : `${PRODUCT_NAME} settings`}

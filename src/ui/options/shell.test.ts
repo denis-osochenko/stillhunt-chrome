@@ -88,6 +88,7 @@ describe("Options shell", () => {
       }),
     ).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Open sheet" })).toBeNull();
+    expect(screen.getByRole("banner").classList.contains("narrow")).toBe(true);
   });
 });
 

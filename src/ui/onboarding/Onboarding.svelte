@@ -72,7 +72,7 @@
 
 <style>
   main {
-    width: 520px;
+    width: var(--sh-narrow-w);
     max-width: 100%;
     margin: 0 auto;
     padding-top: var(--sh-space-7);

@@ -6,17 +6,20 @@
   let {
     title,
     size,
+    narrow = false,
     subtitle,
     actions,
   }: {
     title: string;
     size: "popup" | "page";
+    /** Content aligns with the narrow column (set-up) instead of the page column. */
+    narrow?: boolean;
     subtitle?: Snippet;
     actions?: Snippet;
   } = $props();
 </script>
 
-<header class="bar {size}">
+<header class="bar {size}" class:narrow>
   <div class="row">
     <div class="mark-wrap">
       <!-- Ripples centred on the mark's dot: 14.6px, 20.3px of the 36px mark. -->
@@ -59,6 +62,9 @@
     margin: 0 auto;
     height: var(--sh-bar-h);
     padding: 0 var(--sh-space-5);
+  }
+  .page.narrow .row {
+    max-width: calc(var(--sh-narrow-w) + var(--sh-space-5) * 2);
   }
   .popup .row {
     padding: var(--sh-space-3) var(--sh-space-2) var(--sh-space-3)

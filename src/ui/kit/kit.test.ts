@@ -32,6 +32,20 @@ describe("BrandBar", () => {
     expect(bar?.classList.contains("page")).toBe(true);
   });
 
+  it("narrow adds the narrow class and is off by default", () => {
+    render(BrandBar, { props: { title: "StillHunt", size: "page" } });
+    expect(
+      document.querySelector("header.bar")?.classList.contains("narrow"),
+    ).toBe(false);
+    cleanup();
+    render(BrandBar, {
+      props: { title: "StillHunt", size: "page", narrow: true },
+    });
+    expect(
+      document.querySelector("header.bar")?.classList.contains("narrow"),
+    ).toBe(true);
+  });
+
   it("renders subtitle and actions when given, and not otherwise", () => {
     render(BrandBar, {
       props: {

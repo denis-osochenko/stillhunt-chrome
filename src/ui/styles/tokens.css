@@ -98,6 +98,7 @@
   --sh-control-lg: 44px;
   --sh-bar-h: 72px;
   --sh-page-w: 960px;
+  --sh-narrow-w: 520px;
 }
 
 :root[data-theme="dark"] {
