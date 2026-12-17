@@ -16,7 +16,7 @@ describe.skipIf(!built)("built manifest", () => {
   it("has the expected identity and permissions", () => {
     expect(m.manifest_version).toBe(3);
     expect(m.name).toBe(PRODUCT_NAME);
-    expect(m.permissions).toEqual(["storage", "identity"]);
+    expect(m.permissions).toEqual(["storage", "identity", "activeTab"]);
     expect(m.host_permissions).toEqual([
       "https://sheets.googleapis.com/*",
       "https://www.googleapis.com/drive/v3/files/*",

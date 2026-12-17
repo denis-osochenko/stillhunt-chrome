@@ -35,7 +35,7 @@ export default defineConfig({
       // storage.local and storage.sync accept setAccessLevel from Chrome 140 (earlier releases allow it on storage.session only); that is the newest API in use.
       minimum_chrome_version: "140",
       homepage_url: SITE_URL,
-      permissions: ["storage", "identity"],
+      permissions: ["storage", "identity", "activeTab"],
       host_permissions: [
         "https://sheets.googleapis.com/*",
         "https://www.googleapis.com/drive/v3/files/*",
