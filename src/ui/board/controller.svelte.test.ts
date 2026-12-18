@@ -738,3 +738,37 @@ describe("review focus", () => {
     u.ctl.destroy();
   });
 });
+
+describe("destroy during init", () => {
+  it("never subscribes, listens or loads once destroyed", async () => {
+    const t = setup();
+    const add = vi.spyOn(document, "addEventListener");
+    const p = t.ctl.init();
+    t.ctl.destroy();
+    await p;
+    expect(t.calls("tracker.load")).toHaveLength(0);
+    expect(add.mock.calls.filter((c) => c[0] === "visibilitychange")).toEqual(
+      [],
+    );
+    expect(t.ctl.snapshot).toBeNull();
+    add.mockRestore();
+  });
+
+  it("keeps the first load's error until a load succeeds", async () => {
+    let fail = true;
+    const t = setup({
+      handlers: {
+        "tracker.load": () => {
+          if (fail) throw { code: "Offline", message: "x" };
+          return t.state.server;
+        },
+      },
+    });
+    await t.ctl.init();
+    expect(t.ctl.loadError).not.toBeNull();
+    fail = false;
+    await t.ctl.refresh();
+    expect(t.ctl.loadError).toBeNull();
+    expect(t.ctl.snapshot).not.toBeNull();
+  });
+});

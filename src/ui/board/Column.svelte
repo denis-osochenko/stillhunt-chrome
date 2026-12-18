@@ -1,0 +1,119 @@
+<!-- board HLD §7, PRD §5.3: a column with its header, scrolling list and, while dragging, its drop zones. -->
+<script lang="ts">
+  import Card from "./Card.svelte";
+  import type { BoardController } from "./controller.svelte";
+  import DropZones from "./DropZones.svelte";
+  import type { Column } from "./model";
+
+  let {
+    column,
+    ctl,
+    filtered,
+  }: { column: Column; ctl: BoardController; filtered: boolean } = $props();
+
+  const dragging = $derived(ctl.drag !== null && column.dropTarget);
+  const collapsible = $derived(column.last && ctl.view.lastExpanded);
+
+  function drop(label: string) {
+    const d = ctl.drag;
+    ctl.drag = null;
+    if (d !== null) void ctl.move(d.key, label);
+  }
+</script>
+
+<section class="col" aria-label={column.name}>
+  <header>
+    <span
+      class="sq"
+      style:background={column.color ?? undefined}
+      class:empty={column.color === null}
+      aria-hidden="true"
+    ></span>
+    <h2>{column.name}</h2>
+    <span class="n">{column.cards.length}</span>
+    {#if collapsible}
+      <button
+        class="fold"
+        aria-label="Collapse {column.name}"
+        title="Collapse {column.name}"
+        onclick={() => ctl.setView({ lastExpanded: false })}
+      >
+        ⟨
+      </button>
+    {/if}
+  </header>
+  {#if dragging}
+    <DropZones {column} ondrop={drop} />
+  {:else}
+    <div class="list">
+      {#each column.cards as card (card.key)}
+        <Card {card} {ctl} />
+      {:else}
+        <p class="none">{filtered ? "No matches" : "No jobs"}</p>
+      {/each}
+    </div>
+  {/if}
+</section>
+
+<style>
+  .col {
+    flex: 1 1 0;
+    min-width: 190px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--col-bg);
+    border-radius: var(--sh-radius-lg);
+  }
+  header {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--sh-space-2);
+    padding: var(--sh-space-3) var(--sh-space-3) var(--sh-space-2);
+    font-size: var(--sh-text-xs);
+    font-weight: var(--sh-weight-bold);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--sh-label);
+  }
+  h2 {
+    margin: 0;
+    font-size: inherit;
+  }
+  .sq {
+    width: 12px;
+    height: 12px;
+    flex: none;
+    border-radius: var(--sh-radius-sm);
+    border: 1px solid var(--sh-field-line);
+  }
+  .sq.empty {
+    background: transparent;
+  }
+  .n {
+    color: var(--sh-muted);
+    font-weight: var(--sh-weight-semibold);
+  }
+  .fold {
+    margin-left: auto;
+    min-height: 28px;
+    padding: 0 var(--sh-space-2);
+    border-color: transparent;
+    background: transparent;
+  }
+  .list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sh-space-2);
+    padding: 0 var(--sh-space-2) var(--sh-space-2);
+  }
+  .none {
+    margin: var(--sh-space-3);
+    color: var(--sh-muted);
+    font-size: var(--sh-text-sm);
+  }
+</style>

@@ -85,6 +85,9 @@ export function createBoard(
   let cancelled = $state.raw<ReadonlySet<string>>(new Set());
   /** Bumped when `today` may have changed: the clock is not reactive. */
   let tick = $state(0);
+  /** The last read failed with this (the first load's error shows when there is no snapshot yet). */
+  let loadError = $state.raw<unknown>(null);
+  let destroyed = false;
 
   let seq = 0;
   let last: LastMove | null = null;
@@ -210,8 +213,9 @@ export function createBoard(
   async function reload(): Promise<void> {
     try {
       adopt(await rpc("tracker.load", undefined), false);
-    } catch {
-      // The notice line shows a failed read; what is on the board stays.
+      loadError = null;
+    } catch (e) {
+      loadError = e; // The notice line shows a failed read; what is on the board stays.
     }
     dropSettled();
     tick++;
@@ -377,18 +381,29 @@ export function createBoard(
     get snapshot() {
       return snapshot;
     },
+    get loadError() {
+      return loadError;
+    },
+    /** Local today; follows the day tick (board HLD §6). */
+    get today() {
+      void tick;
+      return today();
+    },
 
     /** Reads the stored view and snapshot, subscribes, and asks the worker for a fresh copy. */
     async init(): Promise<void> {
       const state = await readViewState();
+      if (destroyed) return;
       view = { ...view, date: state.date, lastExpanded: state.lastExpanded };
       unsubscribe = snapshots.subscribe((s) => adopt(s, true));
       document.addEventListener("visibilitychange", onVisibility);
       const stored = await snapshots.read().catch(() => null);
+      if (destroyed) return;
       if (stored !== null) adopt(stored, false);
       await reload();
     },
     destroy() {
+      destroyed = true;
       unsubscribe?.();
       document.removeEventListener("visibilitychange", onVisibility);
       clearTimeout(toastTimer);

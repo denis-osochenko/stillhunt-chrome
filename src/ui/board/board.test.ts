@@ -1,0 +1,415 @@
+// @vitest-environment happy-dom
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/svelte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { renderSection } from "../../../test/helpers/services";
+import type { TrackerSnapshot } from "../../service/snapshot";
+import { SEED_CATEGORIES } from "../../tracker/categories";
+import { rowKey } from "../../tracker/keys";
+import { SEED_LABELS } from "../../tracker/labels";
+import { SEED_SETTINGS } from "../../tracker/settings";
+import type { TrackerRow } from "../../tracker/types";
+import Board from "./Board.svelte";
+import { ageText, cardAge, countText } from "./format";
+
+const NOW = new Date(2026, 11, 18, 14, 5).getTime();
+const LOADED = new Date(2026, 11, 18, 14, 5).getTime();
+
+function row(
+  company: string,
+  status: string[],
+  n: number,
+  over: Partial<TrackerRow> = {},
+): TrackerRow {
+  return {
+    ref: { key: rowKey(company, ""), rowNumber: n },
+    company,
+    title: "",
+    status,
+    updatedOn: "2026-12-17",
+    extra: {},
+    ...over,
+  };
+}
+
+function snap(
+  rows: TrackerRow[],
+  over: Partial<TrackerSnapshot> = {},
+): TrackerSnapshot {
+  return {
+    backend: "google-sheets",
+    source: { name: "My jobs", id: "s1" },
+    schema: {
+      columns: {},
+      extraHeaders: [],
+      statusMode: "single",
+      labels: [...SEED_LABELS],
+      categories: [...SEED_CATEGORIES],
+      settings: { ...SEED_SETTINGS },
+    },
+    rows,
+    unknownLabels: [],
+    readOnly: false,
+    loadedAt: LOADED,
+    stale: false,
+    pendingWrites: 0,
+    ...over,
+  };
+}
+
+const base = () => [
+  row("Acme", ["Saved"], 2, { title: "Engineer", notes: "x" }),
+  row("Globex", ["Applied"], 3),
+  row("Old Co", ["Applied"], 4, { updatedOn: "2026-11-01" }),
+  row("Done Inc", ["Rejected"], 5),
+];
+
+function mount(s: TrackerSnapshot, extra: Record<string, unknown> = {}) {
+  const rpc = vi.fn(async () => s);
+  renderSection(
+    Board as never,
+    {},
+    {
+      rpc: rpc as never,
+      snapshots: {
+        read: async () => s,
+        subscribe: () => () => {},
+        ...extra,
+      } as never,
+    },
+  );
+  return rpc;
+}
+
+const column = (name: string) => screen.getByRole("region", { name });
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+  location.hash = "";
+  await fakeBrowser.storage.local.clear();
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("format", () => {
+  it("count text", () => {
+    expect(countText(47, 47, false, LOADED)).toBe("47 jobs · 14:05");
+    expect(countText(31, 47, true, LOADED)).toBe("31 of 47 jobs · 14:05");
+    expect(countText(1, 1, false, null)).toBe("1 job");
+  });
+  it("clamps a negative age to 0", () => {
+    expect(ageText(-3)).toBe("today");
+    expect(ageText(1)).toBe("1d");
+    expect(ageText(null)).toBe("");
+    const card = { ageDays: -4, stale: true, pending: null } as never;
+    expect(cardAge(card).text).toBe("⚠ 0d");
+  });
+});
+
+describe("Board layout", () => {
+  it("renders columns, counts and the header count", async () => {
+    mount(snap(base()));
+    await screen.findByText("4 jobs · 14:05");
+    expect(within(column("Saved")).getByText("Acme")).toBeTruthy();
+    expect(within(column("Applied")).getAllByRole("article")).toHaveLength(2);
+    expect(
+      within(column("Applied")).getByRole("heading").nextElementSibling
+        ?.textContent,
+    ).toBe("2");
+    expect(within(column("Applied")).getByText("1d")).toBeTruthy();
+  });
+
+  it("shows the tracker name linking to the sheet", async () => {
+    mount(snap(base()));
+    const a = await screen.findByRole("link", { name: /My jobs/ });
+    expect(a.getAttribute("href")).toBe(
+      "https://docs.google.com/spreadsheets/d/s1/edit",
+    );
+  });
+
+  it("keeps the last column collapsed, expands it and remembers the choice", async () => {
+    mount(snap(base()));
+    const strip = await screen.findByRole("button", { name: /Expand Closed/ });
+    await fireEvent.click(strip);
+    expect(within(column("Closed")).getByText("Done Inc")).toBeTruthy();
+    await waitFor(async () => {
+      const v = await fakeBrowser.storage.local.get("sh:board");
+      expect((v["sh:board"] as { lastExpanded: boolean }).lastExpanded).toBe(
+        true,
+      );
+    });
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Collapse Closed" }),
+    );
+    await screen.findByRole("button", { name: /Expand Closed/ });
+  });
+
+  it("restores an expanded last column", async () => {
+    await fakeBrowser.storage.local.set({
+      "sh:board": { date: { kind: "any" }, lastExpanded: true },
+    });
+    mount(snap(base()));
+    await screen.findByRole("button", { name: "Collapse Closed" });
+  });
+
+  it("filters by search, Clear resets search and date", async () => {
+    mount(snap(base()));
+    await screen.findByText("4 jobs · 14:05");
+    await fireEvent.input(screen.getByLabelText("Search jobs"), {
+      target: { value: "acme" },
+    });
+    await screen.findByText("1 of 4 jobs · 14:05");
+    expect(within(column("Applied")).getByText("No matches")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: /Any date/ }));
+    await fireEvent.click(screen.getByRole("button", { name: /Last 7 days/ }));
+    await fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    await screen.findByText("4 jobs · 14:05");
+    expect(
+      (screen.getByLabelText("Search jobs") as HTMLInputElement).value,
+    ).toBe("");
+    expect(screen.getByRole("button", { name: /Any date/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+  });
+
+  it("says No jobs in an empty unfiltered column", async () => {
+    mount(snap([row("Acme", ["Saved"], 2)]));
+    await screen.findByText("1 job · 14:05");
+    expect(within(column("Applied")).getByText("No jobs")).toBeTruthy();
+  });
+
+  it("date popover lists the choices and the stale option with its exact count", async () => {
+    const stale = (n: number) =>
+      row(`Stale ${n}`, ["Applied"], 10 + n, { updatedOn: "2026-10-01" });
+    mount(snap([...base(), stale(1), stale(2)]));
+    await fireEvent.click(
+      await screen.findByRole("button", { name: /Any date/ }),
+    );
+    const dlg = screen.getByRole("dialog", { name: "Date filter" });
+    for (const t of [
+      "Any date",
+      "Today",
+      "Last 7 days",
+      "Last 14 days",
+      "Last 30 days",
+      "Last 90 days",
+      "This month",
+      "Last month",
+      "Custom range",
+    ])
+      expect(
+        within(dlg).getByRole("button", { name: new RegExp(`^${t}`) }),
+      ).toBeTruthy();
+    const opt = within(dlg).getByRole("button", {
+      name: /⚠ 14\+ days · stale/,
+    });
+    expect(opt.querySelector(".rng")?.textContent).toBe("3");
+    await fireEvent.click(opt);
+    expect(
+      screen.getByRole("button", { name: /⚠ No change 14\+ days/ }),
+    ).toBeTruthy();
+    expect(within(column("Applied")).queryByText("Globex")).toBeNull();
+    expect(within(column("Applied")).getByText("Old Co")).toBeTruthy();
+  });
+
+  it("hides the stale option under Added on", async () => {
+    mount(snap(base()));
+    await fireEvent.click(
+      await screen.findByRole("button", { name: /Any date/ }),
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Added on" }));
+    expect(screen.queryByRole("button", { name: /stale/ })).toBeNull();
+  });
+
+  it("shows notices by priority with their action", async () => {
+    mount(
+      snap(base(), {
+        readOnly: true,
+        pendingWrites: 2,
+        error: { code: "Offline", message: "x" },
+      }),
+    );
+    await screen.findByText(/is view-only/);
+    expect(screen.queryByText(/waiting to be saved/)).toBeNull();
+    await fireEvent.click(
+      within(document.querySelector(".notice") as HTMLElement).getByRole(
+        "button",
+        { name: "Settings" },
+      ),
+    );
+    expect(location.hash).toBe("#settings");
+  });
+
+  it("shows the waiting-changes notice", async () => {
+    mount(snap(base(), { pendingWrites: 2 }));
+    await screen.findByText(/2 changes waiting to be saved/);
+  });
+
+  it("hides Add job on a view-only tracker", async () => {
+    mount(snap(base(), { readOnly: true }));
+    await screen.findByText(/is view-only/);
+    expect(screen.queryByRole("button", { name: "+ Add job" })).toBeNull();
+  });
+
+  it("shows Add job otherwise", async () => {
+    mount(snap(base()));
+    expect(
+      await screen.findByRole("button", { name: "+ Add job" }),
+    ).toBeTruthy();
+  });
+
+  it("card shows Waiting to save, and fades a saving write", async () => {
+    mount(
+      snap(base(), {
+        pending: [
+          {
+            id: "p1",
+            type: "setStatus",
+            key: rowKey("Acme", ""),
+            label: "Applied",
+            attempts: 0,
+          },
+          {
+            id: "p2",
+            type: "setStatus",
+            key: rowKey("Globex", ""),
+            label: "Saved",
+            attempts: 2,
+          },
+        ],
+      }),
+    );
+    await screen.findByText("4 jobs · 14:05");
+    const acme = screen.getByText("Acme").closest("article") as HTMLElement;
+    expect(acme.classList.contains("saving")).toBe(true);
+    const globex = screen.getByText("Globex").closest("article") as HTMLElement;
+    expect(within(globex).getByText("Waiting to save")).toBeTruthy();
+  });
+
+  it("renders a future Updated on as today", async () => {
+    mount(snap([row("Acme", ["Saved"], 2, { updatedOn: "2027-01-01" })]));
+    const card = (await screen.findByText("Acme")).closest(
+      "article",
+    ) as HTMLElement;
+    expect(within(card).getByText("today")).toBeTruthy();
+  });
+
+  it("shows Whole company for a company-only row and the stale mark", async () => {
+    mount(snap(base()));
+    await screen.findByText("Old Co");
+    expect(within(column("Applied")).getAllByText("Whole company").length).toBe(
+      2,
+    );
+    expect(within(column("Applied")).getByText("⚠ 47d")).toBeTruthy();
+  });
+
+  it("clicking a card selects it", async () => {
+    mount(snap(base()));
+    const body = await screen.findByRole("button", { name: /Acme/ });
+    await fireEvent.click(body);
+    await waitFor(() =>
+      expect(
+        screen.getByText("Acme").closest("article")?.classList.contains("sel"),
+      ).toBe(true),
+    );
+  });
+
+  it("toasts are the polite live region", async () => {
+    mount(snap(base()));
+    await screen.findByText("4 jobs · 14:05");
+    const live = document.querySelector("[aria-live='polite']");
+    expect(live).not.toBeNull();
+    expect(live?.getAttribute("role")).toBe("status");
+  });
+
+  it("keeps the card menu button on a view-only tracker", async () => {
+    mount(snap(base(), { readOnly: true }));
+    await screen.findByText("Acme");
+    expect(screen.getAllByRole("button", { name: "Card menu" }).length).toBe(3);
+  });
+
+  it("gives every icon button a tooltip", async () => {
+    mount(snap(base()));
+    await screen.findByText("Acme");
+    for (const name of ["Refresh", "Settings", "Card menu", "Expand Closed"]) {
+      const b = screen.getAllByRole("button", {
+        name: new RegExp(name),
+      })[0] as HTMLElement;
+      expect(b.getAttribute("title")).toContain(name);
+    }
+    await fireEvent.click(
+      screen.getByRole("button", { name: /Expand Closed/ }),
+    );
+    expect(
+      screen
+        .getByRole("button", { name: "Collapse Closed" })
+        .getAttribute("title"),
+    ).toBe("Collapse Closed");
+  });
+
+  it("the card button keeps its content as its name (age, status)", async () => {
+    mount(snap(base()));
+    const body = (await screen.findByText("Acme")).closest(
+      "button",
+    ) as HTMLElement;
+    expect(body.hasAttribute("aria-label")).toBe(false);
+    expect(body.textContent).toContain("1d");
+  });
+});
+
+describe("before and after the first load", () => {
+  it("shows empty outlines until the first load ends", async () => {
+    const never = new Promise<never>(() => {});
+    renderSection(
+      Board as never,
+      {},
+      {
+        rpc: (() => never) as never,
+        snapshots: { read: () => never, subscribe: () => () => {} } as never,
+      },
+    );
+    await waitFor(() =>
+      expect(document.querySelectorAll(".outline").length).toBe(4),
+    );
+    expect(screen.queryByRole("region")).toBeNull();
+  });
+
+  it("a failed first load shows the error with Try again, which re-runs the load", async () => {
+    const s = snap(base());
+    let fail = true;
+    const rpc = vi.fn(async () => {
+      if (fail) throw { code: "Offline", message: "x" };
+      return s;
+    });
+    renderSection(
+      Board as never,
+      {},
+      {
+        rpc: rpc as never,
+        snapshots: {
+          read: async () => null,
+          subscribe: () => () => {},
+        } as never,
+      },
+    );
+    const alert = await screen.findByRole("alert");
+    expect(
+      within(alert).getByRole("button", { name: "Try again" }),
+    ).toBeTruthy();
+    fail = false;
+    await fireEvent.click(
+      within(alert).getByRole("button", { name: "Try again" }),
+    );
+    await screen.findByText("4 jobs · 14:05");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(rpc.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+});

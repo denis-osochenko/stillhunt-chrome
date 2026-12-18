@@ -967,7 +967,7 @@ describe("Options page", () => {
     await click(/Discard and continue/);
     await screen.findByText("All set");
     await click(/Open board/);
-    expect(await screen.findByText("Board", { selector: "main" })).toBeTruthy();
+    expect(await screen.findByRole("main", { name: "Board" })).toBeTruthy();
   });
 
   it("finishing onboarding calls onOnboardingFinished once", async () => {

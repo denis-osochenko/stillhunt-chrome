@@ -57,7 +57,7 @@ describe("App shell", () => {
     expect(document.title).toBe(`${PRODUCT_NAME} settings`);
     location.hash = "#board";
     window.dispatchEvent(new Event("hashchange"));
-    await screen.findByText("Board", { selector: "main" });
+    await screen.findByRole("main", { name: "Board" });
     expect(screen.queryByRole("heading", { name: "Tracker" })).toBeNull();
     expect(document.title).toBe(`${PRODUCT_NAME} board`);
     location.hash = "#settings";
@@ -69,7 +69,7 @@ describe("App shell", () => {
   it("starts on the board when the page opens with #board", async () => {
     location.hash = "#board";
     mount();
-    await screen.findByText("Board", { selector: "main" });
+    await screen.findByRole("main", { name: "Board" });
   });
 
   it("← Board assigns #board, the board's gear assigns #settings", async () => {
@@ -96,13 +96,15 @@ describe("App shell", () => {
     expect(screen.getByRole("banner").textContent).toContain("Settings");
   });
 
-  it("calls tracker.load once across both views", async () => {
+  it("loads for the shell and again when the board opens, and not more than that", async () => {
     const rpc = mount();
     await screen.findByRole("heading", { name: "Tracker" });
     location.hash = "#board";
     window.dispatchEvent(new Event("hashchange"));
-    await screen.findByText("Board", { selector: "main" });
-    await waitFor(() => expect(loads(rpc)).toHaveLength(1));
+    await screen.findByRole("main", { name: "Board" });
+    await waitFor(() => expect(loads(rpc)).toHaveLength(2));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(loads(rpc)).toHaveLength(2);
   });
 
   it("Open board on the done step assigns #board and clears the onboarding flag", async () => {
@@ -150,7 +152,7 @@ describe("App shell", () => {
     );
     expect(location.hash).toBe("#board");
     expect(onOnboardingFinished).toHaveBeenCalledTimes(1);
-    await screen.findByText("Board", { selector: "main" });
+    await screen.findByRole("main", { name: "Board" });
   });
 
   it("keeps set-up up once it shows, even if a configured snapshot is pushed", async () => {
