@@ -40,6 +40,30 @@ button.danger:hover:not(:disabled) {
   margin-left: auto;
 }
 
+/* Quiet text button: no box, underlined. */
+button.link,
+button.link + button.link {
+  min-height: 0;
+  padding: 0;
+  margin-left: 0;
+  border: 0;
+  background: transparent;
+  color: var(--sh-heading);
+  font-weight: var(--sh-weight-regular);
+  text-decoration: underline;
+}
+
+button.link:hover:not(:disabled) {
+  background: transparent;
+  color: var(--sh-text);
+}
+
+/* In an actions row the link closes the row. */
+.actions button.link {
+  margin-left: auto;
+  min-height: 0;
+}
+
 [role="status"],
 .muted {
   color: var(--sh-muted);

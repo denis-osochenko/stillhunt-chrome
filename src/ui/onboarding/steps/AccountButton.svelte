@@ -1,4 +1,4 @@
-<!-- Last in the step-2 actions row: a user who signed in with the wrong Google account starts over. -->
+<!-- A quiet link for a user who signed in with the wrong Google account and starts over. -->
 <script lang="ts">
   import type { Onboarding } from "../controller.svelte";
 
@@ -8,7 +8,7 @@
 
 <button
   type="button"
-  class="danger"
+  class="link"
   disabled={disabled || ctl.switchingAccount}
   onclick={ctl.switchAccount}
 >

@@ -962,7 +962,7 @@ describe("Options page", () => {
       await screen.findByRole("button", { name: /Switch/ }),
     );
     await click(/Sign in/);
-    await click(/Choose spreadsheet/);
+    await click(/Open an existing tracker/);
     await screen.findByRole("button", { name: /Discard and continue/ });
     await click(/Discard and continue/);
     await screen.findByText("All set");
