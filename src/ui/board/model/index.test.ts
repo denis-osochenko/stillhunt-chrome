@@ -6,7 +6,7 @@ import { rowKey } from "../../../tracker/keys";
 import { SEED_LABELS } from "../../../tracker/labels";
 import { SEED_SETTINGS } from "../../../tracker/settings";
 import type { TrackerRow, TrackerSchema } from "../../../tracker/types";
-import { buildBoard } from "./index";
+import { buildBoard, cardPlace } from "./index";
 import * as search from "./search";
 import type { BoardView } from "./types";
 
@@ -352,5 +352,95 @@ describe("buildBoard status filter", () => {
   it("a selected label that no row has shows nothing", () => {
     const b = buildBoard(snap(rows()), view({ statuses: ["Gone"] }), TODAY);
     expect(b.visible).toBe(0);
+  });
+});
+
+describe("duplicate rows", () => {
+  const twin = (n: number, status: string[] = ["Saved"]) =>
+    row("Acme", status, {
+      title: "Engineer",
+      ref: { key: rowKey("Acme", "Engineer"), rowNumber: n },
+    });
+
+  it("two rows with one key get distinct ids and the duplicate mark", () => {
+    const b = buildBoard(
+      snap([twin(2), twin(5), row("Globex", ["Saved"])]),
+      view(),
+      TODAY,
+    );
+    const cards = b.columns.find((c) => c.id === "Saved")?.cards ?? [];
+    const key = rowKey("Acme", "Engineer");
+    expect(cards.map((c) => c.id)).toEqual([
+      `${key}#2`,
+      `${key}#5`,
+      cards[2]?.key,
+    ]);
+    expect(cards.map((c) => c.duplicate)).toEqual([true, true, false]);
+    expect(cards.map((c) => c.key)).toEqual([key, key, cards[2]?.key]);
+    expect(cards[2]?.id).toBe(cards[2]?.key);
+  });
+
+  it("marks a row that is hidden by search as a twin of a visible one", () => {
+    const b = buildBoard(
+      snap(
+        [twin(2), twin(5, ["Saved"])].map((r, i) =>
+          i ? { ...r, notes: "x" } : r,
+        ),
+      ),
+      view({ query: "x" }),
+      TODAY,
+    );
+    const cards = b.columns.flatMap((c) => c.cards);
+    expect(cards).toHaveLength(1);
+    expect(cards[0]?.duplicate).toBe(true);
+  });
+});
+
+describe("cardPlace", () => {
+  const key = rowKey("Acme", "Engineer");
+  const acme = (n: number, status: string[]) =>
+    row("Acme", status, {
+      title: "Engineer",
+      ref: { key, rowNumber: n },
+    });
+
+  it("cardPlace finds a row the search hides, with its pending mark", () => {
+    const s = snap([row("Globex", ["Applied"]), acme(3, ["Saved"])]);
+    const pending: PendingWrite[] = [
+      {
+        id: "w1",
+        type: "setStatus",
+        key,
+        label: "Applied",
+        attempts: 0,
+      },
+    ];
+    const hidden = view({ query: "globex" });
+    expect(
+      buildBoard(s, hidden, TODAY).columns.flatMap((c) =>
+        c.cards.map((x) => x.key),
+      ),
+    ).not.toContain(key);
+    expect(cardPlace(s, key, TODAY)).toEqual({
+      column: "Saved",
+      pending: null,
+    });
+    expect(cardPlace(s, key, TODAY, pending)).toEqual({
+      column: "Applied",
+      pending: "saving",
+    });
+  });
+
+  it("takes the first row with the key; null when none", () => {
+    const s = snap([acme(2, ["Offer"]), acme(5, ["Saved"])]);
+    expect(cardPlace(s, key, TODAY)?.column).toBe("Offer");
+    expect(cardPlace(s, "nope", TODAY)).toBeNull();
+    expect(cardPlace({ ...s, schema: null }, key, TODAY)).toBeNull();
+  });
+
+  it("names the No status column", () => {
+    expect(cardPlace(snap([acme(2, [])]), key, TODAY)?.column).toBe(
+      "No status",
+    );
   });
 });

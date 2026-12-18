@@ -56,6 +56,14 @@
     {:else}
       <span class="ti none">Whole company</span>
     {/if}
+    {#if card.duplicate}
+      <span
+        class="dup"
+        title="Two rows share this company and title. Edit one of them in the sheet."
+      >
+        Duplicate row
+      </span>
+    {/if}
     <span class="foot">
       {#if card.showPill}<StatusPill label={card.label} tone={card.tone} />{/if}
       <span class="r">
@@ -144,6 +152,11 @@
   .ti.none {
     color: var(--sh-muted);
     font-style: italic;
+  }
+  .dup {
+    margin-top: var(--sh-space-1);
+    font-size: var(--sh-text-xs);
+    color: var(--sh-muted);
   }
   .foot {
     display: flex;

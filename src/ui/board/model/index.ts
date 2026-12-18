@@ -1,7 +1,11 @@
 import type { PendingWrite, TrackerSnapshot } from "../../../service/snapshot";
 import { fold } from "../../../tracker/keys";
 import { resolveStaleDays } from "../../../tracker/settings";
-import type { LocalDate, TrackerRow } from "../../../tracker/types";
+import type {
+  LocalDate,
+  TrackerRow,
+  TrackerSchema,
+} from "../../../tracker/types";
 import { toCard } from "./cards";
 import { boardOrder, columnOf } from "./columns";
 import { inRange, rangeOf, type DateRange } from "./dates";
@@ -21,9 +25,9 @@ export type * from "./types";
 
 /**
  * Search text per row object (board HLD §6). Rows are rebuilt on every new
- * snapshot (`loadedAt`) and the overlay copies only the rows a pending write
- * touches, so an unchanged row object means unchanged text: this is the
- * `loadedAt` + pending ids memo, keyed by identity.
+ * snapshot and the overlay copies only the rows a pending write touches, so
+ * an unchanged row object means unchanged text: the memo is keyed by object
+ * identity.
  */
 const texts = new WeakMap<TrackerRow, string>();
 
@@ -34,6 +38,21 @@ function textOf(row: TrackerRow): string {
     texts.set(row, t);
   }
   return t;
+}
+
+/** The rows with the snapshot's pending writes, then `extra`, applied. */
+function overlay(
+  s: TrackerSnapshot,
+  schema: TrackerSchema,
+  today: LocalDate,
+  extra: PendingWrite[],
+) {
+  return applyPending(
+    s.rows,
+    [...(s.pending ?? []), ...extra],
+    schema.statusMode,
+    today,
+  );
 }
 
 function passesDate(
@@ -63,12 +82,7 @@ export function buildBoard(
 ): Board {
   const schema = s.schema;
   if (schema === null) return { columns: [], visible: 0, total: 0 };
-  const { rows, marks } = applyPending(
-    s.rows,
-    [...(s.pending ?? []), ...extra],
-    schema.statusMode,
-    today,
-  );
+  const { rows, marks } = overlay(s, schema, today, extra);
   const order = boardOrder(schema);
   const staleDays = resolveStaleDays(schema).days;
   const none: Column = {
@@ -99,12 +113,20 @@ export function buildBoard(
       ? rangeOf(v.date.preset, today, v.date.from, v.date.to)
       : null;
 
+  const seen = new Map<string, number>();
+  for (const row of rows)
+    seen.set(row.ref.key, (seen.get(row.ref.key) ?? 0) + 1);
+
   let total = 0;
   let visible = 0;
   for (const row of rows) {
     const column = byId.get(columnOf(row, schema, order)) ?? none;
     const card = toCard(row, schema, column, staleDays, today);
     card.pending = marks.get(row.ref.key) ?? null;
+    if ((seen.get(row.ref.key) ?? 0) > 1) {
+      card.duplicate = true;
+      card.id = `${row.ref.key}#${row.ref.rowNumber}`;
+    }
     column.total++;
     total++;
     if (
@@ -120,5 +142,27 @@ export function buildBoard(
     columns: none.total > 0 ? [none, ...columns] : columns,
     visible,
     total,
+  };
+}
+
+/**
+ * Where the first row with `key` sits (board HLD §6): its column's name and
+ * pending mark, before any filter. Null when the snapshot has no such row.
+ */
+export function cardPlace(
+  s: TrackerSnapshot,
+  key: string,
+  today: LocalDate,
+  extra: PendingWrite[] = [],
+): { column: string; pending: Card["pending"] } | null {
+  const schema = s.schema;
+  if (schema === null) return null;
+  const { rows, marks } = overlay(s, schema, today, extra);
+  const row = rows.find((r) => r.ref.key === key);
+  if (row === undefined) return null;
+  const column = columnOf(row, schema, boardOrder(schema));
+  return {
+    column: column === "" ? "No status" : column,
+    pending: marks.get(key) ?? null,
   };
 }

@@ -32,7 +32,11 @@ export type Preset =
   | "custom";
 
 export interface Card {
+  /** Unique among the board's cards: `key`, or `key#rowNumber` when another row has the same key. */
+  id: string;
   key: string; // RowRef.key
+  /** Another row has this key (the sheet holds the company and title twice). */
+  duplicate: boolean;
   ref: RowRef;
   company: string;
   title: string; // "" = company-only

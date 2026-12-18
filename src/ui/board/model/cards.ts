@@ -45,7 +45,9 @@ export function toCard(
     (column.labels.length > 1 ||
       !column.labels.some((l) => fold(l) === fold(label)));
   return {
+    id: row.ref.key,
     key: row.ref.key,
+    duplicate: false,
     ref: row.ref,
     company: row.company,
     title: row.title,

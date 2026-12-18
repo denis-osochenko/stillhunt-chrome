@@ -61,7 +61,7 @@
   {/if}
   <!-- Stays mounted (hidden) during a drag: a source card leaving the DOM can cancel the drag (board HLD §7). -->
   <div class="list" class:away={dragging}>
-    {#each column.cards as card (card.key)}
+    {#each column.cards as card (card.id)}
       <Card {card} {ctl} />
     {:else}
       <p class="none">{filtered ? "No matches" : "No jobs"}</p>
