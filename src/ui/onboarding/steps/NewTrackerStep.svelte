@@ -2,6 +2,7 @@
   import { MAX_NAME_LENGTH } from "../../../config";
   import { STATUS_EXAMPLES } from "../../status-examples";
   import { focusOnMount } from "../focus";
+  import AccountLine from "./AccountLine.svelte";
   import type { Onboarding } from "../controller.svelte";
 
   let { ctl }: { ctl: Onboarding } = $props();
@@ -75,6 +76,7 @@
     <button type="button" onclick={ctl.back}>Back</button>
   </div>
 </form>
+<AccountLine {ctl} disabled={ctl.pickingFolder} />
 
 <style>
   /* Layout only; field looks come from base.css. */

@@ -47,6 +47,7 @@ type Setup = {
   getToken?: ReturnType<typeof vi.fn>;
   spreadsheet?: ReturnType<typeof vi.fn>;
   folder?: ReturnType<typeof vi.fn>;
+  signOut?: ReturnType<typeof vi.fn>;
   extra?: Record<string, unknown>;
 };
 
@@ -75,9 +76,10 @@ function setup(over: Setup = {}) {
   const getToken = over.getToken ?? signedOut(() => "tok");
   const spreadsheet = over.spreadsheet ?? vi.fn();
   const folder = over.folder ?? vi.fn();
+  const signOut = over.signOut ?? vi.fn(async () => {});
   const services = {
     rpc,
-    auth: { getToken, signOut: vi.fn() },
+    auth: { getToken, signOut },
     pick: { spreadsheet, folder },
     snapshots: { read: vi.fn(), subscribe: vi.fn() },
   };
@@ -85,7 +87,7 @@ function setup(over: Setup = {}) {
     props: { ...over.extra },
     context: new Map([[SERVICES_KEY, services]]),
   } as never);
-  return { rpc, getToken, spreadsheet, folder, unmount };
+  return { rpc, getToken, spreadsheet, folder, signOut, unmount };
 }
 
 const click = async (name: RegExp | string) =>
@@ -921,6 +923,46 @@ describe("Onboarding", () => {
       expect(alert.textContent).not.toContain("500");
       const h2 = screen.getByRole("heading", { level: 2 });
       expect(document.activeElement).toBe(h2);
+    });
+  });
+
+  describe("using another Google account", () => {
+    const signedIn = () => vi.fn(async () => "cached");
+
+    it("is offered on the new-or-existing choice and goes back to sign-in", async () => {
+      const { signOut, rpc } = setup({ getToken: signedIn() });
+      await click("Use another account");
+      expect(signOut).toHaveBeenCalledTimes(1);
+      expect(rpc).toHaveBeenCalledWith("auth.changed", { signedIn: false });
+      expect(
+        await screen.findByRole("button", { name: /Sign in with Google/ }),
+      ).toBeTruthy();
+      expect(screen.getByText(/Step 1 of 3/)).toBeTruthy();
+    });
+
+    it("is offered on the new tracker form", async () => {
+      const { signOut } = setup({ getToken: signedIn() });
+      await click(/Create a new tracker/);
+      await screen.findByText("How should statuses work?");
+      await click("Use another account");
+      expect(signOut).toHaveBeenCalledTimes(1);
+      expect(
+        await screen.findByRole("button", { name: /Sign in with Google/ }),
+      ).toBeTruthy();
+    });
+
+    it("says which kind of account is connected, without an email", async () => {
+      setup({ getToken: signedIn() });
+      const line = await screen.findByText(/Signed in with Google/);
+      expect(line.textContent).not.toMatch(/@/);
+    });
+
+    it("is not offered before sign-in", async () => {
+      setup();
+      await screen.findByRole("button", { name: /Sign in with Google/ });
+      expect(
+        screen.queryByRole("button", { name: "Use another account" }),
+      ).toBeNull();
     });
   });
 });

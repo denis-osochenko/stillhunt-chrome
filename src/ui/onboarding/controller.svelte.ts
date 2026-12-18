@@ -52,6 +52,7 @@ export function createOnboarding(
   let picking = $state(false);
   let pickingFolder = $state(false);
   let signingIn = $state(false);
+  let switchingAccount = $state(false);
   const form = $state<{
     statusMode: StatusMode;
     name: string;
@@ -177,6 +178,27 @@ export function createOnboarding(
     } finally {
       signingIn = false;
     }
+  }
+
+  /** Wrong account picked: sign out of Google and start again from the sign-in step. */
+  async function switchAccount(): Promise<void> {
+    if (switchingAccount) return;
+    const from = step;
+    switchingAccount = true;
+    try {
+      await auth.signOut();
+    } catch (e) {
+      await fail(e, switchAccount, from);
+      return;
+    } finally {
+      switchingAccount = false;
+    }
+    try {
+      await rpc("auth.changed", { signedIn: false });
+    } catch {
+      /* best effort: the worker finds the token gone on its next call */
+    }
+    go("signIn");
   }
 
   async function changeFolder(): Promise<void> {
@@ -322,6 +344,9 @@ export function createOnboarding(
     get signingIn() {
       return signingIn;
     },
+    get switchingAccount() {
+      return switchingAccount;
+    },
     form,
     get nameOk() {
       return form.name.trim() !== "";
@@ -360,6 +385,7 @@ export function createOnboarding(
       return opts.onFinished !== undefined;
     },
     signIn,
+    switchAccount,
     chooseNew() {
       go("statusMode");
     },

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { focusOnMount } from "../focus";
+  import AccountLine from "./AccountLine.svelte";
   import type { Onboarding } from "../controller.svelte";
 
   let { ctl }: { ctl: Onboarding } = $props();
@@ -15,3 +16,4 @@
   </button>
   {#if ctl.canCancel}<button onclick={ctl.cancel}>Cancel</button>{/if}
 </div>
+<AccountLine {ctl} disabled={ctl.picking} />
