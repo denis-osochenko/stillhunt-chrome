@@ -63,6 +63,35 @@ describe("WriteQueue", () => {
     expect(must((await stored())?.[0]).attempts).toBe(2);
   });
 
+  it("hold marks the entry held and leaves attempts alone", async () => {
+    const q = new WriteQueue({ now: () => 1 });
+    const a = await q.push({ type: "setStatusMode", mode: "history" });
+    const b = await q.push({ type: "setStatusMode", mode: "single" });
+    await q.hold(a.id);
+    expect(await stored()).toEqual([{ ...a, held: true }, b]);
+  });
+
+  it("held must be absent or true; anything else drops the entry", async () => {
+    const e = {
+      id: "h",
+      op: { type: "setStatusMode", mode: "history" },
+      createdAt: 1,
+      attempts: 0,
+    };
+    await fakeBrowser.storage.local.set({
+      "sh:queue": [
+        { ...e, id: "t", held: true },
+        { ...e, id: "f", held: false },
+        { ...e, id: "s", held: "yes" },
+        e,
+      ],
+    });
+    const ids = (await new WriteQueue({ now: () => 5 }).load()).map(
+      (x) => x.id,
+    );
+    expect(ids).toEqual(["t", "h"]);
+  });
+
   it("a fresh instance sees entries pushed by another", async () => {
     const a = await new WriteQueue({ now: () => 1 }).push({
       type: "setStatusMode",

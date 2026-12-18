@@ -1028,7 +1028,9 @@ describe("TrackerService robustness (T19)", () => {
     const [entry, ...rest] = await q.load();
     expect(rest).toEqual([]);
     expect(entry?.attempts).toBe(0);
+    expect(entry?.held).toBe(true);
     const snap = await svc.load();
+    expect(snap.pending?.[0]).toMatchObject({ attempts: 0, held: true });
     expect(snap.pendingWrites).toBe(1);
     expect(snap.droppedWrites).toBe(0);
     // Signed in again: the write goes through.

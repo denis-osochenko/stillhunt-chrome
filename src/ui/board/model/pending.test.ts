@@ -83,6 +83,15 @@ describe("applyPending", () => {
     },
   );
 
+  it("marks saving only for a fresh, unheld entry; a held or retried one is waiting", () => {
+    const marks = (p: PendingWrite) => [
+      ...applyPending(rows(), [p], "single", TODAY).marks.values(),
+    ];
+    expect(marks(set("Offer"))).toEqual(["saving"]);
+    expect(marks({ ...set("Offer"), held: true })).toEqual(["waiting"]);
+    expect(marks(set("Offer", 1))).toEqual(["waiting"]);
+  });
+
   it("undoStatus with an empty date removes updatedOn", () => {
     const undo: PendingWrite = {
       id: "2",

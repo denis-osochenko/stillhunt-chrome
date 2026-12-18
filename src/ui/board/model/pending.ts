@@ -5,6 +5,10 @@ import type { PendingWrite } from "../../../service/snapshot";
 
 type Mark = "saving" | "waiting";
 
+/** board HLD §6: `saving` until the first try ends: no attempt counted and not held (an unsent try holds the entry). */
+const markOf = (p: PendingWrite): Mark =>
+  p.attempts === 0 && p.held !== true ? "saving" : "waiting";
+
 /** Header (folded) -> how to set it on a row. Anything else is an `extra` column. */
 const STANDARD: Record<string, string> = {
   company: "company",
@@ -74,7 +78,7 @@ export function applyPending(
   for (let n = 0; n < pending.length; n++) {
     const p = pending[n];
     if (!p || consumed.has(n)) continue;
-    const mark: Mark = p.attempts === 0 ? "saving" : "waiting";
+    const mark = markOf(p);
     if (p.type === "insertRow") {
       const at = find(p.key);
       if (at >= 0) {
@@ -117,8 +121,7 @@ export function applyPending(
         last = m;
       }
       let merged = cur.mark;
-      for (const q of run)
-        merged = pickMark(merged, q.attempts === 0 ? "saving" : "waiting");
+      for (const q of run) merged = pickMark(merged, markOf(q));
       if (mode === "single") {
         row.status = [run[run.length - 1]?.label ?? p.label];
       } else {

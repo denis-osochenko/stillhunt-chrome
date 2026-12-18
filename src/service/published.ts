@@ -23,6 +23,7 @@ export function toPendingWrite(
   snap: TrackerSnapshot | null,
 ): PendingWrite | null {
   const { id, attempts, op } = entry;
+  const held = entry.held === true ? ({ held: true } as const) : {};
   switch (op.type) {
     case "setStatus":
       return {
@@ -31,6 +32,7 @@ export function toPendingWrite(
         key: op.ref.key,
         label: op.label,
         attempts,
+        ...held,
       };
     case "updateCells":
       return {
@@ -39,6 +41,7 @@ export function toPendingWrite(
         key: op.ref.key,
         changes: op.changes,
         attempts,
+        ...held,
       };
     case "insertRow":
       return {
@@ -47,6 +50,7 @@ export function toPendingWrite(
         key: rowKey(op.fields.company, op.fields.title),
         fields: op.fields,
         attempts,
+        ...held,
       };
     case "undoStatus": {
       const labels = snap?.schema?.labels ?? [];
@@ -63,6 +67,7 @@ export function toPendingWrite(
         previous,
         updatedOn: op.updatedOn,
         attempts,
+        ...held,
       };
     }
     default:

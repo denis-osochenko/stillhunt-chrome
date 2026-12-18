@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { TrackerErrorInfo } from "../../../errors";
 import type { PendingWrite, TrackerSnapshot } from "../../../service/snapshot";
 import { SEED_CATEGORIES } from "../../../tracker/categories";
 import { rowKey } from "../../../tracker/keys";
@@ -244,6 +245,24 @@ describe("buildBoard on the seeded tracker", () => {
     expect(names(b, "Applied")).toContain("Acme");
     expect(b.columns.find((c) => c.id === "Applied")?.cards[0]?.pending).toBe(
       "saving",
+    );
+  });
+
+  it("a load error alone does not turn saving into waiting; a held entry is waiting", () => {
+    const p: PendingWrite = {
+      id: "3",
+      type: "setStatus",
+      key: rowKey("Acme", ""),
+      label: "Applied",
+      attempts: 0,
+    };
+    const err: TrackerErrorInfo = { code: "Offline", message: "No network" };
+    const mark = (s: TrackerSnapshot) =>
+      buildBoard(s, view(), TODAY).columns.find((c) => c.id === "Applied")
+        ?.cards[0]?.pending;
+    expect(mark(snap(rows(), { pending: [p], error: err }))).toBe("saving");
+    expect(mark(snap(rows(), { pending: [{ ...p, held: true }] }))).toBe(
+      "waiting",
     );
   });
 

@@ -8,6 +8,8 @@ export interface QueueEntry {
   attempts: number;
   /** configKey() of the tracker this write was made for; optional. */
   target?: string;
+  /** board HLD §8.4: the last try sent no request (signed out), so `attempts` stayed put; the write is held, not being written. Absent in older entries: not held. */
+  held?: true;
 }
 
 function isEntry(v: unknown): v is QueueEntry {
@@ -17,6 +19,7 @@ function isEntry(v: unknown): v is QueueEntry {
     op?: unknown;
     createdAt?: unknown;
     attempts?: unknown;
+    held?: unknown;
   };
   return (
     typeof e.id === "string" &&
@@ -24,6 +27,7 @@ function isEntry(v: unknown): v is QueueEntry {
     typeof e.attempts === "number" &&
     Number.isInteger(e.attempts) &&
     e.attempts >= 0 &&
+    (e.held === undefined || e.held === true) &&
     typeof e.op === "object" &&
     e.op !== null &&
     typeof (e.op as { type?: unknown }).type === "string"
@@ -112,6 +116,14 @@ export class WriteQueue {
       entries: entries.map((e) =>
         e.id === id ? { ...e, attempts: e.attempts + 1 } : e,
       ),
+      value: undefined,
+    }));
+  }
+
+  /** board HLD §8.4: marks an entry whose try sent no request; `attempts` is not touched. */
+  hold(id: string): Promise<void> {
+    return this.update((entries) => ({
+      entries: entries.map((e) => (e.id === id ? { ...e, held: true } : e)),
       value: undefined,
     }));
   }

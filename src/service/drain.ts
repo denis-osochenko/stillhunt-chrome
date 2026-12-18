@@ -106,7 +106,8 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
         (e.attempts >= MAX_ATTEMPTS && !isUnsent(err)) ||
         ctx.deps.now() - e.createdAt > MAX_ENTRY_AGE_MS;
       if (retryable && !exhausted) {
-        if (!isUnsent(err)) await ctx.queue.bump(e.id);
+        if (isUnsent(err)) await ctx.queue.hold(e.id);
+        else await ctx.queue.bump(e.id);
         blocked = error;
         ctx.settle(e.id, { status: "queued", error, id: e.id });
         await ctx.publishNow();

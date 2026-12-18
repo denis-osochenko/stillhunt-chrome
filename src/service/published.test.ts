@@ -28,6 +28,20 @@ const snap = {
 } as unknown as TrackerSnapshot;
 
 describe("toPendingWrite", () => {
+  it("carries held only for a held entry", () => {
+    const op: QueueEntry["op"] = {
+      type: "setStatus",
+      ref,
+      label: "Applied",
+      expected: [],
+    };
+    expect(toPendingWrite(entry(op), null)).not.toHaveProperty("held");
+    expect(toPendingWrite({ ...entry(op), held: true }, null)).toMatchObject({
+      held: true,
+      attempts: 2,
+    });
+  });
+
   it("maps the four row ops with attempts", () => {
     expect(
       toPendingWrite(

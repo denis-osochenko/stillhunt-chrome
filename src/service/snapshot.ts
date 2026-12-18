@@ -19,6 +19,8 @@ export type PendingWrite =
       key: string;
       label: string;
       attempts: number;
+      /** board HLD §8.4: the last try sent no request; the write waits, it is not being written. */
+      held?: true;
     }
   | {
       id: string;
@@ -27,6 +29,8 @@ export type PendingWrite =
       previous: string[];
       updatedOn: LocalDate | "";
       attempts: number;
+      /** board HLD §8.4: the last try sent no request; the write waits, it is not being written. */
+      held?: true;
     }
   | {
       id: string;
@@ -34,6 +38,8 @@ export type PendingWrite =
       key: string;
       changes: Record<string, string>;
       attempts: number;
+      /** board HLD §8.4: the last try sent no request; the write waits, it is not being written. */
+      held?: true;
     }
   | {
       id: string;
@@ -41,6 +47,8 @@ export type PendingWrite =
       key: string;
       fields: NewRow;
       attempts: number;
+      /** board HLD §8.4: the last try sent no request; the write waits, it is not being written. */
+      held?: true;
     };
 
 /** A write that failed after being queued (board HLD §8.4); newest first, at most 10. */
