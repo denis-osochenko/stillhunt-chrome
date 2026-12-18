@@ -2,8 +2,15 @@
  * add-page HLD §5: light or dark for every extension page. The user's choice is stored in
  * storage.sync (`sh:theme`) and mirrored in localStorage for a flash-free first paint; with no
  * choice the pages follow the OS setting. Pages show it through `data-theme` on <html>.
+ * board HLD §9.2: the choice may be removed (System), which means follow the OS again.
  */
-import { STORAGE_KEYS, readKey, watchKey, writeKey } from "../platform/storage";
+import {
+  STORAGE_KEYS,
+  readKey,
+  removeKey,
+  watchKey,
+  writeKey,
+} from "../platform/storage";
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
@@ -43,11 +50,26 @@ export function currentScheme(): ColorScheme {
   return asScheme(set) ?? osScheme();
 }
 
-/** Applies the choice to this page and stores it; other open extension pages follow. */
-export async function setScheme(scheme: ColorScheme): Promise<void> {
+/**
+ * Applies the choice to this page and stores it; other open extension pages follow.
+ * `null` (board HLD §9.2, System) removes the stored choice and follows the OS again.
+ */
+export async function setScheme(scheme: ColorScheme | null): Promise<void> {
+  if (scheme === null) {
+    apply(osScheme());
+    clearMirror();
+    await removeKey("sync", STORAGE_KEYS.theme);
+    return;
+  }
   apply(scheme);
   writeMirror(scheme);
   await writeKey("sync", STORAGE_KEYS.theme, scheme);
+}
+
+/** The stored choice, or null when there is none (System, board HLD §9.2). */
+export async function storedScheme(): Promise<ColorScheme | null> {
+  const stored = await readKey<ColorScheme>("sync", STORAGE_KEYS.theme);
+  return asScheme(stored) ?? null;
 }
 
 /** Call once in a page's entry before mounting: applies the choice and keeps following changes. */
@@ -64,6 +86,12 @@ export function initScheme(): void {
   // storage.sync is the source of truth and can differ from the mirror (set on another device).
   void readKey<ColorScheme>("sync", STORAGE_KEYS.theme)
     .then((stored) => {
+      if (stored === undefined) {
+        // board HLD §9.2: the key was removed (System) — no choice, follow the OS.
+        clearMirror();
+        apply(osScheme());
+        return;
+      }
       const choice = asScheme(stored);
       if (choice !== undefined && choice !== mirror) {
         apply(choice);
