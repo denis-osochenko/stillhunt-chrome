@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { SEED_CATEGORIES } from "../../../tracker/categories";
+import { SEED_LABELS } from "../../../tracker/labels";
+import { labelCategory } from "../../../tracker/tone";
 import type {
   CategoryDef,
   LabelDef,
@@ -148,5 +151,15 @@ describe("columnOf", () => {
   it("a valid category missing from the order falls back too", () => {
     const withoutApplied = order.filter((c) => c.name !== "Applied");
     expect(columnOf(row(["Applied"]), s, withoutApplied)).toBe("In progress");
+  });
+
+  it("columnOf agrees with labelCategory", () => {
+    const s = schema([...SEED_LABELS, label("Bare")], [...SEED_CATEGORIES]);
+    const order = [...s.categories];
+    const names = [...SEED_LABELS.map((d) => d.label), "Bare", "Nope"];
+    for (const name of names) {
+      const expected = labelCategory(s.labels, s.categories, name)?.name ?? "";
+      expect(columnOf(row([name]), s, order), name).toBe(expected);
+    }
   });
 });

@@ -4,6 +4,9 @@ import type { CategoryDef } from "./types";
 
 export const CATEGORIES_TITLE = "Categories";
 
+/** The fallback category of a label with none. */
+export const IN_PROGRESS = "In progress";
+
 /** Seed rows of a new Categories tab; the sheet is the source of truth after that. */
 export const SEED_CATEGORIES: readonly CategoryDef[] = [
   {

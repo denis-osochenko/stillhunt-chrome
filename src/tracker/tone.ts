@@ -1,5 +1,6 @@
 import type { CategoryDef, LabelDef } from "./types";
 import { fold } from "./keys";
+import { IN_PROGRESS } from "./categories";
 
 export interface ToneColours {
   bg: string;
@@ -146,7 +147,7 @@ export function labelCategory(
     def && def.category
       ? categories.find((c) => fold(c.name) === fold(def.category))
       : undefined;
-  return own ?? categories.find((c) => fold(c.name) === fold("In progress"));
+  return own ?? categories.find((c) => fold(c.name) === fold(IN_PROGRESS));
 }
 
 /** The sheet colour of a label's category (with the In progress fallback); null when none or uncoloured. */

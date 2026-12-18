@@ -1,12 +1,12 @@
+import { IN_PROGRESS } from "../../../tracker/categories";
 import { fold } from "../../../tracker/keys";
 import { resolveBoardColumns } from "../../../tracker/settings";
+import { labelCategory } from "../../../tracker/tone";
 import type {
   CategoryDef,
   TrackerRow,
   TrackerSchema,
 } from "../../../tracker/types";
-
-const IN_PROGRESS = "In progress";
 
 /**
  * The board's columns as category definitions, in the `Board columns` order
@@ -36,11 +36,7 @@ export function columnOf(
 ): string {
   const current = row.status[row.status.length - 1];
   if (current === undefined || current.trim() === "") return "";
-  const def = schema.labels.find((l) => fold(l.label) === fold(current));
-  const category =
-    def !== undefined && def.category !== ""
-      ? schema.categories.find((c) => fold(c.name) === fold(def.category))
-      : undefined;
+  const category = labelCategory(schema.labels, schema.categories, current);
   if (category !== undefined) {
     const column = order.find((c) => fold(c.name) === fold(category.name));
     if (column !== undefined) return column.name;
