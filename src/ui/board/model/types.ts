@@ -21,15 +21,18 @@ export type DateFilter =
     }
   | { kind: "stale" };
 
-export type Preset =
-  | "today"
-  | "last7"
-  | "last14"
-  | "last30"
-  | "last90"
-  | "thisMonth"
-  | "lastMonth"
-  | "custom";
+export const PRESETS = [
+  "today",
+  "last7",
+  "last14",
+  "last30",
+  "last90",
+  "thisMonth",
+  "lastMonth",
+  "custom",
+] as const;
+
+export type Preset = (typeof PRESETS)[number];
 
 export interface Card {
   /** Unique among the board's cards: `key`, or `key#rowNumber` when another row has the same key. */

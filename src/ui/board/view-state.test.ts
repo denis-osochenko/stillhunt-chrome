@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { STORAGE_KEYS } from "../../platform/storage";
+import { PRESETS } from "./model/types";
 import {
   DEFAULT_VIEW_STATE,
   readViewState,
@@ -88,6 +89,24 @@ describe("board view state (board HLD §9.3)", () => {
     expect(got.statuses).toEqual([]);
     expect(got.date).toEqual({ kind: "stale" });
     expect(got.lastExpanded).toBe(true);
+  });
+
+  it.each(PRESETS)("accepts the stored preset %s", async (preset) => {
+    await put({ date: { kind: "range", field: "added", preset } });
+    expect(await readViewState()).toEqual({
+      date: { kind: "range", field: "added", preset },
+      statuses: [],
+      lastExpanded: false,
+    });
+  });
+
+  it("drops an unknown preset name", async () => {
+    await put({ date: { kind: "range", field: "added", preset: "last5" } });
+    expect(await readViewState()).toEqual({
+      date: { kind: "any" },
+      statuses: [],
+      lastExpanded: false,
+    });
   });
 
   it("drops malformed custom bounds", async () => {

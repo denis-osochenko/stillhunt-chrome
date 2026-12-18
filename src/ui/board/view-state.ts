@@ -1,5 +1,6 @@
 /** The part of BoardView kept under sh:board (board HLD §9.3); the search text is never stored (PRD §8.1). */
 import { STORAGE_KEYS, readKey, writeKey } from "../../platform/storage";
+import { PRESETS } from "./model/types";
 import type { BoardView, DateFilter, Preset } from "./model/types";
 
 export type ViewState = Pick<BoardView, "date" | "statuses" | "lastExpanded">;
@@ -9,17 +10,6 @@ export const DEFAULT_VIEW_STATE: ViewState = {
   statuses: [],
   lastExpanded: false,
 };
-
-const PRESETS: readonly Preset[] = [
-  "today",
-  "last7",
-  "last14",
-  "last30",
-  "last90",
-  "thisMonth",
-  "lastMonth",
-  "custom",
-];
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -33,7 +23,7 @@ function readDate(v: unknown): DateFilter {
   if (
     v.kind === "range" &&
     (v.field === "added" || v.field === "updated") &&
-    PRESETS.includes(v.preset as Preset)
+    (PRESETS as readonly string[]).includes(v.preset as string)
   ) {
     const out: DateFilter = {
       kind: "range",
