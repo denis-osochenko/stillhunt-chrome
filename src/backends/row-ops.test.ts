@@ -85,6 +85,22 @@ describe("updateCells", () => {
     expect(r.doc.tables.main[1]?.[5]).toBe("ok");
   });
 
+  it("a __proto__ header is an ordinary key in a conflict's current values", () => {
+    const doc = makeDoc();
+    doc.tables.main[0]?.push("__proto__");
+    doc.tables.main[1]?.push("sheet");
+    const expected = JSON.parse('{"__proto__": "old"}') as Record<
+      string,
+      string
+    >;
+    const e = err(() => updateCells(doc, ACME, { Notes: "z" }, expected));
+    expect(e.code).toBe("Conflict");
+    expect(Object.hasOwn(e.current ?? {}, "__proto__")).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(e.current, "__proto__")?.value).toBe(
+      "sheet",
+    );
+  });
+
   it("conflict reports current values by header", () => {
     const e = err(() =>
       updateCells(

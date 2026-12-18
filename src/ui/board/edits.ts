@@ -94,7 +94,9 @@ export function createEdits(d: EditDeps) {
     await d.reload();
     if (outcome.error.code === "Conflict") {
       const cur = outcome.error.current ?? {};
-      const theirs = cur[header] ?? Object.values(cur)[0] ?? "";
+      const theirs = Object.hasOwn(cur, header)
+        ? (cur[header] ?? "")
+        : (Object.values(cur)[0] ?? "");
       conflicts.set(slot(key, header), theirs);
       return { conflict: theirs };
     }

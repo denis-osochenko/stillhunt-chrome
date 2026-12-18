@@ -444,6 +444,16 @@ describe("edit", () => {
     });
   });
 
+  it("a __proto__ header conflict with no own value still gives text", async () => {
+    const t = setup({
+      handlers: { "tracker.updateCells": () => failed("Conflict", "c", {}) },
+    });
+    await t.ctl.init();
+    expect(await t.ctl.edit(GLOBEX, "__proto__", "mine")).toEqual({
+      conflict: "",
+    });
+  });
+
   it("other failures return the reason", async () => {
     const t = setup({
       handlers: {

@@ -51,7 +51,8 @@ export function updateCells(
   const rowIndex = row.ref.rowNumber - 1;
   const cells = doc.tables.main[rowIndex] ?? [];
 
-  const current: CellValues = {};
+  // Null prototype: a `__proto__` header stays an ordinary key.
+  const current: CellValues = Object.create(null) as CellValues;
   let conflict = false;
   for (const [k, want] of Object.entries(expected)) {
     const cell = cells[names.get(k) as number];
