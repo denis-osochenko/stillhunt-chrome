@@ -19,7 +19,9 @@
 
   const snapshot = $derived(ctl.snapshot);
   const filtered = $derived(
-    ctl.view.query.trim() !== "" || ctl.view.date.kind !== "any",
+    ctl.view.query.trim() !== "" ||
+      ctl.view.date.kind !== "any" ||
+      ctl.view.statuses.length > 0,
   );
   const url = $derived(snapshot === null ? null : sheetUrl(snapshot));
 

@@ -74,6 +74,7 @@ export function createBoard(
   let view = $state.raw<BoardView>({
     query: "",
     date: { kind: "any" },
+    statuses: [],
     lastExpanded: false,
   });
   let selected = $state<string | null>(null);
@@ -404,7 +405,7 @@ export function createBoard(
     async init(): Promise<void> {
       const state = await readViewState();
       if (destroyed) return;
-      view = { ...view, date: state.date, lastExpanded: state.lastExpanded };
+      view = { ...view, ...state };
       unsubscribe = snapshots.subscribe((s) => adopt(s, true));
       document.addEventListener("visibilitychange", onVisibility);
       const stored = await snapshots.read().catch(() => null);
@@ -424,7 +425,7 @@ export function createBoard(
     /** Updates the view; the date filter and the last column's state are stored, the search text is not (PRD §8.1). */
     setView(patch: Partial<BoardView>) {
       view = { ...view, ...patch };
-      if (patch.date !== undefined || patch.lastExpanded !== undefined)
+      if (["date", "statuses", "lastExpanded"].some((k) => k in patch))
         void writeViewState(view).catch(() => {});
     },
     dismiss,

@@ -16,6 +16,7 @@ describe("board view state (board HLD §9.3)", () => {
   it("defaults when nothing is stored", async () => {
     expect(await readViewState()).toEqual({
       date: { kind: "any" },
+      statuses: [],
       lastExpanded: false,
     });
     expect(DEFAULT_VIEW_STATE.date).toEqual({ kind: "any" });
@@ -30,6 +31,7 @@ describe("board view state (board HLD §9.3)", () => {
         from: "2026-01-01",
         to: "2026-02-01",
       },
+      statuses: ["Applied", ""],
       lastExpanded: true,
     };
     await writeViewState(state);
@@ -37,9 +39,14 @@ describe("board view state (board HLD §9.3)", () => {
   });
 
   it("round-trips the stale filter", async () => {
-    await writeViewState({ date: { kind: "stale" }, lastExpanded: false });
+    await writeViewState({
+      date: { kind: "stale" },
+      statuses: [],
+      lastExpanded: false,
+    });
     expect(await readViewState()).toEqual({
       date: { kind: "stale" },
+      statuses: [],
       lastExpanded: false,
     });
   });
@@ -65,8 +72,22 @@ describe("board view state (board HLD §9.3)", () => {
     await put({ date: { kind: "stale" }, lastExpanded: "yes" });
     expect(await readViewState()).toEqual({
       date: { kind: "stale" },
+      statuses: [],
       lastExpanded: false,
     });
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["a string", "Applied"],
+    ["an object", { a: 1 }],
+    ["a mixed array", ["Applied", 3]],
+  ])("a %s statuses field reads as []", async (_n, statuses) => {
+    await put({ date: { kind: "stale" }, statuses, lastExpanded: true });
+    const got = await readViewState();
+    expect(got.statuses).toEqual([]);
+    expect(got.date).toEqual({ kind: "stale" });
+    expect(got.lastExpanded).toBe(true);
   });
 
   it("drops malformed custom bounds", async () => {

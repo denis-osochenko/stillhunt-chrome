@@ -5,6 +5,8 @@ import type { LocalDate, RowRef } from "../../../tracker/types";
 export interface BoardView {
   query: string;
   date: DateFilter;
+  /** Selected labels; "" = No status, [] = any status (board HLD §7). */
+  statuses: string[];
   lastExpanded: boolean;
 }
 

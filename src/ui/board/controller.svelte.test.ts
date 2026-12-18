@@ -661,13 +661,18 @@ describe("toasts (board HLD §7: one at a time)", () => {
 describe("view state", () => {
   it("is read on init and persisted on change (the search text is not)", async () => {
     await fakeBrowser.storage.local.set({
-      [STORAGE_KEYS.board]: { date: { kind: "stale" }, lastExpanded: true },
+      [STORAGE_KEYS.board]: {
+        date: { kind: "stale" },
+        statuses: ["Applied"],
+        lastExpanded: true,
+      },
     });
     const t = setup();
     await t.ctl.init();
     expect(t.ctl.view).toEqual({
       query: "",
       date: { kind: "stale" },
+      statuses: ["Applied"],
       lastExpanded: true,
     });
     t.ctl.setView({ query: "acme", lastExpanded: false });
@@ -675,7 +680,17 @@ describe("view state", () => {
     const stored = (await fakeBrowser.storage.local.get(STORAGE_KEYS.board))[
       STORAGE_KEYS.board
     ];
-    expect(stored).toEqual({ date: { kind: "stale" }, lastExpanded: false });
+    expect(stored).toEqual({
+      date: { kind: "stale" },
+      statuses: ["Applied"],
+      lastExpanded: false,
+    });
+    t.ctl.setView({ statuses: [] });
+    await flush();
+    const after = (await fakeBrowser.storage.local.get(STORAGE_KEYS.board))[
+      STORAGE_KEYS.board
+    ];
+    expect(after).toMatchObject({ statuses: [] });
     expect(t.ctl.view.query).toBe("acme");
   });
 
@@ -694,6 +709,7 @@ describe("view state", () => {
     expect(t.ctl.view).toEqual({
       query: "",
       date: { kind: "any" },
+      statuses: [],
       lastExpanded: false,
     });
   });

@@ -7,6 +7,7 @@ import { boardOrder, columnOf } from "./columns";
 import { inRange, rangeOf, type DateRange } from "./dates";
 import { applyPending } from "./pending";
 import { matches, searchText } from "./search";
+import { passesStatus } from "./statuses";
 import type { Board, BoardView, Card, Column } from "./types";
 
 export * from "./cards";
@@ -15,6 +16,7 @@ export * from "./dates";
 export * from "./menu";
 export * from "./pending";
 export * from "./search";
+export * from "./statuses";
 export type * from "./types";
 
 /**
@@ -49,7 +51,7 @@ function passesDate(
 /**
  * The board of a snapshot and the local view (board HLD §6): the pending
  * overlay (`s.pending`, then `extra`, the in-flight entries) is applied first,
- * then each row goes to its column and the filters (search AND date) run on
+ * then each row goes to its column and the filters (search AND date AND status) run on
  * the overlaid rows. The columns follow the board order, with No status first
  * when it holds any row. `total` counts before filtering, `visible` after.
  */
@@ -105,7 +107,11 @@ export function buildBoard(
     card.pending = marks.get(row.ref.key) ?? null;
     column.total++;
     total++;
-    if (matches(textOf(row), v.query) && passesDate(v, row, card, range)) {
+    if (
+      matches(textOf(row), v.query) &&
+      passesDate(v, row, card, range) &&
+      passesStatus(v.statuses, card.label)
+    ) {
       column.cards.push(card);
       visible++;
     }
