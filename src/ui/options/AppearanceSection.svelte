@@ -24,29 +24,41 @@
 </script>
 
 <Section title="Appearance" description="For this browser.">
-  <div class="field">
-    <span class="flabel" id="theme-label">Theme</span>
-    <div class="seg" role="radiogroup" aria-labelledby="theme-label">
-      {#each THEMES as theme (theme.label)}
-        <button
-          type="button"
-          role="radio"
-          aria-checked={choice === theme.value}
-          onclick={() => pick(theme.value)}
-        >
-          {theme.label}
-        </button>
-      {/each}
+  <div class="fields">
+    <div class="field">
+      <span class="flabel" id="theme-label">Theme</span>
+      <div class="seg" role="radiogroup" aria-labelledby="theme-label">
+        {#each THEMES as theme (theme.label)}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={choice === theme.value}
+            onclick={() => pick(theme.value)}
+          >
+            {theme.label}
+          </button>
+        {/each}
+      </div>
     </div>
   </div>
 </Section>
 
 <style>
+  /* The Board grid: Theme is as wide as the stale select above it. */
+  .fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sh-space-4) var(--sh-space-5);
+  }
+  @media (max-width: 719px) {
+    .fields {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
   .field {
     display: flex;
     flex-direction: column;
-    gap: var(--sh-space-1);
-    max-width: 300px;
+    gap: var(--sh-space-2);
   }
   .flabel {
     font-size: var(--sh-text-xs);
@@ -54,8 +66,10 @@
     color: var(--sh-label);
   }
   /* One framed track; the choices sit inside it, evenly spaced, and the picked one is filled. */
+  /* As tall as a select (border-box): the buttons fill what the padding leaves. */
   .seg {
     display: flex;
+    height: var(--sh-control);
     gap: var(--sh-space-1);
     padding: var(--sh-space-1);
     border: 1px solid var(--sh-field-line);
@@ -67,7 +81,7 @@
     flex: 1;
     margin: 0;
     min-height: 0;
-    padding: var(--sh-space-2) var(--sh-space-3);
+    padding: 0 var(--sh-space-3);
     border: 0;
     border-radius: var(--sh-radius-sm);
     background: transparent;

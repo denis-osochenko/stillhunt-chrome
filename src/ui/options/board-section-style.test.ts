@@ -25,3 +25,21 @@ describe("Board settings layout", () => {
     expect(rule(style(board), "ul.order")).not.toContain("max-width");
   });
 });
+
+describe("Appearance settings layout", () => {
+  const appearance = read("src/ui/options/AppearanceSection.svelte");
+
+  it("uses the Board grid, so Theme is as wide as the stale select", () => {
+    expect(appearance).toContain('<div class="fields">');
+    expect(rule(style(appearance), ".fields")).toBe(
+      rule(style(board), ".fields"),
+    );
+    expect(rule(style(appearance), ".field")).not.toContain("max-width");
+  });
+
+  it("makes the Theme track as tall as a select", () => {
+    expect(rule(style(appearance), ".seg")).toContain(
+      "height: var(--sh-control);",
+    );
+  });
+});
