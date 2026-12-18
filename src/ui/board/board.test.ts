@@ -116,6 +116,27 @@ describe("Board layout", () => {
     expect(within(column("Applied")).getByText("1d")).toBeTruthy();
   });
 
+  it("puts the count in the filter group with the date filter it reports on", async () => {
+    mount(snap(base()));
+    const count = await screen.findByText("4 jobs · 14:05");
+    const group = count.closest(".filters") as HTMLElement | null;
+    expect(group).not.toBeNull();
+    expect(
+      within(group as HTMLElement).getByRole("button", { name: /Any date/ }),
+    ).toBeTruthy();
+  });
+
+  it("draws the collapse button as an svg chevron, not a text glyph", async () => {
+    mount(snap(base()));
+    await fireEvent.click(
+      await screen.findByRole("button", { name: /Expand Closed/ }),
+    );
+    const fold = screen.getByRole("button", { name: "Collapse Closed" });
+    expect(fold.querySelector("svg")).not.toBeNull();
+    expect(fold.textContent?.trim()).toBe("");
+    expect(fold.textContent).not.toContain("⟨");
+  });
+
   it("shows the tracker name linking to the sheet", async () => {
     mount(snap(base()));
     const a = await screen.findByRole("link", { name: /My jobs/ });

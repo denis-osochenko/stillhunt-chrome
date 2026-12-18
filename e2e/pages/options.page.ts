@@ -43,4 +43,26 @@ export class OptionsPage extends ExtensionPage {
   async theme(): Promise<string | undefined> {
     return this.page.evaluate(() => document.documentElement.dataset["theme"]);
   }
+  /** Width and height of a Settings select, by its id. */
+  async selectBox(id: string): Promise<{ width: number; height: number }> {
+    return this.page.locator(`select#${id}`).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { width: Math.round(r.width), height: Math.round(r.height) };
+    });
+  }
+  /** Width and height of the Theme track. */
+  async themeTrackBox(): Promise<{ width: number; height: number }> {
+    return this.page
+      .getByRole("radiogroup", { name: "Theme" })
+      .evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { width: Math.round(r.width), height: Math.round(r.height) };
+      });
+  }
+  /** Width of the Column order list. */
+  async columnOrderWidth(): Promise<number> {
+    return this.page
+      .getByRole("list", { name: "Column order" })
+      .evaluate((el) => Math.round(el.getBoundingClientRect().width));
+  }
 }

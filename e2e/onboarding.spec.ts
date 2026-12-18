@@ -42,3 +42,35 @@ test("the progress caption sits clear of the strip above it", async ({
   await expect(onboarding.progressCaption).toBeVisible();
   expect(await onboarding.captionGap()).toBeGreaterThanOrEqual(12);
 });
+
+test("choice cards and page margins", async ({ onboarding }) => {
+  await onboarding.openSignedIn();
+  await expect(onboarding.choiceCards).toHaveCount(2);
+  await onboarding.resize(1200);
+
+  await test.step("adjacent cards have no side margin, only the grid gap", async () => {
+    const g = await onboarding.choiceGeometry();
+    expect(g.margins).toEqual([0, 0, 0, 0]);
+    const [a, b] = g.rects;
+    expect((b?.left ?? NaN) - (a?.right ?? NaN)).toBeCloseTo(g.gap, 1);
+  });
+
+  await test.step("a hovered card keeps the surface background and takes the heading-colour border", async () => {
+    const card = onboarding.choiceCards.first();
+    const surface = await onboarding.tokenColour("--sh-surface");
+    const heading = await onboarding.tokenColour("--sh-heading");
+    await card.hover();
+    const hovered = await onboarding.paint(card);
+    expect(hovered.border).toBe(heading);
+    expect(hovered.background).toBe(surface);
+  });
+
+  await test.step("the column keeps side margins at 400 px and is 520 px wide at 1200 px", async () => {
+    const wide = await onboarding.column();
+    expect(wide.width).toBe(520);
+    await onboarding.resize(400);
+    const narrow = await onboarding.column();
+    expect(narrow.left).toBe(16);
+    expect(narrow.width).toBe(400 - 2 * 16);
+  });
+});

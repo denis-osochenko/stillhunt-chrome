@@ -37,6 +37,7 @@ const SEED: TrackerSnapshot = {
     labels: [
       { label: "Saved", category: "Saved" },
       { label: "Applied", category: "Applied" },
+      { label: "Interviewing", category: "Applied" },
       { label: "Rejected", category: "Closed" },
     ],
     categories: [
@@ -73,15 +74,6 @@ test("a seeded tracker shows its columns and the last one collapsed", async ({
   await board.collapsed("Closed").click();
   await expect(board.column("Closed")).toBeVisible();
   await expect(board.card("Initech")).toBeVisible();
-});
-
-test("search filters the cards", async ({ board, worker }) => {
-  await worker.seedTracker(SEED);
-  await board.open();
-  await board.search.fill("globex");
-  await expect(board.card("Globex")).toBeVisible();
-  await expect(board.card("Acme")).toBeHidden();
-  await expect(board.card("Hooli")).toBeHidden();
 });
 
 test("moving a card with its menu while offline queues a setStatus and shows Waiting to save", async ({
@@ -209,10 +201,210 @@ test("opening the panel as an overlay never scrolls or widens the page", async (
   await expect(
     board.tab.getByRole("dialog", { name: "Job details" }),
   ).toBeVisible();
-  await board.tab.waitForTimeout(500);
+  // The collector runs for 40 frames, through the whole slide.
+  await expect
+    .poll(() =>
+      board.tab.evaluate(
+        () => (window as unknown as { frames_: number[][] }).frames_.length,
+      ),
+    )
+    .toBeGreaterThanOrEqual(40);
   const frames = await board.tab.evaluate(
     () => (window as unknown as { frames_: number[][] }).frames_,
   );
   expect(Math.max(...frames.map((f) => f[0] ?? 0))).toBe(0);
   expect(Math.max(...frames.map((f) => f[1] ?? 0))).toBeLessThanOrEqual(0);
+});
+
+test("the board bar, columns, menus and cards keep their layout", async ({
+  board,
+  worker,
+}) => {
+  await worker.seedTracker(SEED);
+  // Wide enough for the bar's two flexible zones to be equal (they share what the filter group leaves).
+  await board.tab.setViewportSize({ width: 1920, height: 1000 });
+  await board.open();
+  await board.card("Acme").waitFor();
+
+  await test.step("the filter group stays centred and does not shift when a search adds Clear and the count", async () => {
+    const before = await board.filterGroupBox();
+    expect(Math.abs(before.centre - before.rowCentre)).toBeLessThanOrEqual(1);
+    await board.search.fill("globex");
+    await expect(board.clearButton).toBeVisible();
+    await expect(board.count).toContainText("1 of 4");
+    const after = await board.filterGroupBox();
+    expect(after.left).toBe(before.left);
+    expect(Math.abs(after.centre - after.rowCentre)).toBeLessThanOrEqual(1);
+    await board.clearButton.click();
+    await expect(board.clearButton).toBeHidden();
+  });
+
+  await test.step("the first card sits directly under its column header", async () => {
+    for (const name of ["Saved", "Applied"]) {
+      const gaps = await board.columnGaps(name);
+      // No padding or hairline above the header; the card is only the list's own top padding below it.
+      expect(gaps.headerOffset, `${name} header offset`).toBe(0);
+      expect(gaps.cardOffset, `${name} card offset`).toBe(gaps.listPadding);
+    }
+  });
+
+  await test.step("the collapse button does not make the last column's header taller", async () => {
+    await board.collapsed("Closed").click();
+    await expect(board.collapseButton("Closed")).toBeVisible();
+    const saved = await board.headerHeight("Saved");
+    // The 28 px button overhangs the padding; its 20 px row may exceed the text line by under a pixel, not by the button's 8 px.
+    await expect
+      .poll(async () => Math.abs((await board.headerHeight("Closed")) - saved))
+      .toBeLessThan(1);
+  });
+
+  await test.step("drop zones fill the column's height and share one left edge", async () => {
+    await board.dragCardOver("Acme", "Applied");
+    const zones = await board.dropZones("Applied");
+    expect(zones.lefts.length).toBe(2);
+    expect(new Set(zones.lefts).size).toBe(1);
+    // Taller than their 44 px minimum: nothing caps them below the column.
+    expect(Math.min(...zones.heights)).toBeGreaterThan(88);
+    await board.endDrag();
+  });
+
+  await test.step("the card menu's items share one left edge", async () => {
+    await board.card("Acme").hover();
+    await board.menuButton("Acme").click();
+    await expect(board.mostUsedHeading).toBeVisible();
+    const lefts = await board.menuItemLefts();
+    expect(lefts.length).toBeGreaterThan(2);
+    expect(new Set(lefts).size).toBe(1);
+    await board.tab.keyboard.press("Escape");
+    await expect(board.mostUsedHeading).toBeHidden();
+  });
+
+  await test.step("the date options share one left edge and the toggle halves touch", async () => {
+    await board.dateChip.click();
+    await expect(board.datePopover).toBeVisible();
+    const lefts = await board.dateOptionLefts();
+    expect(lefts.length).toBeGreaterThan(2);
+    expect(new Set(lefts).size).toBe(1);
+    // The halves overlap by one border, never leave a gap.
+    const gap = await board.dateToggleGap();
+    expect(gap).toBeLessThanOrEqual(0);
+    expect(gap).toBeGreaterThanOrEqual(-1);
+    // An option hovers with a fill, never a border box.
+    await expect(board.dateOption(1)).toHaveAttribute("aria-pressed", "false");
+    await board.dateOption(1).hover();
+    const option = await board.paint(board.dateOption(1));
+    expect(option.border).toBe("rgba(0, 0, 0, 0)");
+    expect(option.background).not.toBe("rgba(0, 0, 0, 0)");
+    await board.tab.keyboard.press("Escape");
+    await expect(board.datePopover).toBeHidden();
+  });
+
+  await test.step("the ⋮ button is borderless and clear at rest and fills with its own tint on hover", async () => {
+    await board.tab.mouse.move(0, 0);
+    expect(await board.opacityOf(board.menuButton("Globex"))).toBe("0");
+    const rest = await board.paint(board.menuButton("Globex"));
+    expect(rest.width).toBe("0px");
+    expect(rest.background).toBe("rgba(0, 0, 0, 0)");
+    await board.card("Globex").hover();
+    await board.menuButton("Globex").hover();
+    const hovered = await board.paint(board.menuButton("Globex"));
+    expect(hovered.width).toBe("0px");
+    expect(hovered.background).not.toBe("rgba(0, 0, 0, 0)");
+    // The page's own button hover fill is a different, flatter colour.
+    expect(hovered.background).not.toBe(await board.tokenColour("--sh-hover"));
+  });
+
+  await test.step("a hidden ⋮ button shows when keyboard focus reaches it", async () => {
+    await board.tab.mouse.move(0, 0);
+    await board.cardBody("Globex").focus();
+    await board.tabTo(board.menuButton("Globex"));
+    await expect
+      .poll(() => board.opacityOf(board.menuButton("Globex")))
+      .toBe("1");
+  });
+
+  await test.step("a header bar control's hover border is the bar's text colour", async () => {
+    const barText = await board.barTextColour();
+    const pageHover = await board.tokenColour("--sh-hover");
+    await board.search.hover();
+    expect((await board.paint(board.search)).border).toBe(barText);
+    await board.dateChip.hover();
+    expect((await board.paint(board.dateChip)).border).toBe(barText);
+    const solidRest = await board.paint(board.addJobButton);
+    await board.addJobButton.hover();
+    const solid = await board.paint(board.addJobButton);
+    expect(solid.background).not.toBe(solidRest.background);
+    expect(solid.background).not.toBe(pageHover);
+  });
+
+  await test.step("every bar control is as tall as --sh-control", async () => {
+    const control = await board.tokenLength("--sh-control");
+    expect(control).toBeGreaterThan(0);
+    for (const c of board.barControls)
+      expect(await board.heightOf(c)).toBe(control);
+  });
+
+  await test.step("a bar tooltip hangs below the bar and is painted there", async () => {
+    await board.tab.mouse.move(0, 0);
+    await board.search.focus();
+    const rest = await board.belowBarShot(board.refreshButton);
+    await board.tabTo(board.refreshButton);
+    await expect
+      .poll(async () =>
+        (await board.belowBarShot(board.refreshButton)).equals(rest),
+      )
+      .toBe(false);
+  });
+
+  await test.step("the active date chip keeps its height, padding, border and font", async () => {
+    const before = await board.boxStyle(board.dateChipAny);
+    await board.dateChipAny.click();
+    await board.dateOption(1).click();
+    await expect(board.clearButton).toBeVisible();
+    await board.tab.keyboard.press("Escape");
+    await board.tab.mouse.move(0, 0);
+    // Its left edge moves (Clear and the count take room); its own box does not.
+    expect({ ...(await board.boxStyle(board.dateChipAny)), left: 0 }).toEqual({
+      ...before,
+      left: 0,
+    });
+    await board.clearButton.click();
+    await expect(board.clearButton).toBeHidden();
+  });
+
+  await test.step("a selected card's ring lies inside the column's visible area", async () => {
+    await board.card("Acme").getByText("Acme").click();
+    await expect(
+      board.tab.getByRole("dialog", { name: "Job details" }),
+    ).toBeVisible();
+    const ring = await board.ringOverhang("Acme");
+    expect(
+      Math.max(ring.top, ring.right, ring.bottom, ring.left),
+    ).toBeLessThanOrEqual(0);
+  });
+
+  await test.step("under reduced motion the bar tooltip does not fade", async () => {
+    const before = await board.tooltipTransition(board.refreshButton);
+    expect(before).not.toBe("0s");
+    await board.reduceMotion();
+    expect(await board.tooltipTransition(board.refreshButton)).toBe("0s");
+  });
+});
+
+test("Settings controls line up", async ({ board, worker }) => {
+  await worker.seedTracker(SEED);
+  await board.tab.setViewportSize({ width: 1280, height: 900 });
+  await board.open();
+  await board.settingsButton.click();
+  const settings = board.settings;
+  await expect(settings.section("Board")).toBeVisible();
+  const stale = (await settings.selectBox("stale-days")).width;
+  expect(stale).toBeGreaterThan(0);
+  expect((await settings.selectBox("default-status")).width).toBe(stale);
+  const track = await settings.themeTrackBox();
+  expect(track.width).toBe(stale);
+  // The Theme track is as tall as a select.
+  expect(track.height).toBe((await settings.selectBox("stale-days")).height);
+  // Column order takes both grid columns, so it is at least twice a select.
+  expect(await settings.columnOrderWidth()).toBeGreaterThanOrEqual(2 * stale);
 });
