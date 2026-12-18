@@ -9,6 +9,8 @@ export interface ParsedSettings {
   formattingVersion?: string;
   defaultStatus?: string;
   freshHours?: string;
+  boardColumns?: string; // board HLD §9.1
+  staleDays?: string; // board HLD §9.1
 }
 
 const str = (c: Cell | undefined): string => String(c ?? "").trim();

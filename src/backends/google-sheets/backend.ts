@@ -209,7 +209,7 @@ export class SheetsBackend implements TrackerBackend {
     ref: RowRef,
     changes: CellChanges,
     expected: CellValues,
-  ): Promise<void> {
+  ): Promise<RowRef> {
     return this.session.retryStale(() =>
       this.updateCellsOnce(ref, changes, expected),
     );
@@ -219,12 +219,12 @@ export class SheetsBackend implements TrackerBackend {
     ref: RowRef,
     changes: CellChanges,
     expected: CellValues,
-  ): Promise<void> {
+  ): Promise<RowRef> {
     const state = await this.session.read();
     // SchemaInvalid / RowNotFound / AmbiguousRow / Conflict
     const { edits } = ops.updateCells(state.doc, ref, changes, expected);
     const first = edits[0];
-    if (first === undefined) return;
+    if (first === undefined) return ref;
     await this.session.batchUpdate(
       updateRowCellsRequests(
         state.main.sheetId,
@@ -232,6 +232,12 @@ export class SheetsBackend implements TrackerBackend {
         sheetWrites(edits),
       ),
     );
+    return ref;
+  }
+
+  /** board HLD §8.2: not implemented yet; the contract compiles with this stub. */
+  async undoStatus(): Promise<RowRef> {
+    throw new TrackerError("Unknown", "undoStatus is not implemented yet");
   }
 
   ensureSchema(): Promise<void> {

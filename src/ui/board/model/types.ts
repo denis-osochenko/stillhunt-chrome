@@ -1,0 +1,63 @@
+import type { Tone } from "../../../tracker/tone";
+import type { LocalDate, RowRef } from "../../../tracker/types";
+
+/** Local view state, persisted under sh:board (board HLD §9.3). */
+export interface BoardView {
+  query: string;
+  date: DateFilter;
+  lastExpanded: boolean;
+}
+
+export type DateFilter =
+  | { kind: "any" }
+  | {
+      kind: "range";
+      field: "added" | "updated";
+      preset: Preset;
+      from?: LocalDate;
+      to?: LocalDate;
+    }
+  | { kind: "stale" };
+
+export type Preset =
+  | "today"
+  | "last7"
+  | "last14"
+  | "last30"
+  | "last90"
+  | "thisMonth"
+  | "lastMonth"
+  | "custom";
+
+export interface Card {
+  key: string; // RowRef.key
+  ref: RowRef;
+  company: string;
+  title: string; // "" = company-only
+  label: string; // current label, "" = none
+  tone: Tone | null;
+  showPill: boolean;
+  ageDays: number | null;
+  stale: boolean;
+  hasNotes: boolean;
+  /** saving: the first attempt is not finished; waiting: failed retryably at least once. */
+  pending: "saving" | "waiting" | null;
+}
+
+export interface Column {
+  id: string; // category name, or "" for No status
+  name: string;
+  color: string | null;
+  labels: string[]; // Statuses order; [] for No status
+  cards: Card[]; // visible cards, sheet order
+  total: number; // cards before filtering
+  last: boolean;
+  dropTarget: boolean; // false for No status
+}
+
+/** What buildBoard returns (board HLD §6). */
+export interface Board {
+  columns: Column[];
+  visible: number;
+  total: number;
+}

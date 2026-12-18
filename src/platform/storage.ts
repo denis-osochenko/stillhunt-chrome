@@ -14,6 +14,9 @@ export const STORAGE_KEYS = {
   version: storageKey("version"), // storage.local
   account: storageKey("account"), // storage.local: { id } of the Google account that signed in
   theme: storageKey("theme"), // storage.sync: "light" or "dark", the extension pages' colour scheme
+  board: storageKey("board"), // storage.local: the board view state (board HLD §9.3)
+  boardDraft: storageKey("board-draft"), // storage.local: the add dialog's draft (board HLD §9.3)
+  failed: storageKey("failed"), // storage.local: FailedWrite[], newest first (board HLD §8.4)
 } as const;
 
 export type StorageArea = "local" | "sync" | "session";

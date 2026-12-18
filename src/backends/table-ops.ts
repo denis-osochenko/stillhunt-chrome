@@ -54,6 +54,8 @@ export interface TrackerDocument {
   tables: Required<TrackerTables>;
   /** Conditional-format rules in order; a string is a user rule's formula or description. */
   rules: { ours: boolean; spec: RuleSpec | string }[];
+  /** "rowIndex:columnIndex" of the formula cells, 0-based, header row 0, main tab only (board HLD §8.3). */
+  formulas?: ReadonlySet<string>;
 }
 
 const text = (c: Cell | undefined): string => String(c ?? "").trim();

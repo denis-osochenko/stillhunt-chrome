@@ -8,7 +8,50 @@ import {
 } from "../platform/storage";
 import { toPageSnapshot } from "./page-snapshot";
 import type { BackendHandle } from "./types";
-import type { TrackerRow, TrackerSchema } from "../tracker/types";
+import type { NewRow } from "../tracker/rows";
+import type { LocalDate, TrackerRow, TrackerSchema } from "../tracker/types";
+
+/** A queue entry as the pages see it (board HLD §8.4): published in the snapshot, never the queue itself. */
+export type PendingWrite =
+  | {
+      id: string;
+      type: "setStatus";
+      key: string;
+      label: string;
+      attempts: number;
+    }
+  | {
+      id: string;
+      type: "undoStatus";
+      key: string;
+      previous: string[];
+      updatedOn: LocalDate | "";
+      attempts: number;
+    }
+  | {
+      id: string;
+      type: "updateCells";
+      key: string;
+      changes: Record<string, string>;
+      attempts: number;
+    }
+  | {
+      id: string;
+      type: "insertRow";
+      key: string;
+      fields: NewRow;
+      attempts: number;
+    };
+
+/** A write that failed after being queued (board HLD §8.4); newest first, at most 10. */
+export interface FailedWrite {
+  id: string;
+  type: PendingWrite["type"];
+  key: string;
+  company: string;
+  error: TrackerErrorInfo;
+  at: number;
+}
 
 /** HLD §5. Stored in storage.local under sh:snapshot; must survive a JSON round trip. */
 export interface TrackerSnapshot {
@@ -25,6 +68,12 @@ export interface TrackerSnapshot {
   pendingWrites: number;
   /** Queued writes dropped at the retry cap (20 attempts or 7 days) since the queue was last cleared. Absent in copies stored before this field existed. */
   droppedWrites?: number;
+  /** Queue entries for the current tracker, in order (board HLD §8.4). Absent in copies stored before this field existed. */
+  pending?: PendingWrite[];
+  /** Writes that failed after being queued, newest first, at most 10 (board HLD §8.4). */
+  failed?: FailedWrite[];
+  /** The Sheets sheetId of the main tab (board HLD §11); absent for the memory backend. */
+  mainTabId?: number;
 }
 
 /** Stored values are untrusted after an upgrade or a bad write: no rows array reads as null. */

@@ -88,9 +88,15 @@ export class MemoryBackend implements TrackerBackend {
     ref: RowRef,
     changes: CellChanges,
     expected: CellValues,
-  ): Promise<void> {
+  ): Promise<RowRef> {
     this.check();
     this.doc = ops.updateCells(this.doc, ref, changes, expected).doc;
+    return this.finalRef(ref);
+  }
+
+  /** board HLD §8.2: not implemented yet; the contract compiles with this stub. */
+  async undoStatus(): Promise<RowRef> {
+    throw new TrackerError("Unknown", "undoStatus is not implemented yet");
   }
 
   async ensureSchema(): Promise<void> {

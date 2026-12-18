@@ -82,4 +82,10 @@ describe("new error codes", () => {
   it("Locked is gone", () => {
     expect(toErrorInfo({ code: "Locked", message: "m" }).code).toBe("Unknown");
   });
+  it("FormulaCell is a known code and not retryable", () => {
+    expect(toErrorInfo({ code: "FormulaCell", message: "m" }).code).toBe(
+      "FormulaCell",
+    );
+    expect(RETRYABLE.has("FormulaCell")).toBe(false);
+  });
 });
