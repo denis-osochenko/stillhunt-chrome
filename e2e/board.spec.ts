@@ -213,6 +213,6 @@ test("opening the panel as an overlay never scrolls or widens the page", async (
   const frames = await board.tab.evaluate(
     () => (window as unknown as { frames_: number[][] }).frames_,
   );
-  expect(Math.max(...frames.map(([x]) => x))).toBe(0);
-  expect(Math.max(...frames.map(([, over]) => over))).toBeLessThanOrEqual(0);
+  expect(Math.max(...frames.map((f) => f[0] ?? 0))).toBe(0);
+  expect(Math.max(...frames.map((f) => f[1] ?? 0))).toBeLessThanOrEqual(0);
 });

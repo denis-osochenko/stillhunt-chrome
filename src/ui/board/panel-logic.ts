@@ -86,3 +86,24 @@ export function footerText(
   if (saving || pending === "saving") return "Saving…";
   return pending === "waiting" ? "Waiting to save" : "Saved";
 }
+
+/** A press on the board's own background closes the panel; inside it, on a card, in the header or with a menu or dialog above it, it does not (PRD §7.3). */
+export function pressCloses(
+  target: EventTarget | null,
+  panel: Element | undefined,
+): boolean {
+  if (!(target instanceof Element) || panel?.contains(target) === true)
+    return false;
+  if (target.closest("main.board") === null) return false;
+  if (target.closest("[data-key]") !== null) return false;
+  return !layerAbove();
+}
+
+/** A menu, a dialog or the open date filter is above the panel: Esc and outside presses are theirs. */
+export function layerAbove(): boolean {
+  return (
+    document.querySelector(
+      '[role="menu"], dialog[open], [aria-haspopup="dialog"][aria-expanded="true"]',
+    ) !== null
+  );
+}

@@ -16,6 +16,8 @@
     datesLine,
     footerText,
     isFormula,
+    layerAbove,
+    pressCloses,
     statusOptions,
   } from "./panel-logic";
   import { MOTION_MS, motionMs, panelMotion } from "./motion";
@@ -114,17 +116,15 @@
     });
   }
 
+  /** A press on the board's own background closes the panel (PRD §7.3). */
+  const onwindowpointer = (e: PointerEvent) =>
+    key !== null && ctl.drag === null && pressCloses(e.target, root) && close();
+
   /** Esc closes the panel from anywhere, unless a menu or dialog is open above it or a drag is on (board HLD §7). */
   function onwindowkey(e: KeyboardEvent) {
     if (e.key !== "Escape" || key === null || e.defaultPrevented) return;
-    if (ctl.drag !== null) return;
     // A menu, a dialog or the open date filter is above the panel: Esc is theirs.
-    if (
-      document.querySelector(
-        '[role="menu"], dialog[open], [aria-haspopup="dialog"][aria-expanded="true"]',
-      ) !== null
-    )
-      return;
+    if (ctl.drag !== null || layerAbove()) return;
     e.preventDefault();
     close();
   }
@@ -198,7 +198,7 @@
   );
 </script>
 
-<svelte:window onkeydown={onwindowkey} />
+<svelte:window onkeydown={onwindowkey} onpointerdown={onwindowpointer} />
 
 {#if key !== null}
   <div

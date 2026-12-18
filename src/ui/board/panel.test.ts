@@ -620,6 +620,42 @@ describe("Card panel", () => {
     expect(dialogEl()).toBeNull();
   });
 
+  describe("a press outside the panel", () => {
+    const press = (el: Element) => fireEvent.pointerDown(el);
+
+    it("on the board background (a column or the gap between) closes it", async () => {
+      mount(snap([ACME(), row("Globex", ["Applied"], 3)]));
+      await openAcme();
+      const board = must(document.querySelector("main.board"));
+      await press(must(board.querySelector(".col")));
+      await waitFor(() => expect(dialogEl()).toBeNull());
+      await openAcme();
+      await press(board);
+      await waitFor(() => expect(dialogEl()).toBeNull());
+    });
+
+    it("on a card, inside the panel or in the header bar keeps it open", async () => {
+      mount(snap([ACME(), row("Globex", ["Applied"], 3)]));
+      const panel = await openAcme();
+      await press(must((await screen.findAllByText("Globex"))[0]));
+      await press(field("Company"));
+      await press(panel);
+      await press(screen.getByRole("searchbox", { name: "Search jobs" }));
+      expect(dialogEl()).not.toBeNull();
+    });
+
+    it("while a menu is open above it closes only that layer, not the panel", async () => {
+      mount(snap([ACME()]));
+      await openAcme();
+      const menu = document.createElement("div");
+      menu.setAttribute("role", "menu");
+      document.body.append(menu);
+      await press(must(document.querySelector("main.board")));
+      expect(dialogEl()).not.toBeNull();
+      menu.remove();
+    });
+  });
+
   it("history items carry a category dot", async () => {
     mount(snap([row("Globex", ["Saved", "Applied"], 2)]));
     await fireEvent.click(
