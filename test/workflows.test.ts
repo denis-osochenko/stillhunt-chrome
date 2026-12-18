@@ -185,12 +185,15 @@ describe("release workflow", () => {
     expect(body).toContain("--verify-tag");
     expect(body).toContain("--generate-notes");
     expect(job(release(), "build")).toMatch(/actions\/upload-artifact@v\d+/);
-    // Upload and download must share a major version (artifact format).
+    // Both must be on the v4+ artifact format; their majors may differ (upload v7 pairs with download v8).
     const major = (text: string, name: string) =>
       new RegExp(`actions/${name}@v(\\d+)`).exec(text)?.[1];
-    expect(major(job(release(), "build"), "upload-artifact")).toBe(
-      major(body, "download-artifact"),
-    );
+    for (const [text, name] of [
+      [job(release(), "build"), "upload-artifact"],
+      [body, "download-artifact"],
+    ] as const) {
+      expect(Number(major(text, name))).toBeGreaterThanOrEqual(4);
+    }
   });
 
   it("uploads the zip from the hidden .output/ folder", () => {
