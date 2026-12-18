@@ -26,7 +26,7 @@ export function finalRowNumber(
   return pos === -1 ? rowNumber : pos + 2;
 }
 
-/** Sorts the sheet's rows when out of order; the sorted document (formula cells rekeyed with their rows), or null when already sorted. */
+/** Sorts the sheet's rows when out of order; the sorted document (formula and typed cells rekeyed with their rows), or null when already sorted. */
 export async function sortRows(
   session: SheetSession,
   state: State,
@@ -43,13 +43,14 @@ export async function sortRows(
     ...sortDoc,
     tables: { ...sortDoc.tables, main },
   };
+  const rekey = (key: string): string => {
+    const [r, c] = key.split(":");
+    const pos = order.indexOf(Number(r) - 1);
+    return pos === -1 ? key : `${pos + 1}:${c}`;
+  };
   if (sortDoc.formulas)
-    next.formulas = new Set(
-      [...sortDoc.formulas].map((key) => {
-        const [r, c] = key.split(":");
-        const pos = order.indexOf(Number(r) - 1);
-        return pos === -1 ? key : `${pos + 1}:${c}`;
-      }),
-    );
+    next.formulas = new Set([...sortDoc.formulas].map(rekey));
+  if (sortDoc.typed)
+    next.typed = new Map([...sortDoc.typed].map(([k, v]) => [rekey(k), v]));
   return next;
 }

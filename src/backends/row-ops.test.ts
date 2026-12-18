@@ -6,6 +6,7 @@ import { SEED_LABELS } from "../tracker/labels";
 import { settingsTable, statusesTable } from "../tracker/tabs";
 import { TrackerError, type TrackerErrorCode } from "../errors";
 import { undoStatus, updateCells } from "./row-ops";
+import type { Cell } from "../tracker/parse";
 import { parseDocument, type TrackerDocument } from "./table-ops";
 
 function makeDoc(
@@ -147,6 +148,31 @@ describe("updateCells", () => {
     );
     expect(e.code).toBe("FormulaCell");
     expect(e.message).toBe("This cell holds a formula in the sheet.");
+  });
+
+  it("refuses a typed cell and still edits another cell of the row", () => {
+    const doc = { ...makeDoc(), typed: new Map([["1:6", "12/31/2026"]]) };
+    const e = err(() => updateCells(doc, ACME, { Foo: "z", Notes: "n" }, {}));
+    expect(e.code).toBe("TypedCell");
+    expect(e.message).toBe(
+      "This cell holds a number or a date in the sheet. Edit it there.",
+    );
+    const ok = updateCells(doc, ACME, { Notes: "z" }, {});
+    expect(ok.edits).toHaveLength(1);
+    expect(ok.doc.tables.main[1]?.[5]).toBe("z");
+  });
+
+  it("compares expected on a typed cell with the display text", () => {
+    const doc = { ...makeDoc(), typed: new Map([["1:6", " 12/31/2026 "]]) };
+    (doc.tables.main[1] as Cell[])[6] = 46372;
+    expect(
+      updateCells(doc, ACME, { Notes: "z" }, { Foo: "12/31/2026" }).edits,
+    ).toHaveLength(1);
+    const e = err(() =>
+      updateCells(doc, ACME, { Notes: "z" }, { Foo: "46372" }),
+    );
+    expect(e.code).toBe("Conflict");
+    expect(e.current).toEqual({ Foo: "12/31/2026" });
   });
 
   it("refuses an empty Company", () => {

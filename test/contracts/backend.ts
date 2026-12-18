@@ -950,6 +950,42 @@ export function runBackendContract(name: string, make: ContractFactory): void {
         expect(cellAt(await h.read(), 3, "Referral")).toBe("Y");
       });
 
+      it("refuses a number cell in a user column with TypedCell and marks it typed on load", async () => {
+        const t = baseTables();
+        t.main = t.main.map((r, i) =>
+          i === 2 ? [...r.slice(0, 6), 46372] : r,
+        );
+        const h = await setup(t);
+        const row = (await h.backend.load()).rows.find(
+          (r) => r.company === "Acme",
+        );
+        expect(row?.typed).toEqual(["Referral"]);
+        expect(row?.extra.Referral).toBe("46372");
+        const other = (await h.backend.load()).rows.find(
+          (r) => r.company === "Initech",
+        );
+        expect(other?.typed).toBeUndefined();
+        const err = await expectRefused(
+          h,
+          () =>
+            h.backend.updateCells(
+              ref("Acme", "Engineer", 3),
+              { Notes: "x", Referral: "Y" },
+              {},
+            ),
+          "TypedCell",
+        );
+        expect(err.message).toBe(
+          "This cell holds a number or a date in the sheet. Edit it there.",
+        );
+        await h.backend.updateCells(
+          ref("Acme", "Engineer", 3),
+          { Notes: "x" },
+          { Referral: "46372" },
+        );
+        expect(cellAt(await h.read(), 3, "Notes")).toBe("x");
+      });
+
       it("undoStatus restore puts back the cell and date, and re-sorts", async () => {
         const h = await setup();
         const moved = await h.backend.setStatus(

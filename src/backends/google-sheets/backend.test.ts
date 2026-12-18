@@ -1682,3 +1682,117 @@ describe("formulas and undoStatus (board HLD §8.2, §8.3)", () => {
     expect(api.tables().main[1]?.[0]).toBe("Globex");
   });
 });
+
+describe("typed user cells (board HLD §8.3)", () => {
+  const VALUES_PATH = (c: { path: string }) => c.path.includes("/values/");
+  const DUE = HEADER.length; // user column after the standard ones
+  const DATE = 46372; // 2026-12-31 as a serial
+  const dueTables = (): TrackerTables => {
+    const t = seedTables();
+    t.main = [
+      [...HEADER, "Due"],
+      [...(t.main[1] as never[]), DATE], // Globex
+      [...(t.main[2] as never[]), "later"], // Acme
+    ];
+    return t;
+  };
+  const GLOBEX = { key: rowKey("Globex", "Designer"), rowNumber: 2 };
+
+  it("reads a date cell as the text the sheet shows and marks it typed", async () => {
+    const { api, backend } = setup(dueTables());
+    api.setShown(1, DUE, "12/31/2026");
+    const { rows } = await backend.load();
+    const globex = rows.find((r) => r.company === "Globex");
+    expect(globex?.extra.Due).toBe("12/31/2026");
+    expect(globex?.typed).toEqual(["Due"]);
+    const acme = rows.find((r) => r.company === "Acme");
+    expect(acme?.extra.Due).toBe("later");
+    expect(acme?.typed).toBeUndefined();
+    const render = api.calls.filter(VALUES_PATH).map((c) => c.query);
+    expect(render).toEqual([
+      expect.objectContaining({ valueRenderOption: ["FORMATTED_VALUE"] }),
+    ]);
+  });
+
+  it("a failed formatted read still loads and marks the cell with the raw text", async () => {
+    const { api, backend } = setup(dueTables());
+    api.setShown(1, DUE, "12/31/2026");
+    api.failOn(`/values/${encodeURIComponent(quoteTitle("Tracker"))}`, 403);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { rows } = await backend.load();
+    const globex = rows.find((r) => r.company === "Globex");
+    expect(globex?.extra.Due).toBe(String(DATE));
+    expect(globex?.typed).toEqual(["Due"]);
+  });
+
+  it("makes no extra read without user columns or without typed cells", async () => {
+    const plain = setup();
+    await plain.backend.load();
+    expect(plain.api.calls.some(VALUES_PATH)).toBe(false);
+    const t = dueTables();
+    t.main = t.main.map((r, i) => (i === 1 ? [...r.slice(0, DUE), "x"] : r));
+    const texts = setup(t);
+    await texts.backend.load();
+    expect(texts.api.calls.some(VALUES_PATH)).toBe(false);
+  });
+
+  it("does not mark the tracker's own columns", async () => {
+    const { backend } = setup(dueTables());
+    const { rows } = await backend.load();
+    expect(
+      rows.every((r) => r.typed === undefined || r.typed[0] === "Due"),
+    ).toBe(true);
+    expect(rows.find((r) => r.company === "Globex")?.updatedOn).toBe(
+      "2026-03-02",
+    );
+  });
+
+  it("updateCells refuses a typed cell, writes nothing, and allows its neighbours", async () => {
+    const { api, backend } = setup(dueTables());
+    api.setShown(1, DUE, "12/31/2026");
+    await expect(
+      backend.updateCells(GLOBEX, { Due: "soon" }, {}),
+    ).rejects.toMatchObject({
+      code: "TypedCell",
+      message:
+        "This cell holds a number or a date in the sheet. Edit it there.",
+    });
+    expect(api.calls.some((c) => c.path.endsWith(":batchUpdate"))).toBe(false);
+    await backend.updateCells(GLOBEX, { Notes: "hi" }, {});
+    expect(api.tables().main[1]?.[STANDARD_COLUMNS.indexOf("Notes")]).toBe(
+      "hi",
+    );
+  });
+
+  it("an expected check on a typed cell compares the displayed text", async () => {
+    const { api, backend } = setup(dueTables());
+    api.setShown(1, DUE, "12/31/2026");
+    await expect(
+      backend.updateCells(GLOBEX, { Notes: "hi" }, { Due: "12/31/2026" }),
+    ).resolves.toEqual(GLOBEX);
+    await expect(
+      backend.updateCells(GLOBEX, { Notes: "yo" }, { Due: String(DATE) }),
+    ).rejects.toMatchObject({
+      code: "Conflict",
+      current: { Due: "12/31/2026" },
+    });
+  });
+
+  it("a sort on load keeps the typed marks with their rows", async () => {
+    const t = dueTables();
+    t.main = [t.main[0] as never, t.main[2] as never, t.main[1] as never]; // Acme above Globex: unsorted
+    const api = createFakeSheetsApi(t);
+    api.setShown(2, DUE, "12/31/2026"); // Globex, still at row index 2 before the sort
+    const { client } = clientFor(api.fetch);
+    const backend = new SheetsBackend(client, api.spreadsheetId, {
+      today: () => TODAY,
+      formatOnLoad: true,
+      sortOnLoad: true,
+    });
+    const res = await backend.load();
+    expect(res.rows.map((r) => r.company)).toEqual(["Globex", "Acme"]);
+    expect(res.rows[0]?.typed).toEqual(["Due"]);
+    expect(res.rows[0]?.extra.Due).toBe("12/31/2026");
+    expect(res.rows[1]?.typed).toBeUndefined();
+  });
+});

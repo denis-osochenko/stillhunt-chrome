@@ -51,6 +51,8 @@ export interface TrackerRow {
   extra: Record<string, string>;
   /** Header names of the cells holding a formula (board HLD §8.3); absent when none. */
   formulas?: string[];
+  /** Header names of user cells holding a number, date or boolean in the sheet; `extra` has their display text (board HLD §8.3); absent when none. */
+  typed?: string[];
 }
 export type UndoRecord =
   | { kind: "restore"; previousCell: string }

@@ -13,7 +13,7 @@ import type {
   UndoRecord,
 } from "../../tracker/types";
 import { TrackerError } from "../../errors";
-import { withFormulas } from "../formula-cells";
+import { withFormulas, withTyped } from "../formula-cells";
 import * as rowOps from "../row-ops";
 import * as ops from "../table-ops";
 import type {
@@ -90,6 +90,7 @@ export class SheetsBackend implements TrackerBackend {
     // Read-only loads (formatOnLoad: false) skip the formula read; updateCells asks strictly, undoStatus not at all (board HLD §8.3).
     const state = await this.session.read(false, {
       formulas: this.formatOnLoad,
+      typed: true,
     });
     let refused = false; // only this load's refusals are reported (add-page HLD §4.2)
     let doc = state.doc;
@@ -133,7 +134,7 @@ export class SheetsBackend implements TrackerBackend {
     }
     return {
       schema: parsed.schema,
-      rows: withFormulas(doc, parsed.rows),
+      rows: withTyped(doc, withFormulas(doc, parsed.rows)),
       unknownLabels: parsed.unknownLabels,
       mainTabId: state.main.sheetId,
       ...(refused ? { cosmeticRefused: true as const } : {}),
@@ -233,7 +234,10 @@ export class SheetsBackend implements TrackerBackend {
     changes: CellChanges,
     expected: CellValues,
   ): Promise<RowRef> {
-    const state = await this.session.read(false, { formulas: "strict" });
+    const state = await this.session.read(false, {
+      formulas: "strict",
+      typed: true,
+    });
     // SchemaInvalid / RowNotFound / AmbiguousRow / Conflict / FormulaCell
     // board HLD §8.3: the ref carries the new key after a Company/Title change; only a new Updated on re-sorts.
     const {

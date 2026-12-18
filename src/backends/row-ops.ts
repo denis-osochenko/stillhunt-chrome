@@ -63,10 +63,15 @@ export function updateCells(
   const current: CellValues = Object.create(null) as CellValues;
   let conflict = false;
   for (const [k, want] of Object.entries(expected)) {
-    const cell = cells[names.get(k) as number];
-    const have = isDateName(k)
-      ? (toLocalDate(cell ?? null) ?? text(cell))
-      : text(cell);
+    const col = names.get(k) as number;
+    const cell = cells[col];
+    const shown = doc.typed?.get(`${rowIndex}:${col}`);
+    const have =
+      shown !== undefined
+        ? shown.trim()
+        : isDateName(k)
+          ? (toLocalDate(cell ?? null) ?? text(cell))
+          : text(cell);
     current[k] = have;
     if (have !== want.trim()) conflict = true;
   }
@@ -82,6 +87,12 @@ export function updateCells(
       throw new TrackerError(
         "FormulaCell",
         "This cell holds a formula in the sheet.",
+      );
+  for (const k of Object.keys(changes))
+    if (doc.typed?.has(`${rowIndex}:${names.get(k)}`))
+      throw new TrackerError(
+        "TypedCell",
+        "This cell holds a number or a date in the sheet. Edit it there.",
       );
 
   const after = (name: "Company" | "Title"): string =>

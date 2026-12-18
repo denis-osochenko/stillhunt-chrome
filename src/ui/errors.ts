@@ -68,4 +68,5 @@ const PASS_THROUGH_CODES: ReadonlySet<string> = new Set([
   "SignInCancelled",
   "ReadOnly",
   "FormulaCell",
+  "TypedCell",
 ]);

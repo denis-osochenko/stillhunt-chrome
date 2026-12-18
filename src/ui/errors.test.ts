@@ -23,6 +23,19 @@ describe("describeError", () => {
     ).toEqual({ message: "This cell holds a formula in the sheet." });
   });
 
+  it("passes a TypedCell message through", () => {
+    expect(
+      describeError({
+        code: "TypedCell",
+        message:
+          "This cell holds a number or a date in the sheet. Edit it there.",
+      }),
+    ).toEqual({
+      message:
+        "This cell holds a number or a date in the sheet. Edit it there.",
+    });
+  });
+
   it("maps Offline", () => {
     expect(describeError(new TrackerError("Offline", "boom"))).toEqual({
       message:

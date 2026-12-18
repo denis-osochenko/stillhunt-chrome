@@ -7,6 +7,7 @@ import { runBackendContract } from "../../test/contracts/backend";
 import { TrackerError } from "../errors";
 import { MemoryBackend } from "./memory";
 import type { TrackerDocument } from "./table-ops";
+import type { RowRef } from "../tracker/types";
 import { runOp } from "./types";
 
 /** Globex Saved above Acme Applied: the order the seed categories give. */
@@ -98,6 +99,33 @@ describe("MemoryBackend", () => {
     const { rows } = await b.load();
     expect(rows[0]?.formulas).toEqual(["Notes"]);
     expect(rows[1]?.formulas).toBeUndefined();
+  });
+
+  it("marks number cells in user columns typed, following the rows through a re-sort", async () => {
+    const doc = twoRows();
+    doc.tables.main = doc.tables.main.map((r, i) =>
+      i === 0 ? [...r, "Due"] : [...r, i === 1 ? "later" : 46372],
+    );
+    const b = new MemoryBackend(doc, { today: () => "2026-04-01" });
+    const first = await b.load();
+    expect(first.rows.map((r) => [r.company, r.typed])).toEqual([
+      ["Globex", undefined],
+      ["Acme", ["Due"]],
+    ]);
+    expect(first.rows[1]?.extra.Due).toBe("46372");
+    // Acme becomes Saved and newer: it moves above Globex, the mark with it.
+    await b.setStatus({ key: rowKey("Acme", "Eng"), rowNumber: 3 }, "Saved", [
+      "Applied",
+    ]);
+    const { rows } = await b.load();
+    expect(rows.map((r) => [r.company, r.typed])).toEqual([
+      ["Acme", ["Due"]],
+      ["Globex", undefined],
+    ]);
+    await expect(
+      b.updateCells(rows[0]?.ref as RowRef, { Due: "x" }, {}),
+    ).rejects.toMatchObject({ code: "TypedCell" });
+    expect(b.doc.typed).toBeUndefined();
   });
 
   it("updateCells returns the new ref after a Company change", async () => {

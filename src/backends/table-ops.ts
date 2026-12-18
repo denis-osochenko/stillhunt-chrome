@@ -55,6 +55,8 @@ export interface TrackerDocument {
   rules: { ours: boolean; spec: RuleSpec | string }[];
   /** "rowIndex:columnIndex" of the formula cells, 0-based, header row 0, main tab only (board HLD §8.3). */
   formulas?: ReadonlySet<string>;
+  /** "rowIndex:columnIndex" (as `formulas`) of user-column cells whose unformatted value is a number or boolean, mapped to the text the sheet shows (board HLD §8.3). */
+  typed?: ReadonlyMap<string, string>;
 }
 
 const text = (c: Cell | undefined): string => String(c ?? "").trim();

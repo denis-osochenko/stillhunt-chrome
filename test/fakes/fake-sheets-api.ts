@@ -34,6 +34,8 @@ interface FakeSheet {
   frozenRows: number;
   /** Formula text by "row0:col0"; `values` keeps the computed value (the FORMULA render swaps it in). */
   formulas: Record<string, string>;
+  /** Text the sheet shows by "row0:col0" (a date or number format); the FORMATTED_VALUE render uses it, else the value as text. */
+  shown: Record<string, string>;
 }
 
 interface FakeSpreadsheet {
@@ -152,6 +154,8 @@ export interface FakeSheetsApi {
   sheetId(title: string, id?: string): number;
   /** Marks a main-sheet cell as a formula (zero-based); its stored value stays the computed one. */
   setFormula(row0: number, col0: number, formula: string, id?: string): void;
+  /** Sets the text a main-sheet cell shows in the FORMATTED_VALUE render (zero-based); its stored value stays raw. */
+  setShown(row0: number, col0: number, shown: string, id?: string): void;
   calls: FakeCall[];
 }
 
@@ -269,6 +273,7 @@ function newSheet(
     header: [],
     frozenRows: 0,
     formulas: {},
+    shown: {},
   };
 }
 
@@ -682,7 +687,9 @@ function valuesGet(
     if (!["valueRenderOption", "dateTimeRenderOption"].includes(k))
       unsupported(`query ${k}`);
   const render = query.valueRenderOption?.[0];
-  if (render !== "FORMULA" && render !== "UNFORMATTED_VALUE")
+  if (
+    !["FORMULA", "UNFORMATTED_VALUE", "FORMATTED_VALUE"].includes(render ?? "")
+  )
     unsupported(`values.get with valueRenderOption=${render ?? ""}`);
   if (parseRange(range).a1 !== undefined)
     unsupported(`values.get of a partial range ${range}`);
@@ -691,7 +698,9 @@ function valuesGet(
     const out = row.map((c, c0) =>
       render === "FORMULA"
         ? (sheet.formulas[`${r}:${c0}`] ?? c ?? "")
-        : (c ?? ""),
+        : render === "FORMATTED_VALUE"
+          ? (sheet.shown[`${r}:${c0}`] ?? String(c ?? ""))
+          : (c ?? ""),
     );
     while (out.length > 0 && text(out[out.length - 1]) === "") out.pop();
     return out;
@@ -1085,6 +1094,9 @@ export function createFakeSheetsApi(
     },
     setFormula(row0, col0, formula, id) {
       mainOf(get(id)).formulas[`${row0}:${col0}`] = formula;
+    },
+    setShown(row0, col0, shown, id) {
+      mainOf(get(id)).shown[`${row0}:${col0}`] = shown;
     },
     sheetId(title, id) {
       const s = get(id).sheets.find((x) => x.title === title);

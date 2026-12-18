@@ -9,7 +9,7 @@ import type {
 } from "../tracker/types";
 import type { SettingKey } from "../tracker/settings";
 import { TrackerError, type TrackerErrorCode } from "../errors";
-import { withFormulas } from "./formula-cells";
+import { typedCells, withFormulas, withTyped } from "./formula-cells";
 import * as rowOps from "./row-ops";
 import * as ops from "./table-ops";
 import type { TrackerDocument } from "./table-ops";
@@ -54,6 +54,11 @@ export class MemoryBackend implements TrackerBackend {
     throw new TrackerError(code, `Simulated ${code}`);
   }
 
+  /** The document with `typed` derived from its cells (a number or boolean in a user column), so it follows the rows; never stored (board HLD §8.3). */
+  private marked(): TrackerDocument {
+    return { ...this.doc, typed: typedCells(this.doc.tables.main) };
+  }
+
   /** `ref` with the row number the row has now (rows are found by key). */
   private finalRef(ref: RowRef): RowRef {
     const row = ops
@@ -66,7 +71,11 @@ export class MemoryBackend implements TrackerBackend {
     this.check();
     this.doc = ops.sortDocument(this.doc).doc;
     const { schema, rows, unknownLabels } = ops.parseDocument(this.doc);
-    return { schema, rows: withFormulas(this.doc, rows), unknownLabels };
+    return {
+      schema,
+      rows: withTyped(this.marked(), withFormulas(this.doc, rows)),
+      unknownLabels,
+    };
   }
 
   async insertRow(fields: NewRow): Promise<RowRef> {
@@ -104,12 +113,14 @@ export class MemoryBackend implements TrackerBackend {
     expected: CellValues,
   ): Promise<RowRef> {
     this.check();
-    const { doc, ref: next } = rowOps.updateCells(
-      this.doc,
+    const { doc: edited, ref: next } = rowOps.updateCells(
+      this.marked(),
       ref,
       changes,
       expected,
     );
+    const doc: TrackerDocument = { ...edited };
+    delete doc.typed;
     if (!rowOps.resortsRows(changes)) {
       this.doc = doc;
       return next;

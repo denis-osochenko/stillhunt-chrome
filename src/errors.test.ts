@@ -88,4 +88,10 @@ describe("new error codes", () => {
     );
     expect(RETRYABLE.has("FormulaCell")).toBe(false);
   });
+  it("TypedCell is a known code and not retryable", () => {
+    expect(toErrorInfo({ code: "TypedCell", message: "m" }).code).toBe(
+      "TypedCell",
+    );
+    expect(RETRYABLE.has("TypedCell")).toBe(false);
+  });
 });
