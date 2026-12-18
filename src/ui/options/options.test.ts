@@ -265,8 +265,10 @@ describe("LabelsSection", () => {
     expect(dot()?.style.getPropertyValue("--tone-dot-light")).toBe(
       must(toneFromColour(seedOffer.color)).light.dot,
     );
-    await fireEvent.change(select, { target: { value: "" } });
-    expect(dot()).toBeNull();
+    // Every option is a category, so every option carries a dot.
+    expect(select.querySelectorAll("option")).toHaveLength(
+      select.querySelectorAll("option [data-testid='status-dot']").length,
+    );
   });
 
   it("each category heading shows a swatch of its sheet colour", async () => {
@@ -342,7 +344,7 @@ describe("LabelsSection", () => {
     ).toBeTruthy();
   });
 
-  it("shows job counts per status and per category, by current status", async () => {
+  it("shows no job counts anywhere, even with rows", () => {
     const rpc = vi.fn(async () => done);
     const snapshot = snap();
     const schema = must(snapshot.schema);
@@ -371,20 +373,10 @@ describe("LabelsSection", () => {
     ];
     snapshot.unknownLabels = ["Mystery"];
     renderSection(LabelsSection, { snapshot, rpc });
-    const countIn = (el: Element | null) =>
-      el?.querySelector(".count")?.textContent?.trim();
-    expect(
-      countIn(
-        screen.getByText("Interviewing", { selector: "h3" }).closest(".head"),
-      ),
-    ).toBe("3 jobs");
-    expect(
-      countIn(screen.getByText("Done", { selector: "h3" }).closest(".head")),
-    ).toBe("0 jobs");
-    expect(countIn(screen.getByText("Phone").closest("li"))).toBe("1");
-    expect(countIn(screen.getByText("Onsite").closest("li"))).toBe("2");
-    expect(countIn(screen.getByText("Rejected").closest("li"))).toBe("0");
-    expect(countIn(screen.getByText("Mystery").closest("li"))).toBe("1");
+    expect(document.body.textContent).not.toMatch(/\d jobs/);
+    expect(document.querySelector(".count")).toBeNull();
+    expect(screen.queryByText(/Counts show/)).toBeNull();
+    expect(screen.getByText(/Row colours are set per category/)).toBeTruthy();
   });
 
   it("shows no counts and no counts note for an empty tracker", () => {
@@ -411,7 +403,6 @@ describe("LabelsSection", () => {
     expect([...select.options].map((o) => o.text)).toEqual([
       "Interviewing",
       "Done",
-      "No category",
     ]);
     await fireEvent.input(screen.getByLabelText(/New label/), {
       target: { value: "Coffee" },
@@ -443,17 +434,52 @@ describe("LabelsSection", () => {
     });
   });
 
-  it("an unknown label found in the data has an Add button (no category)", async () => {
+  it("an unknown label found in the data has an Add button that files it under In progress", async () => {
     const rpc = vi.fn(async () => done);
     renderSection(LabelsSection, {
       snapshot: snap({ unknownLabels: ["Ghosted"] }),
       rpc,
     });
     expect(screen.getByText("Ghosted")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "These are not in your label list yet. Add puts a label under In progress.",
+      ),
+    ).toBeTruthy();
     await click(/^Add Ghosted$/);
     expect(rpc).toHaveBeenCalledWith("tracker.addLabels", {
-      defs: [{ label: "Ghosted", category: "" }],
+      defs: [{ label: "Ghosted", category: "In progress" }],
     });
+  });
+
+  it("Add for an unknown label falls back to the first category without In progress", async () => {
+    const rpc = vi.fn(async () => done);
+    const snapshot = snap();
+    must(snapshot.schema).categories = [
+      { name: "Interviewing", color: null, meaning: "" },
+      { name: "Done", color: null, meaning: "" },
+    ];
+    snapshot.unknownLabels = ["Ghosted"];
+    renderSection(LabelsSection, { snapshot, rpc });
+    await click(/^Add Ghosted$/);
+    expect(rpc).toHaveBeenCalledWith("tracker.addLabels", {
+      defs: [{ label: "Ghosted", category: "Interviewing" }],
+    });
+  });
+
+  it("with zero categories the form is disabled and unknown labels get no Add button", async () => {
+    const rpc = vi.fn();
+    const snapshot = snap();
+    const schema = must(snapshot.schema);
+    schema.categories = [];
+    schema.labels = [];
+    snapshot.unknownLabels = ["Ghosted"];
+    renderSection(LabelsSection, { snapshot, rpc });
+    expect(screen.getByText("Ghosted")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Add Ghosted$/ })).toBeNull();
+    const submit = screen.getByRole("button", { name: /Add label/ });
+    expect((submit as HTMLButtonElement).disabled).toBe(true);
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("points row colours to the Categories tab and has no colour controls", () => {
