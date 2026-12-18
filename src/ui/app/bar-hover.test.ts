@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const options = readFileSync("src/ui/options/Options.svelte", "utf8");
 const actions = readFileSync("src/ui/board/BoardActions.svelte", "utf8");
+const dates = readFileSync("src/ui/board/DateFilter.svelte", "utf8");
 
 /** Declarations of the rule whose selector is exactly `selector`. */
 function rule(src: string, selector: string): string {
@@ -17,9 +18,11 @@ describe("header bar buttons on hover", () => {
   it.each([
     ["Options", ".back", "--sh-bar-text"],
     ["BoardActions", ".add", "--sh-paper"],
+    ["DateFilter", ".chip", "--sh-surface"],
   ])("keeps %s %s light", (file, cls, fill) => {
     const hover = rule(
-      file === "Options" ? options : actions,
+      { Options: options, BoardActions: actions, DateFilter: dates }[file] ??
+        "",
       `${cls}:hover:not(:disabled)`,
     );
     expect(hover).toMatch(

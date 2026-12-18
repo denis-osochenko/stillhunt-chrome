@@ -208,6 +208,11 @@
     border-color: var(--sh-field-line);
     white-space: nowrap;
   }
+  /* It sits on the pine bar: base.css's translucent page hover would lose it. */
+  .chip:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--sh-surface) 85%, var(--sh-bar));
+    border-color: var(--sh-field-line);
+  }
   .chip.on {
     background: var(--sh-primary-bg);
     color: var(--sh-primary-text);
@@ -231,7 +236,16 @@
   }
   .seg button {
     flex: 1;
-    border-radius: 0;
+    margin-left: 0;
+  }
+  .seg button + button {
+    margin-left: -1px; /* style-ok: the joined halves share one border */
+  }
+  .seg button:first-child {
+    border-radius: var(--sh-radius) 0 0 var(--sh-radius);
+  }
+  .seg button:last-child {
+    border-radius: 0 var(--sh-radius) var(--sh-radius) 0;
   }
   .sel {
     background: var(--sh-hover);
@@ -251,10 +265,15 @@
     gap: var(--sh-space-3);
     width: 100%;
     min-height: 32px;
+    margin-left: 0;
     border-color: transparent;
     background: transparent;
     text-align: left;
     font-weight: var(--sh-weight-regular);
+  }
+  .opt:hover:not(:disabled) {
+    border-color: transparent;
+    background: var(--sh-hover);
   }
   .opt.sel {
     background: var(--sh-hover);
@@ -267,6 +286,7 @@
   }
   .group {
     margin: var(--sh-space-3) 0 var(--sh-space-1);
+    padding: 0 var(--sh-space-4);
     color: var(--sh-muted);
     font-size: var(--sh-text-xs);
     font-weight: var(--sh-weight-bold);
