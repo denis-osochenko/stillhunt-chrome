@@ -3,6 +3,7 @@ import { SEED_LABELS as P } from "./labels";
 import {
   chainSeparator,
   currentLabel,
+  dropLastLabel,
   formatChain,
   parseStatus,
   setStatusTransition,
@@ -165,5 +166,21 @@ describe("setStatusTransition", () => {
       "undo",
       "updatedOn",
     ]);
+  });
+});
+
+describe("dropLastLabel", () => {
+  it.each([", ", "; ", "\n", ",", ";\r\n", "\r\n"])(
+    "drops the last label and its separator (%j)",
+    (sep) => {
+      expect(dropLastLabel(`Saved${sep}Applied`)).toBe("Saved");
+      expect(dropLastLabel(`A${sep}B${sep}C${sep}`)).toBe(
+        `A${sep}B`.replace(/[\s,;]+$/, ""),
+      );
+    },
+  );
+  it("returns empty for a single label or blank cell", () => {
+    expect(dropLastLabel("Applied")).toBe("");
+    expect(dropLastLabel("")).toBe("");
   });
 });

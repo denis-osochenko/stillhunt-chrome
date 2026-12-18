@@ -1,4 +1,5 @@
 import { parseCategories } from "./categories";
+import { columnNames } from "./column-names";
 import { mapHeader } from "./columns";
 import { toLocalDate } from "./dates";
 import { fold, rowKey } from "./keys";
@@ -64,25 +65,12 @@ export function parseTracker(t: TrackerTables): {
     categories,
     settings,
   };
-  // Repeated extra headers keep every column: first occurrence plain, later
-  // ones suffixed " (2)", " (3)"… in column order.
-  const extraSeen = new Map<string, number>();
-  const extraIdx = extraHeaders.map((h) => {
-    const n = (extraSeen.get(h) ?? 0) + 1;
-    extraSeen.set(h, n);
-    let seen = 0;
-    let i = -1;
-    for (let j = 0; j < header.length; j++) {
-      if (text(header[j]) === h) {
-        seen += 1;
-        if (seen === n) {
-          i = j;
-          break;
-        }
-      }
-    }
-    return { h: n === 1 ? h : `${h} (${n})`, i };
-  });
+  // User columns by parsed name (repeats "Foo (2)"), in column order; shared with the
+  // backends' header-keyed writes (board HLD §8.3).
+  const standardAt = new Set(Object.values(columns));
+  const extraIdx = [...columnNames(header)]
+    .filter(([, i]) => !standardAt.has(i))
+    .map(([h, i]) => ({ h, i }));
   const get = (r: Cell[], col: StandardColumn): Cell | undefined => {
     const i = columns[col];
     return i === undefined ? undefined : r[i];

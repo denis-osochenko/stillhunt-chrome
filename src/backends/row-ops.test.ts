@@ -1,0 +1,185 @@
+import { describe, expect, it } from "vitest";
+import { categoriesTable } from "../tracker/categories";
+import { rowKey } from "../tracker/keys";
+import { SEED_LABELS } from "../tracker/labels";
+import { settingsTable, statusesTable } from "../tracker/tabs";
+import { TrackerError, type TrackerErrorCode } from "../errors";
+import { undoStatus, updateCells } from "./row-ops";
+import { parseDocument, type TrackerDocument } from "./table-ops";
+
+function makeDoc(
+  mode: "single" | "history" = "single",
+  formulas?: string[],
+): TrackerDocument {
+  return {
+    tables: {
+      main: [
+        [
+          "Company",
+          "Title",
+          "Status",
+          "Added on",
+          "Updated on",
+          "Notes",
+          "Foo",
+          "Foo",
+        ],
+        ["Acme", "Eng", "Applied", "2026-03-01", "2026-03-05", "n1", "a", "b"],
+        ["Globex", "Dev", "Saved", "", "2026-03-02", "", "", ""],
+      ],
+      statuses: statusesTable(SEED_LABELS),
+      settings: settingsTable({ statusMode: mode }),
+      categories: categoriesTable([]),
+    },
+    rules: [],
+    ...(formulas ? { formulas: new Set(formulas) } : {}),
+  };
+}
+
+const ACME = { key: rowKey("Acme", "Eng"), rowNumber: 2 };
+
+function err(fn: () => unknown): TrackerError {
+  try {
+    fn();
+  } catch (e) {
+    if (e instanceof TrackerError) return e;
+    throw e;
+  }
+  throw new Error("did not throw");
+}
+const code = (fn: () => unknown): TrackerErrorCode => err(fn).code;
+
+describe("updateCells", () => {
+  it("edits a user column by header", () => {
+    const r = updateCells(makeDoc(), ACME, { Foo: "x" }, { Foo: "a" });
+    expect(r.edits).toEqual([
+      { rowIndex: 1, columnIndex: 6, value: "x", isDate: false },
+    ]);
+    expect(r.doc.tables.main[1]?.[6]).toBe("x");
+    expect(r.ref).toEqual(ACME);
+  });
+
+  it('edits the second of two repeated headers as "Foo (2)"', () => {
+    const r = updateCells(makeDoc(), ACME, { "Foo (2)": "y" }, {});
+    expect(r.doc.tables.main[1]?.slice(6)).toEqual(["a", "y"]);
+  });
+
+  it("refuses Status, Added on, Updated on and unknown keys", () => {
+    for (const k of ["Status", "Added on", "Updated on", "Nope"])
+      expect(code(() => updateCells(makeDoc(), ACME, { [k]: "x" }, {}))).toBe(
+        "SchemaInvalid",
+      );
+  });
+
+  it("conflict reports current values by header", () => {
+    const e = err(() =>
+      updateCells(
+        makeDoc(),
+        ACME,
+        { Notes: "z" },
+        { Notes: "old", "Foo (2)": "b", "Updated on": "2026-03-05" },
+      ),
+    );
+    expect(e.code).toBe("Conflict");
+    expect(e.current).toEqual({
+      Notes: "n1",
+      "Foo (2)": "b",
+      "Updated on": "2026-03-05",
+    });
+  });
+
+  it("refuses a formula cell", () => {
+    const e = err(() =>
+      updateCells(makeDoc("single", ["1:5"]), ACME, { Notes: "z" }, {}),
+    );
+    expect(e.code).toBe("FormulaCell");
+    expect(e.message).toBe("This cell holds a formula in the sheet.");
+  });
+
+  it("refuses an empty Company", () => {
+    const e = err(() => updateCells(makeDoc(), ACME, { Company: " " }, {}));
+    expect(e.code).toBe("SchemaInvalid");
+    expect(e.message).toBe("Company cannot be empty.");
+  });
+
+  it("refuses a duplicate key", () => {
+    const e = err(() =>
+      updateCells(makeDoc(), ACME, { Company: "Globex", Title: "Dev" }, {}),
+    );
+    expect(e.code).toBe("Duplicate");
+    expect(e.message).toBe("This job is already in the tracker.");
+  });
+
+  it("returns the new key after a Title change", () => {
+    const r = updateCells(makeDoc(), ACME, { Title: "Staff" }, {});
+    expect(r.ref).toEqual({ key: rowKey("Acme", "Staff"), rowNumber: 2 });
+    expect(parseDocument(r.doc).rows[0]?.title).toBe("Staff");
+  });
+});
+
+describe("undoStatus", () => {
+  it("restore writes the previous cell and Updated on", () => {
+    const r = undoStatus(
+      makeDoc(),
+      ACME,
+      { kind: "restore", previousCell: "Saved" },
+      "2026-03-01",
+      ["Applied"],
+    );
+    expect(r.doc.tables.main[1]?.slice(2, 5)).toEqual([
+      "Saved",
+      "2026-03-01",
+      "2026-03-01",
+    ]);
+    expect(r.edits).toHaveLength(2);
+    expect(r.ref).toEqual(ACME);
+  });
+
+  it.each([", ", "; ", "\n", ",", ";\r\n"])(
+    "removeLast drops the label and its separator (%j)",
+    (sep) => {
+      const d = makeDoc("history");
+      (d.tables.main[1] as string[])[2] = `Saved${sep}Applied`;
+      const r = undoStatus(
+        d,
+        ACME,
+        { kind: "removeLast", label: "Applied" },
+        "",
+        ["Saved", "Applied"],
+      );
+      expect(r.doc.tables.main[1]?.[2]).toBe("Saved");
+      const one = makeDoc("history");
+      (one.tables.main[1] as string[])[2] = "Applied";
+      expect(
+        undoStatus(one, ACME, { kind: "removeLast", label: "Applied" }, "", [
+          "Applied",
+        ]).doc.tables.main[1]?.[2],
+      ).toBe("");
+    },
+  );
+
+  it('clears Updated on when given ""', () => {
+    const r = undoStatus(
+      makeDoc(),
+      ACME,
+      { kind: "restore", previousCell: "Saved" },
+      "",
+      ["Applied"],
+    );
+    expect(r.doc.tables.main[1]?.[4]).toBe("");
+  });
+
+  it("conflicts when the chain moved on", () => {
+    const e = err(() =>
+      undoStatus(
+        makeDoc(),
+        ACME,
+        { kind: "restore", previousCell: "Saved" },
+        "",
+        ["Interview"],
+      ),
+    );
+    expect(e.code).toBe("Conflict");
+    expect(e.current).toEqual({ Status: "Applied" });
+  });
+});

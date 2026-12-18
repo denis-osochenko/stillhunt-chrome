@@ -1,0 +1,146 @@
+/**
+ * Header-keyed row writes as pure document ops (board HLD §8.2, §8.3). Neither op sorts;
+ * callers do.
+ */
+import { TrackerError } from "../errors";
+import { columnNames } from "../tracker/column-names";
+import { toLocalDate } from "../tracker/dates";
+import { fold, rowKey } from "../tracker/keys";
+import type { Cell } from "../tracker/parse";
+import { dropLastLabel } from "../tracker/status";
+import type { LocalDate, RowRef, UndoRecord } from "../tracker/types";
+import {
+  applyEdits,
+  DATE_COLUMNS,
+  parseDocument,
+  resolveRef,
+  type CellEdit,
+  type TrackerDocument,
+} from "./table-ops";
+import type { CellChanges, CellValues } from "./types";
+
+const text = (c: Cell | undefined): string => String(c ?? "").trim();
+const isDateName = (name: string): boolean =>
+  (DATE_COLUMNS as readonly string[]).includes(name);
+const READ_ONLY = ["Status", "Added on", "Updated on"];
+
+export function updateCells(
+  doc: TrackerDocument,
+  ref: RowRef,
+  changes: CellChanges,
+  expected: CellValues,
+): { doc: TrackerDocument; edits: CellEdit[]; ref: RowRef } {
+  const names = columnNames(doc.tables.main[0] ?? []);
+  for (const k of Object.keys(changes)) {
+    if (READ_ONLY.includes(k))
+      throw new TrackerError(
+        "SchemaInvalid",
+        k === "Status"
+          ? "Use setStatus to change Status."
+          : `${k} cannot be edited.`,
+      );
+    if (!names.has(k))
+      throw new TrackerError("SchemaInvalid", `Unknown column "${k}".`);
+  }
+  for (const k of Object.keys(expected))
+    if (!names.has(k))
+      throw new TrackerError("SchemaInvalid", `Unknown column "${k}".`);
+
+  const { rows } = parseDocument(doc);
+  const row = resolveRef(rows, ref);
+  const rowIndex = row.ref.rowNumber - 1;
+  const cells = doc.tables.main[rowIndex] ?? [];
+
+  const current: CellValues = {};
+  let conflict = false;
+  for (const [k, want] of Object.entries(expected)) {
+    const cell = cells[names.get(k) as number];
+    const have = isDateName(k)
+      ? (toLocalDate(cell ?? null) ?? text(cell))
+      : text(cell);
+    current[k] = have;
+    if (have !== want.trim()) conflict = true;
+  }
+  if (conflict)
+    throw new TrackerError(
+      "Conflict",
+      "The row changed since it was read.",
+      current,
+    );
+
+  for (const k of Object.keys(changes))
+    if (doc.formulas?.has(`${rowIndex}:${names.get(k)}`))
+      throw new TrackerError(
+        "FormulaCell",
+        "This cell holds a formula in the sheet.",
+      );
+
+  const after = (name: "Company" | "Title"): string =>
+    name in changes
+      ? text(changes[name])
+      : text(cells[names.get(name) as number]);
+  const company = after("Company");
+  if (company === "")
+    throw new TrackerError("SchemaInvalid", "Company cannot be empty.");
+  const key = rowKey(company, after("Title"));
+  if (rows.some((r) => r !== row && r.ref.key === key))
+    throw new TrackerError("Duplicate", "This job is already in the tracker.");
+
+  const edits: CellEdit[] = Object.entries(changes).map(([k, value]) => ({
+    rowIndex,
+    columnIndex: names.get(k) as number,
+    value,
+    isDate: false,
+  }));
+  return {
+    doc: applyEdits(doc, edits),
+    edits,
+    ref: { key, rowNumber: row.ref.rowNumber },
+  };
+}
+
+export function undoStatus(
+  doc: TrackerDocument,
+  ref: RowRef,
+  undo: UndoRecord,
+  updatedOn: LocalDate | "",
+  expected: string[],
+): { doc: TrackerDocument; edits: CellEdit[]; ref: RowRef } {
+  const { schema, rows } = parseDocument(doc);
+  const statusCol = schema.columns.Status;
+  if (statusCol === undefined)
+    throw new TrackerError(
+      "SchemaInvalid",
+      'The tracker has no "Status" column.',
+    );
+  const row = resolveRef(rows, ref);
+  const rowIndex = row.ref.rowNumber - 1;
+  const rawCell = String(doc.tables.main[rowIndex]?.[statusCol] ?? "");
+  const same =
+    expected.length === row.status.length &&
+    expected.every((e, i) => fold(e) === fold(row.status[i] ?? ""));
+  if (!same)
+    throw new TrackerError(
+      "Conflict",
+      "The status changed since it was read.",
+      { Status: text(rawCell) },
+    );
+  const edits: CellEdit[] = [
+    {
+      rowIndex,
+      columnIndex: statusCol,
+      value:
+        undo.kind === "restore" ? undo.previousCell : dropLastLabel(rawCell),
+      isDate: false,
+    },
+  ];
+  const updatedCol = schema.columns["Updated on"];
+  if (updatedCol !== undefined)
+    edits.push({
+      rowIndex,
+      columnIndex: updatedCol,
+      value: updatedOn,
+      isDate: true,
+    });
+  return { doc: applyEdits(doc, edits), edits, ref: row.ref };
+}
