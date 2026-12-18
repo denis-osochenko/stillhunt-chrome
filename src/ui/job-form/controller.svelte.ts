@@ -21,8 +21,6 @@ import {
   type Draft,
 } from "./types";
 
-export { DUPLICATE_HINT } from "./types";
-
 const DRAFT_DELAY_MS = 200;
 const QUEUED_TEXT =
   "Saved here. It will be added when the tracker is reachable.";
@@ -38,7 +36,7 @@ export interface JobFormDeps {
 }
 
 /** What a finished add (done or queued) hands back. */
-export interface Submitted {
+interface Submitted {
   outcome: WriteOutcome;
   row: NewRow;
 }

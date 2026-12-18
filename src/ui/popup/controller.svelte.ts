@@ -8,11 +8,7 @@ import type { DraftAdapter } from "../job-form/types";
 import type { PopupServices } from "./services";
 
 export { DUPLICATE_HINT } from "../job-form/types";
-export type {
-  Field,
-  JobFormStatus as PopupStatus,
-  StatusKind,
-} from "../job-form/types";
+export type { Field, StatusKind } from "../job-form/types";
 
 export type View =
   "loading" | "setup" | "signin" | "readonly" | "form" | "added";
