@@ -91,11 +91,27 @@ export function toFailedWrite(
   return { id: p.id, type: p.type, key: p.key, company, error, at };
 }
 
+/** A stored record with the shape the board reads; anything else is dropped. */
+export function isFailedWrite(v: unknown): v is FailedWrite {
+  if (typeof v !== "object" || v === null) return false;
+  const { id, type, key, company, error, at } = v as Record<string, unknown>;
+  return (
+    typeof id === "string" &&
+    typeof type === "string" &&
+    typeof key === "string" &&
+    typeof company === "string" &&
+    typeof at === "number" &&
+    typeof error === "object" &&
+    error !== null &&
+    typeof (error as { code?: unknown }).code === "string"
+  );
+}
+
 /** `sh:failed` in storage.local: newest first, capped. */
 export const failedStore = {
   async read(): Promise<FailedWrite[]> {
     const v = await readKey<unknown>("local", STORAGE_KEYS.failed);
-    return Array.isArray(v) ? (v as FailedWrite[]) : [];
+    return Array.isArray(v) ? v.filter(isFailedWrite) : [];
   },
   async append(w: FailedWrite): Promise<void> {
     const list = [w, ...(await failedStore.read())].slice(0, FAILED_CAP);

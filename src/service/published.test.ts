@@ -5,6 +5,7 @@ import type { QueueEntry } from "./queue";
 import {
   FAILED_CAP,
   failedStore,
+  isFailedWrite,
   toFailedWrite,
   toPendingWrite,
 } from "./published";
@@ -175,6 +176,32 @@ describe("failedStore", () => {
     expect(await failedStore.read()).toEqual([]);
     await fakeBrowser.storage.local.set({ "sh:failed": "junk" });
     expect(await failedStore.read()).toEqual([]);
+  });
+
+  it("reads only well-formed failed writes", async () => {
+    const valid = w("ok");
+    await fakeBrowser.storage.local.set({
+      "sh:failed": [
+        valid,
+        { id: 1 },
+        null,
+        "x",
+        { ...valid, error: null },
+        { ...valid, at: "now" },
+      ],
+    });
+    expect(await failedStore.read()).toEqual([valid]);
+  });
+
+  it("isFailedWrite accepts a full record and refuses a partial one", () => {
+    expect(isFailedWrite(w("ok"))).toBe(true);
+    expect(isFailedWrite({ id: 1 })).toBe(false);
+    expect(isFailedWrite(null)).toBe(false);
+    expect(isFailedWrite({ ...w("ok"), error: null })).toBe(false);
+    expect(isFailedWrite({ ...w("ok"), at: "now" })).toBe(false);
+    expect(isFailedWrite({ ...w("ok"), error: { code: "Conflict" } })).toBe(
+      true,
+    );
   });
 
   it("appends newest first and caps", async () => {
