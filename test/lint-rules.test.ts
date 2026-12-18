@@ -30,6 +30,18 @@ async function testImportErrors(
     .length;
 }
 
+async function serviceImportErrors(
+  filePath: string,
+  code: string,
+): Promise<number> {
+  const [res] = await eslint.lintText(code, {
+    filePath: path.join(cwd, filePath),
+  });
+  return must(res).messages.filter(
+    (m) => m.ruleId === "@typescript-eslint/no-restricted-imports",
+  ).length;
+}
+
 // Import targets must exist for the resolver, so create temporary stub modules.
 const stubs = [
   "src/core/mod.ts",
@@ -497,6 +509,26 @@ async function ruleIds(code: string): Promise<string[]> {
   });
   return results.flatMap((r) => r.messages.map((m) => m.ruleId ?? ""));
 }
+
+describe("the board model takes only types from the service", () => {
+  it("a value import from src/service is an error", async () => {
+    expect(
+      await serviceImportErrors(
+        "src/ui/board/model/x.ts",
+        'import { failedStore } from "../../../service/published";\nexport const store = failedStore;\n',
+      ),
+    ).toBe(1);
+  });
+
+  it("a type-only import from src/service is allowed", async () => {
+    expect(
+      await serviceImportErrors(
+        "src/ui/board/model/x.ts",
+        'import type { TrackerSnapshot } from "../../../service/snapshot";\nexport type Snap = TrackerSnapshot;\n',
+      ),
+    ).toBe(0);
+  });
+});
 
 describe("typescript-eslint strict preset", () => {
   it.each([

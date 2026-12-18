@@ -196,6 +196,25 @@ export default tseslint.config(
     },
   },
   {
+    // board HLD §12: the model takes only types from the service.
+    files: ["src/ui/board/model/**/*.ts"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/service/*", "**/service/**"],
+              allowTypeImports: true,
+              message:
+                "The board model takes only types from src/service (board HLD §12).",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["picker/**/*.{js,ts}"],
     languageOptions: {
       globals: Object.fromEntries(
