@@ -15,6 +15,7 @@ export default defineConfig({
     // Node by default: happy-dom costs ~200ms per file. DOM tests opt in with a
     // `// @vitest-environment happy-dom` docblock on line 1.
     environment: "node",
+    setupFiles: ["./test/setup.ts"],
     // `?inline` CSS (the shadow-root stylesheet) must keep its text in tests.
     css: { include: [/src\/core\/ui\.css/] },
     // Reuse workers across files instead of spawning one per file (CI: ~2.5x
