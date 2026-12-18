@@ -1,7 +1,7 @@
 /** Runtime checks for RPC params: nothing malformed reaches the write queue or the backend. */
 import { MAX_NAME_LENGTH } from "../config";
 import { TrackerError } from "../errors";
-import type { NewRow } from "../tracker/rows";
+import { FIELD_LIMITS, type NewRow } from "../tracker/rows";
 import { SETTING_KEYS, type SettingKey } from "../tracker/settings";
 import type {
   CellValues,
@@ -11,11 +11,16 @@ import type {
   UndoRecord,
 } from "../tracker/types";
 import { PAGE_HEALTH_STATES, type PageHealth } from "../sites/types";
+import { FAILED_CAP } from "./published";
 import type { RpcMap } from "./rpc";
 
 const ID = /^[\w-]{10,200}$/;
 const QUEUE_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A cell edit may be as long as the longest field allows. */
+const CELL_MAX = Math.max(...Object.values(FIELD_LIMITS));
+/** The whole prior Status cell (a label chain), not a job field. */
+const STATUS_CELL_MAX = 5000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function bad(what: string): never {
@@ -78,7 +83,7 @@ function strings(v: unknown, what: string): string[] {
 function ref(v: unknown): RowRef {
   const o = obj(v, "ref");
   const rowNumber = o["rowNumber"];
-  // 0 is a card still waiting to be inserted (board HLD §6); rows resolve by key.
+  // 0 is a card still waiting to be inserted (board HLD §11); rows resolve by key.
   if (
     typeof rowNumber !== "number" ||
     !Number.isInteger(rowNumber) ||
@@ -95,7 +100,7 @@ function cells(v: unknown, what: string): CellValues {
   const out: CellValues = Object.create(null) as CellValues;
   for (const [k, val] of entries) {
     if (k.length < 1 || k.length > 200) bad(what);
-    out[k] = str(val, what, 5000);
+    out[k] = str(val, what, CELL_MAX);
   }
   return out;
 }
@@ -105,7 +110,7 @@ function undoRecord(v: unknown): UndoRecord {
   if (o["kind"] === "restore")
     return {
       kind: "restore",
-      previousCell: str(o["previousCell"], "undo", 5000),
+      previousCell: str(o["previousCell"], "undo", STATUS_CELL_MAX),
     };
   if (o["kind"] === "removeLast")
     return { kind: "removeLast", label: str(o["label"], "undo", 100) };
@@ -124,16 +129,16 @@ function none(): undefined {
 function newRow(v: unknown): NewRow {
   const o = obj(v, "row");
   const row: NewRow = {
-    company: str(o["company"], "company", 200),
-    title: str(o["title"], "title", 200),
+    company: str(o["company"], "company", FIELD_LIMITS.company),
+    title: str(o["title"], "title", FIELD_LIMITS.title),
   };
-  const link = optStr(o, "link", 2000);
+  const link = optStr(o, "link", FIELD_LIMITS.link);
   if (link !== undefined) row.link = link;
   const status = optStr(o, "status", 100);
   if (status !== undefined) row.status = status;
-  const salary = optStr(o, "salary", 200);
+  const salary = optStr(o, "salary", FIELD_LIMITS.salary);
   if (salary !== undefined) row.salary = salary;
-  const notes = optStr(o, "notes", 5000);
+  const notes = optStr(o, "notes", FIELD_LIMITS.notes);
   if (notes !== undefined) row.notes = notes;
   if (o["addedOn"] !== undefined) row.addedOn = date(o["addedOn"], "addedOn");
   if (o["updatedOn"] !== undefined)
@@ -193,7 +198,7 @@ export const VALIDATORS: Validators = {
   }),
   "tracker.ackFailed": (p) => {
     const ids = obj(p, "params")["ids"];
-    if (!Array.isArray(ids) || ids.length > 10) bad("ids");
+    if (!Array.isArray(ids) || ids.length > FAILED_CAP) bad("ids");
     return { ids: ids.map((x) => queueId(x, "ids")) };
   },
   "tracker.setStatusMode": (p) => ({

@@ -3,6 +3,8 @@ import { MAX_NAME_LENGTH } from "../config";
 import { TrackerError } from "../errors";
 import type { RpcMap } from "./rpc";
 import { PAGE_HEALTH_STATES } from "../sites/types";
+import { FIELD_LIMITS } from "../tracker/rows";
+import { FAILED_CAP } from "./published";
 import { parseSiteHealth } from "./site-health";
 import { VALIDATORS } from "./validate";
 
@@ -220,6 +222,49 @@ describe("VALIDATORS", () => {
     rejects("tracker.ackFailed", { ids: ["nope"] });
     rejects("tracker.ackFailed", { ids: id });
     rejects("tracker.ackFailed", null);
+  });
+
+  it("tracker.ackFailed takes FAILED_CAP ids, not one more", () => {
+    const id = "123e4567-e89b-42d3-a456-426614174000";
+    expect(
+      VALIDATORS["tracker.ackFailed"]({ ids: Array(FAILED_CAP).fill(id) }).ids,
+    ).toHaveLength(FAILED_CAP);
+    rejects("tracker.ackFailed", { ids: Array(FAILED_CAP + 1).fill(id) });
+  });
+
+  it("tracker.insertRow field limits: the limit passes, one more fails", () => {
+    const base = { company: "c", title: "t" };
+    const fields = ["company", "title", "link", "salary", "notes"] as const;
+    for (const f of fields) {
+      const at = { ...base, [f]: "x".repeat(FIELD_LIMITS[f]) };
+      expect(VALIDATORS["tracker.insertRow"](at)).toEqual(at);
+      rejects("tracker.insertRow", {
+        ...base,
+        [f]: "x".repeat(FIELD_LIMITS[f] + 1),
+      });
+    }
+  });
+
+  it("cell values take the longest field limit, undo previousCell 5000, not one more", () => {
+    const ref = { key: "k", rowNumber: 2 };
+    const cellMax = Math.max(...Object.values(FIELD_LIMITS));
+    const at = "x".repeat(cellMax);
+    const over = at + "x";
+    const ok = { ref, changes: { Notes: at }, expected: { Notes: at } };
+    expect(VALIDATORS["tracker.updateCells"](ok)).toEqual(ok);
+    rejects("tracker.updateCells", { ...ok, changes: { Notes: over } });
+    rejects("tracker.updateCells", { ...ok, expected: { Notes: over } });
+    const undo = { ref, updatedOn: "", expected: [] };
+    const restore = (previousCell: string) => ({
+      ...undo,
+      undo: { kind: "restore", previousCell },
+    });
+    const prev = "x".repeat(5000);
+    expect(VALIDATORS["tracker.undoStatus"](restore(prev)).undo).toEqual({
+      kind: "restore",
+      previousCell: prev,
+    });
+    rejects("tracker.undoStatus", restore(prev + "x"));
   });
 
   it("tracker.setSetting limits: 1000 for boardColumns, 100 otherwise", () => {
