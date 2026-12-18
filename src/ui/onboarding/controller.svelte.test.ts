@@ -150,7 +150,7 @@ describe("onboarding controller", () => {
     const { ctl } = await toChoice();
     ctl.chooseNew();
     expect(ctl.step).toBe("statusMode");
-    expect(ctl.form.statusMode).toBe("single");
+    expect(ctl.form.statusMode).toBe("history");
     expect(ctl.form.folder).toBeNull();
     expect(ctl.form.name.trim()).not.toBe("");
     ctl.back();

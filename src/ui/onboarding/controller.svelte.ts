@@ -58,7 +58,7 @@ export function createOnboarding(
     name: string;
     folder: Folder | null;
   }>({
-    statusMode: "single",
+    statusMode: "history",
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a one-off timestamp
     name: trackerTitle(new Date()),
     folder: null,

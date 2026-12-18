@@ -21,12 +21,12 @@
       <input
         type="radio"
         name="status-mode"
-        value="single"
+        value="history"
         bind:group={ctl.form.statusMode}
       />
       <span class="option">
-        <span>One status per job</span><span class="muted">
-          {STATUS_EXAMPLES.single}
+        <span>Status history (several labels)</span><span class="muted">
+          {STATUS_EXAMPLES.history}
         </span>
       </span>
     </label>
@@ -34,12 +34,12 @@
       <input
         type="radio"
         name="status-mode"
-        value="history"
+        value="single"
         bind:group={ctl.form.statusMode}
       />
       <span class="option">
-        <span>Status history (several labels)</span><span class="muted">
-          {STATUS_EXAMPLES.history}
+        <span>One status per job</span><span class="muted">
+          {STATUS_EXAMPLES.single}
         </span>
       </span>
     </label>

@@ -225,6 +225,14 @@ describe("Onboarding", () => {
     const createCalls = (rpc: ReturnType<typeof vi.fn>) =>
       rpc.mock.calls.filter((c) => c[0] === "tracker.create");
 
+    it("defaults to Keep history: listed first and checked", async () => {
+      setup();
+      await goToMode();
+      const radios = screen.getAllByRole("radio") as HTMLInputElement[];
+      expect(radios[0]?.value).toBe("history");
+      expect(radios[0]?.checked).toBe(true);
+    });
+
     it("shows an example Status cell for each mode", async () => {
       setup();
       await goToMode();
@@ -267,6 +275,7 @@ describe("Onboarding", () => {
     it("Create tracker sends the edited name, trimmed", async () => {
       const { rpc } = setup();
       await goToMode();
+      await fireEvent.click(screen.getByLabelText(/One status per job/));
       await fireEvent.input(await screen.findByLabelText("Name"), {
         target: { value: "  Search 2027  " },
       });
@@ -311,6 +320,7 @@ describe("Onboarding", () => {
     it("without a pick no folderId is sent", async () => {
       const { rpc } = setup();
       await goToMode();
+      await fireEvent.click(screen.getByLabelText(/One status per job/));
       await click(/Create tracker/);
       await screen.findByText("All set");
       expect(screen.queryByRole("alert")).toBeNull();
@@ -360,6 +370,7 @@ describe("Onboarding", () => {
       }));
       setup({ rpc, folder });
       await goToMode();
+      await fireEvent.click(screen.getByLabelText(/One status per job/));
       await click(/Change/);
       await screen.findByText("Folder “Job search”");
       await click(/Create tracker/);
