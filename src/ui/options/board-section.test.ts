@@ -249,7 +249,7 @@ describe("BoardSection", () => {
 });
 
 describe("Settings view order", () => {
-  it("mounts Board and Appearance right after Adding jobs", () => {
+  it("mounts Appearance right after Tracker and Board right after Adding jobs", () => {
     renderSection(Options, {
       snapshot: snap(),
       layoutChangedOn: null,
@@ -263,6 +263,6 @@ describe("Settings view order", () => {
     const jobs = headings.indexOf("Adding jobs");
     expect(jobs).toBeGreaterThanOrEqual(0);
     expect(headings[jobs + 1]).toBe("Board");
-    expect(headings[jobs + 2]).toBe("Appearance");
+    expect(headings[headings.indexOf("Tracker") + 1]).toBe("Appearance");
   });
 });

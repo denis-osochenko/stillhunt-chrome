@@ -70,12 +70,13 @@
     bind:working={trackerWorking}
     onClose={toBoard}
   />
+  <!-- board HLD §9.2: Appearance goes right after Tracker. -->
+  <AppearanceSection />
   <LabelsSection {snapshot} />
   <StatusModeSection {snapshot} />
   <PreferencesSection {snapshot} />
-  <!-- board HLD §9.2: Board and Appearance go right after Adding jobs. -->
+  <!-- board HLD §9.2: Board goes right after Adding jobs. -->
   <BoardSection {snapshot} />
-  <AppearanceSection />
   <AccountSection {snapshot} disabled={trackerWorking} {onDisconnected} />
 </main>
 <AboutFooter />
