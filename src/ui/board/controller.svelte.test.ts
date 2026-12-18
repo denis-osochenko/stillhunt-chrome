@@ -455,6 +455,41 @@ describe("edit", () => {
     expect(r).toHaveProperty("error");
   });
 
+  it("a failed save toasts when the panel no longer shows the row, and only then", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const t = setup({
+      handlers: {
+        "tracker.updateCells": async () => {
+          await gate;
+          return failed("Conflict", "x", { Notes: "theirs" });
+        },
+      },
+    });
+    await t.ctl.init();
+    t.ctl.selected = GLOBEX;
+    const shown = t.ctl.edit(GLOBEX, "Notes", "mine");
+    t.ctl.selected = rowKey("Acme", ""); // another card was clicked
+    release();
+    expect(await shown).toEqual({ conflict: "theirs" });
+    expect(t.ctl.toasts.map((x) => x.text)).toEqual([
+      "A change to Globex couldn't be saved: x",
+    ]);
+  });
+
+  it("a failed save stays silent while the panel still shows the row", async () => {
+    const t = setup({
+      handlers: {
+        "tracker.updateCells": () => failed("FormulaCell", "formula"),
+      },
+    });
+    await t.ctl.init();
+    t.ctl.selected = GLOBEX;
+    await t.ctl.edit(GLOBEX, "Notes", "x");
+    expect(t.ctl.toasts).toEqual([]);
+    expect(t.ctl.selected).toBe(GLOBEX);
+  });
+
   it("queued counts as ok and shows at once", async () => {
     const t = setup({
       handlers: { "tracker.updateCells": () => queued("e1") },

@@ -301,6 +301,34 @@ describe("Card panel", () => {
     });
   });
 
+  it("Use my text keeps what was typed while the conflicting save was in flight", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let n = 0;
+    const t = mount(snap([ACME()]), {
+      "tracker.updateCells": async () => {
+        if (n++ > 0) return { status: "done", result: {} };
+        await gate;
+        return {
+          status: "failed",
+          error: { code: "Conflict", message: "x", current: { Salary: "90k" } },
+        };
+      },
+    });
+    await openAcme();
+    await fireEvent.input(field("Salary"), { target: { value: "120k" } });
+    await fireEvent.blur(field("Salary"));
+    await fireEvent.input(field("Salary"), { target: { value: "120k+bonus" } });
+    release();
+    expect(await screen.findByText("Changed in the sheet.")).toBeTruthy();
+    expect(screen.getByText("120k+bonus")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Use my text" }));
+    await waitFor(() => expect(t.calls("tracker.updateCells")).toHaveLength(2));
+    expect(t.calls("tracker.updateCells")[1]).toMatchObject({
+      changes: { Salary: "120k+bonus" },
+    });
+  });
+
   it("a status chosen in the select is a move", async () => {
     const t = mount(snap([ACME()]));
     await openAcme();

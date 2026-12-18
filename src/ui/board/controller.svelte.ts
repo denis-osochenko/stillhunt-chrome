@@ -347,6 +347,7 @@ export function createBoard(
     reload,
     selected: () => selected,
     select: (key) => (selected = key),
+    toast: (text) => void toast(text),
   });
 
   return {

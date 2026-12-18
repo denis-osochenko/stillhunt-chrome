@@ -28,6 +28,7 @@ export interface EditDeps {
   reload(): Promise<void>;
   selected(): string | null;
   select(key: string | null): void;
+  toast(text: string): void;
 }
 
 /** An RPC that may throw is read as a failed outcome. */
@@ -85,6 +86,11 @@ export function createEdits(d: EditDeps) {
     }
     d.untrack(entry);
     if (d.selected() === next) d.select(key);
+    // The field that would show the failure is gone (panel closed or on another card): say it here (PRD §3).
+    if (d.selected() !== key)
+      d.toast(
+        `A change to ${row.company} couldn't be saved: ${describeError(outcome.error).message}`,
+      );
     await d.reload();
     if (outcome.error.code === "Conflict") {
       const cur = outcome.error.current ?? {};

@@ -98,7 +98,8 @@
       mine = null;
       base = text;
     } else if ("conflict" in r) {
-      mine = text;
+      // Text typed while the save was in flight is the one to keep.
+      mine = draft !== text && draft !== base ? draft : text;
       error = null;
       draft = r.conflict;
       base = r.conflict;
