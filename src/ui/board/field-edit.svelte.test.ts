@@ -1,12 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 import type { EditResult } from "./edits";
-import { createFieldEdit, type SaveFn } from "./field-edit.svelte";
+import {
+  createFieldEdit,
+  type CheckResult,
+  type SaveFn,
+} from "./field-edit.svelte";
 
 function make(
   over: {
     value?: string;
     limit?: number;
     save?: SaveFn;
+    check?: (text: string) => CheckResult;
     useMine?: (t: string) => Promise<EditResult>;
   } = {},
 ) {
@@ -15,7 +20,7 @@ function make(
   const edit = createFieldEdit({
     value: () => over.value ?? "100k",
     limit: over.limit ?? 200,
-    check: () => undefined,
+    check: () => over.check,
     save: () => save,
     useMine: () => useMine,
   });
@@ -125,5 +130,62 @@ describe("createFieldEdit", () => {
     edit.draft = "120k";
     await edit.commit();
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("a duplicate check result shows the panel's hint and sends nothing", async () => {
+    const { edit, save } = make({ check: () => ({ duplicate: true }) });
+    edit.draft = "120k";
+    await edit.commit();
+    expect(edit.duplicate).toBe(true);
+    expect(edit.error).toBe("Another job already has this company and title.");
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("an error check result is shown as is and clears the duplicate flag", async () => {
+    let dup = true;
+    const { edit, save } = make({
+      check: () => (dup ? { duplicate: true } : { error: "No." }),
+    });
+    edit.draft = "120k";
+    await edit.commit();
+    dup = false;
+    await edit.commit();
+    expect(edit.duplicate).toBe(false);
+    expect(edit.error).toBe("No.");
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("a save that throws settles like a failed one and the queued commit still runs", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const { edit, save } = make({
+      save: async () => {
+        if (save.mock.calls.length === 1) {
+          await gate;
+          throw new Error("boom");
+        }
+        return { ok: true };
+      },
+    });
+    edit.draft = "120k";
+    const p = edit.commit();
+    edit.draft = "130k";
+    await edit.commit();
+    release();
+    await p;
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save.mock.calls[1]?.[0]).toBe("130k");
+    expect(edit.error).toBeNull();
+  });
+
+  it("a save that throws shows an error", async () => {
+    const { edit } = make({
+      save: async () => {
+        throw new Error("boom");
+      },
+    });
+    edit.draft = "120k";
+    await edit.commit();
+    expect(edit.error).not.toBeNull();
   });
 });

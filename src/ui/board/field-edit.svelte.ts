@@ -1,5 +1,7 @@
 /** board HLD §7 Panel: the save state machine of one editable cell (PRD §7.3 Conflict). */
+import { describeError } from "../errors";
 import type { EditResult } from "./edits";
+import { PANEL_DUPLICATE_HINT } from "./panel-logic";
 
 /** `expected` is the value the edit started from. */
 export type SaveFn = (
@@ -8,12 +10,14 @@ export type SaveFn = (
   at?: string,
 ) => Promise<EditResult>;
 
+/** What a field's `check` finds wrong with a text: a duplicate row, another reason, or nothing. */
+export type CheckResult = { duplicate: true } | { error: string } | null;
+
 export interface FieldEditOptions {
   /** The cell as the board shows it now. */
   value: () => string;
   limit: number;
-  /** A reason not to save the text, or null. */
-  check: () => ((text: string) => string | null) | undefined;
+  check: () => ((text: string) => CheckResult) | undefined;
   save: () => SaveFn;
   useMine: () => (text: string) => Promise<EditResult>;
 }
@@ -29,6 +33,8 @@ export function createFieldEdit(o: FieldEditOptions) {
   /** The last value seen: the field may outlive its row while a save answers. */
   let latest = o.value();
   let error = $state<string | null>(null);
+  /** `error` is the duplicate notice. */
+  let duplicate = $state(false);
   let mine = $state<string | null>(null);
 
   /** A re-read updates the field while nothing is typed in it; typed text is kept. */
@@ -51,6 +57,9 @@ export function createFieldEdit(o: FieldEditOptions) {
     let next: SaveFn | null;
     try {
       r = await go();
+    } catch (e) {
+      // A save that throws settles like a failed one: the queued blur still runs.
+      r = { error: describeError(e).message };
     } finally {
       busy = false;
       next = again;
@@ -62,6 +71,7 @@ export function createFieldEdit(o: FieldEditOptions) {
   }
 
   function settle(r: EditResult, text: string, chosen: boolean) {
+    duplicate = false;
     if ("ok" in r) {
       error = null;
       mine = null;
@@ -88,12 +98,13 @@ export function createFieldEdit(o: FieldEditOptions) {
       base = text;
       return;
     }
-    const bad =
+    const bad: CheckResult =
       text.length > o.limit
-        ? `Too long: ${o.limit} characters at most.`
+        ? { error: `Too long: ${o.limit} characters at most.` }
         : (o.check()?.(text) ?? null);
+    duplicate = bad !== null && "duplicate" in bad;
     if (bad !== null) {
-      error = bad;
+      error = "duplicate" in bad ? PANEL_DUPLICATE_HINT : bad.error;
       return;
     }
     error = null;
@@ -115,6 +126,9 @@ export function createFieldEdit(o: FieldEditOptions) {
     },
     get error() {
       return error;
+    },
+    get duplicate() {
+      return duplicate;
     },
     get mine() {
       return mine;

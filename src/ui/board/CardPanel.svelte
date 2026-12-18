@@ -1,23 +1,24 @@
 <!-- board HLD §7 Panel: the card's details, docked, over the board or full width. Edits go through the controller (board HLD §8.3). -->
 <script lang="ts">
-  import { onDestroy, tick } from "svelte";
-  import { rowKey } from "../../tracker/keys";
+  import { onDestroy, tick, untrack } from "svelte";
   import { currentLabel } from "../../tracker/status";
   import { rowUrl } from "../sheet-url";
   import StatusSelect from "../kit/StatusSelect.svelte";
   import type { BoardController } from "./controller.svelte";
   import PanelField from "./PanelField.svelte";
+  import type { CheckResult } from "./field-edit.svelte";
+  import { createFocusReturn } from "./focus-return";
   import PanelHistory from "./PanelHistory.svelte";
   import UpdatedOn from "./UpdatedOn.svelte";
   import {
     COMPANY_REQUIRED,
-    DUPLICATE,
     CONFLICT_NOTE,
     LIMITS,
     NO_LONGER,
     footerText,
     isFormula,
     layerAbove,
+    makesDuplicate,
     pressCloses,
     statusOptions,
     trapTab,
@@ -39,13 +40,6 @@
   const row = $derived(ctl.selectedRow);
   const snapshot = $derived(ctl.snapshot);
   const readOnly = $derived(snapshot?.readOnly === true);
-  const found = $derived(
-    key === null
-      ? null
-      : ctl.board.columns
-          .flatMap((c) => c.cards.map((card) => ({ card, column: c })))
-          .find((x) => x.card.key === key),
-  );
   const history = $derived(row !== undefined && row.status.length > 1);
   const current = $derived(
     row === undefined ? "" : (currentLabel(row.status) ?? ""),
@@ -54,64 +48,52 @@
     snapshot === null ? [] : statusOptions(snapshot, current),
   );
   const footer = $derived(
-    footerText(failure, saving > 0, found?.card.pending ?? null),
+    footerText(failure, saving > 0, ctl.selectedInfo?.pending ?? null),
   );
   const url = $derived(
     snapshot && row ? rowUrl(snapshot, row.ref.rowNumber) : null,
   );
 
-  // Focus returns to what had it when the panel opened (PRD §12); openKey: the card's key as last seen.
-  let opener: HTMLElement | null = null;
-  let openKey = "";
-  $effect.pre(() => {
-    if (key !== null) openKey = key;
-  });
-  const outside = (el: Element | null): el is HTMLElement =>
-    el instanceof HTMLElement &&
-    el !== document.body &&
-    !(root?.contains(el) ?? false);
+  const focusBack = createFocusReturn(() => root);
+  const cardButton = (k: string) => () =>
+    cardEl(k)?.querySelector("button") ?? null;
 
-  // Opening, or switching to another row: scroll the card into view and take focus into the panel.
-  let shownRow: number | null = null;
+  // Per open: one session. Its key follows the card through a rename; a card opened later gets its own.
+  let session = $state.raw({ key: "", opened: -1 });
+  $effect.pre(() => {
+    if (key === null) return;
+    const opened = ctl.opened;
+    untrack(() => {
+      if (session.opened !== opened) {
+        session = { key, opened };
+        saving = 0;
+      } else session.key = key;
+    });
+  });
+
+  // Opening, or switching to another card: scroll it into view and take focus into the panel; a rename or re-sort keeps focus.
+  let shown = 0;
   $effect(() => {
-    const at = row?.ref.rowNumber ?? (key === null ? null : -1);
-    if (at === shownRow) return;
-    shownRow = at;
+    if (key === null) {
+      shown = 0;
+      failure = null;
+      return;
+    }
+    if (ctl.opened === shown) return;
+    shown = ctl.opened;
     failure = null;
-    if (at === null) return;
-    const active = document.activeElement;
-    if (outside(active)) opener = active;
-    else if (opener === null && key !== null)
-      opener = cardEl(key)?.querySelector("button") ?? null;
-    if (key !== null)
-      cardEl(key)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    focusBack.remember(cardButton(key));
+    cardEl(key)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     void tick().then(() => root?.focus());
   });
 
   function close() {
     // A field still being edited saves first: its blur commits while the card is still open.
     const active = document.activeElement;
-    if (root?.contains(active ?? null) && active instanceof HTMLElement)
-      active.blur();
+    if (root?.contains(active) && active instanceof HTMLElement) active.blur();
     const k = ctl.selected;
-    const back = opener;
-    opener = null;
     ctl.selected = null;
-    if (k === null) return;
-    void tick().then(() => {
-      const target =
-        back?.isConnected === true
-          ? back
-          : cardEl(k)?.querySelector<HTMLElement>("button");
-      if (target) target.focus();
-      else {
-        const main = document.querySelector<HTMLElement>("main");
-        if (main) {
-          main.tabIndex = -1;
-          main.focus();
-        }
-      }
-    });
+    if (k !== null) focusBack.restore(cardButton(k));
   }
 
   /** A press on the board's own background closes the panel (PRD §7.3). */
@@ -121,63 +103,52 @@
   /** Esc closes the panel from anywhere, unless a menu or dialog is open above it or a drag is on (board HLD §7). */
   function onwindowkey(e: KeyboardEvent) {
     if (e.key !== "Escape" || key === null || e.defaultPrevented) return;
-    // A menu, a dialog or the open date filter is above the panel: Esc is theirs.
     if (ctl.drag !== null || layerAbove()) return;
     e.preventDefault();
     close();
   }
 
-  const onkeydown = (e: KeyboardEvent) => root && trapTab(e, root);
-
-  async function run(
-    go: () => Promise<{ ok: true } | { conflict: string } | { error: string }>,
+  // Closures take their block's session and read `s.key` when called: a late save goes to the card's current key, or nowhere; an explicit `at` wins. The footer follows a save only while its open is on screen.
+  async function send(
+    k: string,
+    go: () => ReturnType<typeof ctl.edit>,
+    s: typeof session,
   ) {
-    saving++;
-    failure = null;
+    if (!ctl.rows.some((r) => r.ref.key === k)) return { error: NO_LONGER };
+    if (s === session) {
+      saving++;
+      failure = null;
+    }
     try {
       const r = await go();
-      if ("error" in r) failure = r.error;
+      if ("error" in r && s === session) failure = r.error;
       return r;
     } finally {
-      saving--;
+      if (s === session) saving--;
     }
   }
-
-  // Each closure names the row open when it was built (a blur): a late follow-up save goes to that row, or nowhere.
-  const send = (k: string, go: () => ReturnType<typeof ctl.edit>) =>
-    ctl.rows.some((r) => r.ref.key === k)
-      ? run(go)
-      : Promise.resolve({ error: NO_LONGER });
   const edit =
-    (header: string, k = openKey) =>
-    (text: string, expected: string, at = k) =>
-      send(at, () => ctl.edit(at, header, text, expected));
-  const mine =
-    (header: string, k = openKey) =>
-    (text: string) =>
-      send(k, () => ctl.useMine(k, header, text));
+    (header: string, s: typeof session) =>
+    (text: string, expected: string, at = s.key) =>
+      send(at, () => ctl.edit(at, header, text, expected), s);
+  const mine = (header: string, s: typeof session) => (text: string) =>
+    send(s.key, () => ctl.useMine(s.key, header, text), s);
 
-  /** Company or Title would make the row a duplicate of another (PRD §7.3). */
-  function duplicateOf(field: "company" | "title") {
-    return (text: string): string | null => {
-      if (row === undefined || snapshot === null) return null;
-      const k =
-        field === "company"
-          ? rowKey(text, row.title)
-          : rowKey(row.company, text);
-      const clash = ctl.rows.some(
-        (r) => r.ref.key === k && r.ref.key !== row.ref.key,
-      );
-      return clash ? DUPLICATE : null;
-    };
-  }
+  const duplicateOf =
+    (field: "company" | "title") =>
+    (text: string): CheckResult =>
+      row !== undefined && makesDuplicate(ctl.rows, row, field, text)
+        ? { duplicate: true }
+        : null;
   async function setUpdated(date: string) {
     if (row === undefined) return;
-    const r = await edit("Updated on")(date, row.updatedOn ?? "");
+    const r = await edit("Updated on", session)(date, row.updatedOn ?? "");
     if ("conflict" in r) failure = CONFLICT_NOTE;
   }
-  const company = (text: string) =>
-    text.trim() === "" ? COMPANY_REQUIRED : duplicateOf("company")(text);
+  const company = (text: string): CheckResult =>
+    text.trim() === ""
+      ? { error: COMPANY_REQUIRED }
+      : duplicateOf("company")(text);
   /** A drag is on: the overlay or full panel steps aside so the board shows; docked covers nothing and stays (PRD §7.3). */
   const away = $derived(ctl.drag !== null && size.mode !== "docked");
   const widthStyle = $derived(
@@ -197,7 +168,7 @@
     role="dialog"
     aria-label="Job details"
     tabindex="-1"
-    {onkeydown}
+    onkeydown={(e) => root && trapTab(e, root)}
     transition:panelMotion={{ mode: size.mode, duration: motionMs(MOTION_MS) }}
   >
     {#if row === undefined}
@@ -206,10 +177,10 @@
         <button type="button" onclick={close}>Close</button>
       </div>
     {:else}
-      {#key row.ref.rowNumber}
+      {#each [session] as s (s)}
         <div class="band">
           <div class="top">
-            <span class="col">{found?.column.name ?? ""}</span>
+            <span class="col">{ctl.selectedInfo?.column ?? ""}</span>
             {#if url !== null}
               <a href={url} target="_blank" rel="noreferrer">
                 Open row in sheet ↗
@@ -235,8 +206,8 @@
               readonly={readOnly}
               formula={isFormula(row, "Company")}
               check={company}
-              save={edit("Company")}
-              useMine={mine("Company")}
+              save={edit("Company", s)}
+              useMine={mine("Company", s)}
             />
           </div>
           <PanelField
@@ -247,8 +218,8 @@
             readonly={readOnly}
             formula={isFormula(row, "Title")}
             check={duplicateOf("title")}
-            save={edit("Title")}
-            useMine={mine("Title")}
+            save={edit("Title", s)}
+            useMine={mine("Title", s)}
           />
           <PanelField
             band
@@ -258,8 +229,8 @@
             limit={LIMITS.Link}
             readonly={readOnly}
             formula={isFormula(row, "Link")}
-            save={edit("Link")}
-            useMine={mine("Link")}
+            save={edit("Link", s)}
+            useMine={mine("Link", s)}
           />
         </div>
         <div class="body">
@@ -287,8 +258,8 @@
               limit={LIMITS.Salary}
               readonly={readOnly}
               formula={isFormula(row, "Salary")}
-              save={edit("Salary")}
-              useMine={mine("Salary")}
+              save={edit("Salary", s)}
+              useMine={mine("Salary", s)}
             />
           </div>
           <PanelField
@@ -298,8 +269,8 @@
             limit={LIMITS.Notes}
             readonly={readOnly}
             formula={isFormula(row, "Notes")}
-            save={edit("Notes")}
-            useMine={mine("Notes")}
+            save={edit("Notes", s)}
+            useMine={mine("Notes", s)}
           />
           {#each Object.keys(row.extra) as header (header)}
             <PanelField
@@ -309,8 +280,8 @@
               limit={LIMITS.extra}
               readonly={readOnly}
               formula={isFormula(row, header)}
-              save={edit(header)}
-              useMine={mine(header)}
+              save={edit(header, s)}
+              useMine={mine(header, s)}
             />
           {/each}
           {#if history && snapshot}
@@ -321,7 +292,7 @@
         <footer role="status" aria-live="polite">
           {#if footer === "Saved"}✓&nbsp;{/if}{footer}
         </footer>
-      {/key}
+      {/each}
     {/if}
   </div>
 {/if}

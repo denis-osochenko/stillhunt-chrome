@@ -2,15 +2,9 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { EditResult } from "./edits";
-  import { createFieldEdit } from "./field-edit.svelte";
-  import {
-    CONFLICT_NOTE,
-    DUPLICATE,
-    FORMULA_NOTE,
-    isHttp,
-  } from "./panel-logic";
+  import { createFieldEdit, type CheckResult } from "./field-edit.svelte";
+  import { CONFLICT_NOTE, FORMULA_NOTE, isHttp } from "./panel-logic";
   import Notice from "../kit/Notice.svelte";
-  import { DUPLICATE_HINT } from "../job-form/types";
 
   let {
     label,
@@ -40,8 +34,8 @@
     readonly?: boolean;
     formula?: boolean;
     required?: boolean;
-    /** A reason not to save the text, `DUPLICATE`, or null. */
-    check?: (text: string) => string | null;
+    /** A reason not to save the text, or null. */
+    check?: (text: string) => CheckResult;
     /** `expected` is the value the edit started from (PRD §7.3 Conflict). */
     save: (text: string, expected: string, at?: string) => Promise<EditResult>;
     useMine: (text: string) => Promise<EditResult>;
@@ -131,9 +125,9 @@
       </button>
     </div>
   {/if}
-  {#if edit.error === DUPLICATE}
+  {#if edit.duplicate}
     <Notice title="Already in your tracker" role="alert">
-      <p class="dup" id="{uid}-error">{DUPLICATE_HINT}</p>
+      <p class="dup" id="{uid}-error">{edit.error}</p>
     </Notice>
   {:else if edit.error !== null}<p class="err" id="{uid}-error" role="alert">
       {edit.error}

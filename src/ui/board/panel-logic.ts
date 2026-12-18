@@ -1,6 +1,6 @@
 /** board HLD §7, §8.3: the pure parts of the card panel. */
 import type { TrackerSnapshot } from "../../service/snapshot";
-import { fold } from "../../tracker/keys";
+import { fold, rowKey } from "../../tracker/keys";
 import { FIELD_LIMITS } from "../../tracker/rows";
 import { labelCategory } from "../../tracker/tone";
 import { labelTone } from "./model";
@@ -21,8 +21,9 @@ export const NO_LONGER = "This job is no longer in the tracker.";
 export const COMPANY_REQUIRED = "Company is required.";
 export const FORMULA_NOTE = "Formula in the sheet";
 export const CONFLICT_NOTE = "Changed in the sheet.";
-/** `check` result for a Company/Title that makes the row a duplicate: the field shows the popup's notice. */
-export const DUPLICATE = "\u0000duplicate";
+/** The panel's notice for a Company/Title that makes the row a duplicate (the add form has its own, `DUPLICATE_HINT`). */
+export const PANEL_DUPLICATE_HINT =
+  "Another job already has this company and title.";
 
 /** `2026-11-30` -> `30 Nov 2026`; anything else unchanged. */
 export function dateText(d: string): string {
@@ -54,6 +55,18 @@ export function canSetUpdated(
 /** Whether a header's cell holds a formula in the sheet. */
 export function isFormula(row: TrackerRow, header: string): boolean {
   return (row.formulas ?? []).some((h) => fold(h) === fold(header));
+}
+
+/** Company or Title set to `text` would make `row` a duplicate of another row (PRD §7.3). */
+export function makesDuplicate(
+  rows: TrackerRow[],
+  row: TrackerRow,
+  field: "company" | "title",
+  text: string,
+): boolean {
+  const k =
+    field === "company" ? rowKey(text, row.title) : rowKey(row.company, text);
+  return rows.some((r) => r.ref.key === k && r.ref.key !== row.ref.key);
 }
 
 export const isHttp = (link: string): boolean => /^https?:\/\/\S+$/i.test(link);

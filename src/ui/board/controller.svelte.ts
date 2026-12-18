@@ -14,7 +14,7 @@ import { describeError } from "../errors";
 import type { Services } from "../services";
 import { createEdits, failedSaveText, send } from "./edits";
 import { fold } from "../../tracker/keys";
-import { buildBoard, type Board, type BoardView } from "./model";
+import { buildBoard, cardPlace, type Board, type BoardView } from "./model";
 import { msToNextMidnight } from "./midnight";
 import { noticeOf } from "./notice";
 import { createOverlay } from "./overlay.svelte";
@@ -295,6 +295,18 @@ export function createBoard(
     /** The open card's row with every waiting write applied; undefined when none is open or the row is gone (board HLD §7). */
     get selectedRow(): TrackerRow | undefined {
       return selected === null ? undefined : rowOf(selected);
+    },
+    /** The open card's column and pending mark, found even when the search or a filter hides it (board HLD §7). */
+    get selectedInfo() {
+      void tick;
+      return snapshot === null || selected === null
+        ? null
+        : cardPlace(
+            overlay.effective(snapshot),
+            selected,
+            today(),
+            overlay.writes,
+          );
     },
     /** Every row with the waiting writes applied (duplicate checks). */
     get rows(): TrackerRow[] {
