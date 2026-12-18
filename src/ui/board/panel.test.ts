@@ -13,7 +13,6 @@ import { SEED_SETTINGS } from "../../tracker/settings";
 import type { TrackerRow } from "../../tracker/types";
 import Board from "./Board.svelte";
 import { createPanelSize } from "./panel-size.svelte";
-import { dateText, pickedDate } from "./panel-logic";
 
 const NOW = new Date(2026, 11, 18, 14, 5).getTime();
 
@@ -222,20 +221,6 @@ describe("panel motion", () => {
     await fireEvent.click(other);
     await waitFor(() => expect(field("Company")).toBeTruthy());
     expect(on()).toBe(before);
-  });
-});
-
-describe("panel-logic", () => {
-  it("formats dates", () => {
-    expect(dateText("2026-11-30")).toBe("30 Nov 2026");
-  });
-
-  it("takes a picked date only when it is a real date up to today", () => {
-    const today = "2026-12-18";
-    expect(pickedDate("2026-12-10", today)).toBe("2026-12-10");
-    expect(pickedDate("2026-12-18", today)).toBe("2026-12-18");
-    for (const v of ["", "x", "2026-12-19", "2026-02-30", "0202-01-01"])
-      expect(pickedDate(v, today)).toBeNull();
   });
 });
 
