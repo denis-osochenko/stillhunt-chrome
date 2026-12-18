@@ -3,21 +3,50 @@
   import StatusPill from "../kit/StatusPill.svelte";
   import CardMenu from "./CardMenu.svelte";
   import type { BoardController } from "./controller.svelte";
+  import { beginDrag } from "./drag";
   import { cardAge } from "./format";
   import type { Card } from "./model";
 
   let { card, ctl }: { card: Card; ctl: BoardController } = $props();
 
   let menu = $state(false);
+  let more: HTMLButtonElement | undefined;
+  let article: HTMLElement | undefined;
+  let endDrag: (() => void) | null = null;
+  const draggable = $derived(ctl.snapshot?.readOnly === false);
+
+  /** Closes the menu; focus returns to its ⋯ button (PRD §12) unless the user moved on (outside click, scroll). */
+  function close(focus = true) {
+    menu = false;
+    if (focus) more?.focus();
+  }
+
+  // The source card leaving the DOM mid-drag must not leave ctl.drag set.
+  $effect(() => () => dragend());
+
+  function dragstart(e: DragEvent) {
+    menu = false;
+    if (article) endDrag = beginDrag(e, article, card.key, ctl);
+  }
+
+  function dragend() {
+    endDrag?.();
+    endDrag = null;
+  }
   const age = $derived(cardAge(card));
 </script>
 
 <article
+  bind:this={article}
+  draggable={draggable ? "true" : undefined}
+  ondragstart={dragstart}
+  ondragend={dragend}
   class="card"
   class:sel={ctl.selected === card.key}
   class:saving={card.pending === "saving"}
   class:dragging={ctl.drag?.key === card.key}
   class:flash={ctl.highlight === card.key}
+  class:open={menu}
   data-key={card.key}
 >
   <button class="body" onclick={() => (ctl.selected = card.key)}>
@@ -42,6 +71,7 @@
     </span>
   </button>
   <button
+    bind:this={more}
     class="more"
     aria-label="Card menu"
     title="Card menu"
@@ -52,7 +82,7 @@
     ⋯
   </button>
   {#if menu}
-    <CardMenu {card} {ctl} onclose={() => (menu = false)} />
+    <CardMenu {card} {ctl} onclose={close} />
   {/if}
 </article>
 
@@ -65,6 +95,10 @@
     border-radius: var(--sh-radius);
     content-visibility: auto;
     contain-intrinsic-size: auto 84px;
+  }
+  /* The menu is fixed; paint containment would clip it to the card (board HLD §7). */
+  .card.open {
+    content-visibility: visible;
   }
   .card:hover {
     border-color: var(--sh-field-line);

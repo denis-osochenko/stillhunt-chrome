@@ -40,6 +40,7 @@ export interface Card {
   ageDays: number | null;
   stale: boolean;
   hasNotes: boolean;
+  link: string; // the row's Link cell with waiting writes applied, "" = none
   /** saving: the first attempt is not finished; waiting: failed retryably at least once. */
   pending: "saving" | "waiting" | null;
 }

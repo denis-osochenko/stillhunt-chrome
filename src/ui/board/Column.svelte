@@ -3,7 +3,7 @@
   import Card from "./Card.svelte";
   import type { BoardController } from "./controller.svelte";
   import DropZones from "./DropZones.svelte";
-  import type { Column } from "./model";
+  import { labelTone, type Column } from "./model";
 
   let {
     column,
@@ -13,6 +13,11 @@
 
   const dragging = $derived(ctl.drag !== null && column.dropTarget);
   const collapsible = $derived(column.last && ctl.view.lastExpanded);
+
+  function toneOf(label: string) {
+    const schema = ctl.snapshot?.schema;
+    return schema ? labelTone(schema, label) : null;
+  }
 
   function drop(label: string) {
     const d = ctl.drag;
@@ -43,16 +48,16 @@
     {/if}
   </header>
   {#if dragging}
-    <DropZones {column} ondrop={drop} />
-  {:else}
-    <div class="list">
-      {#each column.cards as card (card.key)}
-        <Card {card} {ctl} />
-      {:else}
-        <p class="none">{filtered ? "No matches" : "No jobs"}</p>
-      {/each}
-    </div>
+    <DropZones {column} ondrop={drop} {toneOf} />
   {/if}
+  <!-- Stays mounted (hidden) during a drag: a source card leaving the DOM can cancel the drag (board HLD §7). -->
+  <div class="list" class:away={dragging}>
+    {#each column.cards as card (card.key)}
+      <Card {card} {ctl} />
+    {:else}
+      <p class="none">{filtered ? "No matches" : "No jobs"}</p>
+    {/each}
+  </div>
 </section>
 
 <style>
@@ -110,6 +115,9 @@
     flex-direction: column;
     gap: var(--sh-space-2);
     padding: 0 var(--sh-space-2) var(--sh-space-2);
+  }
+  .list.away {
+    display: none;
   }
   .none {
     margin: var(--sh-space-3);

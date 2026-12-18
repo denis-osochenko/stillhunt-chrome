@@ -1,6 +1,6 @@
 import { localDateToSerial } from "../../../tracker/dates";
 import { fold } from "../../../tracker/keys";
-import { labelColour, toneFromColour } from "../../../tracker/tone";
+import { labelColour, toneFromColour, type Tone } from "../../../tracker/tone";
 import type {
   LocalDate,
   TrackerRow,
@@ -12,6 +12,11 @@ import type { Card } from "./types";
 export interface ColumnFacts {
   labels: string[];
   last: boolean;
+}
+
+/** The pill tone of a label in this schema; null is neutral. */
+export function labelTone(schema: TrackerSchema, label: string): Tone | null {
+  return toneFromColour(labelColour(schema.labels, schema.categories, label));
 }
 
 /**
@@ -45,10 +50,11 @@ export function toCard(
     company: row.company,
     title: row.title,
     label,
-    tone: toneFromColour(labelColour(schema.labels, schema.categories, label)),
+    tone: labelTone(schema, label),
     showPill,
     ageDays,
     stale: !column.last && ageDays !== null && ageDays >= staleDays,
+    link: (row.link ?? "").trim(),
     hasNotes: (row.notes ?? "").trim() !== "",
     pending: null,
   };
