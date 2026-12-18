@@ -4,6 +4,7 @@ test("the content script's world cannot read the tracker storage", async ({
   linkedin,
   worker,
 }) => {
+  await linkedin.goto();
   await expect(linkedin.refreshButton).toBeVisible();
   // The worker stamps sh:version after it tried to restrict storage, so it is written here once it ran.
   await expect.poll(() => worker.storageGet("local", "sh:version")).toBe(1);

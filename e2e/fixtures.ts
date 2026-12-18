@@ -26,7 +26,7 @@ interface Fixtures {
   extensionId: string;
   /** Storage reads and background actions, through the service worker. */
   worker: ExtensionWorker;
-  /** A page on the stubbed LinkedIn results URL, console errors collected. */
+  /** A page for the stubbed LinkedIn results URL (not opened yet), console errors collected. */
   linkedin: LinkedInJobsPage;
   /** The onboarding view, on a fresh page (not opened yet). */
   onboarding: OnboardingPage;
@@ -83,9 +83,8 @@ export const test = base.extend<Fixtures>({
     page.on("console", (m) => {
       if (m.type() === "error") errors.push(m.text());
     });
-    const linkedin = new LinkedInJobsPage(page, errors);
-    await linkedin.goto();
-    await use(linkedin);
+    // Not opened yet: a test seeds the tracker first, so the page's startup load sees it.
+    await use(new LinkedInJobsPage(page, errors));
   },
   onboarding: async ({ context, extensionId }, use) => {
     await use(new OnboardingPage(await context.newPage(), extensionId));
