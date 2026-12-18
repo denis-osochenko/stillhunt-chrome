@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import { fold } from "../../tracker/keys";
   import { rowUrl } from "../sheet-url";
+  import { isHttp } from "./panel-logic";
   import StatusPill from "../kit/StatusPill.svelte";
   import type { BoardController } from "./controller.svelte";
   import {
@@ -44,7 +45,7 @@
         )
       : [],
   );
-  const link = $derived(/^https?:\/\/\S+$/i.test(card.link) ? card.link : null);
+  const link = $derived(isHttp(card.link) ? card.link : null);
   const sheet = $derived(snap ? rowUrl(snap, card.ref.rowNumber) : null);
 
   const tone = (label: string) =>

@@ -72,7 +72,7 @@ export function isFormula(row: TrackerRow, header: string): boolean {
   return (row.formulas ?? []).some((h) => fold(h) === fold(header));
 }
 
-export const isHttp = (link: string): boolean => /^https?:\/\//i.test(link);
+export const isHttp = (link: string): boolean => /^https?:\/\/\S+$/i.test(link);
 
 /**
  * The status select's options, grouped by category (the popup's list). Unknown and
