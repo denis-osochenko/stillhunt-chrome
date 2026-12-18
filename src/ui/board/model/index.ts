@@ -1,0 +1,118 @@
+import type { PendingWrite, TrackerSnapshot } from "../../../service/snapshot";
+import { fold } from "../../../tracker/keys";
+import { resolveStaleDays } from "../../../tracker/settings";
+import type { LocalDate, TrackerRow } from "../../../tracker/types";
+import { toCard } from "./cards";
+import { boardOrder, columnOf } from "./columns";
+import { inRange, rangeOf, type DateRange } from "./dates";
+import { applyPending } from "./pending";
+import { matches, searchText } from "./search";
+import type { Board, BoardView, Card, Column } from "./types";
+
+export * from "./cards";
+export * from "./columns";
+export * from "./dates";
+export * from "./menu";
+export * from "./pending";
+export * from "./search";
+export type * from "./types";
+
+/**
+ * Search text per row object (board HLD §6). Rows are rebuilt on every new
+ * snapshot (`loadedAt`) and the overlay copies only the rows a pending write
+ * touches, so an unchanged row object means unchanged text: this is the
+ * `loadedAt` + pending ids memo, keyed by identity.
+ */
+const texts = new WeakMap<TrackerRow, string>();
+
+function textOf(row: TrackerRow): string {
+  let t = texts.get(row);
+  if (t === undefined) {
+    t = searchText(row);
+    texts.set(row, t);
+  }
+  return t;
+}
+
+function passesDate(
+  v: BoardView,
+  row: TrackerRow,
+  card: Card,
+  range: DateRange | null,
+): boolean {
+  const d = v.date;
+  if (d.kind === "stale") return card.stale;
+  if (d.kind === "any" || range === null) return true;
+  return inRange(d.field === "added" ? row.addedOn : row.updatedOn, range);
+}
+
+/**
+ * The board of a snapshot and the local view (board HLD §6): the pending
+ * overlay (`s.pending`, then `extra`, the in-flight entries) is applied first,
+ * then each row goes to its column and the filters (search AND date) run on
+ * the overlaid rows. The columns follow the board order, with No status first
+ * when it holds any row. `total` counts before filtering, `visible` after.
+ */
+export function buildBoard(
+  s: TrackerSnapshot,
+  v: BoardView,
+  today: LocalDate,
+  extra: PendingWrite[] = [],
+): Board {
+  const schema = s.schema;
+  if (schema === null) return { columns: [], visible: 0, total: 0 };
+  const { rows, marks } = applyPending(
+    s.rows,
+    [...(s.pending ?? []), ...extra],
+    schema.statusMode,
+    today,
+  );
+  const order = boardOrder(schema);
+  const staleDays = resolveStaleDays(schema).days;
+  const none: Column = {
+    id: "",
+    name: "No status",
+    color: null,
+    labels: [],
+    cards: [],
+    total: 0,
+    last: false,
+    dropTarget: false,
+  };
+  const columns: Column[] = order.map((def, i) => ({
+    id: def.name,
+    name: def.name,
+    color: def.color,
+    labels: schema.labels
+      .filter((l) => fold(l.category) === fold(def.name))
+      .map((l) => l.label),
+    cards: [],
+    total: 0,
+    last: i === order.length - 1,
+    dropTarget: true,
+  }));
+  const byId = new Map(columns.map((c) => [c.id, c]));
+  const range =
+    v.date.kind === "range"
+      ? rangeOf(v.date.preset, today, v.date.from, v.date.to)
+      : null;
+
+  let total = 0;
+  let visible = 0;
+  for (const row of rows) {
+    const column = byId.get(columnOf(row, schema, order)) ?? none;
+    const card = toCard(row, schema, column, staleDays, today);
+    card.pending = marks.get(row.ref.key) ?? null;
+    column.total++;
+    total++;
+    if (matches(textOf(row), v.query) && passesDate(v, row, card, range)) {
+      column.cards.push(card);
+      visible++;
+    }
+  }
+  return {
+    columns: none.total > 0 ? [none, ...columns] : columns,
+    visible,
+    total,
+  };
+}

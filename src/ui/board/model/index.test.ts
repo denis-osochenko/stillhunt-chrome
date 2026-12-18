@@ -1,0 +1,297 @@
+import { describe, expect, it, vi } from "vitest";
+import type { PendingWrite, TrackerSnapshot } from "../../../service/snapshot";
+import { SEED_CATEGORIES } from "../../../tracker/categories";
+import { rowKey } from "../../../tracker/keys";
+import { SEED_LABELS } from "../../../tracker/labels";
+import { SEED_SETTINGS } from "../../../tracker/settings";
+import type { TrackerRow, TrackerSchema } from "../../../tracker/types";
+import { buildBoard } from "./index";
+import * as search from "./search";
+import type { BoardView } from "./types";
+
+vi.mock("./search", async (orig) => {
+  const real = await orig<typeof import("./search")>();
+  return { ...real, searchText: vi.fn(real.searchText) };
+});
+
+const TODAY = "2026-12-18";
+
+/** The seeded tracker: SEED_CATEGORIES, SEED_LABELS and SEED_SETTINGS (default board columns). */
+const seed: TrackerSchema = {
+  columns: {},
+  extraHeaders: [],
+  statusMode: "single",
+  labels: [...SEED_LABELS],
+  categories: [...SEED_CATEGORIES],
+  settings: { ...SEED_SETTINGS },
+};
+
+function row(
+  company: string,
+  status: string[],
+  over: Partial<TrackerRow> = {},
+): TrackerRow {
+  return {
+    ref: { key: rowKey(company, ""), rowNumber: 2 },
+    company,
+    title: "",
+    status,
+    updatedOn: "2026-12-17",
+    extra: {},
+    ...over,
+  };
+}
+
+function snap(
+  rows: TrackerRow[],
+  over: Partial<TrackerSnapshot> = {},
+): TrackerSnapshot {
+  return {
+    backend: "memory",
+    source: null,
+    schema: seed,
+    rows,
+    unknownLabels: [],
+    readOnly: false,
+    loadedAt: 1,
+    stale: false,
+    pendingWrites: 0,
+    ...over,
+  };
+}
+
+const view = (over: Partial<BoardView> = {}): BoardView => ({
+  query: "",
+  date: { kind: "any" },
+  lastExpanded: false,
+  ...over,
+});
+
+const rows = () => [
+  row("Acme", ["Saved"]),
+  row("Globex", ["Applied"], { updatedOn: "2026-11-01" }),
+  row("Initech", ["Tech interview"], { updatedOn: "2026-12-10" }),
+  row("Umbrella", ["Rejected"], { updatedOn: "2026-01-01" }),
+  row("Hooli", []),
+  row("Wayne", ["Offer"], { updatedOn: "2026-01-01" }),
+  row("Oscorp", ["Applied"], { updatedOn: "2026-11-20" }),
+];
+
+type B = ReturnType<typeof buildBoard>;
+const ids = (b: B) => b.columns.map((c) => c.id);
+const names = (b: B, id: string) =>
+  b.columns.find((c) => c.id === id)?.cards.map((c) => c.company);
+const all = (b: B) => b.columns.flatMap((c) => c.cards.map((x) => x.company));
+const range90 = {
+  kind: "range",
+  field: "updated",
+  preset: "last90",
+} as const;
+
+describe("buildBoard on the seeded tracker", () => {
+  it("builds the PRD §5.3 columns with counts", () => {
+    const b = buildBoard(snap(rows()), view(), TODAY);
+    expect(ids(b)).toEqual([
+      "",
+      "Saved",
+      "Applied",
+      "In progress",
+      "Offer",
+      "Closed",
+    ]);
+    expect(b.columns.map((c) => c.last)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+    ]);
+    expect(b.columns.map((c) => c.total)).toEqual([1, 1, 2, 1, 1, 1]);
+    expect(b.total).toBe(7);
+    expect(b.visible).toBe(7);
+    const none = b.columns[0];
+    expect(none?.dropTarget).toBe(false);
+    expect(none?.labels).toEqual([]);
+    expect(b.columns[3]?.labels).toEqual([
+      "Recruiter screen",
+      "HR screening",
+      "Tech interview",
+      "Take-home",
+      "Final interview",
+      "References",
+    ]);
+    expect(names(b, "")).toEqual(["Hooli"]);
+  });
+
+  it("omits No status when empty", () => {
+    const b = buildBoard(
+      snap(rows().filter((r) => r.company !== "Hooli")),
+      view(),
+      TODAY,
+    );
+    expect(ids(b)).toEqual([
+      "Saved",
+      "Applied",
+      "In progress",
+      "Offer",
+      "Closed",
+    ]);
+  });
+
+  it("returns an empty board without a schema", () => {
+    const b = buildBoard(snap([], { schema: null }), view(), TODAY);
+    expect(b).toEqual({ columns: [], visible: 0, total: 0 });
+  });
+
+  it("combines search and date filters", () => {
+    const q = buildBoard(snap(rows()), view({ query: "o" }), TODAY);
+    expect(all(q).sort()).toEqual(["Globex", "Hooli", "Oscorp", "Wayne"]);
+    const b = buildBoard(
+      snap(rows()),
+      view({ query: "o", date: range90 }),
+      TODAY,
+    );
+    expect(all(b).sort()).toEqual(["Globex", "Hooli", "Oscorp"]);
+    expect(b.visible).toBe(3);
+    expect(b.total).toBe(7);
+    expect(b.columns.find((c) => c.id === "Applied")?.total).toBe(2);
+    const c = buildBoard(
+      snap(rows()),
+      view({ query: "acme", date: range90 }),
+      TODAY,
+    );
+    expect(all(c)).toEqual(["Acme"]);
+  });
+
+  it("filters by added date", () => {
+    const b = buildBoard(
+      snap([
+        row("A", ["Saved"], { addedOn: "2026-12-18" }),
+        row("B", ["Saved"], { addedOn: "2026-01-01" }),
+      ]),
+      view({ date: { kind: "range", field: "added", preset: "today" } }),
+      TODAY,
+    );
+    expect(names(b, "Saved")).toEqual(["A"]);
+  });
+
+  it("applies no date filter for an incomplete custom range", () => {
+    const b = buildBoard(
+      snap(rows()),
+      view({
+        date: {
+          kind: "range",
+          field: "updated",
+          preset: "custom",
+          from: "2026-12-01",
+        },
+      }),
+      TODAY,
+    );
+    expect(b.visible).toBe(7);
+  });
+
+  it("excludes a row without the filtered date", () => {
+    const b = buildBoard(
+      snap([
+        row("Dated", ["Saved"], { addedOn: "2026-12-17" }),
+        row("Undated", ["Saved"]),
+      ]),
+      view({ date: { kind: "range", field: "added", preset: "last7" } }),
+      TODAY,
+    );
+    expect(all(b)).toEqual(["Dated"]);
+    expect(b.total).toBe(2);
+  });
+
+  it("filters a waiting move by its new label", () => {
+    const p: PendingWrite = {
+      id: "1",
+      type: "setStatus",
+      key: rowKey("Acme", ""),
+      label: "Accepted",
+      attempts: 2,
+    };
+    const b = buildBoard(
+      snap(rows(), { pending: [p] }),
+      view({ query: "accepted" }),
+      TODAY,
+    );
+    expect(names(b, "Offer")).toEqual(["Acme"]);
+    expect(b.visible).toBe(1);
+    expect(b.columns.find((c) => c.id === "Offer")?.cards[0]?.pending).toBe(
+      "waiting",
+    );
+    expect(
+      buildBoard(
+        snap(rows(), { pending: [p] }),
+        view({ query: "saved" }),
+        TODAY,
+      ).visible,
+    ).toBe(0);
+  });
+
+  it("applies in-flight entries after snapshot pending", () => {
+    const p: PendingWrite = {
+      id: "2",
+      type: "setStatus",
+      key: rowKey("Acme", ""),
+      label: "Applied",
+      attempts: 0,
+    };
+    const b = buildBoard(snap(rows()), view(), TODAY, [p]);
+    expect(names(b, "Applied")).toContain("Acme");
+    expect(b.columns.find((c) => c.id === "Applied")?.cards[0]?.pending).toBe(
+      "saving",
+    );
+  });
+
+  it("stale filter keeps stale cards, hides the last column's", () => {
+    const b = buildBoard(
+      snap(rows()),
+      view({ date: { kind: "stale" } }),
+      TODAY,
+    );
+    expect(names(b, "Applied")).toEqual(["Globex", "Oscorp"]);
+    expect(names(b, "Offer")).toEqual(["Wayne"]);
+    expect(names(b, "Closed")).toEqual([]);
+    expect(names(b, "Saved")).toEqual([]);
+    expect(b.visible).toBe(3);
+    expect(b.total).toBe(7);
+  });
+
+  it("uses the staleDays setting", () => {
+    const s2 = { ...seed, settings: { ...SEED_SETTINGS, staleDays: "7" } };
+    const b = buildBoard(
+      snap(rows(), { schema: s2 }),
+      view({ date: { kind: "stale" } }),
+      TODAY,
+    );
+    expect(names(b, "In progress")).toEqual(["Initech"]);
+  });
+});
+
+describe("search text memo", () => {
+  const spy = vi.mocked(search.searchText);
+
+  it("recomputes only for rows a pending write touches", () => {
+    const s = snap(rows());
+    spy.mockClear();
+    buildBoard(s, view({ query: "zzz" }), TODAY);
+    expect(spy).toHaveBeenCalledTimes(7);
+    spy.mockClear();
+    expect(buildBoard(s, view({ query: "zzz" }), TODAY).visible).toBe(0);
+    expect(spy).toHaveBeenCalledTimes(0);
+    const p: PendingWrite = {
+      id: "3",
+      type: "updateCells",
+      key: rowKey("Acme", ""),
+      changes: { Notes: "zzz" },
+      attempts: 0,
+    };
+    const b = buildBoard({ ...s, pending: [p] }, view({ query: "zzz" }), TODAY);
+    expect(all(b)).toEqual(["Acme"]);
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+});
