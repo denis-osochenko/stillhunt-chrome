@@ -1,11 +1,5 @@
-import {
-  RETRYABLE,
-  TrackerError,
-  isUnsent,
-  toErrorInfo,
-  type TrackerErrorInfo,
-} from "../errors";
-import { runOp, type TrackerPreview, type WriteOp } from "../backends/types";
+import { TrackerError, toErrorInfo } from "../errors";
+import type { TrackerPreview, WriteOp } from "../backends/types";
 import { trackerTitle } from "../tracker/title";
 import {
   configKey,
@@ -25,11 +19,8 @@ import {
 } from "./access";
 import {
   DISCARDED,
-  MAX_ATTEMPTS,
-  MAX_ENTRY_AGE_MS,
   NOT_CONFIGURED,
   STILL_QUEUED,
-  SWITCHED,
   type CreateParams,
   type CreateResult,
   type OpenParams,
@@ -37,6 +28,7 @@ import {
 } from "./outcomes";
 
 export type { CreateParams, CreateResult, OpenParams, WriteOutcome };
+import { runDrain } from "./drain";
 import { WriteQueue } from "./queue";
 import type { BackendHandle, TrackerServiceDeps } from "./types";
 import {
@@ -52,8 +44,9 @@ import {
  * drains run one at a time on a single promise chain.
  */
 export class TrackerService {
-  private readonly deps: TrackerServiceDeps;
-  private readonly queue: WriteQueue;
+  /** `deps`, `queue` and the helpers below are the `DrainContext` (drain.ts). */
+  readonly deps: TrackerServiceDeps;
+  readonly queue: WriteQueue;
   private chain: Promise<unknown> = Promise.resolve();
   /** The load running or queued; later callers share it (see load). */
   private inflight:
@@ -97,12 +90,12 @@ export class TrackerService {
   }
 
   /** add-page HLD §4: the stored access of the current tracker. */
-  private async access(): Promise<Access> {
+  async access(): Promise<Access> {
     return readAccess(configKey(await readBackendConfig()));
   }
 
   /** The current tracker's handle, built for the stored access (read-only: no formatting, no sort). */
-  private async handle(): Promise<BackendHandle | null> {
+  async handle(): Promise<BackendHandle | null> {
     const readOnly = (await this.access()) === "read-only";
     return this.deps.backends.current(readOnly ? { readOnly } : undefined);
   }
@@ -147,7 +140,7 @@ export class TrackerService {
 
   /** Drains every persisted entry, including ones left by an earlier worker. */
   retry(): Promise<void> {
-    return this.serial(() => this.drain());
+    return this.serial(() => runDrain(this));
   }
 
   /** Empties the persisted queue (D9). */
@@ -261,7 +254,7 @@ export class TrackerService {
   }
 
   /** Formatting is cosmetic; load's format-on-load retries a failure. */
-  private async formatQuietly(handle: BackendHandle): Promise<void> {
+  async formatQuietly(handle: BackendHandle): Promise<void> {
     try {
       await handle.backend.ensureFormatting();
     } catch (e) {
@@ -286,7 +279,7 @@ export class TrackerService {
           return { status: "failed", error: NOT_CONFIGURED } as WriteOutcome;
         }
         // An earlier drain may already have run (or held back) this entry.
-        if (!this.outcomes.has(entry.id)) await this.drain();
+        if (!this.outcomes.has(entry.id)) await runDrain(this);
         const outcome = this.outcomes.get(entry.id);
         if (outcome) return outcome;
         const stillThere = (await this.queue.load()).some(
@@ -308,94 +301,11 @@ export class TrackerService {
     return run;
   }
 
-  private settle(id: string, outcome: WriteOutcome): void {
+  settle(id: string, outcome: WriteOutcome): void {
     this.outcomes.set(id, outcome);
   }
 
-  /**
-   * Runs persisted entries in order. Stops at the first retryable failure: that
-   * entry stays (attempts bumped) and it and every later entry report `queued`.
-   * Reloads the snapshot once afterwards if there was anything to run.
-   */
-  private async drain(): Promise<void> {
-    const entries = await this.queue.load();
-    if (entries.length === 0) return;
-    let handle = await this.handle();
-    if (handle === null) {
-      for (const e of entries)
-        this.settle(e.id, { status: "queued", error: NOT_CONFIGURED });
-      await this.loadNow(null);
-      return;
-    }
-    const current = configKey(await readBackendConfig());
-    let blocked: TrackerErrorInfo | undefined;
-    let readOnly = (await this.access()) === "read-only";
-    for (const e of entries) {
-      // Conflict (not NotConfigured): a tracker exists, this edit was meant for another.
-      if (
-        e.target !== undefined &&
-        current !== undefined &&
-        e.target !== current
-      ) {
-        await this.queue.remove(e.id);
-        this.settle(e.id, { status: "failed", error: SWITCHED });
-        continue;
-      }
-      if (readOnly) {
-        await this.queue.remove(e.id);
-        this.settle(e.id, { status: "failed", error: READ_ONLY_ERROR });
-        continue;
-      }
-      if (blocked) {
-        this.settle(e.id, { status: "queued", error: blocked });
-        continue;
-      }
-      try {
-        const result = await runOp(handle.backend, e.op);
-        await this.queue.remove(e.id);
-        // HLD §6.1: new labels need colour rules; a failure here is not the write's.
-        if (e.op.type === "addLabels") await this.formatQuietly(handle);
-        this.settle(e.id, { status: "done", result: result ?? null });
-      } catch (err) {
-        let error = toErrorInfo(err);
-        // add-page HLD §4.2: a refused write may mean the file became view-only.
-        if (
-          error.code === "Forbidden" &&
-          handle.source !== null &&
-          (await demoteIfViewOnly(
-            (id) => this.deps.backends.canEdit(id),
-            current ?? "",
-            handle.source.id,
-            this.deps.now(),
-          ))
-        ) {
-          readOnly = true;
-          error = READ_ONLY_ERROR;
-        }
-        const retryable = RETRYABLE.has(error.code);
-        const exhausted =
-          // A try that sent no request (signed out, offline) is not an attempt.
-          (e.attempts >= MAX_ATTEMPTS && !isUnsent(err)) ||
-          this.deps.now() - e.createdAt > MAX_ENTRY_AGE_MS;
-        if (retryable && !exhausted) {
-          if (!isUnsent(err)) await this.queue.bump(e.id);
-          blocked = error;
-          this.settle(e.id, { status: "queued", error });
-        } else {
-          // Counted when a retryable failure ends at the cap; the snapshot reports it.
-          if (retryable) await this.queue.drop(e.id);
-          else await this.queue.remove(e.id);
-          this.settle(e.id, { status: "failed", error });
-        }
-      }
-    }
-    if (readOnly) handle = (await this.handle()) ?? handle;
-    await this.loadNow(handle);
-  }
-
-  private async loadNow(
-    handle: BackendHandle | null,
-  ): Promise<TrackerSnapshot> {
+  async loadNow(handle: BackendHandle | null): Promise<TrackerSnapshot> {
     const pendingWrites = await this.queue.length();
     const droppedWrites = await this.queue.dropped();
     const access = handle === null ? "edit" : await this.access();
