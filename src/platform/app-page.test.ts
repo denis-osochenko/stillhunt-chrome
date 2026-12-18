@@ -82,6 +82,28 @@ describe("openAppPage", () => {
     expect(update.url).not.toContain("?onboarding=1");
     expect(tabCreate).not.toHaveBeenCalled();
   });
+  it("keeps the open tab's query when it switches the view", async () => {
+    const base = browser.runtime.getURL("/options.html");
+    getContexts.mockResolvedValue([
+      {
+        contextType: "TAB",
+        documentUrl: base + "?onboarding=1#settings",
+        tabId: 7,
+        windowId: 3,
+      },
+    ]);
+    await openAppPage("board");
+    expect(tabCreate).not.toHaveBeenCalled();
+    const [tabId, update] = must(tabUpdate.mock.calls[0]) as [
+      number,
+      { active: boolean; url: string },
+    ];
+    expect(tabId).toBe(7);
+    expect(update).toEqual({
+      active: true,
+      url: base + "?onboarding=1#board",
+    });
+  });
   it("ignores contexts of other extension pages", async () => {
     getContexts.mockResolvedValue([
       {

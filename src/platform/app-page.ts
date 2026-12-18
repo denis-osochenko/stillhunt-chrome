@@ -11,9 +11,11 @@ export async function openAppPage(
   });
   const open = contexts.find((c) => c.documentUrl?.startsWith(base));
   if (open) {
+    const url = new URL(open.documentUrl ?? base);
+    url.hash = view;
     await browser.tabs.update(open.tabId, {
       active: true,
-      url: base + "#" + view,
+      url: url.toString(),
     });
     await browser.windows.update(open.windowId, { focused: true });
     return;
