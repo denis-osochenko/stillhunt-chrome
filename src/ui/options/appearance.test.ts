@@ -1,20 +1,27 @@
 // @vitest-environment happy-dom
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { setScheme, storedScheme } from "../color-scheme";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { STORAGE_KEYS } from "../../platform/storage";
 import AppearanceSection from "./AppearanceSection.svelte";
 
-vi.mock("../color-scheme", () => ({
-  storedScheme: vi.fn(),
-  setScheme: vi.fn(async () => {}),
-}));
+// No vi.mock of ../color-scheme: with `isolate: false` an earlier file (shell, options, ...)
+// has already imported AppearanceSection bound to the real module, so the mock was ignored
+// and the stored-choice tests timed out. Use the real module over the fake browser storage.
+const KEY = STORAGE_KEYS.theme;
+const stored = async () => (await fakeBrowser.storage.sync.get(KEY))[KEY];
 
 const radio = (name: string) => screen.getByRole("radio", { name });
 const checked = (name: string) => radio(name).getAttribute("aria-checked");
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  vi.mocked(storedScheme).mockResolvedValue(null);
+beforeEach(async () => {
+  await fakeBrowser.storage.sync.clear();
+  localStorage.removeItem(KEY);
+});
+
+afterEach(() => {
+  document.documentElement.removeAttribute("data-theme");
+  localStorage.removeItem(KEY);
 });
 
 describe("AppearanceSection", () => {
@@ -38,7 +45,7 @@ describe("AppearanceSection", () => {
   });
 
   it("shows the stored choice", async () => {
-    vi.mocked(storedScheme).mockResolvedValue("dark");
+    await fakeBrowser.storage.sync.set({ [KEY]: "dark" });
     render(AppearanceSection);
     await waitFor(() => expect(checked("Dark")).toBe("true"));
     expect(checked("System")).toBe("false");
@@ -46,14 +53,15 @@ describe("AppearanceSection", () => {
   });
 
   it("a pick writes the theme; System writes null", async () => {
-    vi.mocked(storedScheme).mockResolvedValue("light");
+    await fakeBrowser.storage.sync.set({ [KEY]: "light" });
     render(AppearanceSection);
     await waitFor(() => expect(checked("Light")).toBe("true"));
     fireEvent.click(radio("Dark"));
-    expect(setScheme).toHaveBeenLastCalledWith("dark");
+    await waitFor(async () => expect(await stored()).toBe("dark"));
+    expect(document.documentElement.dataset["theme"]).toBe("dark");
     await waitFor(() => expect(checked("Dark")).toBe("true"));
     fireEvent.click(radio("System"));
-    expect(setScheme).toHaveBeenLastCalledWith(null);
+    await waitFor(async () => expect(await stored()).toBeUndefined());
     await waitFor(() => expect(checked("System")).toBe("true"));
   });
 });
