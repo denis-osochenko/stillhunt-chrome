@@ -86,11 +86,13 @@
   .page :global(.bar a) {
     color: var(--sh-bar-text);
   }
+  /* Clips the overlay panel while it slides in from off-screen; clip, not hidden, so focus cannot scroll it. */
   .main {
     flex: 1;
     min-height: 0;
     display: flex;
     position: relative;
+    overflow: clip;
   }
   .outline {
     flex: 1 1 0;

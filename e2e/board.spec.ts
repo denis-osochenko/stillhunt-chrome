@@ -184,3 +184,35 @@ test("the popup's Open board opens the board in a new tab when none is open", as
   await expect(board.tab).toHaveURL(/#board$/);
   await expect(board.card("Acme")).toBeVisible();
 });
+
+test("opening the panel as an overlay never scrolls or widens the page", async ({
+  board,
+  worker,
+}) => {
+  await worker.seedTracker(SEED);
+  await board.tab.setViewportSize({ width: 1512, height: 860 });
+  await board.open();
+  await board.card("Acme").waitFor();
+  await board.tab.evaluate(() => {
+    const w = window as unknown as { frames_: number[][] };
+    w.frames_ = [];
+    const tick = () => {
+      w.frames_.push([
+        scrollX,
+        document.documentElement.scrollWidth - innerWidth,
+      ]);
+      if (w.frames_.length < 40) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await board.card("Acme").getByText("Acme").click();
+  await expect(
+    board.tab.getByRole("dialog", { name: "Job details" }),
+  ).toBeVisible();
+  await board.tab.waitForTimeout(500);
+  const frames = await board.tab.evaluate(
+    () => (window as unknown as { frames_: number[][] }).frames_,
+  );
+  expect(Math.max(...frames.map(([x]) => x))).toBe(0);
+  expect(Math.max(...frames.map(([, over]) => over))).toBeLessThanOrEqual(0);
+});
