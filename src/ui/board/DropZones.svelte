@@ -50,9 +50,10 @@
     padding: 0 var(--sh-space-2) var(--sh-space-2);
   }
   .zone {
+    /* Opt out of base.css's button + button gap. */
+    margin-left: 0;
     flex: 1;
     min-height: 44px;
-    max-height: 120px;
     display: flex;
     align-items: center;
     justify-content: center;

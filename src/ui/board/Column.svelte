@@ -50,7 +50,9 @@
         title="Collapse {column.name}"
         onclick={() => ctl.setView({ lastExpanded: false })}
       >
-        ⟨
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M9 6l6 6-6 6" />
+        </svg>
       </button>
     {/if}
   </header>
@@ -68,7 +70,10 @@
 </section>
 
 <style>
+  /* Opt out of base.css's Settings rule for main > section. */
   .col {
+    padding: 0;
+    border-top: 0;
     flex: 1 1 0;
     min-width: 190px;
     display: flex;
@@ -109,10 +114,22 @@
   }
   .fold {
     margin-left: auto;
+    display: grid;
+    place-items: center;
+    width: 28px;
     min-height: 28px;
-    padding: 0 var(--sh-space-2);
+    padding: 0;
     border-color: transparent;
     background: transparent;
+  }
+  .fold svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   .list {
     flex: 1;
