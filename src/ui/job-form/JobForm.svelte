@@ -5,6 +5,7 @@
   import StatusPill from "../kit/StatusPill.svelte";
   import StatusSelect from "../kit/StatusSelect.svelte";
   import type { WriteOutcome } from "../../service/outcomes";
+  import { FIELD_LIMITS } from "../../tracker/rows";
   import type { RowRef } from "../../tracker/types";
   import { rowRefOf } from "./controller.svelte";
   import { DUPLICATE_HINT, type Field, type JobFormController } from "./types";
@@ -77,7 +78,7 @@
         onkeydown={onEnter}
         required
         aria-required="true"
-        maxlength="200"
+        maxlength={FIELD_LIMITS.company}
       />
       <span class="caption" aria-hidden="true">Required</span>
     </div>
@@ -90,7 +91,7 @@
         value={ctl.form.title}
         oninput={input("title")}
         onkeydown={onEnter}
-        maxlength="200"
+        maxlength={FIELD_LIMITS.title}
       />
     </div>
     <div class="line link-line">
@@ -105,7 +106,7 @@
         value={ctl.form.link}
         oninput={input("link")}
         onkeydown={onEnter}
-        maxlength="2000"
+        maxlength={FIELD_LIMITS.link}
       />
     </div>
   </div>
@@ -154,7 +155,7 @@
           value={ctl.form.salary}
           oninput={input("salary")}
           onkeydown={onEnter}
-          maxlength="200"
+          maxlength={FIELD_LIMITS.salary}
         />
       </div>
     </div>
@@ -168,7 +169,7 @@
           rows="3"
           value={ctl.form.notes}
           oninput={input("notes")}
-          maxlength="5000"></textarea>
+          maxlength={FIELD_LIMITS.notes}></textarea>
       </div>
     {:else}
       <button type="button" class="quiet add-note" onclick={openNotes}>

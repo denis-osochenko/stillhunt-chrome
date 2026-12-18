@@ -1,6 +1,7 @@
 /** board HLD §7, §8.3: the pure parts of the card panel. */
 import type { TrackerSnapshot } from "../../service/snapshot";
 import { fold } from "../../tracker/keys";
+import { FIELD_LIMITS } from "../../tracker/rows";
 import { labelCategory } from "../../tracker/tone";
 import { labelTone } from "./model";
 import { toLocalDate } from "../../tracker/dates";
@@ -8,12 +9,12 @@ import type { LocalDate, TrackerRow } from "../../tracker/types";
 
 /** Field limits as in the popup (PRD §7.3); a user column takes up to 5000. */
 export const LIMITS = {
-  Company: 200,
-  Title: 200,
-  Link: 2000,
-  Salary: 200,
-  Notes: 5000,
-  extra: 5000,
+  Company: FIELD_LIMITS.company,
+  Title: FIELD_LIMITS.title,
+  Link: FIELD_LIMITS.link,
+  Salary: FIELD_LIMITS.salary,
+  Notes: FIELD_LIMITS.notes,
+  extra: FIELD_LIMITS.extra,
 } as const;
 
 export const NO_LONGER = "This job is no longer in the tracker.";

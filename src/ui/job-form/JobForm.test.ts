@@ -29,6 +29,39 @@ async function submitWith(outcome: WriteOutcome) {
   return onDone;
 }
 
+describe("JobForm maxlength", () => {
+  it("each field carries the field limit", async () => {
+    const ctl = createJobForm({
+      rpc: vi.fn() as never,
+      snapshot: () => null,
+      draft: {
+        read: async () => null,
+        write: async () => {},
+        drop: async () => {},
+      },
+      prefill: { link: "", status: "" },
+    });
+    await ctl.init();
+    render(JobForm, { props: { ctl } });
+    await fireEvent.click(screen.getByRole("button", { name: "Add a note" }));
+    expect(screen.getByLabelText("Company").getAttribute("maxlength")).toBe(
+      "200",
+    );
+    expect(screen.getByLabelText("Title").getAttribute("maxlength")).toBe(
+      "200",
+    );
+    expect(screen.getByLabelText("Link").getAttribute("maxlength")).toBe(
+      "2000",
+    );
+    expect(screen.getByLabelText("Salary").getAttribute("maxlength")).toBe(
+      "200",
+    );
+    expect(screen.getByLabelText("Notes").getAttribute("maxlength")).toBe(
+      "5000",
+    );
+  });
+});
+
 describe("JobForm onDone", () => {
   it("a done outcome passes the RowRef the backend returned", async () => {
     const ref = { key: "k1", rowNumber: 5 };

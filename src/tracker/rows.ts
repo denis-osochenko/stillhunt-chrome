@@ -2,6 +2,16 @@ import { rowKey } from "./keys";
 import type { Cell } from "./parse";
 import type { LocalDate, RowRef, StandardColumn, TrackerRow } from "./types";
 
+/** Longest text each field of a job takes (PRD §7.3); a user column takes up to `extra`. */
+export const FIELD_LIMITS = {
+  company: 200,
+  title: 200,
+  link: 2000,
+  salary: 200,
+  notes: 5000,
+  extra: 5000,
+} as const;
+
 export interface NewRow {
   company: string;
   title: string;
