@@ -860,6 +860,59 @@ export function runBackendContract(name: string, make: ContractFactory): void {
           "AmbiguousRow",
         );
       });
+
+      it("refuses a rename onto another row with Duplicate, leaving the row alone", async () => {
+        const h = await setup();
+        await expectRefused(
+          h,
+          () =>
+            h.backend.updateCells(
+              ref("Globex", "Designer", 2),
+              { Company: "Acme", Title: "Engineer" },
+              {},
+            ),
+          "Duplicate",
+        );
+        const t = await h.read();
+        expect(cellAt(t, 2, "Company")).toBe("Globex");
+        expect(cellAt(t, 2, "Title")).toBe("Designer");
+      });
+
+      it("reports a user column's header and value in Conflict current", async () => {
+        const t = baseTables();
+        t.main = t.main.map((r, i) => [...r, i === 0 ? "Recruiter" : "Cara"]);
+        const h = await setup(t);
+        const err = await expectRefused(
+          h,
+          () =>
+            h.backend.updateCells(
+              ref("Acme", "Engineer", 3),
+              { Recruiter: "Zed" },
+              { Recruiter: "old" },
+            ),
+          "Conflict",
+        );
+        expect(err.current).toEqual({ Recruiter: "Cara" });
+      });
+
+      it("a Conflict on the second of two 'Foo' columns reports Foo (2)", async () => {
+        const t = baseTables();
+        t.main = t.main.map((r, i) =>
+          i === 0 ? [...r, "Foo", "Foo"] : [...r, "one", "two"],
+        );
+        const h = await setup(t);
+        const err = await expectRefused(
+          h,
+          () =>
+            h.backend.updateCells(
+              ref("Acme", "Engineer", 3),
+              { "Foo (2)": "new" },
+              { "Foo (2)": "stale" },
+            ),
+          "Conflict",
+        );
+        expect(err.current).toEqual({ "Foo (2)": "two" });
+      });
     });
 
     describe("header-keyed edits and undoStatus (board HLD §8.2, §8.3)", () => {
