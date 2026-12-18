@@ -17,8 +17,11 @@ export class AppTabs {
     return this.open().length;
   }
 
-  /** Closes every app tab, e.g. the onboarding tab the install opens. */
+  /** Waits for the onboarding tab the install opens (up to 10 s), then closes every app tab, so a later "open" cannot race it. */
   async closeAll(): Promise<void> {
+    const deadline = Date.now() + 10_000;
+    while (this.open().length === 0 && Date.now() < deadline)
+      await new Promise((r) => setTimeout(r, 100));
     for (const p of this.open()) await p.close();
   }
 
