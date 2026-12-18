@@ -41,7 +41,7 @@
   title="Refresh"
   onclick={() => void ctl.refresh()}
 >
-  ↻
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.34-5.66" /><path d="M20 4v5h-5" /></svg>
 </button>
 {#if !readOnly}
   <button class="add" onclick={onadd}>+ Add job</button>
@@ -52,7 +52,7 @@
   title="Settings"
   onclick={() => (location.hash = "#settings")}
 >
-  ⚙
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="6.5" /><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.28 5.28l2.12 2.12M16.6 16.6l2.12 2.12M5.28 18.72l2.12-2.12M16.6 7.4l2.12-2.12" /></svg>
 </button>
 
 <style>
@@ -73,9 +73,20 @@
     white-space: nowrap;
   }
   .bar-btn.icon {
-    padding: 0 var(--sh-space-3);
+    display: grid;
+    place-items: center;
+    width: var(--sh-control);
+    padding: 0;
     border-color: transparent;
-    font-size: var(--sh-text-md);
+  }
+  .bar-btn.icon svg {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   .add {
     background: var(--sh-paper);

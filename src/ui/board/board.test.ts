@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import {
   cleanup,
   fireEvent,
@@ -353,6 +354,22 @@ describe("Board layout", () => {
         .getByRole("button", { name: "Collapse Closed" })
         .getAttribute("title"),
     ).toBe("Collapse Closed");
+  });
+
+  it("draws Refresh and Settings as 24px SVG icons", async () => {
+    mount(snap(base()));
+    await screen.findByRole("button", { name: "Settings" });
+    for (const name of ["Settings", "Refresh"]) {
+      const btn = screen.getByRole("button", { name });
+      expect(btn.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
+        "true",
+      );
+      expect(btn.textContent?.trim()).toBe("");
+    }
+    const src = readFileSync("src/ui/board/BoardActions.svelte", "utf8");
+    const rule = src.split(".bar-btn.icon svg {")[1]?.split("}")[0] ?? "";
+    expect(rule).toContain("width: 24px");
+    expect(rule).toContain("height: 24px");
   });
 
   it("the card button keeps its content as its name (age, status)", async () => {
