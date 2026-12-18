@@ -10,17 +10,19 @@
   {#if toast}
     <div class="toast">
       <span>{toast.text}</span>
-      {#if toast.undo}
-        <button class="undo" onclick={() => void ctl.undo()}>Undo</button>
-      {/if}
-      <button
-        class="x"
-        aria-label="Dismiss"
-        title="Dismiss"
-        onclick={() => ctl.dismiss(toast.id)}
-      >
-        ×
-      </button>
+      <span class="acts">
+        {#if toast.undo}
+          <button class="undo" onclick={() => void ctl.undo()}>Undo</button>
+        {/if}
+        <button
+          class="x"
+          aria-label="Dismiss"
+          title="Dismiss"
+          onclick={() => ctl.dismiss(toast.id)}
+        >
+          ×
+        </button>
+      </span>
     </div>
   {/if}
 </div>
@@ -47,6 +49,11 @@
   :global(:root[data-theme="dark"]) .toast {
     background: var(--sh-heading);
     color: var(--sh-night);
+  }
+  .acts {
+    display: flex;
+    align-items: center;
+    gap: var(--sh-space-5);
   }
   .toast button {
     min-height: 0;

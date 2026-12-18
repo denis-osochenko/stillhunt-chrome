@@ -303,7 +303,6 @@
     gap: var(--sh-space-2);
     width: 100%;
     min-height: 28px;
-    margin-left: 0; /* opt out of base.css's button + button gap */
     padding: var(--sh-space-1) var(--sh-space-3);
     border: 0;
     border-radius: var(--sh-radius-sm);

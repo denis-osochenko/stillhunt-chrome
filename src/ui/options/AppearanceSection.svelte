@@ -76,10 +76,9 @@
     border-radius: var(--sh-radius);
     background: var(--sh-field);
   }
-  /* Overrides the global button look (border, radius, side-by-side margin). */
+  /* Overrides the global button look (border, radius). */
   .seg button {
     flex: 1;
-    margin: 0;
     min-height: 0;
     padding: 0 var(--sh-space-3);
     border: 0;

@@ -70,10 +70,7 @@
 </section>
 
 <style>
-  /* Opt out of base.css's Settings rule for main > section. */
   .col {
-    padding: 0;
-    border-top: 0;
     flex: 1 1 0;
     min-width: 190px;
     display: flex;

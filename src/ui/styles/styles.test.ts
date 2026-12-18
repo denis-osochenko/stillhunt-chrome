@@ -10,6 +10,21 @@ describe("shared stylesheets", () => {
     });
 });
 
+describe("page-wide element rules", () => {
+  const base = readFileSync("src/ui/styles/base.css", "utf8");
+  const selectors = [...base.matchAll(/(?:^|})\s*([^{}@]+){/g)].map((m) =>
+    (m[1] ?? "").replace(/\s+/g, " ").trim(),
+  );
+
+  it("base.css has no rule for adjacent buttons: a row of buttons gets its gap from its container", () => {
+    expect(selectors.filter((s) => /button\s*\+\s*button/.test(s))).toEqual([]);
+  });
+
+  it("base.css has no rule for a section under main: a section styles itself", () => {
+    expect(selectors.filter((s) => /main\s*>\s*section/.test(s))).toEqual([]);
+  });
+});
+
 describe("z-index layers", () => {
   const source = readFileSync("src/ui/styles/tokens.css", "utf8");
   const value = (name: string) =>

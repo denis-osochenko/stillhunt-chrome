@@ -106,8 +106,4 @@
     padding: 0 var(--sh-space-4);
     text-decoration: none;
   }
-  /* The first section has nothing above it to separate from. */
-  .column :global(.section:not(.section + .section)) {
-    border-top: 0;
-  }
 </style>

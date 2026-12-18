@@ -230,7 +230,7 @@
   }
   .ud {
     display: flex;
-    gap: var(--sh-space-1);
+    gap: var(--sh-space-3);
   }
   .ud button {
     min-width: 28px;

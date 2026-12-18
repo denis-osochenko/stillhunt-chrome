@@ -68,7 +68,6 @@
 
   button.choice {
     min-width: 0;
-    margin: 0; /* beats base.css `button + button` */
     display: flex;
     flex-direction: column;
     align-items: flex-start;

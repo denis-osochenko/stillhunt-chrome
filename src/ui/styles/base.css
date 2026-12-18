@@ -65,16 +65,6 @@ strong {
   color: var(--sh-heading);
 }
 
-/* Settings sections: separated by space and a hairline, not boxed. */
-main > section {
-  padding: var(--sh-space-5) 0;
-  border-top: 1px solid var(--sh-line);
-}
-
-main > section > :last-child {
-  margin-bottom: 0;
-}
-
 /* Buttons: secondary by default; `.primary` for the one main action of a view. */
 button {
   font-family: inherit;
@@ -102,11 +92,6 @@ button:hover:not(:disabled) {
 button:disabled {
   opacity: var(--sh-disabled-opacity);
   cursor: default;
-}
-
-/* Gap between buttons placed side by side. */
-button + button {
-  margin-left: var(--sh-space-2);
 }
 
 /* Form controls */

@@ -198,7 +198,6 @@
     width: 28px;
     min-height: 28px;
     padding: 0;
-    margin: 0;
     border: 0;
     border-radius: var(--sh-radius-pill);
     background: transparent;

@@ -28,7 +28,6 @@
     width: var(--sh-control);
     height: var(--sh-control);
     min-height: 0;
-    margin: 0;
     padding: 0;
     background: transparent;
     border-color: transparent;

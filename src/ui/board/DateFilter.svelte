@@ -249,7 +249,6 @@
   }
   .seg button {
     flex: 1;
-    margin-left: 0;
   }
   .seg button + button {
     margin-left: -1px; /* style-ok: the joined halves share one border */
@@ -279,7 +278,6 @@
     gap: var(--sh-space-3);
     width: 100%;
     min-height: 32px;
-    margin-left: 0;
     border-color: transparent;
     background: transparent;
     text-align: left;
