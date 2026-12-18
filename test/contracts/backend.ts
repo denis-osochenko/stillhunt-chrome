@@ -954,6 +954,8 @@ export function runBackendContract(name: string, make: ContractFactory): void {
         const s = (await h.backend.load()).schema.settings;
         expect(s?.boardColumns).toBe("Applied, Saved");
         expect(s?.staleDays).toBe("30");
+        await h.backend.setSetting("boardColumns", '"offer", "Saved"');
+        expect(settingAt(await h.read(), "Board columns")).toBe("Offer, Saved");
         await expectRefused(
           h,
           () => h.backend.setSetting("boardColumns", "Nope"),

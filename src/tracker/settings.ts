@@ -13,12 +13,14 @@ export const SETTING_KEYS: Record<SettingKey, string> = {
   staleDays: "Stale after (days)",
 };
 
+export const DEFAULT_STALE_DAYS = 14;
+
 /** Rows written to a new tracker so the defaults are visible and editable (board HLD §9.1). */
 export const SEED_SETTINGS: Record<SettingKey, string> = {
   defaultStatus: "Saved",
   freshHours: "12",
   boardColumns: "Saved, Applied, In progress, Offer, Closed",
-  staleDays: "14",
+  staleDays: String(DEFAULT_STALE_DAYS),
 };
 
 export const DEFAULT_FRESH_HOURS = 12;
@@ -27,7 +29,6 @@ const MIN_FRESH_HOURS = 1;
 const MAX_FRESH_HOURS = 168; // 7 days
 
 /** board HLD §9.1: the stale threshold default and the settings view's choices. */
-export const DEFAULT_STALE_DAYS = 14;
 export const STALE_CHOICES = [7, 14, 21, 30, 60] as const;
 
 const MIN_STALE_DAYS = 1;
@@ -55,6 +56,55 @@ export function resolveStaleDays(
 }
 
 /**
+ * Splits a comma-separated list (board HLD §9.1). A part in double quotes is
+ * taken whole (`""` inside is a literal quote); other parts are trimmed;
+ * empty parts are dropped; an unclosed quote takes the rest of the text.
+ */
+export function parseList(raw: string): string[] {
+  const out: string[] = [];
+  let i = 0;
+  while (i <= raw.length) {
+    while (raw[i] === " " || raw[i] === "\t") i++;
+    let part: string;
+    if (raw[i] === '"') {
+      i++;
+      let text = "";
+      while (i < raw.length) {
+        if (raw[i] === '"') {
+          if (raw[i + 1] === '"') {
+            text += '"';
+            i += 2;
+            continue;
+          }
+          i++;
+          break;
+        }
+        text += raw[i++];
+      }
+      while (i < raw.length && raw[i] !== ",") i++; // text after the closing quote is ignored
+      part = text;
+    } else {
+      const end = raw.indexOf(",", i);
+      const stop = end === -1 ? raw.length : end;
+      part = raw.slice(i, stop).trim();
+      i = stop;
+    }
+    if (part !== "") out.push(part);
+    i++; // the comma
+  }
+  return out;
+}
+
+/** The inverse of `parseList`: joined by ", ", quoting a name with `,`, `"` or edge spaces (board HLD §9.1). */
+export function formatList(names: readonly string[]): string {
+  return names
+    .map((n) =>
+      /[,"]/.test(n) || n !== n.trim() ? `"${n.replace(/"/g, '""')}"` : n,
+    )
+    .join(", ");
+}
+
+/**
  * The board's column order as category names (PRD §9.1, board HLD §9.1): a
  * missing row counts as the seed list; "" or nothing matched gives the
  * Categories order; otherwise the listed categories come first and the
@@ -68,9 +118,7 @@ export function resolveBoardColumns(
   if (raw.trim() === "") return categories.map((c) => c.name);
   const listed: CategoryDef[] = [];
   const seen = new Set<string>();
-  for (const part of raw.split(",")) {
-    const name = part.trim();
-    if (name === "") continue;
+  for (const name of parseList(raw)) {
     const match = categories.find((c) => fold(c.name) === fold(name));
     if (match === undefined || seen.has(fold(match.name))) continue;
     seen.add(fold(match.name));

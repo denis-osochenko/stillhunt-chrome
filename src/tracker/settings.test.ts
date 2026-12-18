@@ -6,7 +6,9 @@ import {
   DEFAULT_FRESH_HOURS,
   DEFAULT_STALE_DAYS,
   isValidFreshHours,
+  formatList,
   isValidStaleDays,
+  parseList,
   resolveBoardColumns,
   resolveDefaultStatus,
   resolveFreshHours,
@@ -106,6 +108,14 @@ describe("resolveBoardColumns", () => {
       resolveBoardColumns({ categories: [...SEED_CATEGORIES], settings: {} }),
     ).toEqual(["Saved", "Applied", "In progress", "Offer", "Closed"]);
   });
+  it("lists a category with a comma first when quoted", () => {
+    expect(
+      resolveBoardColumns({
+        categories: [cat("Saved"), cat("Rejected, ghosted"), cat("Offer")],
+        settings: { boardColumns: '"Rejected, ghosted", Saved' },
+      }),
+    ).toEqual(["Rejected, ghosted", "Offer", "Saved"]);
+  });
   it("an empty value gives Categories order", () => {
     expect(
       resolveBoardColumns({
@@ -181,7 +191,40 @@ describe("resolveStaleDays", () => {
   });
 });
 
+describe("parseList / formatList", () => {
+  it("takes a quoted part whole", () => {
+    expect(parseList('Applied, "Rejected, ghosted", Offer')).toEqual([
+      "Applied",
+      "Rejected, ghosted",
+      "Offer",
+    ]);
+  });
+  it("trims parts and drops empty ones", () => {
+    expect(parseList("a,, b ")).toEqual(["a", "b"]);
+    expect(parseList("")).toEqual([]);
+  });
+  it('reads "" inside quotes as a literal quote', () => {
+    expect(parseList('"Say ""hi"""')).toEqual(['Say "hi"']);
+  });
+  it("an unclosed quote takes the rest of the text", () => {
+    expect(parseList('a, "b, c')).toEqual(["a", "b, c"]);
+  });
+  it("round-trips names with commas, quotes and edge spaces", () => {
+    const names = ["A", "B, c", 'Say "hi"', " lead", "trail "];
+    expect(formatList(names)).toBe(
+      'A, "B, c", "Say ""hi""", " lead", "trail "',
+    );
+    expect(parseList(formatList(names))).toEqual(names);
+  });
+});
+
 describe("setting constants", () => {
+  it("seed board columns are seed categories; seed stale days is the default", () => {
+    const names = SEED_CATEGORIES.map((c) => c.name);
+    for (const n of parseList(SEED_SETTINGS.boardColumns))
+      expect(names).toContain(n);
+    expect(SEED_SETTINGS.staleDays).toBe(String(DEFAULT_STALE_DAYS));
+  });
   it("keys are the Settings tab row names", () => {
     expect(SETTING_KEYS).toEqual({
       defaultStatus: "Default status",

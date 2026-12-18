@@ -3,8 +3,10 @@ import { fold } from "../tracker/keys";
 import { findLabel } from "../tracker/labels";
 import type { Cell } from "../tracker/parse";
 import {
+  formatList,
   isValidFreshHours,
   isValidStaleDays,
+  parseList,
   SEED_SETTINGS,
   type SettingKey,
 } from "../tracker/settings";
@@ -42,7 +44,7 @@ export function upsertSetting(
 /**
  * The trimmed value to store, or SchemaInvalid. A default status takes its
  * label's canonical spelling and board columns take their categories'
- * canonical spelling (joined by ", "); both allow "" (board HLD §9.1).
+ * canonical spelling (quoted list, board HLD §9.1); both allow "" (board HLD §9.1).
  */
 export function normalizeSetting(
   key: SettingKey,
@@ -60,15 +62,13 @@ export function normalizeSetting(
   if (key === "boardColumns") {
     if (v === "") return v;
     const out: string[] = [];
-    for (const part of v.split(",")) {
-      const name = part.trim();
-      if (name === "") continue;
+    for (const name of parseList(v)) {
       const match = schema.categories.find((c) => fold(c.name) === fold(name));
       if (match === undefined)
         throw new TrackerError("SchemaInvalid", `"${name}" is not a category.`);
       if (!out.includes(match.name)) out.push(match.name);
     }
-    return out.join(", ");
+    return formatList(out);
   }
   if (key === "staleDays") {
     if (!isValidStaleDays(v))

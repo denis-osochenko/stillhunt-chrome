@@ -7,7 +7,7 @@ import { SEED_LABELS } from "../tracker/labels";
 import { STANDARD_COLUMNS } from "../tracker/columns";
 import { settingsTable, statusesTable } from "../tracker/tabs";
 import { TrackerError, type TrackerErrorCode } from "../errors";
-import { seededSettings } from "./settings-ops";
+import { normalizeSetting, seededSettings } from "./settings-ops";
 import {
   addLabels,
   ensureFormatting,
@@ -573,6 +573,21 @@ describe("optional Title and setSetting (add-page HLD §6)", () => {
     expect(value(setSetting(doc, "boardColumns", ""), "Board columns")).toBe(
       "",
     );
+  });
+
+  it("boardColumns keeps a quoted category name with a comma", () => {
+    const schema = {
+      labels: [],
+      categories: [
+        { name: "Applied", color: null, meaning: "" },
+        { name: "Rejected, ghosted", color: null, meaning: "" },
+      ],
+    };
+    const raw = 'Applied, "Rejected, ghosted"';
+    expect(normalizeSetting("boardColumns", raw, schema)).toBe(raw);
+    expect(() =>
+      normalizeSetting("boardColumns", "Applied, Rejected, ghosted", schema),
+    ).toThrowError('"Rejected" is not a category.');
   });
 
   it("setSetting drops repeated names when storing boardColumns", () => {
