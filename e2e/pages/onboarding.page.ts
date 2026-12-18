@@ -20,6 +20,15 @@ export class OnboardingPage extends ExtensionPage {
     return this.page.getByText(/^Step \d of 3:/);
   }
 
+  /** Pixels between the bottom of the progress strip and the top of its caption. */
+  async captionGap(): Promise<number> {
+    const strip = await this.page.locator(".progress .segments").boundingBox();
+    const caption = await this.progressCaption.boundingBox();
+    if (!strip || !caption)
+      throw new Error("progress strip or caption not shown");
+    return caption.y - (strip.y + strip.height);
+  }
+
   /** The second sign-in promise. */
   get neverReadsPromise(): Locator {
     return this.page.getByText(

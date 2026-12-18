@@ -74,7 +74,11 @@ describe("radio option text", () => {
   it("comes from the shared stylesheet only, so no page has to repeat it", () => {
     const scoped = readdirSync("src/ui", { recursive: true, encoding: "utf8" })
       .filter((f) => f.endsWith(".svelte"))
-      .filter((f) => /<style[\s\S]*\n\s*\.option\s*{/.test(readFileSync(`src/ui/${f}`, "utf8")));
+      .filter((f) =>
+        /<style[\s\S]*\n\s*\.option\s*{/.test(
+          readFileSync(`src/ui/${f}`, "utf8"),
+        ),
+      );
     expect(scoped).toEqual([]);
   });
 });

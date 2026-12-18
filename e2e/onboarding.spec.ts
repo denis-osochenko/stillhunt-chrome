@@ -34,3 +34,11 @@ test("onboarding shows step 1 of 3 and the two promises", async ({
   );
   await expect(onboarding.neverReadsPromise).toBeVisible();
 });
+
+test("the progress caption sits clear of the strip above it", async ({
+  onboarding,
+}) => {
+  await onboarding.open();
+  await expect(onboarding.progressCaption).toBeVisible();
+  expect(await onboarding.captionGap()).toBeGreaterThanOrEqual(12);
+});
