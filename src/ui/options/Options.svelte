@@ -147,8 +147,10 @@
         class="open-sheet"
         href={sheetUrl(snapshot)}
         target="_blank"
-        rel="noreferrer">Open sheet</a
+        rel="noreferrer"
       >
+        Open sheet
+      </a>
     {/if}
   {/snippet}
 </BrandBar>
@@ -170,9 +172,9 @@
           <p>
             LinkedIn changed its page layout on {layoutChangedOn}. Dimming may
             not work until {PRODUCT_NAME} is updated.
-            <a href={about.issuesUrl} target="_blank" rel="noreferrer"
-              >Report a problem</a
-            >
+            <a href={about.issuesUrl} target="_blank" rel="noreferrer">
+              Report a problem
+            </a>
           </p>
         </Notice>
       </div>

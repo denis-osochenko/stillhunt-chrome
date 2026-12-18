@@ -14,11 +14,13 @@
   } = $props();
 </script>
 
-<span class="sh-pill" style={toneStyle(tone)}
-  >{label}{#if count !== undefined}<span class="sr-only">,&#32;</span><span
-      class="count">{count}</span
-    >{/if}</span
->
+<span class="sh-pill" style={toneStyle(tone)}>
+  {label}{#if count !== undefined}<span class="sr-only">,&#32;</span><span
+      class="count"
+    >
+      {count}
+    </span>{/if}
+</span>
 
 <style>
   .count {

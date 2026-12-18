@@ -93,9 +93,9 @@
           options={statusOptions}
           onchange={(v) => void save("defaultStatus", v)}
         />
-        <span id="default-status-hint" class="muted"
-          >Status of a job you add from the popup.</span
-        >
+        <span id="default-status-hint" class="muted">
+          Status of a job you add from the popup.
+        </span>
       </div>
       <div class="field">
         <label for="fresh-hours">Fresh posts</label>
@@ -110,9 +110,9 @@
             <option value={String(n)}>{hoursText(n)}</option>
           {/each}
         </select>
-        <span id="fresh-hours-hint" class="muted"
-          >Posts newer than this stand out on LinkedIn.</span
-        >
+        <span id="fresh-hours-hint" class="muted">
+          Posts newer than this stand out on LinkedIn.
+        </span>
       </div>
     </div>
   {:else}

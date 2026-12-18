@@ -7,11 +7,11 @@
 
 <h2 tabindex="-1" use:focusOnMount>{ctl.heading}</h2>
 <div class="actions">
-  <button class="primary" disabled={ctl.picking} onclick={ctl.chooseNew}
-    >Create a new tracker</button
-  >
-  <button disabled={ctl.picking} onclick={ctl.chooseExisting}
-    >Choose spreadsheet</button
-  >
+  <button class="primary" disabled={ctl.picking} onclick={ctl.chooseNew}>
+    Create a new tracker
+  </button>
+  <button disabled={ctl.picking} onclick={ctl.chooseExisting}>
+    Choose spreadsheet
+  </button>
   {#if ctl.canCancel}<button onclick={ctl.cancel}>Cancel</button>{/if}
 </div>

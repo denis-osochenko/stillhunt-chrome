@@ -145,9 +145,9 @@
       </svg>
       <div class="names">
         {#if snapshot.source}
-          {#if sheetUrl}<a href={sheetUrl} target="_blank" rel="noreferrer"
-              ><strong>{snapshot.source.name}</strong></a
-            >{:else}<strong>{snapshot.source.name}</strong>{/if}
+          {#if sheetUrl}<a href={sheetUrl} target="_blank" rel="noreferrer">
+              <strong>{snapshot.source.name}</strong>
+            </a>{:else}<strong>{snapshot.source.name}</strong>{/if}
         {/if}
         {#if snapshot.source && summary}
           <span class="muted">{summary}</span>
@@ -162,19 +162,21 @@
           <button
             class="quiet"
             disabled={busy}
-            onclick={() => (confirmingDiscard = true)}>Discard</button
+            onclick={() => (confirmingDiscard = true)}
           >
+            Discard
+          </button>
         {/if}
       </p>
       {#if confirmingDiscard}
         <p>Discard them? They are lost for good.</p>
         <div class="actions">
-          <button class="primary" disabled={busy} onclick={discard}
-            >Discard changes</button
-          >
-          <button disabled={busy} onclick={() => (confirmingDiscard = false)}
-            >Cancel</button
-          >
+          <button class="primary" disabled={busy} onclick={discard}>
+            Discard changes
+          </button>
+          <button disabled={busy} onclick={() => (confirmingDiscard = false)}>
+            Cancel
+          </button>
         </div>
       {/if}
     {/if}
@@ -190,18 +192,19 @@
 
     <div class="actions">
       {#if authExpired}
-        <button class="primary" disabled={busy} onclick={signIn}>Sign in</button
-        >
+        <button class="primary" disabled={busy} onclick={signIn}>
+          Sign in
+        </button>
       {:else}
         <button disabled={refreshing} onclick={refresh}>Refresh</button>
         {#if viewOnly}
-          <button disabled={reconnecting || busy} onclick={reconnect}
-            >Reconnect</button
-          >
+          <button disabled={reconnecting || busy} onclick={reconnect}>
+            Reconnect
+          </button>
         {/if}
-        <button disabled={busy || reconnecting} onclick={onSwitch}
-          >Switch tracker</button
-        >
+        <button disabled={busy || reconnecting} onclick={onSwitch}>
+          Switch tracker
+        </button>
       {/if}
     </div>
   </div>

@@ -93,11 +93,13 @@
           checked={selected === "single"}
           onchange={() => choose("single")}
         />
-        <span class="option"
-          ><span class="name">Replace: one status per job</span><span
-            class="muted">{EXAMPLES.single}</span
-          ></span
-        >
+        <span class="option">
+          <span class="name">Replace: one status per job</span><span
+            class="muted"
+          >
+            {EXAMPLES.single}
+          </span>
+        </span>
       </label>
       <label class="choice" class:selected={selected === "history"}>
         <input
@@ -107,10 +109,13 @@
           checked={selected === "history"}
           onchange={() => choose("history")}
         />
-        <span class="option"
-          ><span class="name">Keep history: every status, newest last</span
-          ><span class="muted">{EXAMPLES.history}</span></span
-        >
+        <span class="option">
+          <span class="name">Keep history: every status, newest last</span><span
+            class="muted"
+          >
+            {EXAMPLES.history}
+          </span>
+        </span>
       </label>
     </fieldset>
   {:else if mode !== null}
@@ -123,9 +128,9 @@
   <p role="alert">{warning}</p>
   {#if confirming && writable}
     <div class="actions">
-      <button class="primary" onclick={confirm}
-        >Switch to one status per job</button
-      >
+      <button class="primary" onclick={confirm}>
+        Switch to one status per job
+      </button>
       <button onclick={cancel}>Cancel</button>
     </div>
   {/if}

@@ -23,11 +23,11 @@
         value="single"
         bind:group={ctl.form.statusMode}
       />
-      <span class="option"
-        ><span>One status per job</span><span class="muted"
-          >{STATUS_EXAMPLES.single}</span
-        ></span
-      >
+      <span class="option">
+        <span>One status per job</span><span class="muted">
+          {STATUS_EXAMPLES.single}
+        </span>
+      </span>
     </label>
     <label>
       <input
@@ -36,11 +36,11 @@
         value="history"
         bind:group={ctl.form.statusMode}
       />
-      <span class="option"
-        ><span>Status history (several labels)</span><span class="muted"
-          >{STATUS_EXAMPLES.history}</span
-        ></span
-      >
+      <span class="option">
+        <span>Status history (several labels)</span><span class="muted">
+          {STATUS_EXAMPLES.history}
+        </span>
+      </span>
     </label>
   </fieldset>
   <div class="form-grid" role="group" aria-labelledby="tracker-file">
@@ -53,23 +53,25 @@
       bind:value={ctl.form.name}
     />
     <span class="form-label">Location</span>
-    <span
-      >{ctl.form.folder
-        ? `Folder “${ctl.form.folder.name}”`
-        : "My Drive (root)"}</span
-    >
+    <span>
+      {ctl.form.folder ? `Folder “${ctl.form.folder.name}”` : "My Drive (root)"}
+    </span>
     <button
       type="button"
       disabled={ctl.pickingFolder}
-      onclick={ctl.changeFolder}>Change</button
+      onclick={ctl.changeFolder}
     >
+      Change
+    </button>
   </div>
   <div class="actions">
     <button
       type="submit"
       class="primary"
-      disabled={ctl.pickingFolder || !ctl.nameOk}>Create tracker</button
+      disabled={ctl.pickingFolder || !ctl.nameOk}
     >
+      Create tracker
+    </button>
     <button type="button" onclick={ctl.back}>Back</button>
   </div>
 </form>

@@ -116,8 +116,10 @@
           <button
             type="button"
             class="link"
-            onclick={() => void ctl.openSheet()}>Open sheet</button
+            onclick={() => void ctl.openSheet()}
           >
+            Open sheet
+          </button>
         </div>
       </Notice>
     {/if}
@@ -171,19 +173,19 @@
   {#if ctl.status.kind === "failed"}
     <div class="fail">
       <p>{ctl.status.text}</p>
-      <button type="button" class="link" onclick={() => void ctl.submit()}
-        >Try again</button
-      >
+      <button type="button" class="link" onclick={() => void ctl.submit()}>
+        Try again
+      </button>
     </div>
   {/if}
 
   <footer class="pp-footer">
-    <button type="button" disabled={adding} onclick={() => ctl.clear()}
-      >Clear</button
-    >
-    <button type="submit" class="primary" disabled={!ctl.canSubmit}
-      >{adding ? "Adding…" : "Add to tracker"}</button
-    >
+    <button type="button" disabled={adding} onclick={() => ctl.clear()}>
+      Clear
+    </button>
+    <button type="submit" class="primary" disabled={!ctl.canSubmit}>
+      {adding ? "Adding…" : "Add to tracker"}
+    </button>
   </footer>
 </form>
 
