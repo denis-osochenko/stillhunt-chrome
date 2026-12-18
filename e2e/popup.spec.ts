@@ -164,17 +164,3 @@ test("an unreachable tracker queues the row instead of adding it", async ({
     )
     .toBe(1);
 });
-
-test("the Settings button opens the options page", async ({
-  context,
-  popup,
-}) => {
-  await popup.open();
-  const opened = context.waitForEvent("page", {
-    predicate: (p) => p.url().includes("options.html"),
-  });
-  await popup.settingsButton.click();
-  const page = await opened;
-  await page.waitForLoadState();
-  expect(page.url()).toMatch(/options\.html/);
-});

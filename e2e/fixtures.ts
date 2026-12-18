@@ -8,6 +8,8 @@ import {
   type Worker,
 } from "@playwright/test";
 import { ExtensionWorker } from "./pages/extension-worker";
+import { AppTabs } from "./pages/app-tabs";
+import { BoardPage } from "./pages/board.page";
 import { LinkedInJobsPage, SEARCH_URL } from "./pages/linkedin-jobs.page";
 import { OnboardingPage } from "./pages/onboarding.page";
 import { OptionsPage } from "./pages/options.page";
@@ -30,6 +32,10 @@ interface Fixtures {
   linkedin: LinkedInJobsPage;
   /** The onboarding view, on a fresh page (not opened yet). */
   onboarding: OnboardingPage;
+  /** The extension's app tabs: count, close, await a new one. */
+  appTabs: AppTabs;
+  /** The board view, on a fresh page (not opened yet). */
+  board: BoardPage;
   /** The options page, on a fresh page (not opened yet). */
   options: OptionsPage;
   /** The toolbar popup, on a fresh page (not opened yet). */
@@ -88,6 +94,12 @@ export const test = base.extend<Fixtures>({
   },
   onboarding: async ({ context, extensionId }, use) => {
     await use(new OnboardingPage(await context.newPage(), extensionId));
+  },
+  appTabs: async ({ context, extensionId }, use) => {
+    await use(new AppTabs(context, extensionId));
+  },
+  board: async ({ context, extensionId }, use) => {
+    await use(new BoardPage(await context.newPage(), extensionId));
   },
   options: async ({ context, extensionId }, use) => {
     await use(new OptionsPage(await context.newPage(), extensionId));
