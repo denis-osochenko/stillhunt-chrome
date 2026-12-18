@@ -6,6 +6,7 @@ import {
   parseStatuses,
   settingsTable,
   statusesTable,
+  type ParsedSettings,
 } from "./tabs";
 import type { CategoryDef } from "./types";
 
@@ -145,6 +146,24 @@ describe("tabs", () => {
       ["Key", "Value"],
       ["Status mode", "Single"],
       ["Formatting version", "v"],
+    ]);
+  });
+  it("settings round trip with the board rows", () => {
+    const s: ParsedSettings = {
+      statusMode: "single",
+      defaultStatus: "Saved",
+      freshHours: "12",
+      boardColumns: "Saved, Applied, In progress, Offer, Closed",
+      staleDays: "14",
+    };
+    expect(parseSettings(settingsTable(s))).toStrictEqual(s);
+    expect(settingsTable(s).map((r) => r[0])).toEqual([
+      "Key",
+      "Status mode",
+      "Default status",
+      "Fresh posts window (hours)",
+      "Board columns",
+      "Stale after (days)",
     ]);
   });
 });

@@ -345,19 +345,22 @@ export function setStatusMode(
   return next;
 }
 
-/** add-page HLD §6: one validated Settings row (value trimmed). */
+/** add-page HLD §6, board HLD §9.1: one validated Settings row (value trimmed). */
 export function setSetting(
   doc: TrackerDocument,
   key: SettingKey,
   value: string,
 ): TrackerDocument {
-  const labels =
-    key === "defaultStatus" ? parseDocument(doc).schema.labels : [];
+  // Only the keys that match against sheet content need the parsed schema.
+  const schema =
+    key === "defaultStatus" || key === "boardColumns"
+      ? parseDocument(doc).schema
+      : { labels: [], categories: [] };
   const next = structuredClone(doc);
   next.tables.settings = upsertSetting(
     next.tables.settings,
     SETTING_KEYS[key],
-    normalizeSetting(key, value, labels),
+    normalizeSetting(key, value, schema),
   );
   return next;
 }

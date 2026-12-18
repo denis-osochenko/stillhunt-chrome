@@ -41,6 +41,8 @@ export function parseSettings(table: Cell[][]): ParsedSettings {
   let formattingVersion: string | undefined;
   let defaultStatus: string | undefined;
   let freshHours: string | undefined;
+  let boardColumns: string | undefined;
+  let staleDays: string | undefined;
   for (const row of table) {
     const key = fold(str(row[0]));
     const val = str(row[1]);
@@ -53,12 +55,16 @@ export function parseSettings(table: Cell[][]): ParsedSettings {
     // (add-page HLD §6).
     else if (key === fold(SETTING_KEYS.defaultStatus)) defaultStatus = val;
     else if (key === fold(SETTING_KEYS.freshHours)) freshHours = val;
+    else if (key === fold(SETTING_KEYS.boardColumns)) boardColumns = val;
+    else if (key === fold(SETTING_KEYS.staleDays)) staleDays = val;
   }
   const out: ParsedSettings = { statusMode };
   if (formattingVersion !== undefined)
     out.formattingVersion = formattingVersion;
   if (defaultStatus !== undefined) out.defaultStatus = defaultStatus;
   if (freshHours !== undefined) out.freshHours = freshHours;
+  if (boardColumns !== undefined) out.boardColumns = boardColumns;
+  if (staleDays !== undefined) out.staleDays = staleDays;
   return out;
 }
 
@@ -71,6 +77,9 @@ export function settingsTable(s: ParsedSettings): string[][] {
     t.push([SETTING_KEYS.defaultStatus, s.defaultStatus]);
   if (s.freshHours !== undefined)
     t.push([SETTING_KEYS.freshHours, s.freshHours]);
+  if (s.boardColumns !== undefined)
+    t.push([SETTING_KEYS.boardColumns, s.boardColumns]);
+  if (s.staleDays !== undefined) t.push([SETTING_KEYS.staleDays, s.staleDays]);
   if (s.formattingVersion !== undefined)
     t.push(["Formatting version", s.formattingVersion]);
   return t;

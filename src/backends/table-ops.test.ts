@@ -7,6 +7,7 @@ import { SEED_LABELS } from "../tracker/labels";
 import { STANDARD_COLUMNS } from "../tracker/columns";
 import { settingsTable, statusesTable } from "../tracker/tabs";
 import { TrackerError, type TrackerErrorCode } from "../errors";
+import { seededSettings } from "./settings-ops";
 import {
   addLabels,
   ensureFormatting,
@@ -108,6 +109,8 @@ describe("table ops do not mutate their input", () => {
     ["ensureFormatting", (d) => ensureFormatting(d)],
     ["setStatusMode", (d) => setStatusMode(d, "history")],
     ["setSetting", (d) => setSetting(d, "freshHours", "24")],
+    ["setSetting boardColumns", (d) => setSetting(d, "boardColumns", "Offer")],
+    ["setSetting staleDays", (d) => setSetting(d, "staleDays", "21")],
     [
       "addLabels",
       (d) => addLabels(d, [{ label: "Custom", category: "Offer" }]),
@@ -584,6 +587,64 @@ describe("optional Title and setSetting (add-page HLD §6)", () => {
     const replaced = setSetting(added, "freshHours", "48");
     expect(value(replaced, "Fresh posts window (hours)")).toBe("48");
     expect(value(replaced, "Status mode")).toBe("History");
+  });
+
+  it("seededSettings holds the board rows in order", () => {
+    expect(seededSettings()).toEqual([
+      ["Key", "Value"],
+      ["Status mode", "Single"],
+      ["Default status", "Saved"],
+      ["Fresh posts window (hours)", "12"],
+      ["Board columns", "Saved, Applied, In progress, Offer, Closed"],
+      ["Stale after (days)", "14"],
+    ]);
+  });
+
+  it("setSetting stores boardColumns in canonical spelling joined by ', '", () => {
+    const doc = setSetting(seeded(), "boardColumns", "offer ,saved");
+    expect(value(doc, "Board columns")).toBe("Offer, Saved");
+    expect(value(setSetting(doc, "boardColumns", ""), "Board columns")).toBe(
+      "",
+    );
+  });
+
+  it("setSetting drops repeated names when storing boardColumns", () => {
+    const doc = setSetting(seeded(), "boardColumns", "Offer, offer, Saved");
+    expect(value(doc, "Board columns")).toBe("Offer, Saved");
+  });
+
+  it("setSetting stores a valid staleDays", () => {
+    const doc = setSetting(seeded(), "staleDays", "40");
+    expect(value(doc, "Stale after (days)")).toBe("40");
+  });
+
+  it.each([
+    ["boardColumns", "Nope"],
+    ["boardColumns", "Offer, Nope"],
+    ["staleDays", "400"],
+    ["staleDays", "0"],
+    ["staleDays", "1.5"],
+  ] as const)("refuses board setting %s=%s with SchemaInvalid", (k, v) => {
+    expect(() => setSetting(seeded(), k, v)).toThrowError(
+      expect.objectContaining({ code: "SchemaInvalid" }),
+    );
+  });
+
+  it("boardColumns refuses a name that is not a category, quoting it", () => {
+    expect(() => setSetting(seeded(), "boardColumns", "Nope")).toThrowError(
+      expect.objectContaining({
+        message: '"Nope" is not a category.',
+      }),
+    );
+  });
+
+  it("staleDays refuses anything but 1..365 whole days", () => {
+    expect(() => setSetting(seeded(), "staleDays", "400")).toThrowError(
+      expect.objectContaining({
+        message:
+          "The stale threshold must be a whole number of days from 1 to 365.",
+      }),
+    );
   });
 
   it("setSetting on a blank Settings tab seeds first", () => {

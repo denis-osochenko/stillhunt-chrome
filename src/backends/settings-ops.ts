@@ -4,11 +4,12 @@ import { findLabel } from "../tracker/labels";
 import type { Cell } from "../tracker/parse";
 import {
   isValidFreshHours,
+  isValidStaleDays,
   SEED_SETTINGS,
   type SettingKey,
 } from "../tracker/settings";
 import { settingsTable } from "../tracker/tabs";
-import type { LabelDef } from "../tracker/types";
+import type { TrackerSchema } from "../tracker/types";
 import { TrackerError } from "../errors";
 
 export const isBlankTable = (t: Cell[][]): boolean =>
@@ -38,19 +39,44 @@ export function upsertSetting(
   return out;
 }
 
-/** The trimmed value to store, or SchemaInvalid. A default status takes its label's canonical spelling; "" is allowed. */
+/**
+ * The trimmed value to store, or SchemaInvalid. A default status takes its
+ * label's canonical spelling and board columns take their categories'
+ * canonical spelling (joined by ", "); both allow "" (board HLD §9.1).
+ */
 export function normalizeSetting(
   key: SettingKey,
   value: string,
-  labels: LabelDef[],
+  schema: Pick<TrackerSchema, "labels" | "categories">,
 ): string {
   const v = value.trim();
   if (key === "defaultStatus") {
     if (v === "") return v;
-    const match = findLabel(v, labels);
+    const match = findLabel(v, schema.labels);
     if (match === undefined)
       throw new TrackerError("SchemaInvalid", `"${v}" is not a known status.`);
     return match.label;
+  }
+  if (key === "boardColumns") {
+    if (v === "") return v;
+    const out: string[] = [];
+    for (const part of v.split(",")) {
+      const name = part.trim();
+      if (name === "") continue;
+      const match = schema.categories.find((c) => fold(c.name) === fold(name));
+      if (match === undefined)
+        throw new TrackerError("SchemaInvalid", `"${name}" is not a category.`);
+      if (!out.includes(match.name)) out.push(match.name);
+    }
+    return out.join(", ");
+  }
+  if (key === "staleDays") {
+    if (!isValidStaleDays(v))
+      throw new TrackerError(
+        "SchemaInvalid",
+        "The stale threshold must be a whole number of days from 1 to 365.",
+      );
+    return v;
   }
   if (!isValidFreshHours(v))
     throw new TrackerError(
