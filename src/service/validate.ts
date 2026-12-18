@@ -1,20 +1,21 @@
 /** Runtime checks for RPC params: nothing malformed reaches the write queue or the backend. */
 import { MAX_NAME_LENGTH } from "../config";
 import { TrackerError } from "../errors";
-import { STANDARD_COLUMNS } from "../tracker/columns";
 import type { NewRow } from "../tracker/rows";
 import { SETTING_KEYS, type SettingKey } from "../tracker/settings";
 import type {
   CellValues,
   LabelDef,
   RowRef,
-  StandardColumn,
   StatusMode,
+  UndoRecord,
 } from "../tracker/types";
 import { PAGE_HEALTH_STATES, type PageHealth } from "../sites/types";
 import type { RpcMap } from "./rpc";
 
 const ID = /^[\w-]{10,200}$/;
+const QUEUE_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function bad(what: string): never {
@@ -41,6 +42,12 @@ function optStr(
 
 function id(v: unknown, what: string): string {
   if (typeof v !== "string" || !ID.test(v)) bad(what);
+  return v;
+}
+
+/** The queue's entry id: a `crypto.randomUUID()` (board HLD §11). */
+function queueId(v: unknown, what: string): string {
+  if (typeof v !== "string" || !QUEUE_ID.test(v)) bad(what);
   return v;
 }
 
@@ -80,14 +87,28 @@ function ref(v: unknown): RowRef {
   return { key: str(o["key"], "ref", 500, 1), rowNumber };
 }
 
+/** Header-keyed cells (board HLD §8.3). A null-prototype object keeps `__proto__` an ordinary key. */
 function cells(v: unknown, what: string): CellValues {
-  const o = obj(v, what);
-  const out: CellValues = {};
-  for (const [k, val] of Object.entries(o)) {
-    if (!STANDARD_COLUMNS.includes(k as StandardColumn)) bad(what);
-    out[k as StandardColumn] = str(val, what, 5000);
+  const entries = Object.entries(obj(v, what));
+  if (entries.length > 20) bad(what);
+  const out: CellValues = Object.create(null) as CellValues;
+  for (const [k, val] of entries) {
+    if (k.length < 1 || k.length > 200) bad(what);
+    out[k] = str(val, what, 5000);
   }
   return out;
+}
+
+function undoRecord(v: unknown): UndoRecord {
+  const o = obj(v, "undo");
+  if (o["kind"] === "restore")
+    return {
+      kind: "restore",
+      previousCell: str(o["previousCell"], "undo", 5000),
+    };
+  if (o["kind"] === "removeLast")
+    return { kind: "removeLast", label: str(o["label"], "undo", 100) };
+  return bad("undo");
 }
 
 function discriminator(o: Record<string, unknown>): "google-sheets" {
@@ -155,6 +176,25 @@ export const VALIDATORS: Validators = {
       expected: cells(o["expected"], "expected"),
     };
   },
+  "tracker.undoStatus": (p) => {
+    const o = obj(p, "params");
+    const updatedOn =
+      o["updatedOn"] === "" ? "" : date(o["updatedOn"], "updatedOn");
+    return {
+      ref: ref(o["ref"]),
+      undo: undoRecord(o["undo"]),
+      updatedOn,
+      expected: strings(o["expected"], "expected"),
+    };
+  },
+  "tracker.cancelPending": (p) => ({
+    id: queueId(obj(p, "params")["id"], "id"),
+  }),
+  "tracker.ackFailed": (p) => {
+    const ids = obj(p, "params")["ids"];
+    if (!Array.isArray(ids) || ids.length > 10) bad("ids");
+    return { ids: ids.map((x) => queueId(x, "ids")) };
+  },
   "tracker.setStatusMode": (p) => ({
     mode: statusMode(obj(p, "params")["mode"]),
   }),
@@ -189,7 +229,8 @@ export const VALIDATORS: Validators = {
     const key = o["key"];
     if (typeof key !== "string" || !Object.hasOwn(SETTING_KEYS, key))
       bad("key");
-    return { key: key as SettingKey, value: str(o["value"], "value", 100) };
+    const max = key === "boardColumns" ? 1000 : 100;
+    return { key: key as SettingKey, value: str(o["value"], "value", max) };
   },
   "tracker.reconnect": none,
   "tracker.inspect": (p) => ({

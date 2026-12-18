@@ -40,6 +40,9 @@ describe("VALIDATORS", () => {
         "tracker.disconnect",
         "tracker.setSetting",
         "tracker.reconnect",
+        "tracker.undoStatus",
+        "tracker.cancelPending",
+        "tracker.ackFailed",
       ].sort(),
     );
   });
@@ -111,8 +114,124 @@ describe("VALIDATORS", () => {
   it("tracker.updateCells", () => {
     const ok = { ref: REF, changes: { Notes: "hi" }, expected: { Notes: "" } };
     expect(VALIDATORS["tracker.updateCells"](ok)).toEqual(ok);
-    rejects("tracker.updateCells", { ...ok, changes: { Evil: "x" } });
     rejects("tracker.updateCells", { ...ok, expected: { Notes: 1 } });
+  });
+
+  it("tracker.updateCells is header-keyed: user headers, limits, no prototype keys", () => {
+    const ok = {
+      ref: REF,
+      changes: { "My col": "x" },
+      expected: { "My col": "" },
+    };
+    expect(VALIDATORS["tracker.updateCells"](ok)).toEqual(ok);
+    rejects("tracker.updateCells", { ...ok, changes: { "": "x" } });
+    rejects("tracker.updateCells", {
+      ...ok,
+      changes: { ["k".repeat(201)]: "x" },
+    });
+    rejects("tracker.updateCells", { ...ok, changes: { a: "x".repeat(5001) } });
+    const many = Object.fromEntries(
+      Array.from({ length: 21 }, (_, i) => [`h${i}`, "v"]),
+    );
+    rejects("tracker.updateCells", { ...ok, changes: many });
+    const twenty = Object.fromEntries(
+      Array.from({ length: 20 }, (_, i) => [`h${i}`, "v"]),
+    );
+    expect(
+      VALIDATORS["tracker.updateCells"]({ ...ok, changes: twenty }).changes,
+    ).toEqual(twenty);
+    const proto = JSON.parse('{"__proto__": "x", "a": "b"}') as unknown;
+    const out = VALIDATORS["tracker.updateCells"]({
+      ...ok,
+      changes: proto,
+    }).changes;
+    expect(Object.getPrototypeOf(out)).toBeNull();
+    expect(Object.keys(out).sort()).toEqual(["__proto__", "a"]);
+    expect(({} as Record<string, unknown>)["a"]).toBeUndefined();
+  });
+
+  it("tracker.undoStatus", () => {
+    const restore = { kind: "restore", previousCell: "Saved" };
+    const ok = {
+      ref: REF,
+      undo: restore,
+      updatedOn: "2026-12-18",
+      expected: ["Applied"],
+    };
+    expect(VALIDATORS["tracker.undoStatus"](ok)).toEqual(ok);
+    expect(VALIDATORS["tracker.undoStatus"]({ ...ok, updatedOn: "" })).toEqual({
+      ...ok,
+      updatedOn: "",
+    });
+    const removeLast = { kind: "removeLast", label: "Applied" };
+    expect(
+      VALIDATORS["tracker.undoStatus"]({ ...ok, undo: removeLast }).undo,
+    ).toEqual(removeLast);
+    rejects("tracker.undoStatus", { ...ok, updatedOn: "18/12/2026" });
+    rejects("tracker.undoStatus", { ...ok, updatedOn: undefined });
+    rejects("tracker.undoStatus", { ...ok, undo: { kind: "other" } });
+    rejects("tracker.undoStatus", { ...ok, undo: null });
+    rejects("tracker.undoStatus", {
+      ...ok,
+      undo: { kind: "restore", previousCell: "x".repeat(5001) },
+    });
+    rejects("tracker.undoStatus", {
+      ...ok,
+      undo: { kind: "restore", label: "x" },
+    });
+    rejects("tracker.undoStatus", {
+      ...ok,
+      undo: { kind: "removeLast", label: "x".repeat(101) },
+    });
+    rejects("tracker.undoStatus", {
+      ...ok,
+      undo: { kind: "removeLast", previousCell: "x" },
+    });
+    rejects("tracker.undoStatus", { ...ok, expected: "Applied" });
+    rejects("tracker.undoStatus", { ...ok, ref: { key: "k", rowNumber: 0 } });
+  });
+
+  it("tracker.cancelPending takes a queue entry id", () => {
+    const id = "123e4567-e89b-42d3-a456-426614174000";
+    expect(VALIDATORS["tracker.cancelPending"]({ id })).toEqual({ id });
+    rejects("tracker.cancelPending", { id: "short" });
+    rejects("tracker.cancelPending", { id: `${id}x` });
+    rejects("tracker.cancelPending", { id: "../../etc/passwd/../../xx" });
+    rejects("tracker.cancelPending", { id: 5 });
+    rejects("tracker.cancelPending", null);
+  });
+
+  it("tracker.ackFailed takes up to 10 ids", () => {
+    const id = "123e4567-e89b-42d3-a456-426614174000";
+    expect(VALIDATORS["tracker.ackFailed"]({ ids: [id] })).toEqual({
+      ids: [id],
+    });
+    expect(
+      VALIDATORS["tracker.ackFailed"]({ ids: Array(10).fill(id) }).ids,
+    ).toHaveLength(10);
+    rejects("tracker.ackFailed", { ids: Array(11).fill(id) });
+    rejects("tracker.ackFailed", { ids: ["nope"] });
+    rejects("tracker.ackFailed", { ids: id });
+    rejects("tracker.ackFailed", null);
+  });
+
+  it("tracker.setSetting limits: 1000 for boardColumns, 100 otherwise", () => {
+    const set = VALIDATORS["tracker.setSetting"];
+    expect(set({ key: "boardColumns", value: "x".repeat(1000) }).key).toBe(
+      "boardColumns",
+    );
+    rejects("tracker.setSetting", {
+      key: "boardColumns",
+      value: "x".repeat(1001),
+    });
+    expect(set({ key: "staleDays", value: "x".repeat(100) }).key).toBe(
+      "staleDays",
+    );
+    rejects("tracker.setSetting", { key: "staleDays", value: "x".repeat(101) });
+    rejects("tracker.setSetting", {
+      key: "freshHours",
+      value: "x".repeat(101),
+    });
   });
 
   it("tracker.setStatusMode", () => {
