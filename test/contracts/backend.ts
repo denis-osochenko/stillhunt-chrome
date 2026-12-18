@@ -741,6 +741,18 @@ export function runBackendContract(name: string, make: ContractFactory): void {
         expect(cellAt(t, 3, "Referral")).toBe("Bob");
       });
 
+      it("a row with a blank Company takes an edit to another cell", async () => {
+        const seed = baseTables();
+        seed.main.push(["", "Tester", "Saved", "", "2026-03-02", "", ""]);
+        const h = await setup(seed);
+        await h.backend.updateCells(
+          ref("", "Tester", 5),
+          { Notes: "x" },
+          { Notes: "" },
+        );
+        expect(cellAt(await h.read(), 5, "Notes")).toBe("x");
+      });
+
       it("refuses a change to Added on, and an Updated on that is not a date", async () => {
         const h = await setup();
         await expectRefused(

@@ -110,7 +110,7 @@ export class MemoryBackend implements TrackerBackend {
       changes,
       expected,
     );
-    if (!("Updated on" in changes)) {
+    if (!rowOps.resortsRows(changes)) {
       this.doc = doc;
       return next;
     }

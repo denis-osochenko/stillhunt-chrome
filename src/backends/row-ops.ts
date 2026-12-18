@@ -5,9 +5,9 @@
 import { TrackerError } from "../errors";
 import { columnNames } from "../tracker/column-names";
 import { toLocalDate } from "../tracker/dates";
-import { fold, rowKey } from "../tracker/keys";
+import { rowKey } from "../tracker/keys";
 import type { Cell } from "../tracker/parse";
-import { dropLastLabel } from "../tracker/status";
+import { dropLastLabel, sameChain } from "../tracker/status";
 import type { LocalDate, RowRef, UndoRecord } from "../tracker/types";
 import {
   applyEdits,
@@ -24,7 +24,11 @@ const isDateName = (name: string): boolean =>
   (DATE_COLUMNS as readonly string[]).includes(name);
 const READ_ONLY = ["Status", "Added on"];
 /** The one date column a person may set by hand (the panel's date picker); always a calendar date. */
-const UPDATED_ON = "Updated on";
+export const UPDATED_ON = "Updated on";
+
+/** Whether a change set writes Updated on, the only edit that moves a row in the sort order. */
+export const resortsRows = (changes: Record<string, string>): boolean =>
+  UPDATED_ON in changes;
 
 export function updateCells(
   doc: TrackerDocument,
@@ -85,7 +89,7 @@ export function updateCells(
       ? text(changes[name])
       : text(cells[names.get(name) as number]);
   const company = after("Company");
-  if (company === "")
+  if ("Company" in changes && company === "")
     throw new TrackerError("SchemaInvalid", "Company cannot be empty.");
   const key = rowKey(company, after("Title"));
   if (rows.some((r) => r !== row && r.ref.key === key))
@@ -121,10 +125,7 @@ export function undoStatus(
   const row = resolveRef(rows, ref);
   const rowIndex = row.ref.rowNumber - 1;
   const rawCell = String(doc.tables.main[rowIndex]?.[statusCol] ?? "");
-  const same =
-    expected.length === row.status.length &&
-    expected.every((e, i) => fold(e) === fold(row.status[i] ?? ""));
-  if (!same)
+  if (!sameChain(expected, row.status))
     throw new TrackerError(
       "Conflict",
       "The status changed since it was read.",
@@ -139,7 +140,7 @@ export function undoStatus(
       isDate: false,
     },
   ];
-  const updatedCol = schema.columns["Updated on"];
+  const updatedCol = schema.columns[UPDATED_ON];
   if (updatedCol !== undefined)
     edits.push({
       rowIndex,

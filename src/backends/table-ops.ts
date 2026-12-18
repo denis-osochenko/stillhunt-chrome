@@ -11,7 +11,7 @@ import {
   type RuleSpec,
 } from "../tracker/colors";
 import { mapHeader, STANDARD_COLUMNS } from "../tracker/columns";
-import { fold, rowKey } from "../tracker/keys";
+import { rowKey } from "../tracker/keys";
 import { SEED_LABELS, findLabel, validateLabel } from "../tracker/labels";
 import {
   parseTracker,
@@ -22,7 +22,7 @@ import {
 import { resolveRow, rowToCells, type NewRow } from "../tracker/rows";
 import { SETTING_KEYS, type SettingKey } from "../tracker/settings";
 import { sortOrder } from "../tracker/sort";
-import { setStatusTransition } from "../tracker/status";
+import { sameChain, setStatusTransition } from "../tracker/status";
 import { statusesTable } from "../tracker/tabs";
 import type {
   LabelDef,
@@ -153,10 +153,7 @@ export function setStatus(
   const row = resolveRef(rows, ref);
   const rawCell = doc.tables.main[row.ref.rowNumber - 1]?.[statusCol];
   const cell = text(rawCell);
-  const same =
-    expected.length === row.status.length &&
-    expected.every((e, i) => fold(e) === fold(row.status[i] ?? ""));
-  if (!same)
+  if (!sameChain(expected, row.status))
     throw new TrackerError(
       "Conflict",
       "The status changed since it was read.",

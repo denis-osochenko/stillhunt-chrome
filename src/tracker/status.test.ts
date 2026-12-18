@@ -6,6 +6,7 @@ import {
   dropLastLabel,
   formatChain,
   parseStatus,
+  sameChain,
   setStatusTransition,
   splitStatus,
 } from "./status";
@@ -182,5 +183,17 @@ describe("dropLastLabel", () => {
   it("returns empty for a single label or blank cell", () => {
     expect(dropLastLabel("Applied")).toBe("");
     expect(dropLastLabel("")).toBe("");
+  });
+});
+
+describe("sameChain", () => {
+  it("folds case and trims", () => {
+    expect(
+      sameChain(["Applied", " HR screening "], ["applied", "hr screening"]),
+    ).toBe(true);
+  });
+  it("differs on length or element", () => {
+    expect(sameChain(["Applied"], ["Applied", "Offer"])).toBe(false);
+    expect(sameChain(["Applied"], ["Offer"])).toBe(false);
   });
 });

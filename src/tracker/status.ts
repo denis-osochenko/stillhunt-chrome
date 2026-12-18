@@ -63,6 +63,13 @@ export function formatChain(
   return chain.join(sep);
 }
 
+/** Whether two status chains hold the same labels in order, ignoring case and surrounding space. */
+export function sameChain(a: readonly string[], b: readonly string[]): boolean {
+  return (
+    a.length === b.length && a.every((x, i) => fold(x) === fold(b[i] ?? ""))
+  );
+}
+
 export function currentLabel(chain: string[]): string | undefined {
   return chain[chain.length - 1];
 }

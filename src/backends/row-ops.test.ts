@@ -155,6 +155,31 @@ describe("updateCells", () => {
     expect(e.message).toBe("Company cannot be empty.");
   });
 
+  it("edits Notes of a row whose Company is blank", () => {
+    const doc = makeDoc();
+    doc.tables.main.push([
+      "",
+      "Engineer",
+      "Saved",
+      "",
+      "2026-03-03",
+      "",
+      "",
+      "",
+    ]);
+    const blank = { key: rowKey("", "Engineer"), rowNumber: 4 };
+    const r = updateCells(doc, blank, { Notes: "x" }, { Notes: "" });
+    expect(r.edits).toEqual([
+      { rowIndex: 3, columnIndex: 5, value: "x", isDate: false },
+    ]);
+    expect(r.doc.tables.main[3]?.[5]).toBe("x");
+  });
+
+  it("still refuses setting Company to blank", () => {
+    const e = err(() => updateCells(makeDoc(), ACME, { Company: "" }, {}));
+    expect(e.message).toBe("Company cannot be empty.");
+  });
+
   it("refuses a duplicate key", () => {
     const e = err(() =>
       updateCells(makeDoc(), ACME, { Company: "Globex", Title: "Dev" }, {}),

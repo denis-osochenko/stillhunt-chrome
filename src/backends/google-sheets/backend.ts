@@ -243,7 +243,7 @@ export class SheetsBackend implements TrackerBackend {
     } = rowOps.updateCells(state.doc, ref, changes, expected);
     const first = edits[0];
     if (first === undefined) return ref;
-    const order = "Updated on" in changes ? orderOf(after) : null;
+    const order = rowOps.resortsRows(changes) ? orderOf(after) : null;
     await this.session.batchUpdate([
       ...updateRowCellsRequests(
         state.main.sheetId,
