@@ -52,6 +52,8 @@ interface LastMove {
   updatedOn: LocalDate | "";
 }
 
+type Moved = { newCell: string; undo: UndoRecord };
+
 function conflictText(company: string): string {
   return `${company} changed in the sheet. Showing its current status.`;
 }
@@ -263,15 +265,10 @@ export function createBoard(
       await reload();
       return;
     }
-    const t = (
+    const t =
       outcome.status === "done"
-        ? (
-            outcome.result as {
-              transition?: { newCell: string; undo: UndoRecord };
-            }
-          )?.transition
-        : undefined
-    ) as { newCell: string; undo: UndoRecord } | undefined;
+        ? (outcome.result as { transition?: Moved } | undefined)?.transition
+        : undefined;
     const toastId = toast(`Moved ${row.company} to ${label}`, true);
     last = {
       toast: toastId,
