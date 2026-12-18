@@ -1,4 +1,4 @@
-<!-- board HLD §7, PRD §6: one card. Click opens the panel; ⋯ opens the card menu. -->
+<!-- board HLD §7, PRD §6: one card. Click opens the panel; the menu button opens the card menu. -->
 <script lang="ts">
   import StatusPill from "../kit/StatusPill.svelte";
   import CardMenu from "./CardMenu.svelte";
@@ -15,7 +15,7 @@
   let endDrag: (() => void) | null = null;
   const draggable = $derived(ctl.snapshot?.readOnly === false);
 
-  /** Closes the menu; focus returns to its ⋯ button (PRD §12) unless the user moved on (outside click, scroll). */
+  /** Closes the menu; focus returns to its menu button (PRD §12) unless the user moved on (outside click, scroll). */
   function close(focus = true) {
     menu = false;
     if (focus) more?.focus();
@@ -79,7 +79,11 @@
     aria-expanded={menu}
     onclick={() => (menu = !menu)}
   >
-    ⋯
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="5.5" r="1.75" />
+      <circle cx="12" cy="12" r="1.75" />
+      <circle cx="12" cy="18.5" r="1.75" />
+    </svg>
   </button>
   {#if menu}
     <CardMenu {card} {ctl} onclose={close} />
@@ -171,21 +175,36 @@
     color: var(--sh-alert);
     font-weight: var(--sh-weight-semibold);
   }
+  /* base.css boxes every button and re-boxes it on hover (0,2,1, beating this scoped 0,2,0). */
   .more {
     position: absolute;
     top: var(--sh-space-1);
     right: var(--sh-space-1);
-    min-height: 28px;
+    display: grid;
+    place-items: center;
     width: 28px;
+    min-height: 28px;
     padding: 0;
-    border-color: transparent;
+    margin: 0;
+    border: 0;
+    border-radius: var(--sh-radius-pill);
     background: transparent;
+    color: var(--sh-muted);
     opacity: 0;
+  }
+  .more svg {
+    width: 18px;
+    height: 18px;
+    fill: currentcolor;
   }
   .card:hover .more,
   .more:focus-visible,
   .more[aria-expanded="true"] {
     opacity: 1;
-    background: var(--sh-hover);
+  }
+  .more:hover:not(:disabled),
+  .more[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--sh-text) 9%, transparent);
+    color: var(--sh-heading);
   }
 </style>
