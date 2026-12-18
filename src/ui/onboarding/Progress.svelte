@@ -34,7 +34,7 @@
   }
 
   .caption {
-    margin: var(--sh-space-2) 0 0;
+    margin: var(--sh-space-3) 0 0;
     font-size: var(--sh-text-xs);
     color: var(--sh-muted);
   }

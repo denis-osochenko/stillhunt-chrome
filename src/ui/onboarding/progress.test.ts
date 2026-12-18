@@ -51,3 +51,12 @@ describe("onboarding style rules", () => {
     });
   }
 });
+
+describe("progress caption", () => {
+  const source = readFileSync("src/ui/onboarding/Progress.svelte", "utf8");
+  const caption = /\.caption\s*{([^}]*)}/.exec(source)?.[1] ?? "";
+
+  it("keeps a clear gap below the strip, not tight against it", () => {
+    expect(caption).toMatch(/margin:\s*var\(--sh-space-3\) 0 0/);
+  });
+});
