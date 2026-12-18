@@ -9,6 +9,7 @@
   import BrandBar from "../kit/BrandBar.svelte";
   import Onboarding from "../onboarding/Onboarding.svelte";
   import Options from "../options/Options.svelte";
+  import { goTo, hashOf } from "../app-view";
   import { setServices, type Services } from "../services";
   import { titleFor, unconfigured, viewFor } from "./router";
 
@@ -60,7 +61,7 @@
   // PRD §4: before the first load ends, or after it failed, `#board` shows the board's own
   // header, outlines and first-load error rather than the settings bar. A forced set-up never does.
   const boardFirstLoad = $derived(
-    hash === "#board" &&
+    hash === hashOf("board") &&
       !forceOnboarding &&
       snapshot === null &&
       onboarding !== true &&
@@ -147,7 +148,7 @@
     switching = false;
     onboarding = false;
     onOnboardingFinished?.();
-    location.hash = "#board";
+    goTo("board");
     hash = location.hash;
   }
 </script>

@@ -2,6 +2,7 @@
 <script lang="ts">
   import type { BoardController } from "./controller.svelte";
   import IconButton from "../kit/IconButton.svelte";
+  import { goTo } from "../app-view";
   import DateFilter from "./DateFilter.svelte";
   import StatusFilter from "./StatusFilter.svelte";
   import { countText } from "./format";
@@ -67,7 +68,7 @@
         <path d="M20 12a8 8 0 1 1-2.34-5.66" /><path d="M20 4v5h-5" />
       </svg>
     </IconButton>
-    <IconButton label="Settings" onclick={() => (location.hash = "#settings")}>
+    <IconButton label="Settings" onclick={() => goTo("settings")}>
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <path
           d="M10.55 4.54L10.67 1.89L13.33 1.89L13.45 4.54A7.6 7.6 0 0 1 16.25 5.70L18.21 3.91L20.09 5.79L18.30 7.75A7.6 7.6 0 0 1 19.46 10.55L22.11 10.67L22.11 13.33L19.46 13.45A7.6 7.6 0 0 1 18.30 16.25L20.09 18.21L18.21 20.09L16.25 18.30A7.6 7.6 0 0 1 13.45 19.46L13.33 22.11L10.67 22.11L10.55 19.46A7.6 7.6 0 0 1 7.75 18.30L5.79 20.09L3.91 18.21L5.70 16.25A7.6 7.6 0 0 1 4.54 13.45L1.89 13.33L1.89 10.67L4.54 10.55A7.6 7.6 0 0 1 5.70 7.75L3.91 5.79L5.79 3.91L7.75 5.70A7.6 7.6 0 0 1 10.55 4.54Z"

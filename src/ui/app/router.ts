@@ -1,7 +1,8 @@
 import { PRODUCT_NAME } from "../../config";
 import type { TrackerSnapshot } from "../../service/snapshot";
+import { viewOfHash, type AppView } from "../app-view";
 
-export type View = "setup" | "board" | "settings";
+export type View = AppView | "setup";
 
 /** No tracker is connected. */
 export const unconfigured = (s: TrackerSnapshot | null): boolean =>
@@ -14,7 +15,7 @@ export function viewFor(
   forceOnboarding: boolean,
 ): View {
   if (forceOnboarding || unconfigured(snapshot)) return "setup";
-  return hash === "#board" ? "board" : "settings";
+  return viewOfHash(hash);
 }
 
 export const titleFor = (view: View): string =>

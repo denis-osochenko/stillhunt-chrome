@@ -5,6 +5,7 @@
   import AppHeader from "../app/AppHeader.svelte";
   import Notice from "../kit/Notice.svelte";
   import { getServices } from "../services";
+  import { goTo } from "../app-view";
   import AccountSection from "./AccountSection.svelte";
   import { sheetUrl } from "../sheet-url";
   import AppearanceSection from "./AppearanceSection.svelte";
@@ -28,7 +29,7 @@
   // Reconnect, Refresh, Discard or Sign in is running in the Tracker section.
   let trackerWorking = $state(false);
   const sheet = $derived(sheetUrl(snapshot));
-  const toBoard = () => (location.hash = "#board");
+  const toBoard = () => goTo("board");
 </script>
 
 <!-- The bar stays on screen while the settings scroll under it. -->
