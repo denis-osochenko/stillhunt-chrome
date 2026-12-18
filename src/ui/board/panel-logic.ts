@@ -4,7 +4,7 @@ import { fold } from "../../tracker/keys";
 import { FIELD_LIMITS } from "../../tracker/rows";
 import { labelCategory } from "../../tracker/tone";
 import { labelTone } from "./model";
-import { toLocalDate } from "../../tracker/dates";
+import { formatDay, toLocalDate } from "../../tracker/dates";
 import type { LocalDate, TrackerRow } from "../../tracker/types";
 
 /** Field limits as in the popup (PRD §7.3); a user column takes up to 5000. */
@@ -24,26 +24,9 @@ export const CONFLICT_NOTE = "Changed in the sheet.";
 /** `check` result for a Company/Title that makes the row a duplicate: the field shows the popup's notice. */
 export const DUPLICATE = "\u0000duplicate";
 
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-
 /** `2026-11-30` -> `30 Nov 2026`; anything else unchanged. */
 export function dateText(d: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
-  if (m === null) return d;
-  return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1] ?? m[2]} ${m[1]}`;
+  return formatDay(d, { year: true });
 }
 
 /** The earliest Updated on the panel's date picker offers. */

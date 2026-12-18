@@ -1,4 +1,8 @@
-import { localDateToSerial, serialToLocalDate } from "../../../tracker/dates";
+import {
+  MONTHS_SHORT,
+  localDateToSerial,
+  serialToLocalDate,
+} from "../../../tracker/dates";
 import type { LocalDate } from "../../../tracker/types";
 import type { DateFilter, Preset } from "./types";
 
@@ -11,21 +15,6 @@ export interface DateRange {
   from: LocalDate;
   to: LocalDate;
 }
-
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const;
 
 const PRESET_LABELS: Record<Exclude<Preset, "custom">, string> = {
   today: "Today",
@@ -90,17 +79,17 @@ export function rangeOf(
   }
 }
 
-/** The label a range shows in the date menu (board HLD §6). */
+/** The label a range shows in the date menu (board HLD §6): `12–18 Dec`, `28 Dec – 3 Jan`, built from MONTHS_SHORT. */
 export function rangeLabel(range: DateRange): string {
   const a = yearMonth(range.from);
   const b = yearMonth(range.to);
   const dayA = Number(range.from.slice(8));
   const dayB = Number(range.to.slice(8));
-  if (range.from === range.to) return `${dayA} ${MONTHS[a.m - 1]}`;
+  if (range.from === range.to) return `${dayA} ${MONTHS_SHORT[a.m - 1]}`;
   if (a.y === b.y && a.m === b.m) {
-    return `${dayA}–${dayB} ${MONTHS[a.m - 1]}`;
+    return `${dayA}–${dayB} ${MONTHS_SHORT[a.m - 1]}`;
   }
-  return `${dayA} ${MONTHS[a.m - 1]} – ${dayB} ${MONTHS[b.m - 1]}`;
+  return `${dayA} ${MONTHS_SHORT[a.m - 1]} – ${dayB} ${MONTHS_SHORT[b.m - 1]}`;
 }
 
 /** The header button label of a date filter (board HLD §6, PRD §8.2). */
