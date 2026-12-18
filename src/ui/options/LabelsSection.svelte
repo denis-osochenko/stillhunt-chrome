@@ -81,9 +81,11 @@
   }
 
   function addUnknown(label: string) {
-    const target =
-      categories.find((c) => fold(c.name) === fold("In progress"))?.name ??
-      categories[0].name;
+    const target = (
+      categories.find((c) => fold(c.name) === fold("In progress")) ??
+      categories[0]
+    )?.name;
+    if (target === undefined) return;
     void send({ label, category: target });
   }
 </script>
