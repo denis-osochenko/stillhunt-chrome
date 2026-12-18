@@ -124,6 +124,38 @@ describe("updateCells", () => {
     expect(e.message).toBe("This job is already in the tracker.");
   });
 
+  it("compares expected values after trimming whitespace", () => {
+    const r = updateCells(
+      makeDoc(),
+      ACME,
+      { Notes: "z" },
+      { Company: "  Acme  " },
+    );
+    expect(r.edits).toEqual([
+      { rowIndex: 1, columnIndex: 5, value: "z", isDate: false },
+    ]);
+    expect(r.ref).toEqual(ACME);
+  });
+
+  it("accepts a case-only Company change and keeps the folded key", () => {
+    const r = updateCells(makeDoc(), ACME, { Company: "ACME" }, {});
+    expect(r.ref).toEqual(ACME);
+    expect(r.doc.tables.main[1]?.[0]).toBe("ACME");
+  });
+
+  it('edits a user column literally named "Status (2)" and still refuses "Status"', () => {
+    const d = makeDoc();
+    (d.tables.main[0] as string[]).push("Status (2)");
+    const r = updateCells(d, ACME, { "Status (2)": "x" }, {});
+    expect(r.edits).toEqual([
+      { rowIndex: 1, columnIndex: 8, value: "x", isDate: false },
+    ]);
+    expect(r.doc.tables.main[1]?.[8]).toBe("x");
+    expect(code(() => updateCells(d, ACME, { Status: "x" }, {}))).toBe(
+      "SchemaInvalid",
+    );
+  });
+
   it("returns the new key after a Title change", () => {
     const r = updateCells(makeDoc(), ACME, { Title: "Staff" }, {});
     expect(r.ref).toEqual({ key: rowKey("Acme", "Staff"), rowNumber: 2 });
