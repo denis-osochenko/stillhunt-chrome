@@ -4,18 +4,18 @@
   import type { TrackerSnapshot } from "../../service/snapshot";
   import { fold } from "../../tracker/keys";
   import {
+    formatList,
+    parseList,
     resolveBoardColumns,
     resolveStaleDays,
     STALE_CHOICES,
-    type SettingKey,
   } from "../../tracker/settings";
   import { toneFromColour } from "../../tracker/tone";
   import { canWrite } from "../access";
-  import { describeError } from "../errors";
   import Section from "../kit/Section.svelte";
   import { toneStyle } from "../kit/tone-style";
   import { getServices } from "../services";
-  import { describeOutcome } from "./outcome";
+  import { createSettingPicker, withCurrent } from "./setting-picker.svelte";
 
   type Props = { snapshot: TrackerSnapshot };
   let { snapshot }: Props = $props();
@@ -27,49 +27,20 @@
   const categories = $derived(schema?.categories ?? []);
   const order = $derived(schema === null ? [] : resolveBoardColumns(schema));
   const stale = $derived(resolveStaleDays(schema));
-  const staleOptions = $derived(
-    (STALE_CHOICES as readonly number[]).includes(stale.days)
-      ? [...STALE_CHOICES]
-      : [...STALE_CHOICES, stale.days].sort((a, b) => a - b),
-  );
+  const staleOptions = $derived(withCurrent(STALE_CHOICES, stale.days));
 
-  // A pick shows until the write fails or the next snapshot loads (add-page HLD §8).
-  let picked = $state<Partial<Record<SettingKey, string>>>({});
-  const names = $derived(
-    picked.boardColumns === undefined
-      ? order
-      : picked.boardColumns.split(",").map((n) => n.trim()),
-  );
-  const staleValue = $derived(picked.staleDays ?? String(stale.days));
-  $effect.pre(() => {
-    void snapshot.loadedAt;
-    void snapshot.source?.id;
-    void snapshot.schema?.settings?.boardColumns;
-    void snapshot.schema?.settings?.staleDays;
-    picked = {};
+  const picker = createSettingPicker({
+    rpc,
+    snapshot: () => snapshot,
+    keys: ["boardColumns", "staleDays"],
   });
-
-  let busy = $state(false);
-  let message = $state("");
-
-  async function save(key: SettingKey, value: string) {
-    if (busy) return;
-    busy = true;
-    message = "";
-    picked = { ...picked, [key]: value };
-    let kept = false;
-    try {
-      const out = await rpc("tracker.setSetting", { key, value });
-      message = describeOutcome(out) ?? "";
-      // A queued change stays picked until the next successful load shows the sheet's value.
-      kept = out.status !== "failed";
-    } catch (e) {
-      message = describeError(e).message;
-    } finally {
-      busy = false;
-      if (!kept) picked = { ...picked, [key]: undefined };
-    }
-  }
+  const busy = $derived(picker.busy);
+  const names = $derived(
+    picker.picked.boardColumns === undefined
+      ? order
+      : parseList(picker.picked.boardColumns),
+  );
+  const staleValue = $derived(picker.picked.staleDays ?? String(stale.days));
 
   function move(from: number, to: number) {
     if (busy || from === to || to < 0 || to >= names.length) return;
@@ -77,7 +48,7 @@
     const [name] = next.splice(from, 1);
     if (name === undefined) return;
     next.splice(to, 0, name);
-    void save("boardColumns", next.join(", "));
+    void picker.save("boardColumns", formatList(next));
   }
 
   // Native drag of rows (board HLD §9.2): the dragged row lands at the drop row.
@@ -169,7 +140,7 @@
           id="stale-days"
           disabled={busy}
           value={staleValue}
-          onchange={(e) => void save("staleDays", e.currentTarget.value)}
+          onchange={(e) => void picker.save("staleDays", e.currentTarget.value)}
         >
           {#each staleOptions as n (n)}
             <option value={String(n)}>{n} days</option>
@@ -187,7 +158,7 @@
       365; using 14.
     </p>
   {/if}
-  <p role="status">{message}</p>
+  <p role="status">{picker.message}</p>
 </Section>
 
 <style>

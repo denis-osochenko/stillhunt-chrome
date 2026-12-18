@@ -3,15 +3,13 @@
   import {
     resolveDefaultStatus,
     resolveFreshHours,
-    type SettingKey,
   } from "../../tracker/settings";
   import { labelColour, toneFromColour } from "../../tracker/tone";
   import { canWrite } from "../access";
-  import { describeError } from "../errors";
   import Section from "../kit/Section.svelte";
   import StatusSelect from "../kit/StatusSelect.svelte";
   import { getServices } from "../services";
-  import { describeOutcome } from "./outcome";
+  import { createSettingPicker, withCurrent } from "./setting-picker.svelte";
 
   // add-page HLD §8: Default status and Fresh posts window.
   type Props = { snapshot: TrackerSnapshot };
@@ -36,45 +34,18 @@
     })),
   ]);
   const fresh = $derived(resolveFreshHours(snapshot.schema));
-  const freshOptions = $derived(
-    PRESETS.includes(fresh.hours)
-      ? PRESETS
-      : [...PRESETS, fresh.hours].sort((a, b) => a - b),
-  );
+  const freshOptions = $derived(withCurrent(PRESETS, fresh.hours));
 
-  // A pick shows until the write fails; then the stored value is back.
-  let picked = $state<Partial<Record<SettingKey, string>>>({});
-  const statusValue = $derived(picked.defaultStatus ?? status.label ?? "");
-  const freshValue = $derived(picked.freshHours ?? String(fresh.hours));
-  // add-page HLD §8: a new snapshot (refresh, push, another tracker) is the truth again.
-  $effect.pre(() => {
-    void snapshot.loadedAt;
-    void snapshot.source?.id;
-    void snapshot.schema?.settings?.defaultStatus;
-    void snapshot.schema?.settings?.freshHours;
-    picked = {};
+  const picker = createSettingPicker({
+    rpc,
+    snapshot: () => snapshot,
+    keys: ["defaultStatus", "freshHours"],
   });
-  let busy = $state(false);
-  let message = $state("");
-
-  async function save(key: SettingKey, value: string) {
-    if (busy) return;
-    busy = true;
-    message = "";
-    picked = { ...picked, [key]: value };
-    let kept = false;
-    try {
-      const out = await rpc("tracker.setSetting", { key, value });
-      message = describeOutcome(out) ?? "";
-      // A queued change stays picked until the next successful load shows the sheet's value.
-      kept = out.status !== "failed";
-    } catch (e) {
-      message = describeError(e).message;
-    } finally {
-      busy = false;
-      if (!kept) picked = { ...picked, [key]: undefined };
-    }
-  }
+  const busy = $derived(picker.busy);
+  const statusValue = $derived(
+    picker.picked.defaultStatus ?? status.label ?? "",
+  );
+  const freshValue = $derived(picker.picked.freshHours ?? String(fresh.hours));
 </script>
 
 <Section
@@ -91,7 +62,7 @@
           disabled={busy}
           value={statusValue}
           options={statusOptions}
-          onchange={(v) => void save("defaultStatus", v)}
+          onchange={(v) => void picker.save("defaultStatus", v)}
         />
         <span id="default-status-hint" class="muted">
           Status of a job you add from the popup.
@@ -104,7 +75,8 @@
           aria-describedby="fresh-hours-hint"
           disabled={busy}
           value={freshValue}
-          onchange={(e) => void save("freshHours", e.currentTarget.value)}
+          onchange={(e) =>
+            void picker.save("freshHours", e.currentTarget.value)}
         >
           {#each freshOptions as n (n)}
             <option value={String(n)}>{hoursText(n)}</option>
@@ -130,7 +102,7 @@
       168; using 12.
     </p>
   {/if}
-  <p role="status">{message}</p>
+  <p role="status">{picker.message}</p>
 </Section>
 
 <style>

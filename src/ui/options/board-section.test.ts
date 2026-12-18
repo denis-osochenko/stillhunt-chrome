@@ -203,6 +203,65 @@ describe("BoardSection", () => {
     });
   });
 
+  it("a pick stays while the save is in flight", async () => {
+    let finish!: (v: unknown) => void;
+    const rpc = vi.fn(() => new Promise((r) => (finish = r)));
+    const r = renderSection(BoardSection, { snapshot: snap(), rpc });
+    fireEvent.change(sel(), { target: { value: "30" } });
+    await r.rerender({ snapshot: snap() } as never);
+    expect(sel().value).toBe("30");
+    finish(done);
+    await waitFor(() => expect(sel().disabled).toBe(false));
+    expect(sel().value).toBe("30");
+    await r.rerender({
+      snapshot: snap({ staleDays: "30" }, { loadedAt: 2 }),
+    } as never);
+    expect(sel().value).toBe("30");
+    await r.rerender({
+      snapshot: snap({ staleDays: "7" }, { loadedAt: 3 }),
+    } as never);
+    expect(sel().value).toBe("7");
+  });
+
+  it("a failed stale save drops the pick and shows the message", async () => {
+    const rpc = vi.fn(async () => ({
+      status: "failed",
+      error: { code: "ReadOnly", message: "This spreadsheet is view-only." },
+    }));
+    renderSection(BoardSection, { snapshot: snap(), rpc });
+    fireEvent.change(sel(), { target: { value: "30" } });
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toContain("view-only"),
+    );
+    expect(sel().value).toBe("14");
+  });
+
+  it("a category with a comma is sent quoted and listed whole", async () => {
+    const rpc = vi.fn(async () => done);
+    const categories = [
+      ...SEED_CATEGORIES,
+      { name: "Rejected, ghosted", color: "" },
+    ];
+    const s = snap();
+    renderSection(BoardSection, {
+      snapshot: {
+        ...s,
+        schema: { ...must(s.schema), categories },
+      },
+      rpc,
+    });
+    expect(names()).toContain("Rejected, ghosted");
+    move(/Move Saved down/);
+    const call = rpc.mock.calls[0] as unknown as [
+      string,
+      { key: string; value: string },
+    ];
+    expect(call[1].key).toBe("boardColumns");
+    expect(call[1].value).toContain('"Rejected, ghosted"');
+    await waitFor(() => expect(names()).toContain("Rejected, ghosted"));
+    expect(names()).toHaveLength(6);
+  });
+
   it("a valid sheet value outside the choices is an extra option", () => {
     renderSection(BoardSection, {
       snapshot: snap({ staleDays: "10" }),

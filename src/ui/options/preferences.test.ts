@@ -245,4 +245,20 @@ describe("PreferencesSection", () => {
     } as never);
     expect(sel(/Fresh posts/).value).toBe("12");
   });
+
+  it("a pick stays while the save is in flight", async () => {
+    let finish!: (v: unknown) => void;
+    const rpc = vi.fn(() => new Promise((r) => (finish = r)));
+    const r = renderSection(PreferencesSection, { snapshot: snap(), rpc });
+    fireEvent.change(sel(/Default status/), { target: { value: "Offer" } });
+    await r.rerender({ snapshot: snap() } as never);
+    expect(sel(/Default status/).value).toBe("Offer");
+    finish(done);
+    await waitFor(() => expect(sel(/Default status/).disabled).toBe(false));
+    await r.rerender({
+      snapshot: snap({ defaultStatus: "Offer" }, { loadedAt: 2 }),
+    } as never);
+    expect(sel(/Default status/).value).toBe("Offer");
+    expect(sel(/Fresh posts/).value).toBe("12");
+  });
 });
