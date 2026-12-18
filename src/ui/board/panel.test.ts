@@ -271,6 +271,13 @@ describe("Card panel", () => {
     expect(t.calls("tracker.updateCells")).toHaveLength(0);
   });
 
+  it("shows a Company formula read-only with its note", async () => {
+    mount(snap([{ ...ACME(), formulas: ["Company"] }]));
+    await openAcme();
+    expect(screen.getByText("Formula in the sheet")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Company" })).toBeNull();
+  });
+
   it("shows a formula cell read-only with its note", async () => {
     mount(snap([{ ...ACME(), formulas: ["Salary"] }]));
     await openAcme();

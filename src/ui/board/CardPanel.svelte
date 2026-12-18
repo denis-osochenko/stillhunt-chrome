@@ -51,9 +51,7 @@
     footerText(failure, saving > 0, found?.card.pending ?? null),
   );
   const url = $derived(
-    snapshot === null || row === undefined
-      ? null
-      : rowUrl(snapshot, row.ref.rowNumber),
+    snapshot && row ? rowUrl(snapshot, row.ref.rowNumber) : null,
   );
 
   const cardEl = (k: string): HTMLElement | undefined =>
@@ -245,6 +243,7 @@
               value={row.company}
               limit={LIMITS.Company}
               readonly={readOnly}
+              formula={isFormula(row, "Company")}
               check={company}
               save={edit("Company")}
               useMine={mine("Company")}
