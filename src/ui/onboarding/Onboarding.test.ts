@@ -812,6 +812,15 @@ describe("Onboarding", () => {
     expect(onFinished).toHaveBeenCalledTimes(1);
   });
 
+  it("the done step links to the sheet as Open sheet", async () => {
+    setup();
+    await click(/Sign in/);
+    await click(/Create a new tracker/);
+    await click(/Create tracker/);
+    await screen.findByText("All set");
+    expect(screen.getByRole("link", { name: "Open sheet" })).toBeTruthy();
+  });
+
   it("open with pending writes offers the discard and retries with the same file", async () => {
     const rpc = vi.fn(async (method: string, params?: unknown) => {
       if (method === "auth.changed") return undefined;

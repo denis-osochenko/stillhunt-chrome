@@ -42,7 +42,7 @@
     <button onclick={() => void ctl.refresh()}>Try again</button>
   </div>
 {:else if notice}
-  <div class="notice sh-notice">
+  <div class="notice sh-notice" role="status">
     <span>{problem || notice.text}</span>
     {#if notice.action}
       <button onclick={act}>{notice.action}</button>

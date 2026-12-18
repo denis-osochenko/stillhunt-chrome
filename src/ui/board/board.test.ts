@@ -208,6 +208,14 @@ describe("Board layout", () => {
     await screen.findByRole("button", { name: "Collapse Closed" });
   });
 
+  it("the search field hints at what it searches", async () => {
+    mount(snap(base()));
+    await screen.findByText("4 jobs · 14:05");
+    expect(
+      (screen.getByLabelText("Search jobs") as HTMLInputElement).placeholder,
+    ).toBe("Search company, title, link, notes");
+  });
+
   it("filters by search, Clear resets search and date", async () => {
     mount(snap(base()));
     await screen.findByText("4 jobs · 14:05");
@@ -433,6 +441,16 @@ describe("Board layout", () => {
       ),
     );
     expect(location.hash).toBe("#settings");
+  });
+
+  it("announces the notice line", async () => {
+    mount(snap(base(), { readOnly: true }));
+    await screen.findByText(/is view-only/);
+    expect(
+      [...document.querySelectorAll('[role="status"]')].some((el) =>
+        el.textContent?.includes("is view-only"),
+      ),
+    ).toBe(true);
   });
 
   it("shows the waiting-changes notice", async () => {

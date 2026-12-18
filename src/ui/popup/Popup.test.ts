@@ -361,6 +361,13 @@ describe("Popup header", () => {
     expect(screen.queryByRole("button", { name: /theme/i })).toBeNull();
   });
 
+  it("the Open board icon has a tooltip", async () => {
+    mountPopup();
+    expect(
+      screen.getByRole("button", { name: "Open board" }).getAttribute("title"),
+    ).toBe("Open board");
+  });
+
   it("Open board opens the board and closes the popup", async () => {
     const s = mountPopup();
     await screen.findByLabelText(/^Company/);

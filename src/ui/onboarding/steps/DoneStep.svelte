@@ -22,9 +22,7 @@
 {/if}
 {#if ctl.sheetUrl}
   <p>
-    <a href={ctl.sheetUrl} target="_blank" rel="noreferrer">
-      Open the spreadsheet
-    </a>
+    <a href={ctl.sheetUrl} target="_blank" rel="noreferrer"> Open sheet </a>
   </p>
 {/if}
 {#if ctl.canFinish}

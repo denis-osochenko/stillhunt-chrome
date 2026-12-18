@@ -1,4 +1,4 @@
-<!-- board HLD §10: the popup header: brand bar with the tracker name and the one Open board icon; theme and gear are gone. -->
+<!-- board HLD §10: the popup header: brand bar with the tracker name and the one Open board icon. -->
 <script lang="ts">
   import { PRODUCT_NAME } from "../../config";
   import BrandBar from "../kit/BrandBar.svelte";
@@ -17,6 +17,7 @@
       type="button"
       class="icon"
       aria-label="Open board"
+      title="Open board"
       onclick={() => onopenboard()}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

@@ -29,7 +29,7 @@
       class="bar-inset search"
       type="search"
       aria-label="Search jobs"
-      placeholder="Search jobs"
+      placeholder="Search company, title, link, notes"
       value={ctl.view.query}
       oninput={(e) => ctl.setView({ query: e.currentTarget.value })}
     />
@@ -104,7 +104,7 @@
     position: relative;
     display: flex;
     flex: 1 1 0;
-    min-width: 200px; /* style-ok: smallest usable search field */
+    min-width: 220px; /* style-ok: smallest usable search field */
   }
   .search-wrap svg {
     position: absolute;
