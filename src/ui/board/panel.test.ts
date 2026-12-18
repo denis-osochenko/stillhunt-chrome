@@ -1,0 +1,676 @@
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/svelte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { must } from "../../../test/helpers/must";
+import { renderSection } from "../../../test/helpers/services";
+import type { TrackerSnapshot } from "../../service/snapshot";
+import { SEED_CATEGORIES } from "../../tracker/categories";
+import { rowKey } from "../../tracker/keys";
+import { SEED_LABELS } from "../../tracker/labels";
+import { SEED_SETTINGS } from "../../tracker/settings";
+import type { TrackerRow } from "../../tracker/types";
+import Board from "./Board.svelte";
+import { createPanelSize } from "./panel-size.svelte";
+import { datesLine, dateText } from "./panel-logic";
+
+const NOW = new Date(2026, 11, 18, 14, 5).getTime();
+
+/** A window.matchMedia stand-in driven by one width. */
+function stubWidth(initial: number) {
+  let width = initial;
+  const lists = new Set<{ q: string; fire: () => void }>();
+  vi.stubGlobal("matchMedia", (q: string) => {
+    const min = Number(/min-width:\s*(\d+)px/.exec(q)?.[1]);
+    const fns = new Set<() => void>();
+    const mql = {
+      media: q,
+      get matches() {
+        return width >= min;
+      },
+      addEventListener: (_: string, f: () => void) => fns.add(f),
+      removeEventListener: (_: string, f: () => void) => fns.delete(f),
+    };
+    lists.add({ q, fire: () => fns.forEach((f) => f()) });
+    return mql;
+  });
+  return (w: number) => {
+    width = w;
+    lists.forEach((l) => l.fire());
+  };
+}
+
+function row(
+  company: string,
+  status: string[],
+  n: number,
+  over: Partial<TrackerRow> = {},
+): TrackerRow {
+  return {
+    ref: { key: rowKey(company, over.title ?? ""), rowNumber: n },
+    company,
+    title: "",
+    status,
+    addedOn: "2026-11-30",
+    updatedOn: "2026-12-16",
+    extra: {},
+    ...over,
+  };
+}
+
+function snap(
+  rows: TrackerRow[],
+  over: Partial<TrackerSnapshot> = {},
+): TrackerSnapshot {
+  return {
+    backend: "google-sheets",
+    source: { name: "My jobs", id: "s1" },
+    schema: {
+      columns: {},
+      extraHeaders: [],
+      statusMode: "single",
+      labels: [...SEED_LABELS],
+      categories: [...SEED_CATEGORIES],
+      settings: { ...SEED_SETTINGS },
+    },
+    rows,
+    unknownLabels: [],
+    readOnly: false,
+    loadedAt: NOW,
+    stale: false,
+    pendingWrites: 0,
+    mainTabId: 7,
+    ...over,
+  };
+}
+
+const ACME = () =>
+  row("Acme", ["Saved"], 2, {
+    title: "Engineer",
+    link: "https://acme.test/job",
+    salary: "100k",
+    notes: "hello",
+    extra: { Source: "Referral" },
+  });
+
+type Handlers = Record<string, (p: never) => unknown>;
+
+function mount(s: TrackerSnapshot, handlers: Handlers = {}) {
+  let current = s;
+  const calls: { method: string; params: unknown }[] = [];
+  const rpc = vi.fn(async (method: string, params: unknown) => {
+    calls.push({ method, params });
+    const h = handlers[method];
+    if (h) return h(params as never);
+    if (method === "tracker.load") return current;
+    if (method === "tracker.updateCells") return { status: "done", result: {} };
+    return { status: "done", result: {} };
+  });
+  renderSection(
+    Board as never,
+    {},
+    {
+      rpc: rpc as never,
+      snapshots: {
+        read: async () => current,
+        subscribe: () => () => {},
+      } as never,
+    },
+  );
+  return {
+    calls: (m: string) =>
+      calls.filter((c) => c.method === m).map((c) => c.params),
+    set: (next: TrackerSnapshot) => (current = next),
+  };
+}
+
+async function openAcme() {
+  const card = must((await screen.findAllByText("Acme"))[0]?.closest("button"));
+  await fireEvent.click(card);
+  return await screen.findByRole("dialog", { name: "Job details" });
+}
+
+const field = (name: string | RegExp) =>
+  screen.getByLabelText(name) as HTMLInputElement;
+const dialogEl = () => screen.queryByRole("dialog", { name: "Job details" });
+
+let setWidth: (w: number) => void;
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+  location.hash = "";
+  setWidth = stubWidth(1280);
+  await fakeBrowser.storage.local.clear();
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("panel-size", () => {
+  const cases: [number, string, number][] = [
+    [2400, "docked", 600],
+    [2399, "docked", 540],
+    [1800, "docked", 540],
+    [1799, "overlay", 460],
+    [900, "overlay", 460],
+    [899, "full", 0],
+  ];
+  it.each(cases)("%i px is %s (%i)", (w, mode, width) => {
+    stubWidth(w);
+    const size = createPanelSize();
+    expect(size.mode).toBe(mode);
+    expect(size.width).toBe(width);
+    size.destroy();
+  });
+
+  it("follows a resize and stops after destroy", () => {
+    const set = stubWidth(1000);
+    const size = createPanelSize();
+    set(2000);
+    expect(size.mode).toBe("docked");
+    size.destroy();
+    set(500);
+    expect(size.mode).toBe("docked");
+  });
+
+  it("places the open panel by the window width", async () => {
+    setWidth(1900);
+    mount(snap([ACME()]));
+    const panel = await openAcme();
+    expect(panel.className).toContain("docked");
+    expect(panel.style.width).toBe("540px");
+    setWidth(1200);
+    await waitFor(() => expect(panel.className).toContain("overlay"));
+    expect(panel.style.width).toBe("460px");
+    setWidth(600);
+    await waitFor(() => expect(panel.className).toContain("full"));
+  });
+});
+
+describe("panel-logic", () => {
+  it("formats dates", () => {
+    expect(dateText("2026-11-30")).toBe("30 Nov 2026");
+    expect(datesLine(ACME())).toBe("Added 30 Nov 2026 · Updated 16 Dec 2026");
+    expect(
+      datesLine(row("X", [], 1, { addedOn: undefined, updatedOn: undefined })),
+    ).toBe("");
+  });
+});
+
+describe("Card panel", () => {
+  it("shows the card's fields, column name and sheet link", async () => {
+    mount(snap([ACME()]));
+    await openAcme();
+    expect(field("Company").value).toBe("Acme");
+    expect(field("Title").value).toBe("Engineer");
+    expect(field("Link").value).toBe("https://acme.test/job");
+    expect(field("Salary").value).toBe("100k");
+    expect(field("Notes").value).toBe("hello");
+    expect(screen.getByText("· your column")).toBeTruthy();
+    expect(field(/^Source/).value).toBe("Referral");
+    expect(
+      screen.getByText("Added 30 Nov 2026 · Updated 16 Dec 2026"),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "Open row in sheet ↗" })
+        .getAttribute("href"),
+    ).toBe("https://docs.google.com/spreadsheets/d/s1/edit#gid=7&range=2:2");
+    expect(
+      screen.getByRole("link", { name: "Open ↗" }).getAttribute("href"),
+    ).toBe("https://acme.test/job");
+  });
+
+  it("saves on blur only when changed, and on Enter", async () => {
+    const t = mount(snap([ACME()]));
+    await openAcme();
+    await fireEvent.blur(field("Salary"));
+    expect(t.calls("tracker.updateCells")).toHaveLength(0);
+
+    await fireEvent.input(field("Salary"), { target: { value: "120k" } });
+    await fireEvent.blur(field("Salary"));
+    await waitFor(() => expect(t.calls("tracker.updateCells")).toHaveLength(1));
+    expect(t.calls("tracker.updateCells")[0]).toMatchObject({
+      changes: { Salary: "120k" },
+      expected: { Salary: "100k" },
+    });
+
+    await fireEvent.input(field("Title"), { target: { value: "Staff" } });
+    await fireEvent.keyDown(field("Title"), { key: "Enter" });
+    await waitFor(() => expect(t.calls("tracker.updateCells")).toHaveLength(2));
+    expect(t.calls("tracker.updateCells")[1]).toMatchObject({
+      changes: { Title: "Staff" },
+    });
+  });
+
+  it("does not save an empty Company", async () => {
+    const t = mount(snap([ACME()]));
+    await openAcme();
+    expect(screen.getByText("Required")).toBeTruthy();
+    await fireEvent.input(field("Company"), { target: { value: "  " } });
+    await fireEvent.blur(field("Company"));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Company is required.",
+    );
+    expect(t.calls("tracker.updateCells")).toHaveLength(0);
+  });
+
+  it("shows the duplicate notice and saves nothing", async () => {
+    const t = mount(
+      snap([ACME(), row("Globex", ["Saved"], 3, { title: "Engineer" })]),
+    );
+    await openAcme();
+    await fireEvent.input(field("Company"), { target: { value: "Globex" } });
+    await fireEvent.blur(field("Company"));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Already in your tracker",
+    );
+    expect(t.calls("tracker.updateCells")).toHaveLength(0);
+  });
+
+  it("shows a formula cell read-only with its note", async () => {
+    mount(snap([{ ...ACME(), formulas: ["Salary"] }]));
+    await openAcme();
+    expect(screen.getByText("Formula in the sheet")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Salary" })).toBeNull();
+    expect(screen.getByText("100k")).toBeTruthy();
+  });
+
+  it("shows a conflict with the sheet's value and Use my text", async () => {
+    const t = mount(snap([ACME()]), {
+      "tracker.updateCells": () => ({
+        status: "failed",
+        error: { code: "Conflict", message: "x", current: { Salary: "90k" } },
+      }),
+    });
+    await openAcme();
+    await fireEvent.input(field("Salary"), { target: { value: "120k" } });
+    await fireEvent.blur(field("Salary"));
+    expect(await screen.findByText("Changed in the sheet.")).toBeTruthy();
+    expect(field("Salary").value).toBe("90k");
+    expect(screen.getByText("120k")).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole("button", { name: "Use my text" }));
+    await waitFor(() => expect(t.calls("tracker.updateCells")).toHaveLength(2));
+    expect(t.calls("tracker.updateCells")[1]).toMatchObject({
+      changes: { Salary: "120k" },
+      expected: { Salary: "90k" },
+    });
+  });
+
+  it("a status chosen in the select is a move", async () => {
+    const t = mount(snap([ACME()]));
+    await openAcme();
+    const select = screen.getByLabelText("Status") as HTMLSelectElement;
+    await fireEvent.change(select, { target: { value: "Applied" } });
+    await waitFor(() => expect(t.calls("tracker.setStatus")).toHaveLength(1));
+    expect(t.calls("tracker.setStatus")[0]).toMatchObject({ label: "Applied" });
+    expect(t.calls("tracker.updateCells")).toHaveLength(0);
+  });
+
+  it("lists the status history only with more than one label", async () => {
+    mount(
+      snap([ACME(), row("Globex", ["Saved", "Applied", "Phone screen"], 3)]),
+    );
+    await openAcme();
+    expect(screen.queryByText("Status history")).toBeNull();
+    await fireEvent.click(
+      must((await screen.findByText("Globex")).closest("button")),
+    );
+    expect(await screen.findByText("Status history")).toBeTruthy();
+    const items = screen.getAllByRole("listitem");
+    expect(
+      items.map((i) => i.textContent?.replace(/\s+/g, " ").trim()),
+    ).toEqual(["Saved", "Applied", "Phone screen · current"]);
+  });
+
+  it("footer shows Saved, Saving… and the reason a change failed", async () => {
+    let release: (v: unknown) => void = () => {};
+    const t = mount(snap([ACME()]), {
+      "tracker.updateCells": () => new Promise((r) => (release = r)),
+    });
+    await openAcme();
+    const footer = () =>
+      must(document.querySelector("footer"))
+        .textContent?.replace(/\u00a0/g, " ")
+        .trim();
+    expect(footer()).toBe("✓ Saved");
+    await fireEvent.input(field("Salary"), { target: { value: "120k" } });
+    await fireEvent.blur(field("Salary"));
+    await waitFor(() => expect(screen.getByText("Saving…")).toBeTruthy());
+    release({ status: "failed", error: { code: "Offline", message: "x" } });
+    await waitFor(() => expect(footer()).toContain("Can't reach Google"));
+    expect(t.calls("tracker.updateCells")).toHaveLength(1);
+    expect(field("Salary").value).toBe("120k");
+  });
+
+  it("a re-read updates idle fields only", async () => {
+    const t = mount(snap([ACME()]));
+    await openAcme();
+    await fireEvent.focus(field("Notes"));
+    await fireEvent.input(field("Notes"), { target: { value: "typing" } });
+    t.set(snap([{ ...ACME(), notes: "from sheet", salary: "200k" }]));
+    await fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(field("Salary").value).toBe("200k"));
+    expect(field("Notes").value).toBe("typing");
+  });
+
+  it("panel of a vanished row says so and closes", async () => {
+    const t = mount(snap([ACME(), row("Globex", ["Saved"], 3)]));
+    await openAcme();
+    t.set(snap([row("Globex", ["Saved"], 2)]));
+    await fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(
+      await screen.findByText("This job is no longer in the tracker."),
+    ).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(dialogEl()).toBeNull();
+  });
+
+  it("oversized value keeps the text and shows the reason", async () => {
+    const t = mount(snap([ACME()]));
+    await openAcme();
+    const big = "x".repeat(5001);
+    await fireEvent.input(field("Notes"), { target: { value: big } });
+    await fireEvent.blur(field("Notes"));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Too long: 5000 characters at most.",
+    );
+    expect(field("Notes").value).toBe(big);
+    expect(t.calls("tracker.updateCells")).toHaveLength(0);
+  });
+
+  it("view-only shows plain text, no inputs", async () => {
+    mount(snap([ACME()], { readOnly: true }));
+    await openAcme();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.getByText("Acme", { selector: ".plain" })).toBeTruthy();
+    expect(screen.getByText("hello")).toBeTruthy();
+  });
+
+  it("traps focus, Esc closes and returns focus to the card", async () => {
+    mount(snap([ACME()]));
+    const panel = await openAcme();
+    await waitFor(() => expect(document.activeElement).toBe(panel));
+    const items = [
+      ...panel.querySelectorAll<HTMLElement>(
+        "button, a[href], input, textarea, select",
+      ),
+    ];
+    const last = must(items[items.length - 1]);
+    last.focus();
+    await fireEvent.keyDown(last, { key: "Tab" });
+    expect(document.activeElement).toBe(items[0]);
+    await fireEvent.keyDown(must(items[0]), { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(last);
+
+    await fireEvent.keyDown(last, { key: "Escape" });
+    expect(dialogEl()).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        document.querySelector("[data-key] button"),
+      ),
+    );
+    expect(
+      document.activeElement?.closest("[data-key]")?.getAttribute("data-key"),
+    ).toBe(rowKey("Acme", "Engineer"));
+  });
+
+  it("the ✕ button closes the panel", async () => {
+    mount(snap([ACME()]));
+    await openAcme();
+    await fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(dialogEl()).toBeNull();
+  });
+
+  it("a re-read while a field is focused but untouched takes the new value and saves nothing", async () => {
+    const t = mount(snap([ACME()]));
+    await openAcme();
+    field("Notes").focus();
+    t.set(snap([{ ...ACME(), notes: "from sheet" }]));
+    await fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(field("Notes").value).toBe("from sheet"));
+    await fireEvent.blur(field("Notes"));
+    expect(t.calls("tracker.updateCells")).toHaveLength(0);
+  });
+
+  it("typed text over a sheet edit is sent against the old value and conflicts", async () => {
+    const t = mount(snap([ACME()]), {
+      "tracker.updateCells": () => ({
+        status: "failed",
+        error: {
+          code: "Conflict",
+          message: "x",
+          current: { Notes: "from sheet" },
+        },
+      }),
+    });
+    await openAcme();
+    field("Notes").focus();
+    await fireEvent.input(field("Notes"), { target: { value: "mine" } });
+    t.set(snap([{ ...ACME(), notes: "from sheet" }]));
+    await fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() =>
+      expect(t.calls("tracker.load").length).toBeGreaterThan(1),
+    );
+    expect(field("Notes").value).toBe("mine");
+    await fireEvent.blur(field("Notes"));
+    await waitFor(() => expect(t.calls("tracker.updateCells")).toHaveLength(1));
+    expect(t.calls("tracker.updateCells")[0]).toMatchObject({
+      changes: { Notes: "mine" },
+      expected: { Notes: "hello" },
+    });
+    expect(await screen.findByText("Changed in the sheet.")).toBeTruthy();
+    expect(field("Notes").value).toBe("from sheet");
+    expect(screen.getByRole("button", { name: "Use my text" })).toBeTruthy();
+  });
+
+  it("Esc saves an unsaved edit before closing", async () => {
+    const t = mount(snap([ACME()]));
+    await openAcme();
+    field("Salary").focus();
+    await fireEvent.input(field("Salary"), { target: { value: "120k" } });
+    await fireEvent.keyDown(field("Salary"), { key: "Escape" });
+    expect(dialogEl()).toBeNull();
+    await waitFor(() => expect(t.calls("tracker.updateCells")).toHaveLength(1));
+    expect(t.calls("tracker.updateCells")[0]).toMatchObject({
+      changes: { Salary: "120k" },
+    });
+  });
+
+  it("a Title that makes a duplicate shows the popup's notice and saves nothing", async () => {
+    const t = mount(
+      snap([ACME(), row("Acme", ["Saved"], 3, { title: "Staff" })]),
+    );
+    await openAcme();
+    await fireEvent.input(field("Title"), { target: { value: "Staff" } });
+    await fireEvent.blur(field("Title"));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Already in your tracker");
+    expect(alert.textContent).toContain("Change the company or title");
+    expect(t.calls("tracker.updateCells")).toHaveLength(0);
+  });
+
+  it("Enter on an unchanged field sends nothing", async () => {
+    const t = mount(snap([ACME()]));
+    await openAcme();
+    await fireEvent.keyDown(field("Title"), { key: "Enter" });
+    expect(t.calls("tracker.updateCells")).toHaveLength(0);
+  });
+
+  it("footer says Waiting to save for a retrying write", async () => {
+    mount(
+      snap([ACME()], {
+        pending: [
+          {
+            id: "p1",
+            type: "updateCells",
+            key: rowKey("Acme", "Engineer"),
+            changes: { Salary: "1" },
+            attempts: 2,
+          },
+        ],
+      }),
+    );
+    await openAcme();
+    expect(document.querySelector("footer")?.textContent?.trim()).toBe(
+      "Waiting to save",
+    );
+  });
+
+  it("returns focus to what opened the panel, e.g. the card's ⋯ button", async () => {
+    mount(snap([ACME()]));
+    const more = await screen.findByRole("button", { name: "Card menu" });
+    more.focus();
+    await fireEvent.click(
+      must((await screen.findByText("Acme")).closest("button")),
+    );
+    await screen.findByRole("dialog", { name: "Job details" });
+    await fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(document.activeElement).toBe(more));
+  });
+
+  it("focuses the board when the opener's row vanished", async () => {
+    const t = mount(snap([ACME(), row("Globex", ["Saved"], 3)]));
+    const card = must((await screen.findByText("Acme")).closest("button"));
+    card.focus();
+    await fireEvent.click(card);
+    await screen.findByRole("dialog", { name: "Job details" });
+    t.set(snap([row("Globex", ["Saved"], 2)]));
+    await fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Close" }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        document.querySelector("main[aria-label='Board']"),
+      ),
+    );
+  });
+
+  it("Esc closes the panel with focus on the board, not with a menu open", async () => {
+    mount(snap([ACME()]));
+    await openAcme();
+    const menu = document.createElement("div");
+    menu.setAttribute("role", "menu");
+    document.body.append(menu);
+    await fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(dialogEl()).not.toBeNull();
+    menu.remove();
+    await fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(dialogEl()).toBeNull();
+  });
+
+  it("history items carry a category dot", async () => {
+    mount(snap([row("Globex", ["Saved", "Applied"], 2)]));
+    await fireEvent.click(
+      must((await screen.findByText("Globex")).closest("button")),
+    );
+    await screen.findByText("Status history");
+    expect(document.querySelectorAll(".history .sh-dot")).toHaveLength(2);
+  });
+
+  it("Esc with the date filter open closes only the filter; a second Esc closes the panel", async () => {
+    mount(snap([ACME()]));
+    await openAcme();
+    await fireEvent.click(screen.getByRole("button", { name: /Any date/ }));
+    await screen.findByRole("dialog", { name: /date/i });
+    await fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: /date/i })).toBeNull(),
+    );
+    expect(dialogEl()).not.toBeNull();
+    await fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(dialogEl()).toBeNull();
+  });
+
+  it("Open details in the real card menu opens the panel; closing returns focus to ⋯", async () => {
+    mount(snap([ACME()]));
+    const more = await screen.findByRole("button", { name: "Card menu" });
+    await fireEvent.click(more);
+    await fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Open details" }),
+    );
+    const panel = await screen.findByRole("dialog", { name: "Job details" });
+    await waitFor(() =>
+      expect(panel.contains(document.activeElement)).toBe(true),
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(document.activeElement).toBe(more));
+  });
+
+  it("text typed during an in-flight save is saved when it answers", async () => {
+    const releases: ((v: unknown) => void)[] = [];
+    const t = mount(snap([ACME()]), {
+      "tracker.updateCells": () => new Promise((r) => releases.push(r)),
+    });
+    await openAcme();
+    await fireEvent.input(field("Salary"), { target: { value: "120k" } });
+    await fireEvent.blur(field("Salary"));
+    await waitFor(() => expect(releases).toHaveLength(1));
+    await fireEvent.input(field("Salary"), { target: { value: "130k" } });
+    await fireEvent.blur(field("Salary"));
+    expect(t.calls("tracker.updateCells")).toHaveLength(1);
+    releases[0]?.({ status: "done", result: {} });
+    await waitFor(() => expect(t.calls("tracker.updateCells")).toHaveLength(2));
+    expect(t.calls("tracker.updateCells")[1]).toMatchObject({
+      changes: { Salary: "130k" },
+      expected: { Salary: "120k" },
+    });
+    releases[1]?.({ status: "done", result: {} });
+  });
+
+  it("a follow-up save after the panel moved to another card names its own row", async () => {
+    const releases: ((v: unknown) => void)[] = [];
+    const t = mount(
+      snap([row("Acme", ["Saved"], 2), row("Globex", ["Saved"], 3)]),
+      {
+        "tracker.updateCells": () => new Promise((r) => releases.push(r)),
+      },
+    );
+    const open = async (name: string) =>
+      fireEvent.click(must((await screen.findByText(name)).closest("button")));
+    await open("Acme");
+    await screen.findByRole("dialog", { name: "Job details" });
+    await fireEvent.input(field("Salary"), { target: { value: "1" } });
+    await fireEvent.blur(field("Salary"));
+    await waitFor(() => expect(releases).toHaveLength(1));
+    await fireEvent.input(field("Salary"), { target: { value: "2" } });
+    await fireEvent.blur(field("Salary"));
+    await fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await open("Globex");
+    await waitFor(() => expect(field("Company").value).toBe("Globex"));
+    releases[0]?.({ status: "done", result: {} });
+    await waitFor(() =>
+      expect(t.calls("tracker.updateCells").length).toBeGreaterThan(1),
+    );
+    const refs = t
+      .calls("tracker.updateCells")
+      .map((p) => (p as { ref: { key: string } }).ref.key);
+    expect(refs).toEqual([rowKey("Acme", ""), rowKey("Acme", "")]);
+    releases[1]?.({ status: "done", result: {} });
+  });
+
+  it("a Company follow-up after a rename goes to the new key with the new text", async () => {
+    const releases: ((v: unknown) => void)[] = [];
+    const t = mount(snap([row("Acme", ["Saved"], 2)]), {
+      "tracker.updateCells": () => new Promise((r) => releases.push(r)),
+    });
+    await openAcme();
+    await fireEvent.input(field("Company"), { target: { value: "A2" } });
+    await fireEvent.blur(field("Company"));
+    await waitFor(() => expect(releases).toHaveLength(1));
+    await fireEvent.input(field("Company"), { target: { value: "A3" } });
+    await fireEvent.blur(field("Company"));
+    t.set(snap([row("A2", ["Saved"], 2)]));
+    releases[0]?.({ status: "done", result: {} });
+    await waitFor(() => expect(releases).toHaveLength(2));
+    expect(t.calls("tracker.updateCells")[1]).toMatchObject({
+      ref: { key: rowKey("A2", "") },
+      changes: { Company: "A3" },
+      expected: { Company: "A2" },
+    });
+    releases[1]?.({ status: "done", result: {} });
+  });
+});

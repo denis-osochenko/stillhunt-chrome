@@ -100,7 +100,10 @@
 <svelte:window
   onclick={outside}
   onkeydown={(e) => {
-    if (open && e.key === "Escape") close(true);
+    if (open && e.key === "Escape") {
+      e.preventDefault(); // one Esc closes one layer: the panel skips it
+      close(true);
+    }
   }}
 />
 

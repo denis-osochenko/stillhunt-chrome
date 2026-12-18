@@ -9,7 +9,7 @@ import type { Services } from "../services";
 import { cellText } from "./cells";
 
 export type EditResult =
-  { ok: true } | { conflict: string } | { error: string };
+  { ok: true; key?: string } | { conflict: string } | { error: string };
 
 /** The in-flight entry of a write: removed on failure, marked settled on success (controller). */
 export interface Tracked {
@@ -81,7 +81,7 @@ export function createEdits(d: EditDeps) {
       entry.settled = true;
       conflicts.delete(slot(key, header));
       await d.reload();
-      return { ok: true };
+      return { ok: true, key: next };
     }
     d.untrack(entry);
     if (d.selected() === next) d.select(key);
@@ -96,8 +96,9 @@ export function createEdits(d: EditDeps) {
   }
 
   return {
-    edit: (key: string, header: string, value: string) =>
-      write(key, header, value, undefined),
+    /** `expected`: the value the edit started from; the row's current value when omitted. */
+    edit: (key: string, header: string, value: string, expected?: string) =>
+      write(key, header, value, expected),
     /** Keeps the user's text after a conflict: sends it again against the value the sheet holds now. */
     useMine: (key: string, header: string, value: string) =>
       write(key, header, value, conflicts.get(slot(key, header))),

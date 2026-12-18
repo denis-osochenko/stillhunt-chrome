@@ -355,6 +355,14 @@ export function createBoard(
     set selected(key: string | null) {
       selected = key;
     },
+    /** The open card's row with every waiting write applied; undefined when none is open or the row is gone (board HLD §7). */
+    get selectedRow(): TrackerRow | undefined {
+      return selected === null ? undefined : rowOf(selected);
+    },
+    /** Every row with the waiting writes applied (duplicate checks). */
+    get rows(): TrackerRow[] {
+      return rowsNow();
+    },
     get drag() {
       return drag;
     },

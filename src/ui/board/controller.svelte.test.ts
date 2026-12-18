@@ -409,7 +409,9 @@ describe("edit", () => {
       changes: { Notes: "mine" },
       expected: { Notes: "n" },
     });
-    expect(await t.ctl.useMine(GLOBEX, "Notes", "mine")).toEqual({ ok: true });
+    expect(await t.ctl.useMine(GLOBEX, "Notes", "mine")).toMatchObject({
+      ok: true,
+    });
     expect(t.calls("tracker.updateCells")[1]).toEqual({
       ref: { key: GLOBEX, rowNumber: 3 },
       changes: { Notes: "mine" },
@@ -445,7 +447,9 @@ describe("edit", () => {
       ],
       pendingWrites: 1,
     });
-    expect(await t.ctl.edit(GLOBEX, "Salary", "100")).toEqual({ ok: true });
+    expect(await t.ctl.edit(GLOBEX, "Salary", "100")).toMatchObject({
+      ok: true,
+    });
     expect(
       t.ctl.board.columns.flatMap((c) => c.cards).find((c) => c.key === GLOBEX)
         ?.pending,
@@ -458,6 +462,7 @@ describe("edit", () => {
     t.ctl.selected = GLOBEX;
     expect(await t.ctl.edit(GLOBEX, "Company", "Globex Inc")).toEqual({
       ok: true,
+      key: rowKey("Globex Inc", ""),
     });
     expect(t.ctl.selected).toBe(rowKey("Globex Inc", ""));
   });
