@@ -14,6 +14,7 @@ import { SEED_LABELS } from "../../tracker/labels";
 import { SEED_SETTINGS } from "../../tracker/settings";
 import type { TrackerRow } from "../../tracker/types";
 import type { Services } from "../services";
+import { VALIDATORS } from "../../service/validate";
 import { createBoard } from "./controller.svelte";
 
 const DAY = 86_400_000;
@@ -168,6 +169,29 @@ afterEach(() => {
 const GLOBEX = rowKey("Globex", "");
 
 describe("move", () => {
+  it("a card waiting to be inserted moves with a ref the worker accepts", async () => {
+    const t = setup({
+      handlers: { "tracker.setStatus": () => queued("q2") },
+    });
+    t.state.server = snap(rows(), {
+      pending: [
+        {
+          id: "q1",
+          type: "insertRow",
+          key: rowKey("Newco", "Dev"),
+          attempts: 0,
+          fields: { company: "Newco", title: "Dev" },
+        } as PendingWrite,
+      ],
+      pendingWrites: 1,
+    });
+    await t.ctl.init();
+    await t.ctl.move(rowKey("Newco", "Dev"), "Applied");
+    const [call] = t.calls("tracker.setStatus");
+    expect(call).toMatchObject({ ref: { rowNumber: 0 } });
+    expect(() => VALIDATORS["tracker.setStatus"](call)).not.toThrow();
+  });
+
   it("done: the card moves, Undo toast for 8 s, the tracker is re-read", async () => {
     const t = setup({
       handlers: {

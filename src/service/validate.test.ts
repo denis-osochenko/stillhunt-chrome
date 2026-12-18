@@ -107,7 +107,14 @@ describe("VALIDATORS", () => {
     const ok = { ref: REF, label: "Applied", expected: ["Saved"] };
     expect(VALIDATORS["tracker.setStatus"](ok)).toEqual(ok);
     rejects("tracker.setStatus", { ...ok, label: "x".repeat(101) });
-    rejects("tracker.setStatus", { ...ok, ref: { key: "k", rowNumber: 0 } });
+    rejects("tracker.setStatus", { ...ok, ref: { key: "k", rowNumber: -1 } });
+    // A card waiting to be inserted has rowNumber 0 (board HLD §6).
+    expect(
+      VALIDATORS["tracker.setStatus"]({
+        ...ok,
+        ref: { key: "k", rowNumber: 0 },
+      }),
+    ).toMatchObject({ ref: { rowNumber: 0 } });
     rejects("tracker.setStatus", { ...ok, expected: "Saved" });
   });
 
@@ -188,7 +195,7 @@ describe("VALIDATORS", () => {
       undo: { kind: "removeLast", previousCell: "x" },
     });
     rejects("tracker.undoStatus", { ...ok, expected: "Applied" });
-    rejects("tracker.undoStatus", { ...ok, ref: { key: "k", rowNumber: 0 } });
+    rejects("tracker.undoStatus", { ...ok, ref: { key: "k", rowNumber: -1 } });
   });
 
   it("tracker.cancelPending takes a queue entry id", () => {

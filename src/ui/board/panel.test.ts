@@ -102,7 +102,8 @@ function mount(s: TrackerSnapshot, handlers: Handlers = {}) {
     calls.push({ method, params });
     const h = handlers[method];
     if (h) return h(params as never);
-    if (method === "tracker.load") return current;
+    if (method === "tracker.load" || method === "tracker.refresh")
+      return current;
     if (method === "tracker.updateCells") return { status: "done", result: {} };
     return { status: "done", result: {} };
   });
@@ -453,9 +454,7 @@ describe("Card panel", () => {
     await fireEvent.input(field("Notes"), { target: { value: "mine" } });
     t.set(snap([{ ...ACME(), notes: "from sheet" }]));
     await fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    await waitFor(() =>
-      expect(t.calls("tracker.load").length).toBeGreaterThan(1),
-    );
+    await waitFor(() => expect(t.calls("tracker.refresh").length).toBe(1));
     expect(field("Notes").value).toBe("mine");
     await fireEvent.blur(field("Notes"));
     await waitFor(() => expect(t.calls("tracker.updateCells")).toHaveLength(1));

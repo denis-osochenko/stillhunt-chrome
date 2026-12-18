@@ -18,6 +18,11 @@ describe("rowUrl", () => {
       "https://docs.google.com/spreadsheets/d/a%2Fb/edit",
     );
   });
+  it("is the plain sheet link for a card not yet inserted (row 0)", () => {
+    expect(rowUrl({ ...base, mainTabId: 0 }, 0)).toBe(
+      "https://docs.google.com/spreadsheets/d/a%2Fb/edit",
+    );
+  });
   it("is null when the sheet link is null", () => {
     expect(rowUrl({ ...base, source: null }, 5)).toBeNull();
     expect(rowUrl({ ...base, backend: null }, 5)).toBeNull();

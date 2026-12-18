@@ -10,9 +10,9 @@ export function sheetUrl(snapshot: TrackerSnapshot): string | null {
     : null;
 }
 
-/** board HLD §11: the sheet at one row (`#gid=<mainTabId>&range=<n>:<n>`); the plain sheet link without mainTabId. */
+/** board HLD §11: the sheet at one row (`#gid=<mainTabId>&range=<n>:<n>`); the plain sheet link without mainTabId or for a card not yet inserted (row 0). */
 export function rowUrl(s: TrackerSnapshot, rowNumber: number): string | null {
   const base = sheetUrl(s);
-  if (base === null || s.mainTabId === undefined) return base;
+  if (base === null || s.mainTabId === undefined || rowNumber < 1) return base;
   return `${base}#gid=${s.mainTabId}&range=${rowNumber}:${rowNumber}`;
 }

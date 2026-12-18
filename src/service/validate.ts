@@ -78,10 +78,11 @@ function strings(v: unknown, what: string): string[] {
 function ref(v: unknown): RowRef {
   const o = obj(v, "ref");
   const rowNumber = o["rowNumber"];
+  // 0 is a card still waiting to be inserted (board HLD §6); rows resolve by key.
   if (
     typeof rowNumber !== "number" ||
     !Number.isInteger(rowNumber) ||
-    rowNumber < 1
+    rowNumber < 0
   )
     bad("ref");
   return { key: str(o["key"], "ref", 500, 1), rowNumber };
