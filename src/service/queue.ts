@@ -8,7 +8,7 @@ export interface QueueEntry {
   attempts: number;
   /** configKey() of the tracker this write was made for; optional. */
   target?: string;
-  /** board HLD §8.4: the last try sent no request (signed out), so `attempts` stayed put; the write is held, not being written. Absent in older entries: not held. */
+  /** board HLD §8.4: the write is not being written: its try sent no request (signed out; `attempts` stayed put) or it waits behind a failed entry. A later `bump` never clears it. Absent: not held. */
   held?: true;
 }
 

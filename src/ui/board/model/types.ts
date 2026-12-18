@@ -41,7 +41,7 @@ export interface Card {
   stale: boolean;
   hasNotes: boolean;
   link: string; // the row's Link cell with waiting writes applied, "" = none
-  /** saving: the first attempt is not finished; waiting: failed retryably at least once. */
+  /** saving: the first attempt is running (no attempt counted, not held); waiting: it failed retryably, was held, or waits behind a failed write. */
   pending: "saving" | "waiting" | null;
 }
 

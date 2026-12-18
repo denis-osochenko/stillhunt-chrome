@@ -35,7 +35,8 @@ export interface DrainContext {
 
 /**
  * Runs persisted entries in order. Stops at the first retryable failure: that
- * entry stays (attempts bumped) and it and every later entry report `queued`.
+ * entry stays (attempts bumped, or held when the try sent no request) and it
+ * and every later entry report `queued`; the later ones are held.
  * Reloads the snapshot once afterwards if there was anything to run.
  */
 export async function runDrain(ctx: DrainContext): Promise<void> {
@@ -74,6 +75,8 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       continue;
     }
     if (blocked) {
+      // Waits behind the failed entry: not being written, so "waiting", not "saving".
+      await ctx.queue.hold(e.id);
       ctx.settle(e.id, { status: "queued", error: blocked, id: e.id });
       continue;
     }
@@ -83,7 +86,8 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       // HLD §6.1: new labels need colour rules; a failure here is not the write's.
       if (e.op.type === "addLabels") await ctx.formatQuietly(handle);
       ctx.settle(e.id, { status: "done", result: result ?? null });
-      await ctx.publishNow();
+      // No publish: the snapshot keeps the entry as pending until the final
+      // `loadNow`, so the overlay never drops while the rows are still old.
     } catch (err) {
       let error = toErrorInfo(err);
       // add-page HLD §4.2: a refused write may mean the file became view-only.
@@ -102,7 +106,7 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       }
       const retryable = RETRYABLE.has(error.code);
       const exhausted =
-        // A try that sent no request (signed out, offline) is not an attempt.
+        // A try that sent no request (signed out) is not an attempt.
         (e.attempts >= MAX_ATTEMPTS && !isUnsent(err)) ||
         ctx.deps.now() - e.createdAt > MAX_ENTRY_AGE_MS;
       if (retryable && !exhausted) {

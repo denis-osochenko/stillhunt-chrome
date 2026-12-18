@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { TrackerError } from "../errors";
+import { TrackerError, unsentError } from "../errors";
 import { SheetsClient } from "../backends/google-sheets/client";
 import { createFakeSheetsApi } from "../../test/fakes/fake-sheets-api";
 import { fixedFactory } from "../../test/helpers/fixed-factory";
@@ -111,6 +111,51 @@ describe("pending and failed writes", () => {
     expect(snap.pending).toEqual([]);
     expect(snap.pendingWrites).toBe(0);
     expect(snap.rows.map((r) => r.company)).toEqual(["Acme"]);
+  });
+
+  it("a success never publishes the entry gone while the rows are still old", async () => {
+    const svc = serviceFor(await seeded());
+    await svc.load();
+    const seen: TrackerSnapshot[] = [];
+    const listener = (
+      changes: Record<string, { newValue?: unknown } | undefined>,
+    ) => {
+      const c = changes["sh:snapshot"];
+      if (c?.newValue) seen.push(c.newValue as TrackerSnapshot);
+    };
+    fakeBrowser.storage.local.onChanged.addListener(listener);
+    try {
+      await svc.write(row("Acme"));
+      await svc.write(row("Beta"));
+    } finally {
+      fakeBrowser.storage.local.onChanged.removeListener(listener);
+    }
+    expect(seen.length).toBeGreaterThan(0);
+    expect(
+      seen.some(
+        (s) =>
+          (s.pending ?? []).length === 0 &&
+          !s.rows.some((r) => r.company === "Acme"),
+      ),
+    ).toBe(false);
+  });
+
+  it("a write queued behind a signed-out one is held too", async () => {
+    const b = await seeded();
+    vi.spyOn(b, "insertRow").mockRejectedValue(
+      unsentError("AuthExpired", "Not signed in to Google"),
+    );
+    const svc = serviceFor(b);
+    await svc.load();
+    await svc.write(row("A"));
+    await svc.write(row("B"));
+    const entries = await new WriteQueue({ now: () => 0 }).load();
+    expect(entries.map((e) => [e.attempts, e.held])).toEqual([
+      [0, true],
+      [0, true],
+    ]);
+    const snap = await stored();
+    expect(snap.pending?.map((p) => p.held)).toEqual([true, true]);
   });
 
   it("queued outcome carries the entry id", async () => {
