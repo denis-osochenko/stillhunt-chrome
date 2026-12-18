@@ -57,8 +57,18 @@
     viewFor(snapshot, hash, onboarding === true || switching),
   );
 
+  // PRD §4: before the first load ends, or after it failed, `#board` shows the board's own
+  // header, outlines and first-load error rather than the settings bar. A forced set-up never does.
+  const boardFirstLoad = $derived(
+    hash === "#board" &&
+      !forceOnboarding &&
+      snapshot === null &&
+      onboarding !== true &&
+      !switching,
+  );
+
   $effect(() => {
-    document.title = titleFor(view);
+    document.title = titleFor(boardFirstLoad ? "board" : view);
   });
 
   /** A pushed snapshot always wins; a read never replaces a newer one. */
@@ -70,6 +80,9 @@
     )
       return;
     snapshot = s;
+    // A snapshot makes an earlier failed load stale.
+    loadError = "";
+    if (onboarding === null) onboarding = forceOnboarding || unconfigured(s);
     // Latch: once set-up shows, it stays until the done step's Open board, so a pushed
     // configured snapshot cannot replace the done step.
     if (unconfigured(s) && onboarding === false) onboarding = true;
@@ -141,7 +154,10 @@
 
 <svelte:window onhashchange={() => (hash = location.hash)} />
 
-{#if onboarding === null && !loadError}
+{#if boardFirstLoad || (snapshot && view === "board" && onboarding !== null)}
+  <!-- One branch, so the board keeps its state when the first load ends. -->
+  <Board onunconfigured={() => (onboarding = true)} />
+{:else if onboarding === null && !loadError}
   <BrandBar size="page" title={`${PRODUCT_NAME} settings`} />
   <main class="column">
     <p role="status">Loading…</p>
@@ -161,8 +177,6 @@
     onCancel={switching ? () => (switching = false) : undefined}
     onFinished={finished}
   />
-{:else if snapshot && view === "board"}
-  <Board />
 {:else if snapshot}
   <Options
     {snapshot}

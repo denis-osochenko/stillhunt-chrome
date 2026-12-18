@@ -19,7 +19,15 @@ import App from "./App.svelte";
 beforeEach(() => {
   location.hash = "";
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  location.hash = "";
+});
+
+const must = <T>(v: T | undefined | null, what: string): T => {
+  if (v == null) throw new Error(`missing ${what}`);
+  return v;
+};
 
 const snap = (): TrackerSnapshot => ({
   backend: "google-sheets",
@@ -202,5 +210,237 @@ describe("App shell", () => {
     expect(
       screen.getByRole("heading", { name: `Set up ${PRODUCT_NAME}` }),
     ).toBeTruthy();
+  });
+
+  describe("first load", () => {
+    const pendingLoad = () => {
+      let release: (s: TrackerSnapshot) => void = () => {};
+      const rpc = vi.fn(
+        () => new Promise<TrackerSnapshot>((r) => (release = r)),
+      );
+      return { rpc, release: (s: TrackerSnapshot) => release(s) };
+    };
+    const noStored = {
+      read: async () => null,
+      subscribe: () => () => {},
+    };
+
+    it("#board shows the header and column outlines while the load is pending, not the settings bar", async () => {
+      location.hash = "#board";
+      const { rpc } = pendingLoad();
+      const services = fakeServices({
+        rpc: rpc as never,
+        snapshots: noStored as never,
+      });
+      const { container } = render(App, {
+        services,
+        forceOnboarding: false,
+      } as never);
+      await screen.findByRole("main", { name: "Board" });
+      expect(container.querySelectorAll(".outline").length).toBeGreaterThan(0);
+      expect(screen.getByRole("banner")).toBeTruthy();
+      expect(document.body.textContent).not.toMatch(/settings/i);
+      expect(screen.queryByText("Loading…")).toBeNull();
+    });
+
+    it("#board with a failed first load shows the error with Try again, and a retry loads the board", async () => {
+      location.hash = "#board";
+      let fail = true;
+      const rpc = vi.fn(async () => {
+        if (fail) throw { code: "Offline", message: "x" };
+        return snap();
+      });
+      const services = fakeServices({
+        rpc: rpc as never,
+        snapshots: noStored as never,
+      });
+      render(App, { services, forceOnboarding: false } as never);
+      const alert = await screen.findByRole("alert");
+      expect(document.body.textContent).not.toMatch(/settings/i);
+      fail = false;
+      await fireEvent.click(
+        within(alert).getByRole("button", { name: "Try again" }),
+      );
+      await screen.findByText("My tracker ↗");
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    /** Calls to `tracker.load` stay pending until the test settles them by arrival index. */
+    const heldLoads = () => {
+      const settle: {
+        ok: (s: TrackerSnapshot) => void;
+        no: (e: unknown) => void;
+      }[] = [];
+      const rpc = vi.fn(
+        () =>
+          new Promise<TrackerSnapshot>((ok, no) => {
+            settle.push({ ok, no });
+          }),
+      );
+      return { rpc, settle };
+    };
+    const flush = () => new Promise((r) => setTimeout(r, 0));
+    const OFFLINE = { code: "Offline", message: "x" };
+    const NOT_CONFIGURED = { code: "NotConfigured", message: "x" };
+
+    // The two concurrent loads (shell, board) cannot be told apart from outside, so both orders run.
+    it.each([
+      ["arrival order", [0, 1]],
+      ["reverse arrival order", [1, 0]],
+    ])(
+      "#board with no tracker: outlines only, never an alert or Try again, then set-up (%s)",
+      async (_name, seq) => {
+        location.hash = "#board";
+        const { rpc, settle } = heldLoads();
+        const services = fakeServices({
+          rpc: rpc as never,
+          snapshots: noStored as never,
+        });
+        const seen: string[] = [];
+        let outlinesAdded = false;
+        const mo = new MutationObserver((records) => {
+          for (const r of records)
+            for (const n of r.addedNodes) {
+              if (!(n instanceof Element)) continue;
+              if (n.matches(".outline") || n.querySelector(".outline"))
+                outlinesAdded = true;
+              if (n.matches("[role=alert]") || n.querySelector("[role=alert]"))
+                seen.push("alert");
+              const buttons = [
+                ...(n.matches("button") ? [n] : []),
+                ...n.querySelectorAll("button"),
+              ];
+              if (buttons.some((b) => b.textContent?.trim() === "Try again"))
+                seen.push("Try again");
+            }
+        });
+        mo.observe(document.body, { childList: true, subtree: true });
+        try {
+          const { container } = render(App, {
+            services,
+            forceOnboarding: false,
+          } as never);
+          await waitFor(() => expect(settle).toHaveLength(2));
+          expect(container.querySelectorAll(".outline").length).toBeGreaterThan(
+            0,
+          );
+          for (const i of seq) {
+            must(settle[i], "pending load").no(NOT_CONFIGURED);
+            await flush();
+          }
+          await screen.findByRole("heading", {
+            name: `Set up ${PRODUCT_NAME}`,
+          });
+          await flush();
+          expect(outlinesAdded).toBe(true);
+          expect(seen).toEqual([]);
+        } finally {
+          mo.disconnect();
+        }
+      },
+    );
+
+    it("a retry in the board that fails NotConfigured starts set-up", async () => {
+      location.hash = "#board";
+      let connected = true;
+      const rpc = vi.fn(async () => {
+        throw connected ? OFFLINE : NOT_CONFIGURED;
+      });
+      const services = fakeServices({
+        rpc: rpc as never,
+        snapshots: noStored as never,
+      });
+      render(App, { services, forceOnboarding: false } as never);
+      const alert = await screen.findByRole("alert");
+      connected = false;
+      await fireEvent.click(
+        within(alert).getByRole("button", { name: "Try again" }),
+      );
+      await screen.findByRole("heading", { name: `Set up ${PRODUCT_NAME}` });
+    });
+
+    it.each([
+      ["first Offline, second NotConfigured", [OFFLINE, NOT_CONFIGURED]],
+      ["first NotConfigured, second Offline", [NOT_CONFIGURED, OFFLINE]],
+    ])(
+      "concurrent loads that disagree end in set-up (%s)",
+      async (_name, errors) => {
+        location.hash = "#board";
+        const { rpc, settle } = heldLoads();
+        const services = fakeServices({
+          rpc: rpc as never,
+          snapshots: noStored as never,
+        });
+        render(App, { services, forceOnboarding: false } as never);
+        await waitFor(() => expect(settle).toHaveLength(2));
+        must(settle[0], "first load").no(must(errors[0], "error"));
+        must(settle[1], "second load").no(must(errors[1], "error"));
+        await screen.findByRole("heading", { name: `Set up ${PRODUCT_NAME}` });
+      },
+    );
+
+    it("a snapshot that arrives after a failed first load makes the load error stale", async () => {
+      location.hash = "#board";
+      const subs: ((s: TrackerSnapshot) => void)[] = [];
+      let fail = true;
+      const rpc = vi.fn(async () => {
+        if (fail) throw { code: "Offline", message: "x" };
+        return snap();
+      });
+      const services = fakeServices({
+        rpc: rpc as never,
+        snapshots: {
+          read: async () => null,
+          subscribe: (cb: (s: TrackerSnapshot) => void) => {
+            subs.push(cb);
+            return () => {};
+          },
+        } as never,
+      });
+      render(App, { services, forceOnboarding: false } as never);
+      const alert = await screen.findByRole("alert");
+      fail = false;
+      await fireEvent.click(
+        within(alert).getByRole("button", { name: "Try again" }),
+      );
+      await screen.findByText("My tracker ↗");
+      for (const cb of subs) cb(snap());
+      location.hash = "#settings";
+      window.dispatchEvent(new Event("hashchange"));
+      await screen.findByRole("heading", { name: "Tracker" });
+    });
+
+    it("a pushed snapshot settles a pending first load: Settings shows without waiting for the read", async () => {
+      location.hash = "#settings";
+      const subs: ((s: TrackerSnapshot) => void)[] = [];
+      const rpc = vi.fn(() => new Promise<TrackerSnapshot>(() => {}));
+      const services = fakeServices({
+        rpc: rpc as never,
+        snapshots: {
+          read: async () => null,
+          subscribe: (cb: (s: TrackerSnapshot) => void) => {
+            subs.push(cb);
+            return () => {};
+          },
+        } as never,
+      });
+      render(App, { services, forceOnboarding: false } as never);
+      await screen.findByText("Loading…");
+      for (const cb of subs) cb(snap());
+      await screen.findByRole("heading", { name: "Tracker" });
+    });
+
+    it("#settings keeps the loading screen while the load is pending", async () => {
+      location.hash = "#settings";
+      const { rpc } = pendingLoad();
+      const services = fakeServices({
+        rpc: rpc as never,
+        snapshots: noStored as never,
+      });
+      render(App, { services, forceOnboarding: false } as never);
+      await screen.findByText("Loading…");
+      expect(screen.getByRole("banner").textContent).toContain("settings");
+      expect(screen.queryByRole("main", { name: "Board" })).toBeNull();
+    });
   });
 });

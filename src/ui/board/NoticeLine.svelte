@@ -9,7 +9,10 @@
   const notice = $derived(ctl.notice);
   /** PRD §4: a first load that fails shows the error with Try again (no snapshot yet). */
   const firstLoad = $derived(
-    ctl.snapshot === null && ctl.loadError !== null
+    ctl.snapshot === null &&
+      ctl.loadError !== null &&
+      // No tracker connected: the app shell switches to set-up, the board stays empty.
+      (ctl.loadError as { code?: string }).code !== "NotConfigured"
       ? describeError(ctl.loadError).message
       : "",
   );

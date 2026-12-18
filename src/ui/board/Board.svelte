@@ -14,6 +14,9 @@
   import NoticeLine from "./NoticeLine.svelte";
   import Toasts from "./Toasts.svelte";
 
+  /** Called whenever a load fails because no tracker is connected, so the shell can start set-up. */
+  let { onunconfigured }: { onunconfigured?: () => void } = $props();
+
   const ctl = createBoard(getServices());
   let adding = $state(false);
 
@@ -24,6 +27,11 @@
       ctl.view.statuses.length > 0,
   );
   const url = $derived(snapshot === null ? null : sheetUrl(snapshot));
+
+  $effect(() => {
+    if ((ctl.loadError as { code?: string } | null)?.code === "NotConfigured")
+      onunconfigured?.();
+  });
 
   onMount(() => void ctl.init());
   onDestroy(() => ctl.destroy());
