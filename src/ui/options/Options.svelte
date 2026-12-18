@@ -5,8 +5,11 @@
   import type { TrackerSnapshot } from "../../service/snapshot";
   import { describeError } from "../errors";
   import { setServices, type Services } from "../services";
-  import Mark from "../Mark.svelte";
+  import BrandBar from "../kit/BrandBar.svelte";
+  import Notice from "../kit/Notice.svelte";
   import Onboarding from "../onboarding/Onboarding.svelte";
+  import AccountSection from "./AccountSection.svelte";
+  import { sheetUrl } from "./sheet-url";
   import PreferencesSection from "./PreferencesSection.svelte";
   import LabelsSection from "./LabelsSection.svelte";
   import StatusModeSection from "./StatusModeSection.svelte";
@@ -51,6 +54,8 @@
   // Decided once: the done step of onboarding must stay up after the snapshot turns configured.
   let onboarding = $state<boolean | null>(null);
   let switching = $state(false);
+  // Reconnect, Refresh, Discard or Sign in is running in the Tracker section.
+  let trackerWorking = $state(false);
   let loadError = $state("");
 
   const unconfigured = (s: TrackerSnapshot | null) =>
@@ -128,50 +133,109 @@
   }
 </script>
 
+<!-- add-page HLD §8: the bar spans the window, the column below it is page-w wide. -->
+<BrandBar
+  size="page"
+  narrow={onboarding === true || switching}
+  title={onboarding || switching
+    ? `Set up ${PRODUCT_NAME}`
+    : `${PRODUCT_NAME} settings`}
+>
+  {#snippet actions()}
+    {#if !onboarding && !switching && snapshot && sheetUrl(snapshot)}
+      <a
+        class="open-sheet"
+        href={sheetUrl(snapshot)}
+        target="_blank"
+        rel="noreferrer">Open sheet</a
+      >
+    {/if}
+  {/snippet}
+</BrandBar>
+
 {#if onboarding === null && !loadError}
-  <p role="status">Loading…</p>
+  <main class="column">
+    <p role="status">Loading…</p>
+  </main>
 {:else if onboarding || switching}
   <Onboarding
     onCancel={switching ? () => (switching = false) : undefined}
     onFinished={finished}
   />
 {:else if snapshot}
-  <main>
-    <h1><Mark />{PRODUCT_NAME} settings</h1>
+  <main class="column">
     {#if layoutChangedOn}
-      <p class="notice">
-        LinkedIn changed its page layout on {layoutChangedOn}. Dimming may not
-        work until {PRODUCT_NAME} is updated.
-        <a href={about.issuesUrl} target="_blank" rel="noreferrer"
-          >Report a problem</a
-        >
-      </p>
+      <div class="banner">
+        <Notice title="LinkedIn page layout changed">
+          <p>
+            LinkedIn changed its page layout on {layoutChangedOn}. Dimming may
+            not work until {PRODUCT_NAME} is updated.
+            <a href={about.issuesUrl} target="_blank" rel="noreferrer"
+              >Report a problem</a
+            >
+          </p>
+        </Notice>
+      </div>
     {/if}
     <StorageSection
       {snapshot}
       onSwitch={() => (switching = true)}
-      onDisconnected={disconnected}
+      bind:working={trackerWorking}
     />
+    <LabelsSection {snapshot} />
     <StatusModeSection {snapshot} />
     <PreferencesSection {snapshot} />
-    <LabelsSection {snapshot} />
-    <section aria-label="Good to know">
-      <h2>Good to know</h2>
-      <ul class="muted">
-        <li>
-          A Status dropdown you deleted is added back the next time {PRODUCT_NAME}
-          updates the formatting, for example after you add a label.
-        </li>
-      </ul>
-    </section>
+    <AccountSection
+      {snapshot}
+      disabled={trackerWorking}
+      onDisconnected={disconnected}
+    />
   </main>
   <AboutFooter />
 {:else}
-  <main>
-    <h1><Mark />{PRODUCT_NAME} settings</h1>
+  <main class="column">
     <p role="alert">{loadError || describeError(undefined).message}</p>
     <div class="actions">
       <button class="primary" onclick={retry}>Try again</button>
     </div>
   </main>
 {/if}
+
+<style>
+  /* The bar is full width, so the page container gives up its own width. */
+  :global(#app) {
+    max-width: none;
+    padding: 0;
+  }
+  .column {
+    max-width: var(--sh-page-w);
+    margin: 0 auto;
+    padding: var(--sh-space-4) var(--sh-space-5) var(--sh-space-7);
+  }
+  .banner {
+    margin-top: var(--sh-space-4);
+  }
+  .banner :global(p:not(.title)) {
+    margin: var(--sh-space-1) 0 0;
+  }
+  /* A link dressed as a button, in the bar's colours. */
+  .open-sheet {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--sh-control);
+    padding: 0 var(--sh-space-4);
+    border: 1px solid var(--sh-bar-line);
+    border-radius: var(--sh-radius);
+    color: var(--sh-bar-text);
+    font-size: var(--sh-text-sm);
+    font-weight: var(--sh-weight-semibold);
+    text-decoration: none;
+  }
+  .open-sheet:hover {
+    border-color: var(--sh-bar-text);
+  }
+  /* The first section has nothing above it to separate from. */
+  .column :global(.section:not(.section + .section)) {
+    border-top: 0;
+  }
+</style>

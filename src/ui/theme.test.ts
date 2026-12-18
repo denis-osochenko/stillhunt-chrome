@@ -5,7 +5,9 @@ import { contrast } from "../../test/helpers/contrast";
 const tokens = readFileSync("src/ui/styles/tokens.css", "utf8");
 const base = readFileSync("src/ui/styles/base.css", "utf8");
 const components = readFileSync("src/ui/styles/components.css", "utf8");
+const brandBar = readFileSync("src/ui/kit/BrandBar.svelte", "utf8");
 const css = tokens + base + components;
+const fonts = readFileSync("src/ui/styles/fonts.css", "utf8");
 const branding = readFileSync("docs/branding.md", "utf8");
 
 /** `brand-*` tokens and hex values from the Brand colors table of branding.md. */
@@ -26,7 +28,7 @@ const dark = /:root\[data-theme="dark"\]\s*{([\s\S]*?)\n}/.exec(css)?.[1] ?? "";
 describe("options theme", () => {
   it("defines every brand colour with the value from branding.md", () => {
     const tokens = brandTokens();
-    expect(tokens.size).toBe(5);
+    expect(tokens.size).toBe(6);
     for (const [name, hex] of tokens)
       expect(css).toContain(`--sh-${name.replace("brand-", "")}: ${hex};`);
   });
@@ -43,7 +45,7 @@ describe("options theme", () => {
     const roles: [string, string][] = [
       ["Body text", "sh-text"],
       ["Secondary text", "sh-muted"],
-      ["Error messages", "sh-alert"],
+      ["Field labels", "sh-label"],
     ];
     for (const [role, v] of roles) {
       expect(rows.get(role), role).toEqual([
@@ -51,28 +53,191 @@ describe("options theme", () => {
         must(varIn(dark, v)),
       ]);
     }
+    expect(rows.get("Error messages")).toEqual([
+      must(varIn(light, "sh-alert")),
+      must(varIn(dark, "sh-alert")),
+    ]);
+    const brand = brandTokens();
+    expect(rows.get("Background")).toEqual([
+      must(brand.get("brand-fog")),
+      must(brand.get("brand-night")),
+    ]);
     const [lightHeading, darkHeading] = must(
       rows.get("Headings, primary buttons")?.join(" "),
     ).split(" ");
-    expect(lightHeading).toBe(brandTokens().get("brand-ink"));
+    expect(lightHeading).toBe(brand.get("brand-ink"));
+    expect(varIn(light, "sh-heading")).toBe(lightHeading);
     expect(varIn(dark, "sh-heading")).toBe(darkHeading);
+    expect(varIn(light, "sh-primary-bg")).toBe(lightHeading);
     expect(varIn(dark, "sh-primary-bg")).toBe(darkHeading);
   });
 
   it("has a dark theme and respects reduced motion", () => {
+    expect(light).toContain("--sh-bg: var(--sh-fog)");
     expect(dark).toContain("--sh-bg: var(--sh-night)");
     expect(css).toContain("@media (prefers-reduced-motion: reduce)");
   });
 
-  it("keeps body and muted text at WCAG AA (4.5:1) in both themes", () => {
-    const paper = "#f6f4ef";
-    const night = "#14201d";
-    for (const v of ["sh-text", "sh-muted", "sh-alert"])
-      expect(contrast(must(varIn(light, v)), paper)).toBeGreaterThanOrEqual(
-        4.5,
-      );
-    for (const v of ["sh-text", "sh-muted", "sh-heading", "sh-alert"])
-      expect(contrast(must(varIn(dark, v)), night)).toBeGreaterThanOrEqual(4.5);
+  it("follows the OS in a page with no data-theme, with the same values as the dark theme", () => {
+    const os =
+      /@media \(prefers-color-scheme: dark\)\s*{\s*:root:not\(\[data-theme\]\)\s*{([\s\S]*?)\n {2}}\n}/.exec(
+        tokens,
+      )?.[1] ?? "";
+    const lines = (block: string) =>
+      block
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean);
+    expect(lines(os).length).toBeGreaterThan(10);
+    expect(lines(os)).toEqual(lines(dark));
+  });
+
+  it("keeps text roles at WCAG AA (4.5:1) on page and surface in both themes", () => {
+    const roles = ["sh-text", "sh-muted", "sh-label", "sh-alert", "sh-heading"];
+    const brand = brandTokens();
+    for (const [theme, block, page] of [
+      ["light", light, must(brand.get("brand-fog"))],
+      ["dark", dark, must(brand.get("brand-night"))],
+    ] as const)
+      for (const [bgName, bg] of [
+        ["sh-bg", page],
+        ["sh-surface", must(varIn(block, "sh-surface"))],
+      ] as const)
+        for (const v of roles)
+          expect(
+            contrast(must(varIn(block, v)), bg),
+            `${theme} ${v} on ${bgName}`,
+          ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("keeps notice text and tone ink at AA on their backgrounds in both themes", () => {
+    for (const [theme, block] of [
+      ["light", light],
+      ["dark", dark],
+    ] as const) {
+      const page = themeHex(theme, "sh-bg");
+      expect(
+        contrast(
+          themeHex(theme, "sh-notice-text"),
+          blend(themeValue(theme, "sh-notice-bg"), page),
+        ),
+        `${theme} notice`,
+      ).toBeGreaterThanOrEqual(4.5);
+      for (const tone of ["quiet"])
+        expect(
+          contrast(
+            themeHex(theme, `sh-tone-${tone}-ink`),
+            blend(themeValue(theme, `sh-tone-${tone}-bg`), page),
+          ),
+          `${theme} ${tone}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      expect(block.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("colours pills and dots from the sheet tone's custom properties, light and dark, with a neutral fallback", () => {
+    expect(css).not.toMatch(/sh-tone-(progress|offer|closed)/);
+    for (const sel of [".sh-pill", ".sh-dot"]) {
+      expect(components).toContain(`:root[data-theme="dark"] ${sel}`);
+    }
+    expect(components).toContain(
+      "background: var(--tone-bg-light, var(--sh-tone-quiet-bg))",
+    );
+    expect(components).toContain(
+      "background: var(--tone-bg-dark, var(--sh-tone-quiet-bg))",
+    );
+    expect(components).toContain(
+      "color: var(--tone-ink-dark, var(--sh-tone-quiet-ink))",
+    );
+    expect(components).toContain(
+      "background: var(--tone-dot-dark, var(--sh-tone-quiet-dot))",
+    );
+  });
+
+  it("draws field borders at 3:1 against the field and the page (WCAG 1.4.11)", () => {
+    for (const theme of ["light", "dark"] as const)
+      for (const ground of ["sh-field", "sh-bg", "sh-surface"])
+        expect(
+          contrast(themeHex(theme, "sh-field-line"), themeHex(theme, ground)),
+          `${theme} field-line on ${ground}`,
+        ).toBeGreaterThanOrEqual(3);
+  });
+
+  it("keeps the keyboard focus outline in the brand bar at 3:1 against the bar", () => {
+    const override =
+      /\.bar :global\(:focus-visible\)\s*{[^}]*outline-color:\s*var\(--(sh-[a-z-]+)\)/.exec(
+        brandBar,
+      )?.[1];
+    for (const theme of ["light", "dark"] as const)
+      expect(
+        contrast(
+          themeHex(theme, override ?? "sh-focus"),
+          themeHex(theme, "sh-bar"),
+        ),
+        `${theme} bar focus`,
+      ).toBeGreaterThanOrEqual(3);
+  });
+
+  it("gives .sh-notice no margin of its own, so [role=alert] margins do not leak in", () => {
+    expect(/\.sh-notice\s*{([^}]*)}/.exec(components)?.[1] ?? "").toMatch(
+      /margin:\s*0;/,
+    );
+  });
+
+  it("defines one focus-ring token and one sr-only utility, and no unused aliases", () => {
+    expect(tokens).toContain(
+      "--sh-focus-ring: 0 0 0 3px var(--sh-focus-halo);",
+    );
+    expect(base).toContain("var(--sh-focus-ring)");
+    expect(components).toMatch(
+      /\.sr-only\s*{[^}]*clip-path: inset\(50%\)[^}]*white-space: nowrap/,
+    );
+    expect(tokens).not.toContain("--sh-chip");
+    expect(tokens).not.toContain("--sh-alert-bg");
+  });
+
+  it("no component restyles .sr-only or draws its own status dot", () => {
+    for (const path of [
+      "src/ui/popup/Popup.svelte",
+      "src/ui/popup/PopupForm.svelte",
+      "src/ui/options/StatusModeSection.svelte",
+      "src/ui/options/LabelsSection.svelte",
+    ]) {
+      const src = readFileSync(path, "utf8");
+      expect(src, path).not.toMatch(/\.sr-only\s*{/);
+      expect(src, path).not.toMatch(/\.(dot|swatch)\.(progress|offer|closed)/);
+    }
+  });
+
+  it("draws radios from tokens and styles the placeholder", () => {
+    const radio = /input\[type="radio"\]\s*{([^}]*)}/.exec(base)?.[1] ?? "";
+    expect(radio).toContain("appearance: none");
+    expect(radio).toContain("var(--sh-field-line)");
+    expect(radio).toContain("var(--sh-field)");
+    expect(base).toMatch(
+      /input\[type="radio"\]:checked\s*{[^}]*var\(--sh-focus\)/,
+    );
+    expect(base).toMatch(
+      /::placeholder\s*{[^}]*var\(--sh-muted\)[^}]*opacity: 1/,
+    );
+    for (const theme of ["light", "dark"] as const)
+      expect(
+        contrast(themeHex(theme, "sh-muted"), themeHex(theme, "sh-field")),
+        theme,
+      ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("bundles exactly the three latin woff2 files of the page font", () => {
+    const files = [...fonts.matchAll(/files\/([a-z0-9-]+\.[a-z0-9]+)"/g)].map(
+      (m) => m[1],
+    );
+    expect(files.sort()).toEqual(
+      [400, 600, 700].map(
+        (w) => `atkinson-hyperlegible-next-latin-${w}-normal.woff2`,
+      ),
+    );
+    expect(fonts.match(/font-display: block;/g)).toHaveLength(3);
+    expect(tokens).toContain('"Atkinson Hyperlegible Next"');
   });
 
   it("replaces the native select arrow with a themed chevron", () => {
@@ -81,11 +246,13 @@ describe("options theme", () => {
       .join("");
     expect(rule).toContain("appearance: none");
     expect(rule).toContain("var(--sh-muted)");
-    expect(rule).toMatch(/padding-right: \d+px/);
+    expect(rule).toMatch(/padding-right: var\(--sh-space-\d\)/);
   });
 
-  it("shows a dawn focus ring for keyboard focus", () => {
-    expect(css).toMatch(/:focus-visible\s*{[^}]*outline:[^;]*var\(--sh-dawn\)/);
+  it("shows a --sh-focus outline for keyboard focus", () => {
+    expect(css).toMatch(
+      /:focus-visible\s*{[^}]*outline:\s*2px solid var\(--sh-focus\)/,
+    );
   });
 
   it("is loaded by the options page", () => {
@@ -118,7 +285,7 @@ describe("empty live regions", () => {
 describe("split stylesheet", () => {
   it("every --sh-* used in base.css or components.css is declared in tokens.css", () => {
     const used = new Set(
-      [...(base + components).matchAll(/var\(--sh-[a-z-]+/g)].map((m) =>
+      [...(base + components).matchAll(/var\(--sh-[a-z0-9-]+/g)].map((m) =>
         m[0].slice(4),
       ),
     );
@@ -126,6 +293,38 @@ describe("split stylesheet", () => {
     for (const name of used) expect(tokens, name).toContain(`${name}:`);
   });
 });
+
+const blocks = { light, dark } as const;
+/** A token's value in a theme; dark falls back to the light value. */
+function themeValue(theme: "light" | "dark", name: string): string {
+  const re = new RegExp(`--${name}:\\s*([^;]+);`);
+  const v = re.exec(blocks[theme])?.[1] ?? re.exec(light)?.[1];
+  return must(v).trim();
+}
+/** A token's #rrggbb value in a theme. */
+function themeHex(theme: "light" | "dark", name: string): string {
+  const v = themeValue(theme, name);
+  const alias = /^var\(--([a-z-]+)\)$/.exec(v);
+  if (alias) return themeHex(theme, must(alias[1]));
+  return v;
+}
+/** Composite an #rrggbb or rgb(r g b / a%) colour over a #rrggbb ground. */
+function blend(value: string, ground: string): string {
+  const m = /^rgb\((\d+) (\d+) (\d+) \/ (\d+)%\)$/.exec(value);
+  if (!m) return value;
+  const a = Number(m[4]) / 100;
+  return (
+    "#" +
+    [1, 2, 3]
+      .map((i) => {
+        const g = parseInt(ground.slice(i * 2 - 1, i * 2 + 1), 16);
+        return Math.round(Number(m[i]) * a + g * (1 - a))
+          .toString(16)
+          .padStart(2, "0");
+      })
+      .join("")
+  );
+}
 
 function must(v: string | undefined): string {
   expect(v).toBeDefined();

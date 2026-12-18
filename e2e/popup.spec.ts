@@ -76,6 +76,66 @@ test("a seeded tracker shows the form with the default status", async ({
   await expect(popup.status).toHaveValue("Saved");
 });
 
+test("every boxed control of the add form is the same height; the band lines share one left and right edge", async ({
+  popup,
+  worker,
+}) => {
+  await seed(worker);
+  await popup.open();
+  const heights = await popup.formControlHeights();
+  const status = heights["Status"];
+  expect(status).toBeGreaterThan(0);
+  expect(heights).toEqual(
+    Object.fromEntries(Object.keys(heights).map((name) => [name, status])),
+  );
+  const edges = Object.values(await popup.bandEdges());
+  expect(edges).toHaveLength(3);
+  expect(edges[0]?.left).toBeGreaterThan(0);
+  for (const e of edges) expect(e).toEqual(edges[0]);
+});
+
+test("in a popup sized to its content, the open status list never covers the field", async ({
+  popup,
+  worker,
+}) => {
+  await expect.poll(() => worker.storageGet("local", "sh:version")).toBe(1);
+  const stages = [
+    "Recruiter screen",
+    "Hiring manager",
+    "Take-home",
+    "Tech interview",
+    "System design",
+    "Onsite",
+    "Final round",
+    "Reference check",
+  ];
+  const labels = [
+    { label: "Saved", category: "Saved" },
+    { label: "Applied", category: "Applied" },
+    ...stages.map((label) => ({ label, category: "In progress" })),
+    { label: "Offer", category: "Offer" },
+    { label: "Rejected", category: "Closed" },
+  ];
+  const schema = SEED.schema;
+  if (schema === null) throw new Error("the seed has a schema");
+  await worker.seedTracker({
+    ...SEED,
+    schema: {
+      ...schema,
+      labels,
+      categories: [...new Set(labels.map((l) => l.category))].map((name) => ({
+        name,
+        color: null,
+        meaning: "",
+      })),
+    },
+  });
+  await popup.open();
+  await popup.status.selectOption("Tech interview");
+  await popup.fitToContent();
+  expect(await popup.statusListCoversField()).toBe(false);
+});
+
 test("a company and title already in the tracker disable Add", async ({
   popup,
   worker,
@@ -85,6 +145,9 @@ test("a company and title already in the tracker disable Add", async ({
   await popup.company.fill("Acme");
   await popup.title.fill("Staff Engineer");
   await expect(popup.statusLine).toContainText("Already in tracker");
+  await expect(popup.duplicateNotice).toContainText("Applied");
+  await expect(popup.duplicateNotice).toContainText("added 30 Oct");
+  await expect(popup.openSheetButton).toBeVisible();
   await expect(popup.addButton).toBeDisabled();
 });
 

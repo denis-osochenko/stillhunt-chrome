@@ -1,6 +1,6 @@
 import type { PageHealth, SiteAdapter } from "../sites/types";
 import { PRODUCT_NAME } from "../config";
-import { buildIndex, type PageRow } from "./classify";
+import { buildIndex, type PageRow, type Tones } from "./classify";
 import { FRESH_MINUTES } from "./time";
 import { createMemory, decorate, undecorate } from "./decorate";
 import { debounce, isOwnMutation, type MutationLike } from "./observe";
@@ -15,6 +15,8 @@ export interface PageSnapshot {
   loadedAt: number | null;
   /** add-page HLD §4: fresh-post window in minutes; absent in older stored copies (12 h). */
   freshMinutes?: number;
+  /** Label colours for the chip, keyed by folded label; absent in older stored copies. */
+  tones?: Tones;
   error?: { code: string; message: string };
 }
 
@@ -67,6 +69,7 @@ export function startPage(env: PageEnv): PageHandle {
   let index = buildIndex([]);
   let snap: PageSnapshot | null = null;
   let freshMinutes = FRESH_MINUTES; // survives a failed refresh, like index
+  let tones: Tones = {};
   let newest = -Infinity; // highest non-null loadedAt applied so far
   let button: HTMLElement | null = null;
   let failure: string | null = null; // last refresh failure, until a snapshot arrives
@@ -157,6 +160,7 @@ export function startPage(env: PageEnv): PageHandle {
       now,
       english,
       freshMinutes,
+      tones,
     );
     activeList = list;
     let next: PageHealth;
@@ -187,6 +191,7 @@ export function startPage(env: PageEnv): PageHandle {
     freshMinutes = s.freshMinutes ?? FRESH_MINUTES;
     failure = null;
     index = buildIndex(s.rows);
+    tones = s.tones ?? {};
     paintButton();
     guarded(decorateNow);
   }

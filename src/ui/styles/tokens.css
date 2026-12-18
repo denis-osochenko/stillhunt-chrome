@@ -1,51 +1,171 @@
-/* Extension pages (options, onboarding): brand tokens from docs/branding.md §4. */
+/* Extension pages: design tokens from docs/branding.md §4. Components use roles, never raw values. */
 :root {
   color-scheme: light dark;
+
+  /* Brand */
   --sh-ink: #1f3a34;
   --sh-moss: #5e7d6e;
   --sh-dawn: #e8b04b;
   --sh-paper: #f6f4ef;
-  --sh-night: #14201d;
+  --sh-fog: #eef2ef;
+  --sh-night: #111b19;
 
-  --sh-bg: var(--sh-paper);
-  --sh-text: #2a302e;
-  --sh-heading: var(--sh-ink);
-  /* Moss darkened to pass AA for small text on paper. */
-  --sh-muted: #4d6a5c;
-  --sh-line: rgb(31 58 52 / 14%);
-  --sh-field: #fffefb;
-  --sh-field-line: rgb(31 58 52 / 28%);
-  --sh-chip: rgb(94 125 110 / 12%);
-  --sh-primary-bg: var(--sh-ink);
-  --sh-primary-text: var(--sh-paper);
+  /* Surfaces and lines */
+  --sh-bg: var(--sh-fog);
+  --sh-surface: #ffffff;
+  --sh-field: #ffffff;
+  --sh-line: #d5ddd9;
+  --sh-field-line: #798d83;
+  --sh-hover: rgb(31 58 52 / 6%);
+
+  /* Text */
+  --sh-text: #18211f;
+  --sh-heading: #1f3a34;
+  --sh-label: #3f5a4e;
+  --sh-muted: #4a6358;
+
+  /* Primary action, disabled, focus */
+  --sh-primary-bg: #1f3a34;
+  --sh-primary-text: #f6f4ef;
+  --sh-disabled-bg: #dce3df;
+  --sh-disabled-text: #6a7e74;
+  /* A disabled button keeps its shape and colours and fades to this. */
+  --sh-disabled-opacity: 0.45;
+  --sh-focus: #1f3a34;
+  --sh-focus-halo: rgb(94 125 110 / 28%);
+  --sh-focus-ring: 0 0 0 3px var(--sh-focus-halo);
+
+  /* Brand bar */
+  --sh-bar: #1f3a34;
+  --sh-bar-text: #f6f4ef;
+  --sh-bar-muted: #b9d3c6;
+  --sh-bar-icon: #cfe0d7;
+  --sh-bar-line: rgb(246 244 239 / 35%);
+
+  /* Problems, notices, destructive */
   --sh-alert: #8a5a12;
-  --sh-alert-bg: #fff1d6;
-  /* Muted brick red for destructive actions; AA on paper. */
+  --sh-notice-bg: #fbf1dc;
+  --sh-notice-line: #ebcb8b;
+  --sh-notice-text: #6e4709;
   --sh-danger: #a23b2c;
-  --sh-danger-text: #fffefb;
+  --sh-danger-text: #ffffff;
 
-  --sh-radius: 6px;
-  --sh-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Status tones */
+  --sh-tone-quiet-dot: #5e7d6e;
+  --sh-tone-quiet-bg: #e1e9e4;
+  --sh-tone-quiet-ink: #24423a;
+
+  /* Type */
+  --sh-font:
+    "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto,
+    sans-serif;
+  /* Display: the website's hero heading. */
+  --sh-text-display: 40px;
+  --sh-text-headline: 22px;
+  --sh-text-xl: 28px;
+  --sh-text-lg: 18px;
+  --sh-text-md: 15px;
+  --sh-text-sm: 14px;
+  --sh-text-xs: 13px;
+  --sh-weight-regular: 400;
+  --sh-weight-semibold: 600;
+  --sh-weight-bold: 700;
+  --sh-leading-tight: 1.2;
+  --sh-leading: 1.5;
+
+  /* Space */
+  --sh-space-1: 4px;
+  --sh-space-2: 8px;
+  --sh-space-3: 12px;
+  --sh-space-4: 16px;
+  --sh-space-5: 24px;
+  --sh-space-6: 32px;
+  --sh-space-7: 48px;
+
+  /* Shape and size */
+  --sh-radius-sm: 3px;
+  --sh-radius: 8px;
+  --sh-radius-lg: 10px;
+  --sh-radius-pill: 999px;
+  --sh-shadow-pop: 0 12px 32px rgb(17 27 25 / 28%);
+  --sh-control: 40px;
+  --sh-control-lg: 44px;
+  --sh-bar-h: 72px;
+  --sh-page-w: 960px;
+  --sh-narrow-w: 520px;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+
   --sh-bg: var(--sh-night);
-  --sh-text: #e7ece9;
+  --sh-surface: #152220;
+  --sh-field: #172522;
+  --sh-line: #2a3a35;
+  --sh-field-line: #5f7a6f;
+  --sh-hover: rgb(185 211 198 / 8%);
+
+  --sh-text: #e4ece8;
   --sh-heading: #b9d3c6;
+  --sh-label: #a9c0b4;
   --sh-muted: #9db5a9;
-  --sh-line: rgb(185 211 198 / 16%);
-  --sh-field: #1a2925;
-  --sh-field-line: rgb(185 211 198 / 30%);
-  --sh-chip: rgb(185 211 198 / 10%);
+
   --sh-primary-bg: #b9d3c6;
-  --sh-primary-text: var(--sh-night);
+  --sh-primary-text: #111b19;
+  --sh-disabled-bg: #24332f;
+  --sh-disabled-text: #7e958a;
+  --sh-focus: #b9d3c6;
+  --sh-focus-halo: rgb(185 211 198 / 25%);
+
   --sh-alert: #e5a853;
-  --sh-alert-bg: rgb(232 176 75 / 10%);
+  --sh-notice-bg: rgb(232 176 75 / 9%);
+  --sh-notice-line: rgb(232 176 75 / 32%);
+  --sh-notice-text: #f2d9a6;
   --sh-danger: #e08a7a;
-  --sh-danger-text: var(--sh-night);
+  --sh-danger-text: #111b19;
+
+  --sh-tone-quiet-dot: #8fb3a1;
+  --sh-tone-quiet-bg: rgb(157 181 169 / 16%);
+  --sh-tone-quiet-ink: #dce8e2;
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
+}
+
+/* No data-theme (a page without script, such as the website): follow the OS. Same values as the dark block above. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+
+    --sh-bg: var(--sh-night);
+    --sh-surface: #152220;
+    --sh-field: #172522;
+    --sh-line: #2a3a35;
+    --sh-field-line: #5f7a6f;
+    --sh-hover: rgb(185 211 198 / 8%);
+
+    --sh-text: #e4ece8;
+    --sh-heading: #b9d3c6;
+    --sh-label: #a9c0b4;
+    --sh-muted: #9db5a9;
+
+    --sh-primary-bg: #b9d3c6;
+    --sh-primary-text: #111b19;
+    --sh-disabled-bg: #24332f;
+    --sh-disabled-text: #7e958a;
+    --sh-focus: #b9d3c6;
+    --sh-focus-halo: rgb(185 211 198 / 25%);
+
+    --sh-alert: #e5a853;
+    --sh-notice-bg: rgb(232 176 75 / 9%);
+    --sh-notice-line: rgb(232 176 75 / 32%);
+    --sh-notice-text: #f2d9a6;
+    --sh-danger: #e08a7a;
+    --sh-danger-text: #111b19;
+
+    --sh-tone-quiet-dot: #8fb3a1;
+    --sh-tone-quiet-bg: rgb(157 181 169 / 16%);
+    --sh-tone-quiet-ink: #dce8e2;
+  }
 }

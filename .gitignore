@@ -12,6 +12,7 @@ coverage/
 .env*.local
 *.pem
 picker/dist/
+site/dist/
 
 playwright-report/
 test-results/

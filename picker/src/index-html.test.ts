@@ -43,17 +43,27 @@ describe("picker/index.html CSP", () => {
   });
 });
 
-describe("picker/index.html styles", () => {
+const css = readFileSync("picker/src/picker.css", "utf8");
+
+describe("picker styles", () => {
   const doc = () => new DOMParser().parseFromString(html, "text/html");
 
-  it("inlines its styles, since the page is standalone", () => {
-    expect(doc().querySelector('link[rel="stylesheet"]')).toBeNull();
-    expect(doc().querySelector("style")).not.toBeNull();
+  it("takes its styles from the stylesheet the entry module imports, not from the page", () => {
+    expect(doc().querySelector("style")).toBeNull();
+    expect(readFileSync("picker/src/main.ts", "utf8")).toContain(
+      'import "./picker.css";',
+    );
     expect(metaCsp()).toContain("style-src 'unsafe-inline'");
   });
 
+  it("shares the extension's font and tokens, and lets the CSP load the font from the page's own origin", () => {
+    expect(css).toContain('@import "../../src/ui/styles/fonts.css";');
+    expect(css).toContain('@import "../../src/ui/styles/tokens.css";');
+    expect(css).toContain("font-family: var(--sh-font)");
+    expect(metaCsp()).toContain("font-src 'self'");
+  });
+
   it("has a dark theme and stops the ripple for reduced motion", () => {
-    const css = doc().querySelector("style")?.textContent ?? "";
     expect(css).toContain("@media (prefers-color-scheme: dark)");
     expect(css).toMatch(
       /prefers-reduced-motion: reduce\)\s*{\s*\.ripple\s*{\s*animation: none/,
@@ -62,22 +72,20 @@ describe("picker/index.html styles", () => {
   });
 
   it("themes the Picker wrapper Google adds to the page", () => {
-    const css = doc().querySelector("style")?.textContent ?? "";
     expect(css).toMatch(
-      /\.picker-dialog-bg\s*{[^}]*background:\s*var\(--bg\)\s*!important/,
+      /\.picker-dialog-bg\s*{[^}]*background:\s*var\(--sh-bg\)\s*!important/,
     );
     expect(css).toMatch(
-      /\.picker-dialog\s*{[^}]*background:\s*var\(--bg\)\s*!important/,
+      /\.picker-dialog\s*{[^}]*background:\s*var\(--sh-bg\)\s*!important/,
     );
   });
 
   it("inverts the cross-origin Picker iframe only in dark mode", () => {
-    const css = doc().querySelector("style")?.textContent ?? "";
     const invert =
       /\.picker-dialog-content iframe\s*{\s*filter:\s*invert\(1\) hue-rotate\(180deg\)/;
     const dark = [
       ...css.matchAll(
-        /@media \(prefers-color-scheme: dark\)\s*{([\s\S]*?)\n {6}}/g,
+        /@media \(prefers-color-scheme: dark\)\s*{([\s\S]*?)\n}/g,
       ),
     ].map((m) => m[1] ?? "");
     expect(dark.some((block) => invert.test(block))).toBe(true);

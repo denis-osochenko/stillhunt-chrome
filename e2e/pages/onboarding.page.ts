@@ -15,6 +15,18 @@ export class OnboardingPage extends ExtensionPage {
     return this.page.getByRole("button", { name: "Sign in with Google" });
   }
 
+  /** The progress caption above every step, e.g. "Step 1 of 3: ...". */
+  get progressCaption(): Locator {
+    return this.page.getByText(/^Step \d of 3:/);
+  }
+
+  /** The second sign-in promise. */
+  get neverReadsPromise(): Locator {
+    return this.page.getByText(
+      "It never reads your email, contacts or other files.",
+    );
+  }
+
   /** The tab the extension opened on install, or undefined while it has not appeared yet. */
   static findInstalledTab(
     context: BrowserContext,

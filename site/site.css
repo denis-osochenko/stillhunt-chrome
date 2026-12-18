@@ -1,132 +1,279 @@
-/* Stillhunt site — colours from docs/branding.md §4. */
+/* Stillhunt website. Tokens and font come from the extension's own stylesheets. */
+@import "../src/ui/styles/fonts.css";
+@import "../src/ui/styles/tokens.css";
 
-:root {
-  --brand-ink: #1f3a34;
-  --brand-moss: #5e7d6e;
-  --brand-dawn: #e8b04b;
-  --brand-paper: #f6f4ef;
-  --brand-night: #14201d;
-
-  --bg: var(--brand-paper);
-  --text: #2a302e;
-  --heading: var(--brand-ink);
-  --secondary: #4d6a5c;
-  --link: var(--brand-ink);
-  --btn-bg: var(--brand-ink);
-  --btn-text: var(--brand-paper);
-  --code-bg: #ebe8e0;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: var(--brand-night);
-    --text: #e7ece9;
-    --heading: #b9d3c6;
-    --secondary: #9db5a9;
-    --link: #b9d3c6;
-    --btn-bg: #b9d3c6;
-    --btn-text: var(--brand-night);
-    --code-bg: #1d2c28;
-  }
-}
-
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
 body {
-  margin: 0 auto;
-  max-width: 42rem;
-  padding: 2.5rem 1.25rem 4rem;
-  background: var(--bg);
-  color: var(--text);
-  font-family:
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    sans-serif;
-  font-size: 1rem;
-  line-height: 1.6;
+  margin: 0;
+  background: var(--sh-bg);
+  color: var(--sh-text);
+  font-family: var(--sh-font);
+  font-size: var(--sh-text-md);
+  line-height: var(--sh-leading);
+  -webkit-font-smoothing: antialiased;
 }
 
 h1,
 h2 {
-  color: var(--heading);
-  line-height: 1.25;
-}
-
-h1 {
-  font-size: 2rem;
-  margin: 0 0 0.25rem;
-}
-
-h2 {
-  font-size: 1.25rem;
-  margin: 2.5rem 0 0.5rem;
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--brand-moss);
+  margin: 0;
+  color: var(--sh-heading);
+  font-weight: var(--sh-weight-bold);
+  line-height: var(--sh-leading-tight);
 }
 
 p,
 ul {
-  margin: 0 0 1rem;
+  margin: 0 0 var(--sh-space-3);
 }
 
 ul {
-  padding-left: 1.25rem;
+  padding-left: var(--sh-space-5);
 }
 
 li {
-  margin-bottom: 0.5rem;
+  margin-bottom: var(--sh-space-2);
+}
+
+strong {
+  font-weight: var(--sh-weight-bold);
+  color: var(--sh-heading);
 }
 
 a {
-  color: var(--link);
+  color: var(--sh-heading);
+  text-underline-offset: 3px;
 }
 
-/* Focus: brand-dawn ring with a thin heading-coloured inner ring (branding.md §4),
-   so focus reaches 3:1 on both themes. */
 a:focus-visible {
-  outline: 2px solid var(--brand-dawn);
+  outline: 2px solid var(--sh-focus);
   outline-offset: 2px;
-  box-shadow: 0 0 0 2px var(--heading);
-  border-radius: 2px;
+  border-radius: var(--sh-radius-sm);
 }
 
 code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.9em;
-  background: var(--code-bg);
-  padding: 0.1em 0.3em;
-  border-radius: 3px;
+  font-size: var(--sh-text-sm);
+  background: var(--sh-tone-quiet-bg);
+  padding: 0 var(--sh-space-1);
+  border-radius: var(--sh-radius-sm);
 }
 
-.tagline {
-  color: var(--secondary);
-  font-size: 1.125rem;
+/* One column for the bar, the hero and the sections: the same left edge. */
+.container {
+  width: 100%;
+  max-width: 1280px; /* style-ok: 1200px of content plus the 40px gutters */
+  margin: 0 auto;
+  padding-inline: 40px; /* style-ok: the page gutter, 40px as designed */
 }
 
-#store-link {
-  display: inline-block;
-  background: var(--btn-bg);
-  color: var(--btn-text);
-  font-weight: 600;
-  padding: 0.5rem 1rem;
-  border-radius: 6px;
+/* The brand bar: pine, ripples across it, the mark and name, links on the right. */
+.bar {
+  position: relative;
+  overflow: hidden;
+  background: var(--sh-bar);
+  color: var(--sh-bar-text);
+}
+
+.bar a:focus-visible {
+  outline-color: var(--sh-bar-text);
+}
+
+.mark-wrap {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
+
+/* Ripples centred on the mark's dot (40.6%, 56.4% of the mark), as in the extension's brand bar. */
+.ripple {
+  position: absolute;
+  left: 40.6%;
+  top: 56.4%;
+  pointer-events: none;
+  border-radius: 50%;
+  border: 1px solid var(--sh-bar-line);
+  transform: translate(-50%, -50%);
+}
+
+.r1 {
+  width: 120px;
+  height: 120px;
+  opacity: 0.37;
+}
+
+.r2 {
+  width: 260px;
+  height: 260px;
+  opacity: 0.23;
+}
+
+.r3 {
+  width: 460px;
+  height: 460px;
+  opacity: 0.14;
+}
+
+.r4 {
+  width: 720px;
+  height: 720px;
+  opacity: 0.1;
+}
+
+.bar-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sh-space-3);
+  height: var(--sh-bar-h);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--sh-space-3);
+  color: var(--sh-bar-text);
+  font-size: var(--sh-text-lg);
+  font-weight: var(--sh-weight-bold);
   text-decoration: none;
 }
 
-#store-link:focus-visible {
-  outline: 2px solid var(--brand-dawn);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 2px var(--heading);
+.mark {
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
+
+.bar-links {
+  display: flex;
+  gap: var(--sh-space-5);
+  margin: 0 0 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.bar-links li {
+  margin: 0;
+}
+
+.bar-links a {
+  color: var(--sh-bar-muted);
+  font-size: var(--sh-text-md);
+  text-decoration: none;
+}
+
+.bar-links a:hover {
+  color: var(--sh-bar-text);
+  text-decoration: underline;
+}
+
+/* Sections: a 260px heading, then the text; a hairline between sections. */
+main {
+  padding-bottom: var(--sh-space-5);
+}
+
+.section {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: var(--sh-space-6);
+  padding: var(--sh-space-6) 0;
+  border-top: 1px solid var(--sh-line);
+}
+
+.section:first-child {
+  border-top: 0;
+}
+
+.section h2 {
+  font-size: var(--sh-text-lg);
+  line-height: 1.35; /* style-ok: heading leading as designed */
+}
+
+.prose > :last-child {
+  margin-bottom: 0;
+}
+
+.prose p,
+.prose ul {
+  max-width: 62ch;
+}
+
+.page-main {
+  padding-top: var(--sh-space-3);
+}
+
+.home-main {
+  padding-top: var(--sh-space-6);
 }
 
 .footer {
-  color: var(--secondary);
-  font-size: 0.875rem;
-  margin-top: 2.5rem;
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--brand-moss);
+  padding: var(--sh-space-5) 0 var(--sh-space-7);
+  border-top: 1px solid var(--sh-line);
+  color: var(--sh-muted);
+  font-size: var(--sh-text-sm);
+}
+
+.footer p {
+  max-width: none;
+  margin: 0;
+}
+
+.footer p + p {
+  margin-top: var(--sh-space-2);
+}
+
+.footer a {
+  color: var(--sh-muted);
+}
+
+/* Privacy: the bar holds the page heading and the effective date. */
+.page-head {
+  position: relative;
+  padding: var(--sh-space-5) 0 var(--sh-space-6);
+}
+
+.page-head h1 {
+  color: var(--sh-bar-text);
+  font-size: var(--sh-text-display);
+  letter-spacing: -0.01em;
+}
+
+.page-head p {
+  margin: var(--sh-space-2) 0 0;
+  color: var(--sh-bar-muted);
+  font-size: var(--sh-text-md);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 719px) {
+  :root {
+    --sh-text-display: 32px;
+  }
+
+  .container {
+    padding-inline: 24px; /* style-ok: the page gutter, 24px as designed */
+  }
+
+  .section {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sh-space-3);
+    padding: var(--sh-space-5) 0;
+  }
+
+  .page-head {
+    padding-top: var(--sh-space-3);
+  }
 }

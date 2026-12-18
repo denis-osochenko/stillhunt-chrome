@@ -13,35 +13,52 @@ function rule(css: string, selector: string): string {
 }
 
 describe("keyboard focus", () => {
-  it("keeps the dawn ring for buttons and links", () => {
-    expect(rule(base, ":focus-visible {")).toContain(
-      "outline: 3px solid var(--sh-dawn)",
-    );
+  it("rings buttons, links, radios and checkboxes with a --sh-focus outline", () => {
+    const ring = rule(base, ":focus-visible {");
+    expect(ring).toContain("outline: 2px solid var(--sh-focus)");
+    expect(ring).toContain("outline-offset: 2px");
   });
 
-  it("shows text-field focus on the field's border, not as a ring around it", () => {
-    const field = rule(base, 'input:not([type="radio"]):focus-visible,');
-    expect(base).toMatch(
-      /input:not\(\[type="radio"\]\):focus-visible,\s*select:focus-visible,\s*textarea:focus-visible \{/,
-    );
+  it("uses no dawn colour in any focus rule", () => {
+    for (const m of base.matchAll(/[^{}]*:focus-visible[^{]*{[^}]*}/g))
+      expect(m[0]).not.toContain("--sh-dawn");
+  });
+
+  it("shows text-field focus on the field's border with a halo, not as a ring around it", () => {
+    const sel =
+      /input:not\(\[type="radio"\], \[type="checkbox"\]\):focus-visible,\s*select:focus-visible,\s*textarea:focus-visible \{/;
+    expect(base).toMatch(sel);
+    const field = rule(base, "textarea:focus-visible {");
     expect(field).toContain("outline: none");
-    expect(field).toContain("border-color: var(--sh-heading)");
+    expect(field).toContain("border-color: var(--sh-focus)");
+    expect(field).toContain("box-shadow: var(--sh-focus-ring)");
   });
 
-  it("thickens the popup's underline fields and frames the Link box", () => {
-    const underline = rule(form, "input.co:focus-visible,");
-    expect(underline).toContain("box-shadow: none");
-    expect(underline).toContain("border-bottom: 2px solid var(--sh-heading)");
-    expect(rule(form, ".box:focus-within {")).toContain(
-      "border-color: var(--sh-heading)",
+  it("marks invalid fields with the alert border", () => {
+    expect(rule(base, 'input[aria-invalid="true"]')).toContain(
+      "border-color: var(--sh-alert)",
     );
+  });
+
+  it("shows focus of the popup's band lines on their bottom rule, not as a box ring", () => {
+    const line = rule(form, ".line:focus-within {");
+    expect(line).toContain("border-bottom-color: var(--sh-bar-text)");
+    const input = rule(form, ".line input,");
+    expect(input).toContain("box-shadow: none");
+    expect(input).toContain("border: 0");
+  });
+
+  it("keeps the boxed popup fields (Salary, Notes) on the shared field style", () => {
+    expect(form).not.toMatch(/\.field input\s*{[^}]*border/);
   });
 });
 
 describe("popup header", () => {
-  it("draws the mark as tall as the two lines beside it", () => {
-    const mark = rule(header, "header :global(.sh-mark) {");
-    expect(mark).toContain("width: 36px");
-    expect(mark).toContain("height: 36px");
+  it("builds on the brand bar with 40px icon buttons in the bar icon colour", () => {
+    expect(header).toContain("<BrandBar");
+    expect(header).toContain('size="popup"');
+    const icon = rule(header, "button.icon {");
+    expect(icon).toContain("width: var(--sh-control)");
+    expect(icon).toContain("color: var(--sh-bar-icon)");
   });
 });

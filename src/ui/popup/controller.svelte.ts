@@ -6,7 +6,7 @@ import { findRow, type NewRow } from "../../tracker/rows";
 import { canWrite } from "../access";
 import { currentLabel } from "../../tracker/status";
 import { describeError } from "../errors";
-import { statusColor } from "./status-color";
+import { labelColour, toneFromColour, type Tone } from "../../tracker/tone";
 import { formatDate } from "./date";
 import type { PopupServices } from "./services";
 
@@ -23,7 +23,7 @@ export interface AddedRow {
   company: string;
   title: string;
   status: string;
-  color: string | null;
+  tone: Tone | null;
   /** Host of the link, "" without one. */
   host: string;
 }
@@ -87,7 +87,21 @@ export function createPopup(services: PopupServices) {
               : "form",
   );
 
+  // add-page HLD §5: the sheet's category colour is the only source of a status tone.
+  const toneOf = (label: string): Tone | null =>
+    toneFromColour(
+      labelColour(
+        snapshot?.schema?.labels ?? [],
+        snapshot?.schema?.categories ?? [],
+        label,
+      ),
+    );
   const labels = $derived((snapshot?.schema?.labels ?? []).map((l) => l.label));
+  // The sheet category a status label is listed under; none for an uncategorised label.
+  const groupOf = (label: string): string | undefined => {
+    const c = snapshot?.schema?.labels.find((l) => l.label === label)?.category;
+    return c === undefined || c === "" ? undefined : c;
+  };
   const defaultStatus = () =>
     resolveDefaultStatus(snapshot?.schema ?? null).label ?? "";
 
@@ -221,7 +235,7 @@ export function createPopup(services: PopupServices) {
           company: row.company,
           title: row.title,
           status: row.status ?? "",
-          color: statusColor(snapshot?.schema?.labels ?? [], row.status ?? ""),
+          tone: toneOf(row.status ?? ""),
           host: hostOf(row.link ?? ""),
         };
       };
@@ -298,9 +312,20 @@ export function createPopup(services: PopupServices) {
     openNotes: () => {
       notesOpen = true;
     },
-    /** Dot colour for a status label; null for none. */
-    statusColor: (label: string) =>
-      statusColor(snapshot?.schema?.labels ?? [], label),
+    /** Tone of a status label's dot and pill, from its category's sheet colour; null is neutral. */
+    statusTone: toneOf,
+    /** The sheet category a status label belongs to (its group in the status list); undefined when it has none. */
+    statusGroup: groupOf,
+    /** The tracker row matching the form's Company and Title; null when there is none. */
+    get duplicateRow() {
+      if (!duplicate) return null;
+      const label = currentLabel(duplicate.status) ?? "";
+      return {
+        label,
+        tone: toneOf(label),
+        added: duplicate.addedOn ? formatDate(duplicate.addedOn) : "",
+      };
+    },
     addAnother,
     get sheetName() {
       return snapshot?.source?.name ?? "";

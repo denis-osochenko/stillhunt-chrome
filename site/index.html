@@ -12,77 +12,234 @@
       content="zrYAsajuNNot3O8cwEfXcBwmAyii7s976APsO4kZfrI"
     />
     <title>Stillhunt – job search tracker in Google Sheets</title>
-    <link rel="stylesheet" href="site.css" />
+    <link rel="stylesheet" href="home.css" />
   </head>
   <body>
-    <main>
-      <h1>Stillhunt</h1>
-      <p class="tagline">
-        Organise your job search in a Google Sheet you own, and see each job's
-        status on the job sites you browse.
-      </p>
-      <p>
-        Stillhunt creates, formats and colours the tracker in your own Drive. On
-        a job site it then shows each job's current status from your tracker and
-        dims the jobs you've already dealt with. LinkedIn is the only site
-        supported so far; more job sites are planned.
-      </p>
-      <p>
-        Add any job page to your tracker from the toolbar: paste the company and
-        title, and Stillhunt adds the row.
-      </p>
-      <p>
-        <a
-          id="store-link"
-          href="https://chromewebstore.google.com/detail/stillhunt/gkmmglekedfpmfdjdlphpmkbogbcehjo"
-          >Get Stillhunt on the Chrome Web Store</a
-        >
-      </p>
-      <h2>What it does on LinkedIn</h2>
-      <ul>
-        <li>
-          <strong>Strongly dims</strong> postings you've already dealt with:
-          LinkedIn shows "Viewed", "Saved" or "Applied", or your tracker has a
-          row with the same Company and Title.
-        </li>
-        <li>
-          <strong>Lightly dims</strong> postings from companies already in your
-          tracker under a different title.
-        </li>
-        <li>
-          Shows the <strong>reason</strong> under each dimmed card (e.g.
-          <code>In tracker: HR screening · added 30 Oct</code>).
-        </li>
-        <li>
-          <strong>Sorts</strong> each results page by posting time, newest
-          first.
-        </li>
-        <li>
-          Gives postings <strong>under 12 hours old</strong> a green background.
-        </li>
-      </ul>
-      <h2>Nothing is hidden</h2>
-      <p>
-        Dimmed cards stay readable and clickable. The code is source-available
-        on
-        <a href="https://github.com/denis-osochenko/stillhunt-chrome">GitHub</a>
-        — read every line. There are no servers: the extension runs entirely in
-        your browser and talks only to your own Google Sheet. See the
-        <a href="privacy.html">privacy policy</a>.
-      </p>
-      <h2>Before you install</h2>
-      <p>
-        LinkedIn's User Agreement does not permit browser extensions that change
-        how its pages look. Stillhunt only dims, labels and reorders job cards
-        in your own browser; it never automates actions and never reads or
-        copies LinkedIn data on its own; only what you paste into it goes to
-        your own sheet. LinkedIn may still restrict accounts that use such
-        tools. Use it at your own risk.
-      </p>
-      <p class="footer">
-        Stillhunt is an independent project. It is not affiliated with, endorsed
-        by or sponsored by LinkedIn or Google.
-      </p>
+    <div class="top">
+      <header class="bar">
+        <div class="container">
+          <nav class="bar-row" aria-label="Site">
+            <a class="brand" href="index.html">
+              <span class="mark-wrap">
+                <span class="ripple r1" aria-hidden="true"></span>
+                <span class="ripple r2" aria-hidden="true"></span>
+                <span class="ripple r3" aria-hidden="true"></span>
+                <span class="ripple r4" aria-hidden="true"></span>
+                <svg
+                  class="mark"
+                  width="36"
+                  height="36"
+                  viewBox="0 0 32 32"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect
+                    width="32"
+                    height="32"
+                    rx="8"
+                    style="fill: var(--sh-ink)"
+                  />
+                  <circle
+                    cx="13"
+                    cy="18"
+                    r="10"
+                    style="fill: none; stroke: var(--sh-paper)"
+                    stroke-opacity=".35"
+                    stroke-width="1.5"
+                  />
+                  <circle
+                    cx="13"
+                    cy="18"
+                    r="5.5"
+                    style="fill: none; stroke: var(--sh-paper)"
+                    stroke-opacity=".75"
+                    stroke-width="1.5"
+                  />
+                  <circle
+                    cx="13"
+                    cy="18"
+                    r="2.25"
+                    style="fill: var(--sh-dawn)"
+                  />
+                </svg>
+              </span>
+              Stillhunt
+            </a>
+            <ul class="bar-links">
+              <li><a href="privacy.html">Privacy</a></li>
+              <li>
+                <a href="https://github.com/denis-osochenko/stillhunt-chrome"
+                  >GitHub</a
+                >
+              </li>
+            </ul>
+          </nav>
+        </div>
+        <div class="container">
+          <div class="hero-copy">
+            <h1>Your job search, in a sheet you own.</h1>
+            <p class="lede">
+              Stillhunt keeps your tracker in your own Google Sheet and shows
+              each job's status right on LinkedIn, so you skip what you've
+              already handled.
+            </p>
+            <a
+              id="store-link"
+              href="https://chromewebstore.google.com/detail/stillhunt/gkmmglekedfpmfdjdlphpmkbogbcehjo"
+              class="store"
+              >Add to Chrome</a
+            >
+            <p class="hero-note">
+              Source-available. LinkedIn is the only site supported so far; more
+              job sites are planned.
+            </p>
+          </div>
+        </div>
+      </header>
+      <div class="demo-layer container">
+        <figure class="demo">
+          <figcaption class="sr-only">
+            Illustration: four LinkedIn-style job cards. Three are dimmed and
+            carry a chip with the tracker status (Interviewing, Saved) or
+            LinkedIn's own Viewed mark. One fresh posting has a green
+            background.
+          </figcaption>
+          <div class="job dim" aria-hidden="true">
+            <div class="logo"></div>
+            <div class="job-body">
+              <div class="job-text">
+                <div class="job-title">Senior Product Designer</div>
+                <div class="job-meta">Northwind Labs · Berlin</div>
+              </div>
+              <div class="chip-row">
+                <span class="chip interviewing"
+                  ><span class="chip-status"
+                    ><span class="chip-dot"></span>Interviewing</span
+                  ><span class="chip-details">added 3 Dec</span></span
+                >
+              </div>
+            </div>
+          </div>
+          <div class="job fresh" aria-hidden="true">
+            <div class="logo"></div>
+            <div class="job-body">
+              <div class="job-text">
+                <div class="job-title">Product Designer</div>
+                <div class="job-meta">Adventure Works · Hamburg</div>
+              </div>
+              <p class="posted">Posted 3 hours ago</p>
+            </div>
+          </div>
+          <div class="job dim" aria-hidden="true">
+            <div class="logo"></div>
+            <div class="job-body">
+              <div class="job-text">
+                <div class="job-title">Design Systems Lead</div>
+                <div class="job-meta">Fabrikam · Remote</div>
+              </div>
+              <div class="chip-row">
+                <span class="chip saved"
+                  ><span class="chip-status"
+                    ><span class="chip-dot"></span>Saved</span
+                  ><span class="chip-details"
+                    >added 11 Dec · Viewed on LinkedIn</span
+                  ></span
+                >
+              </div>
+            </div>
+          </div>
+          <div class="job dim" aria-hidden="true">
+            <div class="logo"></div>
+            <div class="job-body">
+              <div class="job-text">
+                <div class="job-title">UX Engineer</div>
+                <div class="job-meta">Contoso · Amsterdam</div>
+              </div>
+              <div class="chip-row">
+                <span class="chip quiet"
+                  ><span class="chip-status">Viewed on LinkedIn</span></span
+                >
+              </div>
+            </div>
+          </div>
+        </figure>
+      </div>
+    </div>
+    <main class="container home-main">
+      <section class="section">
+        <h2>What it does on LinkedIn</h2>
+        <div class="prose">
+          <ul>
+            <li>
+              <strong>Strongly dims</strong> postings you've already dealt with:
+              LinkedIn shows "Viewed", "Saved" or "Applied", or your tracker has
+              a row with the same Company and Title.
+            </li>
+            <li>
+              <strong>Lightly dims</strong> postings from companies already in
+              your tracker under a different title.
+            </li>
+            <li>
+              Labels each dimmed card with a <strong>chip</strong>: your status
+              in the colour you gave its category in the sheet, and when you
+              added it.
+            </li>
+            <li>
+              <strong>Sorts</strong> each results page by posting time, newest
+              first.
+            </li>
+            <li>
+              Gives postings <strong>under 12 hours old</strong> a green
+              background.
+            </li>
+          </ul>
+        </div>
+      </section>
+      <section class="section">
+        <h2>Add jobs from the toolbar</h2>
+        <div class="prose">
+          <p>
+            Add any job page to your tracker from the toolbar: paste the company
+            and title, and Stillhunt adds the row.
+          </p>
+        </div>
+      </section>
+      <section class="section">
+        <h2>Nothing is hidden</h2>
+        <div class="prose">
+          <p>
+            Dimmed cards stay readable and clickable. The code is
+            source-available on
+            <a href="https://github.com/denis-osochenko/stillhunt-chrome"
+              >GitHub</a
+            >
+            — read every line. There are no servers: the extension runs entirely
+            in your browser and talks only to your own Google Sheet. See the
+            <a href="privacy.html">privacy policy</a>.
+          </p>
+        </div>
+      </section>
+      <section class="section">
+        <h2>Before you install</h2>
+        <div class="prose">
+          <p>
+            LinkedIn's User Agreement does not permit browser extensions that
+            change how its pages look. Stillhunt only dims, labels and reorders
+            job cards in your own browser; it never automates actions and never
+            reads or copies LinkedIn data on its own; only what you paste into
+            it goes to your own sheet. LinkedIn may still restrict accounts that
+            use such tools. Use it at your own risk.
+          </p>
+        </div>
+      </section>
     </main>
+    <footer class="container">
+      <div class="footer">
+        <p>
+          Stillhunt is an independent project. It is not affiliated with,
+          endorsed by or sponsored by LinkedIn or Google.
+        </p>
+      </div>
+    </footer>
   </body>
 </html>

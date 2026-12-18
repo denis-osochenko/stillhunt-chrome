@@ -21,10 +21,21 @@
 }
 
 /* Hosts of the shadow-root pill and button; their look is in ui.css. */
+/*
+ * The chip's box spans the card minus its insets and never counts its text towards the width of
+ * what holds it: LinkedIn puts it in a grid whose column is sized by its content, and a one-line
+ * chip would stretch that column past the card. The chip then shrinks and fades inside this box.
+ * Only the chip itself takes clicks; the empty rest of the box lets them through to the card.
+ */
 .sh-reason {
-  display: inline-block;
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% - 32px);
+  min-width: 0;
+  contain: inline-size;
   margin: 0 16px 10px;
   opacity: 1;
+  pointer-events: none;
 }
 
 .sh-refresh {

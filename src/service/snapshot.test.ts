@@ -58,6 +58,6 @@ describe("snapshot store", () => {
     await writeSnapshot(snap(3));
     expect(
       (await fakeBrowser.storage.session.get("sh:page"))["sh:page"],
-    ).toEqual({ rows: [], loadedAt: 3, freshMinutes: 720 });
+    ).toEqual({ rows: [], loadedAt: 3, freshMinutes: 720, tones: {} });
   });
 });

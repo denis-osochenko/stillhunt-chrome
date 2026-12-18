@@ -7,7 +7,8 @@ import {
 import { loadFixture, parseHTML } from "../../test/helpers/dom";
 import type { TrackerRow } from "../tracker/types";
 import { buildIndex } from "./classify";
-import { pillText } from "./ui";
+import { pillKey, pillText } from "./ui";
+import { toneFromColour, toneKey } from "../tracker/tone";
 import { createMemory, decorate, MAX_AGES } from "./decorate";
 
 const rows: TrackerRow[] = [
@@ -197,6 +198,32 @@ it("a changed reason updates the pill in place", () => {
   expect(pillText(must(after[0]))).toBe(
     'Company in tracker: "Renamed" (Applied)',
   );
+});
+
+it("a tone-only change re-renders the chip in place", () => {
+  const c = list();
+  const memory = createMemory();
+  const index = buildIndex(rows);
+  const green = must(toneFromColour("#2e7d32"));
+  const red = must(toneFromColour("#c62828"));
+  const key = toneKey("Applied");
+  decorate(adapter, c, index, memory, 0, true, 720, { [key]: green });
+  const alten = cardOf(c, ALTEN_ID);
+  const pill = must(
+    must(adapter.mountPoints(alten, c)).border.querySelector(".sh-reason"),
+  );
+  const before = pillKey(pill);
+  const text = pillText(pill);
+  decorate(adapter, c, index, memory, 0, true, 720, { [key]: green });
+  expect(pillKey(pill)).toBe(before); // unchanged: nothing rewritten
+  decorate(adapter, c, index, memory, 0, true, 720, { [key]: red });
+  const after = must(adapter.mountPoints(alten, c)).border.querySelectorAll(
+    ".sh-reason",
+  );
+  expect(after).toHaveLength(1);
+  expect(after[0]).toBe(pill);
+  expect(pillText(pill)).toBe(text); // same sentence, new tint
+  expect(pillKey(pill)).not.toBe(before);
 });
 
 it("a card first seen at 11 h is not fresh 2 h later", () => {

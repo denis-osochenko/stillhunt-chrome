@@ -3,6 +3,55 @@ import type { CDPSession, Locator, Page } from "@playwright/test";
 /** The search results URL; the fixture's network rule serves a local copy and aborts everything else. */
 export const SEARCH_URL = "https://www.linkedin.com/jobs/search/";
 
+/** One badge as the user sees it, read through the closed shadow root. */
+export interface ChipInfo {
+  kind: string;
+  /** Left part text ("" when absent). */
+  status: string;
+  /** Right part text ("" when absent). */
+  details: string;
+  /** The visually hidden full sentence. */
+  sentence: string;
+  /** Both visual parts carry aria-hidden="true". */
+  partsHidden: boolean;
+  /** Computed background of the left part, e.g. "rgb(217, 240, 224)". */
+  statusBackground: string;
+  /** Rendered height of the chip in px. */
+  height: number;
+  /** Rendered width of the chip in px. */
+  width: number;
+  /** The last part is cut off and fades (data-clipped). */
+  clipped: boolean;
+  /** Tooltip on the visible face; "" when nothing is cut. */
+  title: string;
+}
+
+interface CdpNode {
+  nodeId: number;
+  nodeName: string;
+  attributes?: string[];
+  children?: CdpNode[];
+  shadowRoots?: CdpNode[];
+}
+
+const attr = (n: CdpNode, name: string): string => {
+  const a = n.attributes ?? [];
+  const i = a.indexOf(name);
+  return i >= 0 && i % 2 === 0 ? (a[i + 1] ?? "") : "";
+};
+const hasClass = (n: CdpNode, c: string): boolean =>
+  attr(n, "class").split(/\s+/).includes(c);
+const textOf = (n: CdpNode): string =>
+  n.nodeName === "#text"
+    ? ((n as CdpNode & { nodeValue?: string }).nodeValue ?? "")
+    : (n.children ?? []).map(textOf).join("");
+const hasClipped = (n: CdpNode): boolean =>
+  (n.attributes ?? []).includes("data-clipped");
+function descendants(n: CdpNode): CdpNode[] {
+  const kids = [...(n.shadowRoots ?? []), ...(n.children ?? [])];
+  return kids.flatMap((k) => [k, ...descendants(k)]);
+}
+
 /** The LinkedIn results page with the content script's decorations. */
 export class LinkedInJobsPage {
   /** The isolated-world session, found on first use and reused. */
@@ -41,6 +90,108 @@ export class LinkedInJobsPage {
   /** The tracker's own results container. */
   get container(): Locator {
     return this.page.locator(".sh-container");
+  }
+
+  /** Every badge, read with CDP, which sees into the closed shadow roots. */
+  async chips(): Promise<ChipInfo[]> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.readChips();
+      } catch (e) {
+        // The page re-rendered a chip between the DOM snapshot and the style query.
+        if (attempt >= 3) throw e;
+      }
+    }
+  }
+
+  private async readChips(): Promise<ChipInfo[]> {
+    const cdp = await this.page.context().newCDPSession(this.page);
+    try {
+      await cdp.send("DOM.enable");
+      await cdp.send("CSS.enable");
+      const { root } = (await cdp.send("DOM.getDocument", {
+        depth: -1,
+        pierce: true,
+      })) as { root: CdpNode };
+      const out: ChipInfo[] = [];
+      for (const chip of descendants(root).filter((n) => hasClass(n, "chip"))) {
+        const parts = descendants(chip);
+        const status = parts.find((n) => hasClass(n, "status"));
+        const details = parts.find((n) => hasClass(n, "details"));
+        const sentence = parts.find((n) => hasClass(n, "sr"));
+        let statusBackground = "";
+        if (status) {
+          const { computedStyle } = (await cdp.send(
+            "CSS.getComputedStyleForNode",
+            { nodeId: status.nodeId },
+          )) as { computedStyle: { name: string; value: string }[] };
+          statusBackground =
+            computedStyle.find((p) => p.name === "background-color")?.value ??
+            "";
+        }
+        const face = parts.find((n) => hasClass(n, "face"));
+        const { model } = (await cdp.send("DOM.getBoxModel", {
+          nodeId: chip.nodeId,
+        })) as { model: { width: number; height: number } };
+        out.push({
+          height: model.height,
+          width: model.width,
+          clipped: parts.some(hasClipped),
+          title: face ? attr(face, "title") : "",
+          kind: attr(chip, "data-kind"),
+          status: status ? textOf(status) : "",
+          details: details ? textOf(details) : "",
+          sentence: sentence ? textOf(sentence) : "",
+          partsHidden: [status, details].every(
+            (n) => !n || attr(n, "aria-hidden") === "true",
+          ),
+          statusBackground,
+        });
+      }
+      return out;
+    } finally {
+      await cdp.detach();
+    }
+  }
+
+  /** Sets the width of the results list, so the cards (and their chips) get narrower or wider. */
+  async setListWidth(px: number | null): Promise<void> {
+    await this.container.evaluate((list, w) => {
+      (list as HTMLElement).style.width = w === null ? "" : `${w}px`;
+    }, px);
+  }
+
+  /**
+   * Rebuilds LinkedIn's real chip surroundings: the chip's parent is `display: contents` inside a
+   * grid whose column is sized by its content, so an item's minimum width can stretch the column.
+   */
+  async putChipsInAutoGrid(): Promise<void> {
+    await this.page.evaluate(() => {
+      for (const host of document.querySelectorAll(".sh-reason")) {
+        const wrapper = document.createElement("div");
+        wrapper.style.display = "contents";
+        const grid = host.parentElement as HTMLElement;
+        grid.style.display = "grid";
+        grid.style.gridTemplateColumns = "auto";
+        host.before(wrapper);
+        wrapper.append(host);
+      }
+    });
+  }
+
+  /** For every chip host, in DOM order: its width and the width of the grid (card column) holding it. */
+  async chipHostWidths(): Promise<{ host: number; card: number }[]> {
+    return this.page.evaluate(() =>
+      [...document.querySelectorAll(".sh-reason")].map((h) => {
+        let card = h.parentElement as HTMLElement;
+        while (getComputedStyle(card).display === "contents")
+          card = card.parentElement as HTMLElement;
+        return {
+          host: h.getBoundingClientRect().width,
+          card: card.getBoundingClientRect().width,
+        };
+      }),
+    );
   }
 
   /** The CSS `order` of every card in the container, in DOM order. */

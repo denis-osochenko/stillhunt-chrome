@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
+import { must } from "../../test/helpers/must";
 import type { JobCard } from "../sites/types";
 import type { TrackerRow } from "../tracker/types";
+import { toneFromColour, toneKey } from "../tracker/tone";
 import { buildIndex, classify } from "./classify";
 
 let n = 1;
@@ -48,7 +50,7 @@ const idx = buildIndex([
 it("exact match is strong with tracker reason", () => {
   expect(
     classify(card(" supabase", "Engineering  manager - Spark"), idx),
-  ).toEqual({
+  ).toMatchObject({
     level: "strong",
     reason: "In tracker: Applied · added 30 Oct",
   });
@@ -58,7 +60,7 @@ it("exact match plus flags capitalizes them", () => {
   expect(
     classify(card("Supabase", "Engineering Manager - Spark", ["viewed"]), idx)
       .reason,
-  ).toBe("In tracker: Applied · added 30 Oct · Viewed");
+  ).toBe("In tracker: Applied · added 30 Oct · Viewed on LinkedIn");
 });
 
 it("exact match uses the current (last) label of the chain", () => {
@@ -74,7 +76,7 @@ it('exact match without status or date shows bare "In tracker"', () => {
 });
 
 it("flags only is strong", () => {
-  expect(classify(card("Nowhere", "X", ["saved"]), idx)).toEqual({
+  expect(classify(card("Nowhere", "X", ["saved"]), idx)).toMatchObject({
     level: "strong",
     reason: "Saved on LinkedIn",
   });
@@ -84,7 +86,7 @@ it("flags only is strong", () => {
 });
 
 it("company reason uses most recent dated row and +N more", () => {
-  expect(classify(card("Samba", "Engineering Manager"), idx)).toEqual({
+  expect(classify(card("Samba", "Engineering Manager"), idx)).toMatchObject({
     level: "light",
     reason:
       'Company in tracker: "Senior Engineering Manager - Data Delivery" (Position closed) +2 more',
@@ -116,9 +118,10 @@ it("company reason omits empty status and +N", () => {
 });
 
 it("unknown company without flags is none; rows without a company are not indexed", () => {
-  expect(classify(card("Globex", "VP"), idx)).toEqual({
+  expect(classify(card("Globex", "VP"), idx)).toMatchObject({
     level: "none",
     reason: null,
+    badge: null,
   });
   expect(idx.has("")).toBe(false);
 });
@@ -140,9 +143,11 @@ it.each(["", "   "])(
     const i = buildIndex([
       row("Blocked Co", title, ["Not interested"], "2026-10-30"),
     ]);
-    expect(classify(card("Blocked Co", "Any role", ["viewed"]), i)).toEqual({
+    expect(
+      classify(card("Blocked Co", "Any role", ["viewed"]), i),
+    ).toMatchObject({
       level: "strong",
-      reason: "In tracker: Not interested · added 30 Oct · Viewed",
+      reason: "In tracker: Not interested · added 30 Oct · Viewed on LinkedIn",
     });
   },
 );
@@ -172,8 +177,121 @@ it("company-only beats LinkedIn flags and the company-light rule", () => {
     row("Acme", "", ["Blocked"]),
     row("Acme", "Other role", ["Applied"]),
   ]);
-  expect(classify(card("Acme", "Dev", ["applied"]), i)).toEqual({
+  expect(classify(card("Acme", "Dev", ["applied"]), i)).toMatchObject({
     level: "strong",
-    reason: "In tracker: Blocked · Applied",
+    reason: "In tracker: Blocked · Applied on LinkedIn",
   });
+});
+
+// Badge: the split chip's two parts.
+
+const applied = must(toneFromColour("#2e7d32"));
+const rejected = must(toneFromColour("#c62828"));
+const tones = {
+  [toneKey("Applied")]: applied,
+  [toneKey("Rejected")]: rejected,
+};
+
+it("tracked badge: label, then date and flags; tone from the label", () => {
+  expect(
+    classify(
+      card("Supabase", "Engineering Manager - Spark", ["viewed"]),
+      idx,
+      tones,
+    ).badge,
+  ).toEqual({
+    status: "Applied",
+    details: "added 30 Oct · Viewed on LinkedIn",
+    tone: applied,
+    kind: "tracked",
+  });
+});
+
+it("tracked badge uses the current label of the chain", () => {
+  const b = classify(
+    card("Samba", "Capture & Harvesting Eng Manager"),
+    idx,
+    tones,
+  ).badge;
+  expect(b?.status).toBe("Rejected");
+  expect(b?.tone).toBe(rejected);
+});
+
+it("tone lookup folds the label (case, accents, spacing)", () => {
+  const i = buildIndex([row("Z", "T", ["  APPLIED "])]);
+  expect(classify(card("Z", "T"), i, tones).badge?.tone).toBe(applied);
+});
+
+it("tracked badge without label or date: 'In tracker', no details, neutral", () => {
+  expect(
+    classify(card("Kiss My Apps", "VP of Engineering"), idx, tones).badge,
+  ).toEqual({
+    status: "In tracker",
+    details: "",
+    tone: null,
+    kind: "tracked",
+  });
+});
+
+it("a label without a colour is neutral", () => {
+  expect(
+    classify(card("Supabase", "Engineering Manager - Spark"), idx).badge?.tone,
+  ).toBeNull();
+});
+
+it("company-only row gives a tracked badge", () => {
+  const i = buildIndex([row("Blocked Co", "", ["Applied"], "2026-10-30")]);
+  expect(
+    classify(card("Blocked Co", "Any", ["saved"]), i, tones).badge,
+  ).toEqual({
+    status: "Applied",
+    details: "added 30 Oct · Saved on LinkedIn",
+    tone: applied,
+    kind: "tracked",
+  });
+});
+
+it("linkedin badge: flags only, no details, neutral", () => {
+  expect(
+    classify(card("Nowhere", "X", ["viewed", "saved"]), idx, tones).badge,
+  ).toEqual({
+    status: "Viewed · Saved on LinkedIn",
+    details: "",
+    tone: null,
+    kind: "linkedin",
+  });
+});
+
+it("company badge: title, label, +N more; tone of the most recent row's label", () => {
+  expect(
+    classify(card("Samba", "Engineering Manager"), idx, tones).badge,
+  ).toEqual({
+    status: "Same company",
+    details:
+      "Senior Engineering Manager - Data Delivery · Position closed · +2 more",
+    tone: null, // "Position closed" has no colour here
+    kind: "company",
+  });
+  expect(classify(card("Supabase", "Other"), idx, tones).badge).toEqual({
+    status: "Same company",
+    details: "Engineering Manager - Spark · Applied",
+    tone: applied,
+    kind: "company",
+  });
+  expect(classify(card("Kiss My Apps", "CTO"), idx, tones).badge?.details).toBe(
+    "VP of Engineering",
+  );
+});
+
+it("no badge for none", () => {
+  expect(classify(card("Globex", "VP"), idx, tones).badge).toBeNull();
+});
+
+it("LinkedIn's marks on a tracked job say 'on LinkedIn' once, after the last mark", () => {
+  const i = buildIndex([row("Acme", "Dev", ["Saved"], "2026-10-30")]);
+  const c = classify(card("Acme", "Dev", ["viewed", "saved"]), i, tones);
+  expect(c.badge?.details).toBe("added 30 Oct · Viewed · Saved on LinkedIn");
+  expect(c.reason).toBe(
+    "In tracker: Saved · added 30 Oct · Viewed · Saved on LinkedIn",
+  );
 });

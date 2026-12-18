@@ -4,9 +4,15 @@
   import { canWrite } from "../access";
   import { describeError } from "../errors";
   import { getServices } from "../services";
-  import { STATUS_EXAMPLES } from "../status-examples";
+  import Section from "../kit/Section.svelte";
   import { countChains } from "./chain-count";
   import { describeOutcome } from "./outcome";
+
+  // What the Status cell of one job looks like in each mode (add-page HLD §9).
+  const EXAMPLES: Record<StatusMode, string> = {
+    single: "Tech interview",
+    history: "Applied, Recruiter screen, Tech interview",
+  };
 
   type Props = { snapshot: TrackerSnapshot };
   let { snapshot }: Props = $props();
@@ -72,12 +78,14 @@
   }
 </script>
 
-<section>
-  <h2>Status mode</h2>
+<Section
+  title="Status history"
+  description="How a status change is written to the Status column."
+>
   {#if writable}
     <fieldset>
-      <legend>How statuses are stored</legend>
-      <label>
+      <legend class="sr-only">Status history</legend>
+      <label class="choice" class:selected={selected === "single"}>
         <input
           type="radio"
           name="status-mode"
@@ -86,12 +94,12 @@
           onchange={() => choose("single")}
         />
         <span class="option"
-          ><span>Single: one status per job</span><span class="muted"
-            >{STATUS_EXAMPLES.single}</span
+          ><span class="name">Replace: one status per job</span><span
+            class="muted">{EXAMPLES.single}</span
           ></span
         >
       </label>
-      <label>
+      <label class="choice" class:selected={selected === "history"}>
         <input
           type="radio"
           name="status-mode"
@@ -100,35 +108,67 @@
           onchange={() => choose("history")}
         />
         <span class="option"
-          ><span>History: several labels per job</span><span class="muted"
-            >{STATUS_EXAMPLES.history}</span
-          ></span
+          ><span class="name">Keep history: every status, newest last</span
+          ><span class="muted">{EXAMPLES.history}</span></span
         >
       </label>
     </fieldset>
-  {:else}
-    {#if mode !== null}
-      <p>
-        {mode === "history"
-          ? "History: several labels per job"
-          : "Single: one status per job"}
-      </p>
-    {/if}
+  {:else if mode !== null}
+    <p>
+      {mode === "history"
+        ? "Keep history: every status, newest last"
+        : "Replace: one status per job"}
+    </p>
   {/if}
   <p role="alert">{warning}</p>
   {#if confirming && writable}
     <div class="actions">
-      <button class="primary" onclick={confirm}>Switch to single</button>
+      <button class="primary" onclick={confirm}
+        >Switch to one status per job</button
+      >
       <button onclick={cancel}>Cancel</button>
     </div>
   {/if}
   <p role="status">{message}</p>
-</section>
+</Section>
 
 <style>
-  /* Option text with a muted example line under it. */
+  fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sh-space-2);
+  }
+  .choice {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sh-space-3);
+    padding: var(--sh-space-3) var(--sh-space-4);
+    border: 1.5px solid var(--sh-line);
+    border-radius: var(--sh-radius-lg);
+    cursor: pointer;
+  }
+  .choice.selected {
+    background: var(--sh-surface);
+    border-color: var(--sh-focus);
+  }
+  .choice input {
+    margin-top: var(--sh-space-1);
+    width: 18px;
+    height: 18px;
+  }
   .option {
     display: grid;
-    gap: 2px;
+    gap: var(--sh-space-1);
+  }
+  .name {
+    font-size: var(--sh-text-md);
+    font-weight: var(--sh-weight-bold);
+  }
+  /* Plain text only: the alert and status regions keep their own spacing from base.css. */
+  p:not([role]) {
+    margin: 0;
   }
 </style>

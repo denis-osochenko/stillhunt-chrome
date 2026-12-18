@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 // @vitest-environment happy-dom
 import { fireEvent, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
@@ -41,12 +42,13 @@ describe("StatusModeSection", () => {
       snapshot: withMode("single"),
       rpc: vi.fn(),
     });
-    const single = screen.getByLabelText(/Single/).parentElement as HTMLElement;
-    const history = screen.getByLabelText(/History/)
+    const single = screen.getByLabelText(/Replace/)
       .parentElement as HTMLElement;
-    expect(single.textContent).toContain("Status: Tech interview");
+    const history = screen.getByLabelText(/Keep history/)
+      .parentElement as HTMLElement;
+    expect(single.textContent).toContain("Tech interview");
     expect(history.textContent).toContain(
-      "Status: Applied, Recruiter screen, Tech interview",
+      "Applied, Recruiter screen, Tech interview",
     );
   });
 
@@ -56,22 +58,34 @@ describe("StatusModeSection", () => {
       snapshot: withMode("history", [row(["Applied", "HR screening"], 1)]),
       rpc,
     });
-    fireEvent.click(screen.getByLabelText(/Single/));
+    fireEvent.click(screen.getByLabelText(/Replace/));
     expect(
-      screen.queryByRole("button", { name: /Switch to single/ }),
+      screen.queryByRole("button", { name: /Switch to one status per job/ }),
     ).not.toBeNull();
-    fireEvent.click(screen.getByLabelText(/History/));
+    fireEvent.click(screen.getByLabelText(/Keep history/));
     expect(
-      screen.queryByRole("button", { name: /Switch to single/ }),
+      screen.queryByRole("button", { name: /Switch to one status per job/ }),
     ).toBeNull();
     expect(screen.queryByText(/has a status history/)).toBeNull();
     expect(rpc).not.toHaveBeenCalled();
-    expect((screen.getByLabelText(/History/) as HTMLInputElement).checked).toBe(
-      true,
-    );
-    fireEvent.click(screen.getByLabelText(/Single/));
     expect(
-      screen.getByRole("button", { name: /Switch to single/ }),
+      (screen.getByLabelText(/Keep history/) as HTMLInputElement).checked,
+    ).toBe(true);
+    fireEvent.click(screen.getByLabelText(/Replace/));
+    expect(
+      screen.getByRole("button", { name: /Switch to one status per job/ }),
     ).not.toBeNull();
+  });
+});
+
+describe("StatusModeSection styles", () => {
+  it("never resets the margin of its alert, so the History to Single warning keeps its gap below the choices", () => {
+    const source = readFileSync(
+      "src/ui/options/StatusModeSection.svelte",
+      "utf8",
+    );
+    const style = /<style>([\s\S]*?)<\/style>/.exec(source)?.[1] ?? "";
+    // A bare `p { margin: 0 }` is more specific than the global [role="alert"] rule and glues the warning to the choices.
+    expect(style).not.toMatch(/(^|\n)\s*p\s*{/);
   });
 });

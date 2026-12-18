@@ -1,6 +1,9 @@
-<!-- add-page HLD §5: the add form: body (scrolls) and a fixed footer. -->
+<!-- add-page HLD §5: the add form: job band, body (scrolls) and a fixed footer. -->
 <script lang="ts">
   import { tick } from "svelte";
+  import Notice from "../kit/Notice.svelte";
+  import StatusPill from "../kit/StatusPill.svelte";
+  import StatusSelect from "../kit/StatusSelect.svelte";
   import {
     DUPLICATE_HINT,
     type Field,
@@ -27,8 +30,17 @@
     await tick();
     notes?.focus();
   };
-  const dot = $derived(ctl.statusColor(ctl.form.status));
+  const statusOptions = $derived([
+    { value: "", label: "No status", tone: null },
+    ...ctl.labels.map((l) => ({
+      value: l,
+      label: l,
+      tone: ctl.statusTone(l),
+      group: ctl.statusGroup(l),
+    })),
+  ]);
   const duplicate = $derived(ctl.status.kind === "duplicate");
+  const dup = $derived(ctl.duplicateRow);
   const adding = $derived(ctl.status.kind === "adding");
 </script>
 
@@ -38,11 +50,14 @@
     void ctl.submit();
   }}
 >
-  <div class="body">
-    <label class="row">
-      <span class="cap">Company <small>(required)</small></span>
+  <!-- The job is the headline: three lines in the brand band, under the header. -->
+  <div class="band">
+    <div class="line company-line">
+      <label for="pf-company" class="sr-only">Company</label>
       <input
-        class="co"
+        id="pf-company"
+        class="company"
+        placeholder="Company"
         bind:this={company}
         value={ctl.form.company}
         oninput={input("company")}
@@ -51,101 +66,99 @@
         aria-required="true"
         maxlength="200"
       />
-    </label>
-    <label class="row">
-      <span class="cap">Title</span>
+      <span class="caption" aria-hidden="true">Required</span>
+    </div>
+    <div class="line">
+      <label for="pf-title" class="sr-only">Title</label>
       <input
-        class="ti"
-        placeholder="Role, as the posting names it"
+        id="pf-title"
+        class="title"
+        placeholder="Job title, as the posting names it"
         value={ctl.form.title}
         oninput={input("title")}
         onkeydown={onEnter}
         maxlength="200"
       />
-    </label>
+    </div>
+    <div class="line link-line">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+        <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+      </svg>
+      <label for="pf-link" class="sr-only">Link</label>
+      <input
+        id="pf-link"
+        class="link-input"
+        value={ctl.form.link}
+        oninput={input("link")}
+        onkeydown={onEnter}
+        maxlength="2000"
+      />
+    </div>
+  </div>
 
+  <div class="body">
     <!-- Not a live region: the popup's single one announces the outcome. -->
     {#if duplicate}
-      <div class="notice">
-        <span class="pp-dot amber" aria-hidden="true"></span>
-        <div class="msg">
-          <p>{ctl.status.text}</p>
+      <Notice title="Already in your tracker">
+        <div class="dup">
+          {#if dup}
+            <div class="dup-row">
+              {#if dup.label !== ""}
+                <StatusPill label={dup.label} tone={dup.tone} />
+              {/if}
+              {#if dup.added !== ""}
+                <span class="caption">added {dup.added}</span>
+              {/if}
+            </div>
+          {/if}
+          <p class="dup-hint">{DUPLICATE_HINT}</p>
           <button
             type="button"
-            class="pp-quiet inline"
+            class="link"
             onclick={() => void ctl.openSheet()}>Open sheet</button
           >
         </div>
-      </div>
-      <p class="hint">{DUPLICATE_HINT}</p>
+      </Notice>
     {/if}
 
-    <label class="row">
-      <span class="cap">Link</span>
-      <span class="box">
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
-          <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
-        </svg>
-        <input
-          class="li"
-          value={ctl.form.link}
-          oninput={input("link")}
-          onkeydown={onEnter}
-          maxlength="2000"
-        />
-      </span>
-    </label>
-
     <div class="pair">
-      <label class="row">
-        <span class="cap">Status</span>
-        <span class="sel">
-          {#if dot}
-            <span
-              class="pp-dot"
-              data-testid="status-dot"
-              style:background-color={dot}
-              aria-hidden="true"
-            ></span>
-          {/if}
-          <select
-            class:dotted={dot !== null}
-            value={ctl.form.status}
-            onchange={input("status")}
-          >
-            <option value=""></option>
-            {#each ctl.labels as l (l)}
-              <option value={l} selected={l === ctl.form.status}>{l}</option>
-            {/each}
-          </select>
-        </span>
-      </label>
-      <label class="row">
-        <span class="cap">Salary</span>
+      <div class="field">
+        <StatusSelect
+          id="pf-status"
+          label="Status"
+          value={ctl.form.status}
+          options={statusOptions}
+          tinted
+          onchange={(v) => ctl.setField("status", v)}
+        />
+      </div>
+      <div class="field">
+        <label for="pf-salary">Salary</label>
         <input
-          class="sa"
+          id="pf-salary"
           placeholder="e.g. 90–110k"
           value={ctl.form.salary}
           oninput={input("salary")}
           onkeydown={onEnter}
           maxlength="200"
         />
-      </label>
+      </div>
     </div>
 
     {#if ctl.notesOpen}
-      <label class="row">
-        <span class="cap">Notes</span>
+      <div class="field">
+        <label for="pf-notes">Notes</label>
         <textarea
+          id="pf-notes"
           bind:this={notes}
           rows="3"
           value={ctl.form.notes}
           oninput={input("notes")}
           maxlength="5000"></textarea>
-      </label>
+      </div>
     {:else}
-      <button type="button" class="pp-quiet add-note" onclick={openNotes}>
+      <button type="button" class="quiet add-note" onclick={openNotes}>
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="M12 5v14M5 12h14" />
         </svg>
@@ -158,25 +171,18 @@
   {#if ctl.status.kind === "failed"}
     <div class="fail">
       <p>{ctl.status.text}</p>
-      <button
-        type="button"
-        class="pp-quiet inline"
-        onclick={() => void ctl.submit()}>Try again</button
+      <button type="button" class="link" onclick={() => void ctl.submit()}
+        >Try again</button
       >
     </div>
   {/if}
 
   <footer class="pp-footer">
-    <button
-      type="button"
-      class="pp-quiet"
-      disabled={adding}
-      onclick={() => ctl.clear()}>Clear</button
+    <button type="button" disabled={adding} onclick={() => ctl.clear()}
+      >Clear</button
     >
-    <button
-      type="submit"
-      class="primary pp-footer-main"
-      disabled={!ctl.canSubmit}>{adding ? "Adding…" : "Add to tracker"}</button
+    <button type="submit" class="primary" disabled={!ctl.canSubmit}
+      >{adding ? "Adding…" : "Add to tracker"}</button
     >
   </footer>
 </form>
@@ -188,136 +194,124 @@
     display: flex;
     flex-direction: column;
   }
+  /* The brand band: the lines are inputs without a box, so only a bottom rule marks each. */
+  .band {
+    display: flex;
+    flex-direction: column;
+    padding: 0 var(--sh-space-4) var(--sh-space-4);
+    background: var(--sh-bar);
+  }
+  .line {
+    display: flex;
+    align-items: center;
+    gap: var(--sh-space-2);
+    border-bottom: 1px solid var(--sh-bar-line);
+  }
+  .line input,
+  .line input:focus-visible {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    min-height: 0;
+    padding: var(--sh-space-2) 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    outline: none;
+    text-overflow: ellipsis;
+  }
+  .line input::placeholder {
+    color: var(--sh-bar-muted);
+  }
+  /* The rule is the focus indicator: no box ring. */
+  /* 2px rule without moving the lines below: 1px border plus a 1px shadow. */
+  .line:focus-within {
+    border-bottom-color: var(--sh-bar-text);
+    box-shadow: 0 1px 0 var(--sh-bar-text);
+  }
+  /* Company's rule is 2px while empty (the required cue), focused or invalid. */
+  .company-line:has(input:placeholder-shown) {
+    border-bottom-color: var(--sh-bar-muted);
+    box-shadow: 0 1px 0 var(--sh-bar-muted);
+  }
+  .company-line:focus-within {
+    border-bottom-color: var(--sh-bar-text);
+    box-shadow: 0 1px 0 var(--sh-bar-text);
+  }
+  .company-line:has(:global(input[aria-invalid="true"])) {
+    border-bottom-color: var(--sh-dawn);
+    box-shadow: 0 1px 0 var(--sh-dawn);
+  }
+  input.company {
+    min-height: var(--sh-control);
+    font-size: var(--sh-text-headline);
+    font-weight: var(--sh-weight-bold);
+    color: var(--sh-bar-text);
+  }
+  input.title {
+    font-size: var(--sh-text-md);
+    color: var(--sh-bar-muted);
+  }
+  input.link-input {
+    font-size: var(--sh-text-sm);
+    color: var(--sh-bar-icon);
+  }
+  .band .caption {
+    flex: none;
+    font-size: var(--sh-text-xs);
+    color: var(--sh-bar-muted);
+  }
+  .link-line svg {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: var(--sh-bar-icon);
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
   .body {
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 16px;
+    gap: var(--sh-space-4);
+    padding: var(--sh-space-4) var(--sh-space-4) var(--sh-space-3);
     overflow: auto;
   }
-  .row {
+  .field {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--sh-space-2);
+    min-width: 0;
   }
-  .cap {
-    font-size: 12px;
+  label:not(.sr-only) {
+    font-size: var(--sh-text-xs);
+    font-weight: var(--sh-weight-semibold);
+    color: var(--sh-label);
+  }
+  .caption {
+    font-size: var(--sh-text-xs);
     color: var(--sh-muted);
   }
-  .cap small {
-    font-size: 11px;
-  }
-  input.co,
-  input.ti {
+  .field input {
     width: 100%;
-    box-sizing: border-box;
-    height: auto;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    border-bottom: 1px solid var(--sh-field-line);
-    padding: 4px 0 6px;
-    font-size: 15px;
-  }
-  /* Underline fields: focus thickens the underline in the heading colour, no box. */
-  input.co:focus-visible,
-  input.ti:focus-visible {
-    box-shadow: none;
-    border-bottom: 2px solid var(--sh-heading);
-    padding-bottom: 5px;
-  }
-  input.co {
-    border-bottom-width: 1.5px;
-    color: var(--sh-heading);
-    font-size: 22px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-  }
-  .box {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    border: 1px solid var(--sh-field-line);
-    border-radius: 8px;
-    background: var(--sh-field);
-    padding: 0 10px;
-  }
-  .box svg {
-    flex: none;
-    width: 14px;
-    height: 14px;
-    fill: none;
-    stroke: var(--sh-muted);
-    stroke-width: 2;
-    stroke-linecap: round;
-  }
-  /* The Link box carries the focus of the input inside it. */
-  .box:focus-within {
-    border-color: var(--sh-heading);
-    box-shadow: 0 0 0 3px rgb(232 176 75 / 35%);
-  }
-  input.li:focus-visible {
-    box-shadow: none;
-  }
-  input.li {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    background: transparent;
-    padding: 9px 0;
-    height: auto;
-    font-size: 13px;
   }
   .pair {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: var(--sh-space-3);
   }
-  .sel {
-    position: relative;
-    display: block;
-  }
-  .sel .pp-dot {
-    position: absolute;
-    left: 10px;
-    top: 50%;
-    margin-top: -4px;
-    pointer-events: none;
-  }
-  select,
-  input.sa,
   textarea {
     width: 100%;
-    box-sizing: border-box;
-    height: auto;
-    border-radius: 8px;
-    font-size: 14px;
-  }
-  select {
-    padding: 9px 30px 9px 10px;
-  }
-  select.dotted {
-    padding-left: 24px;
-  }
-  input.sa {
-    padding: 9px 10px;
-  }
-  textarea {
-    font: inherit;
-    font-size: 14px;
-    color: var(--sh-text);
-    background: var(--sh-field);
-    border: 1px solid var(--sh-field-line);
-    padding: 9px 10px;
-    resize: vertical;
   }
   .add-note {
     align-self: flex-start;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px 0;
+    gap: var(--sh-space-2);
+    margin-left: calc(var(--sh-space-2) * -1);
+    padding: 0 var(--sh-space-2);
     color: var(--sh-heading);
   }
   .add-note svg {
@@ -325,62 +319,55 @@
     height: 14px;
     fill: none;
     stroke: currentcolor;
-    stroke-width: 2;
+    stroke-width: 2.4;
     stroke-linecap: round;
   }
-  .notice {
-    display: flex;
-    gap: 10px;
-    align-items: flex-start;
-    padding: 12px;
-    border-radius: 8px;
-    background: var(--sh-alert-bg);
-  }
-  .notice p,
-  .fail p,
-  .hint {
-    margin: 0;
-  }
-  .msg {
+  .dup {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 6px;
-    min-width: 0;
+    gap: var(--sh-space-3);
+    margin-top: var(--sh-space-3);
   }
-  .notice p {
-    font-size: 14px;
-    line-height: 1.4;
-    color: var(--sh-text);
+  .dup-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--sh-space-3);
+  }
+  .dup-hint {
+    margin: 0;
+    font-size: var(--sh-text-xs);
+  }
+  button.link {
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-size: var(--sh-text-sm);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  button.link:hover:not(:disabled) {
+    border: 0;
+    background: none;
+    text-decoration-thickness: 2px;
   }
   .fail {
     display: flex;
     align-items: baseline;
-    gap: 8px 12px;
-    padding: 10px 16px 0;
+    gap: var(--sh-space-3);
+    padding: var(--sh-space-3) var(--sh-space-4) 0;
     color: var(--sh-muted);
-    font-size: 0.9rem;
+    font-size: var(--sh-text-sm);
+    background: var(--sh-surface);
   }
   .fail p {
     flex: 1;
+    margin: 0;
   }
-  .amber {
-    margin-top: 6px;
-    background: var(--sh-alert);
-  }
-  .hint {
-    font-size: 13px;
-    line-height: 1.45;
-    color: var(--sh-muted);
-    margin-top: -4px;
-  }
-  button.inline {
-    padding: 0;
-    text-decoration: underline;
-    text-underline-offset: 3px;
+  .fail button.link {
     color: var(--sh-heading);
-  }
-  button.inline:hover:not(:disabled) {
-    text-decoration-thickness: 2px;
   }
 </style>

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import {
   cleanup,
   fireEvent,
@@ -10,6 +11,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TrackerSnapshot } from "../../service/snapshot";
 import { PRODUCT_NAME } from "../../config";
 import { currentScheme, setScheme } from "../color-scheme";
+import { findStyleViolations } from "../../../tools/style-rules";
+import { must } from "../../../test/helpers/must";
+import { toneFromColour } from "../../tracker/tone";
+import { DUPLICATE_HINT } from "./controller.svelte";
 import Popup from "./Popup.svelte";
 import type { PopupServices } from "./services";
 
@@ -118,7 +123,7 @@ describe("Popup", () => {
     const company = await screen.findByLabelText(/^Company/);
     for (const l of ["Title", "Link", "Status", "Salary"])
       expect(screen.getByLabelText(l)).toBeTruthy();
-    expect(inMain().getByText("(required)")).toBeTruthy();
+    expect(inMain().getByText("Required")).toBeTruthy();
     expect(document.activeElement).toBe(company);
     expect((screen.getByLabelText("Link") as HTMLInputElement).value).toBe(
       "https://x.test/j",
@@ -168,9 +173,8 @@ describe("Popup", () => {
     );
     const company = await screen.findByLabelText(/^Company/);
     await fireEvent.input(company, { target: { value: "Acme" } });
-    expect(
-      inMain().getByText("Already in tracker: Applied · added 30 Oct"),
-    ).toBeTruthy();
+    expect(inMain().getByText("Already in your tracker")).toBeTruthy();
+    expect(inMain().getByText("added 30 Oct")).toBeTruthy();
     expect(
       (
         screen.getByRole("button", {
@@ -332,7 +336,12 @@ const tracked = (over: Partial<TrackerSnapshot> = {}) =>
         { label: "Offer", category: "Offer" },
         { label: "Rejected", category: "Closed" },
       ],
-      categories: [],
+      // Sheet colours: only In progress and Closed have one.
+      categories: [
+        { name: "In progress", color: "#B7791F", meaning: "" },
+        { name: "Offer", color: null, meaning: "" },
+        { name: "Closed", color: "#718096", meaning: "" },
+      ],
     },
     ...over,
   });
@@ -341,10 +350,13 @@ describe("Popup header", () => {
   it("shows the product name and the tracker line", async () => {
     mountPopup();
     await screen.findByLabelText(/^Company/);
-    expect(screen.getByRole("heading", { name: PRODUCT_NAME })).toBeTruthy();
+    expect(
+      inMain().getByRole("heading", { level: 1, name: PRODUCT_NAME }),
+    ).toBeTruthy();
     expect(inMain().getByText("My tracker").parentElement?.textContent).toBe(
       "Adding to My tracker",
     );
+    expect(inMain().getByText("My tracker").tagName).toBe("STRONG");
   });
 
   it("shows the tracker line only in the form and added views", async () => {
@@ -399,25 +411,90 @@ describe("Popup form layout", () => {
     expect(buttons).toEqual(["Clear", "Add to tracker"]);
   });
 
-  it("the status dot follows the label's category; none for the empty choice", async () => {
+  it("the status dot follows the sheet colour of the label's category; neutral without one; none for the empty choice", async () => {
     mountPopup(tracked({ rows: [] }));
     const select = (await screen.findByLabelText(
       "Status",
     )) as HTMLSelectElement;
+    // The chosen option's dot is the one the closed field shows.
     const dot = () =>
-      document.querySelector<HTMLElement>('[data-testid="status-dot"]');
-    expect(dot()?.style.backgroundColor.toLowerCase()).toBe("#5e7d6e");
-    for (const [label, hex] of [
-      ["Tech interview", "#b7791f"],
-      ["Offer", "#2f855a"],
+      select.querySelector<HTMLElement>(
+        `option[value="${CSS.escape(select.value)}"] [data-testid="status-dot"]`,
+      );
+    const field = () => select.closest<HTMLElement>(".sel");
+    // The default status has no sheet colour: a dot, but no custom properties.
+    expect(dot()?.getAttribute("style")).toBeNull();
+    for (const [label, colour] of [
+      ["Tech interview", "#B7791F"],
       ["Rejected", "#718096"],
-      ["Applied", "#5e7d6e"],
     ] as const) {
       await fireEvent.change(select, { target: { value: label } });
-      expect(dot()?.style.backgroundColor.toLowerCase()).toBe(hex);
+      const tone = must(toneFromColour(colour));
+      for (const mode of ["light", "dark"] as const)
+        for (const k of ["bg", "ink", "dot"] as const)
+          for (const el of [dot(), field()])
+            expect(el?.style.getPropertyValue(`--tone-${k}-${mode}`)).toBe(
+              tone[mode][k],
+            );
+    }
+    // "Offer" has no colour in the sheet: neutral, not green.
+    for (const label of ["Offer", "Applied"]) {
+      await fireEvent.change(select, { target: { value: label } });
+      expect(dot()?.getAttribute("style")).toBeNull();
     }
     await fireEvent.change(select, { target: { value: "" } });
     expect(dot()).toBeNull();
+  });
+
+  it("the band holds Company, Title and Link in order, each with a visually hidden label", async () => {
+    mountPopup();
+    await screen.findByLabelText(/^Company/);
+    const band = document.querySelector(".band") as HTMLElement;
+    const inputs = [...band.querySelectorAll("input")];
+    expect(inputs.map((i) => i.id)).toEqual([
+      "pf-company",
+      "pf-title",
+      "pf-link",
+    ]);
+    for (const [text, id] of [
+      ["Company", "pf-company"],
+      ["Title", "pf-title"],
+      ["Link", "pf-link"],
+    ]) {
+      const label = band.querySelector<HTMLElement>(`label[for="${id}"]`);
+      expect(label?.textContent).toBe(text);
+      expect(label?.classList.contains("sr-only")).toBe(true);
+    }
+    expect(screen.getByLabelText("Title")).toBe(inputs[1]);
+    expect(band.nextElementSibling?.classList.contains("body")).toBe(true);
+  });
+
+  it("the Company input is the headline size", () => {
+    const form = readFileSync("src/ui/popup/PopupForm.svelte", "utf8");
+    const rule = /input\.company\s*{([^}]*)}/.exec(form)?.[1] ?? "";
+    expect(rule).toMatch(/font-size:\s*var\(--sh-text-headline\)/);
+    expect(rule).toMatch(/font-weight:\s*var\(--sh-weight-bold\)/);
+    const tokens = readFileSync("src/ui/styles/tokens.css", "utf8");
+    expect(tokens).toMatch(/--sh-text-headline:\s*22px/);
+  });
+
+  it("Status offers an empty 'No status' choice and lists labels under their category", async () => {
+    const s = snap();
+    const schema = must(s.schema);
+    schema.labels = [
+      { label: "Saved", category: "" },
+      { label: "Applied", category: "Active" },
+    ];
+    mountPopup(s);
+    const select = (await screen.findByLabelText(
+      "Status",
+    )) as HTMLSelectElement;
+    expect(select.options[0]?.textContent?.trim()).toBe("No status");
+    expect(select.options[0]?.value).toBe("");
+    // Grouping and tint are StatusSelect props; the form must pass them.
+    const form = readFileSync("src/ui/popup/PopupForm.svelte", "utf8");
+    expect(form).toMatch(/group:\s*ctl\.statusGroup\(l\)/);
+    expect(form).toMatch(/<StatusSelect[^>]*\btinted\b/);
   });
 
   it("Notes start collapsed and open on click with focus", async () => {
@@ -453,28 +530,31 @@ describe("Popup form layout", () => {
     expect(notes.value).toBe("call back");
   });
 
-  it("a duplicate shows an amber notice under Title; one live region announces message and hint", async () => {
+  it("a duplicate shows a notice at the top of the body, above the Status row, with the row's status; one live region announces message and hint", async () => {
     const s = mountPopup(tracked());
     const company = await screen.findByLabelText(/^Company/);
     await fireEvent.input(company, { target: { value: "Acme" } });
-    const notice = document.querySelector(".notice") as HTMLElement;
-    expect(notice.textContent).toContain(
-      "Already in tracker: Applied · added 30 Oct",
+    const notice = document.querySelector(".sh-notice") as HTMLElement;
+    expect(within(notice).getByText("Already in your tracker")).toBeTruthy();
+    expect(notice.querySelector(".sh-pill")?.textContent).toBe("Applied");
+    // "Applied" has no sheet colour: the neutral pill.
+    expect(notice.querySelector(".sh-pill")?.getAttribute("style")).toBeNull();
+    expect(within(notice).getByText("added 30 Oct")).toBeTruthy();
+    expect(notice.querySelector(".dup-hint")?.textContent).toBe(DUPLICATE_HINT);
+    // The form below stays fully readable: no dimming.
+    expect(document.querySelector(".body")?.classList.contains("dim")).toBe(
+      false,
     );
     expect(notice.closest("[role=status]")).toBeNull();
     expect(document.querySelectorAll("[role=status]")).toHaveLength(1);
     expect(live().textContent).toBe(
       "Already in tracker: Applied · added 30 Oct Change the company or title to add a different role. To update this one, edit its row in the sheet.",
     );
-    const title = screen.getByLabelText("Title");
+    const pair = document.querySelector(".pair") as HTMLElement;
     expect(
-      title.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING,
+      notice.compareDocumentPosition(pair) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(
-      inMain().getByText(
-        "Change the company or title to add a different role. To update this one, edit its row in the sheet.",
-      ),
-    ).toBeTruthy();
+    expect(document.querySelector(".body")?.firstElementChild).toBe(notice);
     await fireEvent.click(
       within(notice).getByRole("button", { name: "Open sheet" }),
     );
@@ -650,4 +730,61 @@ describe("Popup accessibility and edge cases", () => {
     ).toBeTruthy();
     expect(screen.queryByLabelText(/^Company/)).toBeNull();
   });
+});
+
+describe("Popup styles", () => {
+  it.each([
+    "Popup.svelte",
+    "PopupHeader.svelte",
+    "PopupForm.svelte",
+    "AddedView.svelte",
+    "popup.css",
+  ])("%s follows the design-system style rules", (file) => {
+    const path = `src/ui/popup/${file}`;
+    expect(findStyleViolations(path, readFileSync(path, "utf8"))).toEqual([]);
+  });
+});
+
+describe("popup control height", () => {
+  const popupCss = readFileSync("src/ui/popup/popup.css", "utf8");
+  const form = readFileSync("src/ui/popup/PopupForm.svelte", "utf8");
+
+  it("sets one control height for the whole popup", () => {
+    const app = /#app\s*{([^}]*)}/.exec(popupCss)?.[1] ?? "";
+    expect(app).toMatch(/--sh-control:\s*var\(--sh-control-lg\)/);
+  });
+
+  // The band's lines are the one exception: unboxed inputs sized by their type, not by a control height.
+  it("no field or button of the form sets a height of its own", () => {
+    const heights = [...form.matchAll(/min-height:\s*([^;]+);/g)].map(
+      (m) => m[1],
+    );
+    expect(heights.every((h) => h === "0" || h === "var(--sh-control)")).toBe(
+      true,
+    );
+    expect(popupCss).not.toMatch(/\.pp-footer button\s*{[^}]*min-height/);
+  });
+});
+
+describe("popup footer", () => {
+  const css = readFileSync("src/ui/popup/popup.css", "utf8");
+  const rule = /\.pp-footer button\s*{([^}]*)}/.exec(css)?.[1] ?? "";
+
+  it("gives both buttons the same type size and side padding", () => {
+    expect(rule).toMatch(/padding:\s*0 var\(--sh-space-5\)/);
+    expect(rule).toMatch(/font-size:\s*var\(--sh-text-md\)/);
+    expect(css).not.toMatch(/\.pp-footer \.(quiet|primary)\s*{/);
+    expect(css).not.toMatch(/margin-left:\s*calc\(.*-1\)/);
+  });
+
+  it.each(["PopupForm.svelte", "AddedView.svelte"])(
+    "%s: the secondary action is an outlined button, not a quiet text button",
+    (file) => {
+      const src = readFileSync(`src/ui/popup/${file}`, "utf8");
+      const footer =
+        /<footer class="pp-footer">([\s\S]*?)<\/footer>/.exec(src)?.[1] ?? "";
+      expect(footer).toContain("<button");
+      expect(footer).not.toMatch(/class="quiet"/);
+    },
+  );
 });

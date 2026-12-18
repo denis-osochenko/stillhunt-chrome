@@ -12,7 +12,19 @@ button.primary:hover:not(:disabled) {
   filter: brightness(1.15);
 }
 
+button.quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--sh-label);
+}
+
+button.quiet:hover:not(:disabled) {
+  background: var(--sh-hover);
+  border-color: transparent;
+}
+
 button.danger {
+  background: transparent;
   border-color: var(--sh-danger);
   color: var(--sh-danger);
 }
@@ -31,18 +43,101 @@ button.danger:hover:not(:disabled) {
 [role="status"],
 .muted {
   color: var(--sh-muted);
-  font-size: 0.9rem;
+  font-size: var(--sh-text-sm);
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
+  gap: var(--sh-space-2);
+  margin-top: var(--sh-space-4);
 }
 
 .actions button + button {
   margin-left: 0;
+}
+
+/*
+ * Status pill: a coloured dot and a label on a tinted ground. A sheet colour arrives as the
+ * --tone-* custom properties (kit/tone-style.ts); without them the quiet tokens show.
+ */
+.sh-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sh-space-2);
+  min-height: 28px;
+  padding: 0 var(--sh-space-3);
+  border-radius: var(--sh-radius-pill);
+  background: var(--tone-bg-light, var(--sh-tone-quiet-bg));
+  color: var(--tone-ink-light, var(--sh-tone-quiet-ink));
+  font-size: var(--sh-text-sm);
+  font-weight: var(--sh-weight-semibold);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.sh-pill::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tone-dot-light, var(--sh-tone-quiet-dot));
+}
+
+:root[data-theme="dark"] .sh-pill {
+  background: var(--tone-bg-dark, var(--sh-tone-quiet-bg));
+  color: var(--tone-ink-dark, var(--sh-tone-quiet-ink));
+}
+
+:root[data-theme="dark"] .sh-pill::before {
+  background: var(--tone-dot-dark, var(--sh-tone-quiet-dot));
+}
+
+/* Notice: a calm amber box for things worth a look, not errors. */
+.sh-notice {
+  background: var(--sh-notice-bg);
+  border: 1px solid var(--sh-notice-line);
+  border-radius: var(--sh-radius-lg);
+  color: var(--sh-notice-text);
+  padding: var(--sh-space-3) var(--sh-space-4);
+  margin: 0;
+}
+
+/* A dot in a status tone, for selects and category headings; neutral without a tone. */
+.sh-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone-dot-light, var(--sh-tone-quiet-dot));
+}
+
+:root[data-theme="dark"] .sh-dot {
+  background: var(--tone-dot-dark, var(--sh-tone-quiet-dot));
+}
+
+/* The tone's field fill, ink and dot for the current theme, for an element that sets the tone vars (a select). */
+.sh-tone-set {
+  --sel-bg: var(--tone-bg-light, var(--sh-tone-quiet-bg));
+  --sel-ink: var(--tone-ink-light, var(--sh-tone-quiet-ink));
+  --sel-dot: var(--tone-dot-light, var(--sh-tone-quiet-dot));
+}
+
+:root[data-theme="dark"] .sh-tone-set {
+  --sel-bg: var(--tone-bg-dark, var(--sh-tone-quiet-bg));
+  --sel-ink: var(--tone-ink-dark, var(--sh-tone-quiet-ink));
+  --sel-dot: var(--tone-dot-dark, var(--sh-tone-quiet-dot));
+}
+
+/* Hidden from sight, still read by screen readers. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Live regions stay in the page when empty, so their text is announced when it appears; empty, they draw nothing. */

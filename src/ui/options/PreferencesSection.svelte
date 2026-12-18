@@ -5,8 +5,11 @@
     resolveFreshHours,
     type SettingKey,
   } from "../../tracker/settings";
+  import { labelColour, toneFromColour } from "../../tracker/tone";
   import { canWrite } from "../access";
   import { describeError } from "../errors";
+  import Section from "../kit/Section.svelte";
+  import StatusSelect from "../kit/StatusSelect.svelte";
   import { getServices } from "../services";
   import { describeOutcome } from "./outcome";
 
@@ -20,7 +23,18 @@
 
   const writable = $derived(canWrite(snapshot));
   const labels = $derived(snapshot.schema?.labels ?? []);
+  const categories = $derived(snapshot.schema?.categories ?? []);
   const status = $derived(resolveDefaultStatus(snapshot.schema));
+  const statusOptions = $derived([
+    { value: "", label: "None", tone: null },
+    ...labels.map((l) => ({
+      value: l.label,
+      label: l.label,
+      tone: toneFromColour(labelColour(labels, categories, l.label)),
+      // Listed under its category in the open list; a label without one stays ungrouped.
+      ...(l.category !== "" && { group: l.category }),
+    })),
+  ]);
   const fresh = $derived(resolveFreshHours(snapshot.schema));
   const freshOptions = $derived(
     PRESETS.includes(fresh.hours)
@@ -63,26 +77,31 @@
   }
 </script>
 
-<section>
-  <h2>Preferences</h2>
+<Section
+  title="Adding jobs"
+  description="Saved in the Settings tab of your sheet, so every browser uses them."
+>
   {#if writable}
-    <div class="field-row">
-      <label
-        >Default status for new jobs
-        <select
+    <div class="fields">
+      <div class="field">
+        <StatusSelect
+          id="default-status"
+          label="Default status"
+          describedby="default-status-hint"
           disabled={busy}
           value={statusValue}
-          onchange={(e) => void save("defaultStatus", e.currentTarget.value)}
+          options={statusOptions}
+          onchange={(v) => void save("defaultStatus", v)}
+        />
+        <span id="default-status-hint" class="muted"
+          >Status of a job you add from the popup.</span
         >
-          <option value="">None</option>
-          {#each labels as l (l.label)}
-            <option value={l.label}>{l.label}</option>
-          {/each}
-        </select>
-      </label>
-      <label
-        >Fresh posts on LinkedIn
+      </div>
+      <div class="field">
+        <label for="fresh-hours">Fresh posts</label>
         <select
+          id="fresh-hours"
+          aria-describedby="fresh-hours-hint"
           disabled={busy}
           value={freshValue}
           onchange={(e) => void save("freshHours", e.currentTarget.value)}
@@ -91,11 +110,14 @@
             <option value={String(n)}>{hoursText(n)}</option>
           {/each}
         </select>
-      </label>
+        <span id="fresh-hours-hint" class="muted"
+          >Posts newer than this stand out on LinkedIn.</span
+        >
+      </div>
     </div>
   {:else}
-    <p>Default status for new jobs: {status.label ?? "None"}</p>
-    <p>Fresh posts on LinkedIn: {hoursText(fresh.hours)}</p>
+    <p>Default status: {status.label ?? "None"}</p>
+    <p>Fresh posts: {hoursText(fresh.hours)}</p>
   {/if}
   {#if status.invalid !== undefined}
     <p class="muted">
@@ -109,19 +131,33 @@
     </p>
   {/if}
   <p role="status">{message}</p>
-</section>
+</Section>
 
 <style>
-  .field-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-
-  .field-row label {
+  .fields {
     display: grid;
-    gap: 4px;
-    font-size: 0.8rem;
-    color: var(--sh-muted);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sh-space-4) var(--sh-space-5);
+  }
+  @media (max-width: 719px) {
+    .fields {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sh-space-2);
+  }
+  .field label {
+    font-size: var(--sh-text-xs);
+    font-weight: var(--sh-weight-semibold);
+    color: var(--sh-label);
+  }
+  .field .muted {
+    font-size: var(--sh-text-xs);
+  }
+  p {
+    margin: 0;
   }
 </style>

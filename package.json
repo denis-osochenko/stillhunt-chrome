@@ -30,6 +30,8 @@
     "extract-fixture": "node --experimental-strip-types tools/extract-fixture.ts",
     "picker:serve": "vite --config picker/vite.config.ts --port 5174 --strictPort",
     "picker:build": "vite build --config picker/vite.config.ts",
+    "site:serve": "vite --config site/vite.config.ts --port 5175 --strictPort",
+    "site:build": "vite build --config site/vite.config.ts",
     "icons": "node --experimental-strip-types tools/render-icons.ts",
     "zip": "WXT_RELEASE=1 wxt zip",
     "coverage": "vitest run --coverage",
@@ -37,6 +39,7 @@
     "test:live": "vitest run --config vitest.live.config.ts"
   },
   "devDependencies": {
+    "@fontsource/atkinson-hyperlegible-next": "^5.3.1",
     "@playwright/test": "^1.66.0",
     "@sveltejs/vite-plugin-svelte": "7.3.1",
     "@testing-library/svelte": "5.4.2",

@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { fireEvent, screen, waitFor } from "@testing-library/svelte";
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { TrackerSnapshot } from "../../service/snapshot";
 import { SEED_CATEGORIES } from "../../tracker/categories";
+import { toneFromColour } from "../../tracker/tone";
 import { SEED_LABELS } from "../../tracker/labels";
 import { renderSection } from "../../../test/helpers/services";
 import PreferencesSection from "./PreferencesSection.svelte";
@@ -39,6 +41,55 @@ const opts = (s: HTMLSelectElement) =>
   Array.from(s.options).map((o) => [o.value, o.textContent]);
 
 describe("PreferencesSection", () => {
+  it("default status shows the tone dot of the chosen label; None has no dot", () => {
+    renderSection(PreferencesSection, {
+      snapshot: snap({ defaultStatus: "Offer" }),
+      rpc: vi.fn(),
+    });
+    const dot = () =>
+      sel(/Default status/).querySelector<HTMLElement>(
+        `option[value="${sel(/Default status/).value}"] [data-testid="status-dot"]`,
+      );
+    const offer = SEED_CATEGORIES.find((c) => c.name === "Offer");
+    expect(dot()?.style.getPropertyValue("--tone-dot-light")).toBe(
+      toneFromColour(offer?.color)?.light.dot,
+    );
+    fireEvent.change(sel(/Default status/), { target: { value: "" } });
+    expect(sel(/Default status/).value).toBe("");
+  });
+
+  it("default status lists the labels under their category headings", () => {
+    renderSection(PreferencesSection, {
+      snapshot: snap({ defaultStatus: "Offer" }),
+      rpc: vi.fn(),
+    });
+    const s = sel(/Default status/);
+    const groups = Array.from(s.querySelectorAll("optgroup"));
+    expect(groups.map((g) => g.getAttribute("label"))).toEqual([
+      ...new Set(SEED_LABELS.filter((l) => l.category).map((l) => l.category)),
+    ]);
+    for (const g of groups)
+      expect(
+        Array.from(g.querySelectorAll("option")).map((o) => o.value),
+      ).toEqual(
+        SEED_LABELS.filter((l) => l.category === g.getAttribute("label")).map(
+          (l) => l.label,
+        ),
+      );
+    // None stays outside any group, first.
+    expect(s.querySelector(':scope > option[value=""]')).not.toBeNull();
+  });
+
+  it("the two fields stack in one column below 720px", () => {
+    const css = readFileSync(
+      "src/ui/options/PreferencesSection.svelte",
+      "utf8",
+    );
+    expect(css).toMatch(
+      /@media \(max-width: 719px\)\s*{\s*\.fields\s*{\s*grid-template-columns: minmax\(0, 1fr\)/,
+    );
+  });
+
   it("default status select lists labels and None; value is the resolved label", () => {
     renderSection(PreferencesSection, {
       snapshot: snap({ defaultStatus: "applied" }),
@@ -164,12 +215,8 @@ describe("PreferencesSection", () => {
       rpc: vi.fn(),
     });
     expect(screen.queryByRole("combobox")).toBeNull();
-    expect(
-      screen.getByText("Default status for new jobs: Saved"),
-    ).not.toBeNull();
-    expect(
-      screen.getByText("Fresh posts on LinkedIn: 12 hours"),
-    ).not.toBeNull();
+    expect(screen.getByText("Default status: Saved")).not.toBeNull();
+    expect(screen.getByText("Fresh posts: 12 hours")).not.toBeNull();
   });
 
   it("read-only shows None for an empty default", () => {
@@ -177,9 +224,7 @@ describe("PreferencesSection", () => {
       snapshot: snap({ defaultStatus: "" }, { readOnly: true }),
       rpc: vi.fn(),
     });
-    expect(
-      screen.getByText("Default status for new jobs: None"),
-    ).not.toBeNull();
+    expect(screen.getByText("Default status: None")).not.toBeNull();
   });
 
   it("a pick follows later snapshots and does not outlive a tracker switch", async () => {

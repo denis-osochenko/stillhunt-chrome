@@ -175,6 +175,7 @@ describe("startWorker", () => {
         ],
         loadedAt: 9,
         freshMinutes: 720,
+        tones: {},
       },
     });
     expect(service.load).toHaveBeenLastCalledWith({ maxAgeMs: 0 });

@@ -90,10 +90,11 @@ Calm, plain and precise, like a good colleague keeping notes for you.
 | Token | Hex | Use |
 |---|---|---|
 | `brand-ink` | `#1F3A34` | Primary: icon, headings, primary buttons in extension pages. Deep pine, calm and distinct from LinkedIn blue. |
-| `brand-moss` | `#5E7D6E` | Borders, chips and icons on brand surfaces. Too light for small text on paper (4.1:1): secondary text uses the shade in the table below. |
-| `brand-dawn` | `#E8B04B` | Accent: focus rings, highlights, the dot in the icon. Never text or a ring on its own on paper (1.8:1). |
-| `brand-paper` | `#F6F4EF` | Background of extension pages (light theme). |
-| `brand-night` | `#14201D` | Background of extension pages (dark theme). |
+| `brand-moss` | `#5E7D6E` | Borders, chips and icons on brand surfaces. Too light for small text on fog (4.0:1): secondary text uses the shade in the table below. |
+| `brand-dawn` | `#E8B04B` | Accent for new posts, notices and the dot in the icon. Never text on light grounds and never a focus ring. |
+| `brand-paper` | `#F6F4EF` | Text on pine: the brand bar, primary buttons and the icon ripples. |
+| `brand-fog` | `#EEF2EF` | Background of extension pages (light theme). |
+| `brand-night` | `#111B19` | Background of extension pages (dark theme). |
 
 ### Extension page colors
 
@@ -101,17 +102,28 @@ Roles used by the options page, onboarding and the Picker page. Every text color
 
 | Role | Light | Dark |
 |---|---|---|
-| Background | `#F6F4EF` (`brand-paper`) | `#14201D` (`brand-night`) |
-| Body text | `#2A302E` | `#E7ECE9` |
+| Background | `#EEF2EF` (`brand-fog`) | `#111B19` (`brand-night`) |
+| Body text | `#18211F` | `#E4ECE8` |
 | Headings, primary buttons | `#1F3A34` (`brand-ink`) | `#B9D3C6` |
-| Secondary text | `#4D6A5C` | `#9DB5A9` |
-| Error messages | `#8A5A12` on `#FFF1D6` | `#E5A853` |
+| Secondary text | `#4A6358` | `#9DB5A9` |
+| Field labels | `#3F5A4E` | `#A9C0B4` |
+| Error messages | `#8A5A12` | `#E5A853` |
 
-- Secondary text is for captions, field labels and hints such as examples. Values and choices the user reads or edits use body text.
-- One primary (filled) button per view; every other button is outlined.
+- Fields and footer bars sit on the white surface (`--sh-surface`), and sections are never boxed. Secondary text is for captions and hints such as examples. Values and choices the user reads or edits use body text.
 - Errors use the in-progress amber, darkened for contrast, never red: the brand doesn't alarm.
-- Keyboard focus: buttons, links and radios get a `brand-dawn` ring with a thin heading-colored inner ring, so it reaches 3:1 on both themes. Text fields show focus on their own border instead: it turns heading-colored with a soft dawn halo, and an underline-only field gets a thicker heading-colored underline.
-- Sections are separated by space and a hairline, not boxed in cards.
+- Keyboard focus: text fields show focus by their border turning pine (`--sh-focus`) with a soft halo (`--sh-focus-halo`); buttons, links, radios and checkboxes get a 2px pine outline 2px outside, and inside the pine brand bar the outline is paper-coloured (`--sh-bar-text`). Dawn is never used for focus. Dark theme uses pale pine.
+
+### Layout and components
+
+- The brand bar is a pine band at the top of the popup, settings and set-up pages, holding the mark, the page title (the page's h1) and the actions. The mark's ripples continue faintly across the band, the only ornament.
+- The page column is 960px, centred, on the fog background.
+- Settings sections are two columns: title and one-line description left (260px), controls right. They are separated by a hairline and space, never boxed in cards, and carry no shadows.
+- Controls are 40px tall with 8px corners; in the popup every boxed field and button is 44px, and the job's Company, Title and Link are lines in the brand band, not boxes; option rows and notices have 10px corners; status pills are fully round.
+- The popup's add form is a job card: the headline sits right under the header inside the pine brand band as three full-width lines, each with a thin bottom rule — Company (22px bold, `--sh-text-headline`, with a "Required" caption on the right), Title and Link (a link icon, URL cut with an ellipsis) — their labels visually hidden, placeholders "Company" and "Job title, as the posting names it", and a focused line shows a 2px rule. Below the band: Status and Salary in one row (Status wider), then "Add a note", then the footer with Clear and Add to tracker; on a job page only the Link is filled, the cursor starts in Company, and Add to tracker stays faded until there is a company. Status is one field painted in the chosen status's tone (ground, ink and a ring), a native select styled with Chrome's customizable select (`appearance: base-select`); the open list groups statuses under their sheet category names, shows each status's dot, marks the chosen one with a check, opens above or below the field on whichever side has more room, and scrolls when long, and the settings page's Default status uses the same grouped list without the tint.
+- Spacing follows a 4px grid: 4, 8, 12, 16, 24, 32, 48.
+- Buttons: one filled primary per view, secondary outlined on white, quiet text-only, destructive brick outline only for sign-out. A disabled button keeps its own shape and colours and fades to 45% (`--sh-disabled-opacity`), so it reads as "not now", not as another control. A footer bar (popup) holds two mirrored buttons, the secondary on the left and the primary on the right, with the same height (44px), type size and side padding.
+- Status pills show a category's dot and a tinted ground (colours derived from the category's colour in the sheet, see Status colors), with the label as the main signal.
+- Notices are amber boxes (`--sh-notice-*`) for things worth a look; problems get the same shape, never red.
 
 ### Motion
 
@@ -129,7 +141,9 @@ Shared by sheet rows, LinkedIn cards and the dashboard (PRD §5, §9). The hex v
 | Closed | `#EEEEEE` | `#718096` |
 | Fresh posting | none | `#2F855A` text and border |
 
-The popup's Status field shows the category's chip/accent colour as a small dot beside the label, with no dot for the empty choice.
+In the extension UI the colour of a status comes only from the sheet: the colour of the label's category on the Categories tab. `src/tracker/tone.ts` turns that colour into a pill ground, an ink and a dot for each theme, nudged until the ink reads at AA (4.5:1) and the dot at 2.5:1 on the ground. The popup and settings show it as a dot (status select, category heading) or a pill (status lists). A label whose category has no colour, no category, or no entry in the sheet shows the neutral pill (`--sh-tone-quiet-*`). No colour is chosen by category name.
+
+**LinkedIn badges.** The badge on a LinkedIn job card is one rounded chip in two parts. The left part is a dot and the status in semibold on the category's tinted ground; the right part is plain text for the details. A same-company badge shows a hollow ring and an outline instead of a filled ground. Everything the extension adds stays inside this one chip. The chip is always one slim line: when the text does not fit the card, the end of the right part (or of the status, for a quiet chip) fades out at the edge and hovering the chip shows the full text. The tint is the same tone as the popup and settings use; a label without a colour uses a neutral grey-green. A badge for LinkedIn's own marks only (Viewed, Saved, Reposted) is quiet: regular-weight muted text in a thin grey outline, with no fill and no dot, so the tracked jobs are the only filled chips in the list.
 
 ### Icon
 
@@ -144,8 +158,11 @@ Concept: **a still pond seen from above**, drawn as a rounded square in `brand-i
 
 ### Type
 
-- Extension pages use the system UI font stack (`system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`), so nothing is downloaded and the pages feel native to the OS.
-- The wordmark "Stillhunt" is set in the same stack at semibold weight, with slightly tightened tracking. No custom typeface for v2.
+- Extension pages use Atkinson Hyperlegible Next, bundled with the extension (400, 600 and 700, latin subset), so nothing is downloaded at run time. It is chosen for legibility: distinct letterforms keep small text readable. The system UI font stack is the fallback.
+- Sizes: 28 px page heading, 18 px section title and company, 15 px body and fields, 14 px buttons and descriptions, 13 px labels and captions. Line height 1.5, 1.2 for headings.
+- The website's hero heading is 40 px (`--sh-text-display`).
+- The website and the Picker page use the same tokens and the same bundled font as the extension pages: their stylesheets import `src/ui/styles/tokens.css` and `fonts.css`. A page with no script follows the OS colour scheme.
+- The wordmark "Stillhunt" is set in the same family at bold weight.
 
 ## 5. Usage rules
 
@@ -153,3 +170,4 @@ Concept: **a still pond seen from above**, drawn as a rounded square in `brand-i
 - The README footer and store listing include: *"Stillhunt is not affiliated with, endorsed by, or sponsored by LinkedIn Corporation. LinkedIn is a trademark of LinkedIn Corporation."*
 - Screenshots of LinkedIn in store assets and the README use a demo profile and blur other people's names and photos.
 - Code identifiers move from `ljf` to `sh`: CSS classes `sh-…`, storage keys `sh:…`, and the global namespace `Stillhunt`. This happens as part of M0 in the PRD.
+- Design values live in `src/ui/styles/tokens.css`; components use token roles only (enforced by `test/style-guard.test.ts`).

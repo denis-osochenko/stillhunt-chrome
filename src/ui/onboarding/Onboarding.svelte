@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import { PRODUCT_NAME } from "../../config";
-  import Mark from "../Mark.svelte";
   import { getServices } from "../services";
   import { createOnboarding } from "./controller.svelte";
+  import Progress from "./Progress.svelte";
+  import { progressStep } from "./progress";
   import ChooseStep from "./steps/ChooseStep.svelte";
   import ConfirmOpenStep from "./steps/ConfirmOpenStep.svelte";
   import DiscardStep from "./steps/DiscardStep.svelte";
@@ -43,7 +43,7 @@
 </script>
 
 <main>
-  <h1><Mark />Set up {PRODUCT_NAME}</h1>
+  <Progress current={progressStep(ctl.step, ctl.error?.backTo)} />
 
   {#if ctl.checking}
     <p role="status">Checking sign-in…</p>
@@ -69,3 +69,34 @@
     <ErrorStep {ctl} />
   {/if}
 </main>
+
+<style>
+  main {
+    width: var(--sh-narrow-w);
+    max-width: 100%;
+    margin: 0 auto;
+    padding-top: var(--sh-space-7);
+    display: flex;
+    flex-direction: column;
+    gap: var(--sh-space-5);
+    font-size: var(--sh-text-md);
+    line-height: var(--sh-leading);
+  }
+
+  /* Blocks are spaced by the column gap, not by their own margins. */
+  main :global(:is(h2, p, form, .actions, details)) {
+    margin: 0;
+  }
+
+  main :global(h2) {
+    font-size: var(--sh-text-xl);
+  }
+
+  main :global(.actions) {
+    margin-top: 0;
+  }
+
+  main :global(.actions button) {
+    min-height: var(--sh-control-lg);
+  }
+</style>

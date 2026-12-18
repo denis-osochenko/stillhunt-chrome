@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
+import { toneFromColour, toneKey } from "../tracker/tone";
 import type { TrackerRow } from "../tracker/types";
 import {
   onPageSnapshot,
@@ -77,6 +78,7 @@ describe("toPageSnapshot", () => {
       ],
       loadedAt: 42,
       freshMinutes: 720,
+      tones: {},
     });
     expect(JSON.stringify(out)).not.toMatch(/secret|100k|example\.com|Bob/);
   });
@@ -112,8 +114,44 @@ describe("toPageSnapshot", () => {
       rows: [],
       loadedAt: null,
       freshMinutes: 720,
+      tones: {},
       error: { code: "Offline", message: "down" },
     });
+  });
+});
+
+describe("toPageSnapshot tones", () => {
+  const schema = {
+    columns: {},
+    labels: [
+      { label: "Applied", category: "Progress" },
+      { label: "Rejected", category: "Closed" },
+      { label: "Saved", category: "Plain" },
+      { label: "Stray" },
+      { label: "Bad colour", category: "Broken" },
+    ],
+    categories: [
+      { name: "Progress", color: "#2e7d32" },
+      { name: "Closed", color: "#c62828" },
+      { name: "Plain" },
+      { name: "Broken", color: "not a colour" },
+    ],
+    statusMode: "single",
+  } as unknown as TrackerSnapshot["schema"];
+
+  it("holds only labels whose category has a valid colour, keyed by folded label", () => {
+    const { tones } = toPageSnapshot(snapshot({ schema }));
+    expect(Object.keys(tones).sort()).toEqual(
+      [toneKey("Applied"), toneKey("Rejected")].sort(),
+    );
+    expect(tones[toneKey("applied")]).toEqual(toneFromColour("#2e7d32"));
+  });
+
+  it("is empty without a schema and adds no row fields", () => {
+    expect(toPageSnapshot(snapshot()).tones).toEqual({});
+    const out = toPageSnapshot(snapshot({ schema }));
+    expect(JSON.stringify(out)).not.toMatch(/secret|100k|example\.com|Bob/);
+    expect(out.rows[0]).not.toHaveProperty("notes");
   });
 });
 
@@ -137,6 +175,18 @@ describe("page snapshot store", () => {
     expect(await readPageSnapshot()).toBeNull();
     await fakeBrowser.storage.session.set({ "sh:page": { loadedAt: 1 } });
     expect(await readPageSnapshot()).toBeNull();
+  });
+
+  it("a stored copy without tones reads as empty tones", async () => {
+    await fakeBrowser.storage.session.set({
+      "sh:page": { rows: [], loadedAt: 1, freshMinutes: 720 },
+    });
+    expect((await readPageSnapshot())?.tones).toEqual({});
+    const cb = vi.fn();
+    const off = onPageSnapshot(cb);
+    await fakeBrowser.storage.session.set({ "sh:page": { rows: [] } });
+    off();
+    expect(cb.mock.calls[0]?.[0].tones).toEqual({});
   });
 
   it("onPageSnapshot watches session sh:page only", async () => {
