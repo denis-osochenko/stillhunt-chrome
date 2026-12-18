@@ -57,8 +57,6 @@ async function showTracker(
     stale: false,
     pendingWrites: 0,
   };
-  // A seed written before the storage migration stamps sh:version is dropped by it.
-  await expect.poll(() => worker.storageGet("local", "sh:version")).toBe(1);
   await worker.seedTracker(snapshot);
   await linkedin.goto();
 }

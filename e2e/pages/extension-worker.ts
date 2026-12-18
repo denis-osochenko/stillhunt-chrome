@@ -1,4 +1,4 @@
-import type { Worker } from "@playwright/test";
+import { expect, type Worker } from "@playwright/test";
 import type { TrackerSnapshot } from "../../src/service/snapshot";
 
 type Area = "local" | "sync" | "session";
@@ -54,8 +54,21 @@ export class ExtensionWorker {
   /**
    * Seeds a configured tracker: the snapshot into storage.local and a Google
    * Sheets backend into storage.sync, so the worker accepts writes against it.
+   * Waits first for the two startup writers a seed must not race: the storage
+   * migration (stamps sh:version) and the install tab's tracker load, whose
+   * NotConfigured snapshot, written last, would replace the seed.
    */
   async seedTracker(snapshot: TrackerSnapshot): Promise<void> {
+    await expect.poll(() => this.storageGet("local", "sh:version")).toBe(1);
+    await expect
+      .poll(
+        async () =>
+          (
+            (await this.storageGet("local", "sh:snapshot")) as
+              TrackerSnapshot | undefined
+          )?.error?.code,
+      )
+      .toBe("NotConfigured");
     await this.set("local", "sh:snapshot", snapshot);
     await this.set("sync", "sh:backend", {
       type: "google-sheets",

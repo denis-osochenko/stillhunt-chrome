@@ -1,9 +1,5 @@
 import { expect, test } from "./fixtures";
-import {
-  E2E_SHEET_ID,
-  E2E_SHEET_NAME,
-  type ExtensionWorker,
-} from "./pages/extension-worker";
+import { E2E_SHEET_ID, E2E_SHEET_NAME } from "./pages/extension-worker";
 import type { TrackerSnapshot } from "../src/service/snapshot";
 
 /** A configured tracker with one row, for the seeded-popup tests. */
@@ -50,15 +46,6 @@ const SEED: TrackerSnapshot = {
   pendingWrites: 0,
 };
 
-/**
- * Seeds the tracker once the worker's storage migration has stamped sh:version,
- * so the seeded snapshot is not dropped by the migration that follows a fresh start.
- */
-async function seed(worker: ExtensionWorker): Promise<void> {
-  await expect.poll(() => worker.storageGet("local", "sh:version")).toBe(1);
-  await worker.seedTracker(SEED);
-}
-
 test("a fresh popup reports that no tracker is set up yet", async ({
   popup,
 }) => {
@@ -70,7 +57,7 @@ test("a seeded tracker shows the form with the default status", async ({
   popup,
   worker,
 }) => {
-  await seed(worker);
+  await worker.seedTracker(SEED);
   await popup.open();
   await expect(popup.company).toBeVisible();
   await expect(popup.status).toHaveValue("Saved");
@@ -80,7 +67,7 @@ test("every boxed control of the add form is the same height; the band lines sha
   popup,
   worker,
 }) => {
-  await seed(worker);
+  await worker.seedTracker(SEED);
   await popup.open();
   const heights = await popup.formControlHeights();
   const status = heights["Status"];
@@ -98,7 +85,6 @@ test("in a popup sized to its content, the open status list never covers the fie
   popup,
   worker,
 }) => {
-  await expect.poll(() => worker.storageGet("local", "sh:version")).toBe(1);
   const stages = [
     "Recruiter screen",
     "Hiring manager",
@@ -140,7 +126,7 @@ test("a company and title already in the tracker disable Add", async ({
   popup,
   worker,
 }) => {
-  await seed(worker);
+  await worker.seedTracker(SEED);
   await popup.open();
   await popup.company.fill("Acme");
   await popup.title.fill("Staff Engineer");
@@ -155,7 +141,7 @@ test("an unreachable tracker queues the row instead of adding it", async ({
   popup,
   worker,
 }) => {
-  await seed(worker);
+  await worker.seedTracker(SEED);
   await popup.open();
   await popup.company.fill("Globex");
   await popup.title.fill("Engineer");
