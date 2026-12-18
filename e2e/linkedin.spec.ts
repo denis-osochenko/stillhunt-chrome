@@ -1,7 +1,72 @@
 import { must } from "../test/helpers/must";
+import type { TrackerSnapshot } from "../src/service/snapshot";
+import { toneFromColour } from "../src/tracker/tone";
 import { expect, test } from "./fixtures";
+import {
+  E2E_SHEET_ID,
+  E2E_SHEET_NAME,
+  type ExtensionWorker,
+} from "./pages/extension-worker";
+import type { LinkedInJobsPage } from "./pages/linkedin-jobs.page";
+
+interface Row {
+  company: string;
+  title: string;
+  status: string[];
+  addedOn: string;
+}
+
+/**
+ * Connects a tracker holding `rows`, then opens the page. Seeded before the page exists, so its one
+ * startup load returns these rows from the stored snapshot and no load overwrites the seed.
+ * `colours`: sheet colour per label.
+ */
+async function showTracker(
+  linkedin: LinkedInJobsPage,
+  worker: ExtensionWorker,
+  rows: Row[],
+  colours: Record<string, string> = {},
+): Promise<void> {
+  const labels = [...new Set(rows.flatMap((r) => r.status))];
+  const snapshot: TrackerSnapshot = {
+    backend: "google-sheets",
+    source: { id: E2E_SHEET_ID, name: E2E_SHEET_NAME },
+    schema: {
+      columns: { Company: 0, Title: 1, Status: 2, "Added on": 3 },
+      extraHeaders: [],
+      statusMode: "single",
+      labels: labels.map((label) => ({ label, category: label })),
+      categories: labels.map((name) => ({
+        name,
+        color: colours[name] ?? null,
+        meaning: "",
+      })),
+      settings: {},
+    },
+    rows: rows.map((r, i) => ({
+      ...r,
+      ref: {
+        key: `${r.company}\u0000${r.title}`.toLowerCase(),
+        rowNumber: i + 2,
+      },
+      extra: {},
+    })),
+    unknownLabels: [],
+    readOnly: false,
+    loadedAt: Date.now(),
+    stale: false,
+    pendingWrites: 0,
+  };
+  await worker.seedTracker(snapshot);
+  await linkedin.goto();
+}
+
+/** rgb() of a #rrggbb colour, as getComputedStyle reports it. */
+const rgb = (hex: string): string =>
+  `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
 
 test("the content script decorates a results page", async ({ linkedin }) => {
+  await linkedin.goto();
   await expect(linkedin.refreshButton).toBeVisible();
   // Viewed and Saved marks LinkedIn renders dim a card with no tracker at all (the fixture has 6 and 2).
   await expect
@@ -14,6 +79,7 @@ test("the content script decorates a results page", async ({ linkedin }) => {
 });
 
 test("the page cannot see the tracker", async ({ linkedin }) => {
+  await linkedin.goto();
   await expect(linkedin.refreshButton).toBeVisible();
   await expect(linkedin.reasons.first()).toBeAttached();
   // Pill text lives in closed shadow roots, so it is not in the page's text.
@@ -24,6 +90,7 @@ test("the page cannot see the tracker", async ({ linkedin }) => {
 test("flag-only badges are a quiet chip: no fill, no dot", async ({
   linkedin,
 }) => {
+  await linkedin.goto();
   await expect(linkedin.reasons.first()).toBeAttached();
   const chips = await linkedin.chips();
   const flagged = chips.filter((c) => c.kind === "linkedin");
@@ -41,29 +108,22 @@ test("a coloured label tints the status part of its chip", async ({
   linkedin,
   worker,
 }) => {
-  await expect(linkedin.refreshButton).toBeVisible();
-  const tone = {
-    light: { bg: "#d9f0e0", ink: "#1d5a31", dot: "#2f8f4e" },
-    dark: { bg: "#1f3a29", ink: "#a8e6bd", dot: "#5fc27f" },
-  };
-  // The page's own startup load overwrites sh:page when it finishes, so seed until a chip shows it.
+  const colour = "#2f8f4e";
+  await showTracker(
+    linkedin,
+    worker,
+    [
+      {
+        company: "ALTEN",
+        title: "AI Tech Lead",
+        status: ["Applied"],
+        addedOn: "2026-11-01",
+      },
+    ],
+    { Applied: colour },
+  );
   await expect
-    .poll(async () => {
-      await worker.set("session", "sh:page", {
-        rows: [
-          {
-            company: "ALTEN",
-            title: "AI Tech Lead",
-            status: ["Applied"],
-            addedOn: "2026-11-01",
-          },
-        ],
-        loadedAt: Date.now(),
-        freshMinutes: 720,
-        tones: { applied: tone },
-      });
-      return (await linkedin.chips()).map((c) => c.status);
-    })
+    .poll(async () => (await linkedin.chips()).map((c) => c.status))
     .toContain("Applied");
   const chip = (await linkedin.chips()).find((c) => c.status === "Applied");
   expect(chip).toMatchObject({
@@ -71,7 +131,7 @@ test("a coloured label tints the status part of its chip", async ({
     details: "added 1 Nov",
     sentence: "In tracker: Applied · added 1 Nov",
     partsHidden: true,
-    statusBackground: "rgb(217, 240, 224)",
+    statusBackground: rgb(must(toneFromColour(colour)).light.bg),
   });
 });
 
@@ -79,27 +139,15 @@ test("a long chip stays one line, fades at the edge and shows its full text on h
   linkedin,
   worker,
 }) => {
-  await expect(linkedin.refreshButton).toBeVisible();
   const row = {
     company: "ALTEN",
     title: "AI Tech Lead",
     status: ["Applied"],
     addedOn: "2026-11-01",
   };
-  const tone = {
-    light: { bg: "#d9f0e0", ink: "#1d5a31", dot: "#2f8f4e" },
-    dark: { bg: "#1f3a29", ink: "#a8e6bd", dot: "#5fc27f" },
-  };
+  await showTracker(linkedin, worker, [row]);
   await expect
-    .poll(async () => {
-      await worker.set("session", "sh:page", {
-        rows: [row],
-        loadedAt: Date.now(),
-        freshMinutes: 720,
-        tones: { applied: tone },
-      });
-      return (await linkedin.chips()).map((c) => c.status);
-    })
+    .poll(async () => (await linkedin.chips()).map((c) => c.status))
     .toContain("Applied");
   const tracked = async () =>
     must((await linkedin.chips()).find((c) => c.status === "Applied"));
@@ -132,7 +180,6 @@ test("in a grid column sized by its content (LinkedIn), a long chip stays inside
   linkedin,
   worker,
 }) => {
-  await expect(linkedin.refreshButton).toBeVisible();
   // Same company, another title: the "Same company" chip carries this long title as its details.
   const row = {
     company: "ALTEN",
@@ -141,16 +188,9 @@ test("in a grid column sized by its content (LinkedIn), a long chip stays inside
     status: ["Rejected"],
     addedOn: "2026-11-01",
   };
+  await showTracker(linkedin, worker, [row]);
   await expect
-    .poll(async () => {
-      await worker.set("session", "sh:page", {
-        rows: [row],
-        loadedAt: Date.now(),
-        freshMinutes: 720,
-        tones: {},
-      });
-      return (await linkedin.chips()).map((c) => c.kind);
-    })
+    .poll(async () => (await linkedin.chips()).map((c) => c.kind))
     .toContain("company");
   // Narrower than the chip, still wider than the fixture card's own content.
   await linkedin.setListWidth(420);
