@@ -38,6 +38,8 @@ export interface ContractSeed {
   ourRules?: string[];
   /** The backend's "today" must return this. */
   today: LocalDate;
+  /** "rowIndex:columnIndex" (0-based, header row 0) of main-tab cells that hold a formula in the sheet. */
+  formulas?: string[];
 }
 
 export interface ContractHarness {
@@ -193,11 +195,16 @@ const NEW_ROW: NewRow = {
 export function runBackendContract(name: string, make: ContractFactory): void {
   const setup = (
     tables: TrackerTables = baseTables(),
-    rules: { userRules?: string[]; ourRules?: string[] } = {},
+    rules: {
+      userRules?: string[];
+      ourRules?: string[];
+      formulas?: string[];
+    } = {},
   ): Promise<ContractHarness> =>
     make({
       tables,
       today: CONTRACT_TODAY,
+      ...(rules.formulas ? { formulas: rules.formulas } : {}),
       ...(rules.userRules ? { userRules: rules.userRules } : {}),
       ...(rules.ourRules ? { ourRules: rules.ourRules } : {}),
     });
@@ -810,6 +817,123 @@ export function runBackendContract(name: string, make: ContractFactory): void {
               {},
             ),
           "AmbiguousRow",
+        );
+      });
+    });
+
+    describe("header-keyed edits and undoStatus (board HLD §8.2, §8.3)", () => {
+      it("edits a user column and returns the ref under a new key after a rename", async () => {
+        const h = await setup();
+        const next = await h.backend.updateCells(
+          ref("Initech", "Analyst", 4),
+          { Referral: "Zed", Title: "Lead" },
+          { Referral: "Ann" },
+        );
+        expect(next).toEqual(ref("Initech", "Lead", 4));
+        const t = await h.read();
+        expect(cellAt(t, 4, "Referral")).toBe("Zed");
+        expect(cellAt(t, 4, "Title")).toBe("Lead");
+        expect(cellAt(t, 4, "Company")).toBe("Initech");
+      });
+
+      it("refuses a formula cell with FormulaCell and leaves the sheet alone", async () => {
+        const h = await setup(baseTables(), { formulas: ["2:5"] });
+        await expectRefused(
+          h,
+          () =>
+            h.backend.updateCells(
+              ref("Acme", "Engineer", 3),
+              { Notes: "x", Referral: "Y" },
+              {},
+            ),
+          "FormulaCell",
+        );
+        await h.backend.updateCells(
+          ref("Acme", "Engineer", 3),
+          { Referral: "Y" },
+          { Referral: "Bob" },
+        );
+        expect(cellAt(await h.read(), 3, "Referral")).toBe("Y");
+      });
+
+      it("undoStatus restore puts back the cell and date, and re-sorts", async () => {
+        const h = await setup();
+        const moved = await h.backend.setStatus(
+          ref("Globex", "Designer", 2),
+          "Tech interview",
+          ["Saved"],
+        );
+        expect(moved.ref.rowNumber).toBe(3);
+        const back = await h.backend.undoStatus(
+          moved.ref,
+          moved.transition.undo,
+          "2026-03-02",
+          ["Tech interview"],
+        );
+        expect(back).toEqual(ref("Globex", "Designer", 2));
+        const t = await h.read();
+        expect(cellAt(t, 2, "Company")).toBe("Globex");
+        expect(cellAt(t, 2, "Status")).toBe("Saved");
+        expect(dateAt(t, 2, "Updated on")).toBe("2026-03-02");
+        expect(cellAt(t, 3, "Company")).toBe("Acme");
+        expect(cellAt(t, 4, "Company")).toBe("Initech");
+      });
+
+      it("undoStatus removeLast drops the last label in history mode", async () => {
+        const h = await setup(historyTables());
+        const moved = await h.backend.setStatus(
+          ref("Acme", "Engineer", 3),
+          "Offer",
+          ["Applied"],
+        );
+        expect(moved.ref.rowNumber).toBe(2); // Offer sorts first
+        const back = await h.backend.undoStatus(
+          moved.ref,
+          moved.transition.undo,
+          "2026-03-01",
+          ["Applied", "Offer"],
+        );
+        expect(back).toEqual(ref("Acme", "Engineer", 3));
+        const t = await h.read();
+        expect(cellAt(t, 3, "Status")).toBe("Applied");
+        expect(dateAt(t, 3, "Updated on")).toBe("2026-03-01");
+        expect(cellAt(t, 2, "Company")).toBe("Globex");
+      });
+
+      it("undoStatus refuses with Conflict when the status moved on", async () => {
+        const h = await setup();
+        await expectRefused(
+          h,
+          () =>
+            h.backend.undoStatus(
+              ref("Acme", "Engineer", 3),
+              { kind: "restore", previousCell: "Saved" },
+              "",
+              ["Offer"],
+            ),
+          "Conflict",
+        );
+      });
+
+      it("setSetting stores boardColumns (canonical names) and staleDays", async () => {
+        const h = await setup();
+        await h.backend.setSetting("boardColumns", "applied, saved");
+        await h.backend.setSetting("staleDays", "30");
+        const t = await h.read();
+        expect(settingAt(t, "Board columns")).toBe("Applied, Saved");
+        expect(settingAt(t, "Stale after (days)")).toBe("30");
+        const s = (await h.backend.load()).schema.settings;
+        expect(s?.boardColumns).toBe("Applied, Saved");
+        expect(s?.staleDays).toBe("30");
+        await expectRefused(
+          h,
+          () => h.backend.setSetting("boardColumns", "Nope"),
+          "SchemaInvalid",
+        );
+        await expectRefused(
+          h,
+          () => h.backend.setSetting("staleDays", "0"),
+          "SchemaInvalid",
         );
       });
     });

@@ -18,6 +18,7 @@ import {
   tablesFromBatchGet,
   type BatchGetResponse,
   type SheetProperties,
+  type ValueRange,
 } from "./mapping";
 
 export type SideTab = "statuses" | "settings" | "categories";
@@ -69,8 +70,15 @@ export class SheetSession {
     return this.meta;
   }
 
-  /** Metadata (cached unless `freshMeta`) plus one values:batchGet of all tabs that exist. */
-  async read(freshMeta = false): Promise<State> {
+  /**
+   * Metadata (cached unless `freshMeta`) plus one values:batchGet of all tabs that exist.
+   * With `formulas`, a FORMULA-render read of the main tab runs in parallel and fills `doc.formulas` (board HLD §8.3).
+   * A failed formula read leaves the set empty, except with "strict" (writes): then the error fails the read, so no write can overwrite a formula.
+   */
+  async read(
+    freshMeta = false,
+    opts: { formulas?: boolean | "strict" } = {},
+  ): Promise<State> {
     const cached = !freshMeta && this.meta !== undefined;
     const meta = await this.metadata(freshMeta);
     const sheets = meta.sheets ?? [];
@@ -89,19 +97,22 @@ export class SheetSession {
       .filter((s): s is SheetProperties => s !== undefined)
       .map((s) => quoteTitle(s.title));
     let resp: BatchGetResponse;
+    let formulas: Set<string> | undefined;
     try {
-      resp = await this.client.get<BatchGetResponse>(
-        `${this.path}/values:batchGet`,
-        {
+      [resp, formulas] = await Promise.all([
+        this.client.get<BatchGetResponse>(`${this.path}/values:batchGet`, {
           ranges,
           valueRenderOption: "UNFORMATTED_VALUE",
           dateTimeRenderOption: "SERIAL_NUMBER",
-        },
-      );
+        }),
+        opts.formulas
+          ? this.readFormulas(main, opts.formulas === "strict")
+          : undefined,
+      ]);
     } catch (e) {
       // A tab renamed or deleted since the metadata was cached: refresh once.
       if (cached && e instanceof TrackerError && e.code === "Unknown")
-        return this.read(true);
+        return this.read(true, opts);
       throw e;
     }
     const t = tablesFromBatchGet(resp);
@@ -120,8 +131,34 @@ export class SheetSession {
           categories: categoryTable,
         },
         rules: [],
+        ...(formulas ? { formulas } : {}),
       },
     };
+  }
+
+  /** "row:col" of the main tab's formula cells; a failed request leaves the set empty (board HLD §8.3). */
+  private async readFormulas(
+    main: SheetProperties,
+    strict: boolean,
+  ): Promise<Set<string>> {
+    const found = new Set<string>();
+    try {
+      const resp = await this.client.get<ValueRange>(
+        `${this.path}/values/${encodeURIComponent(quoteTitle(main.title))}`,
+        { valueRenderOption: "FORMULA" },
+      );
+      (resp.values ?? []).forEach((row, r) =>
+        row.forEach((cell, c) => {
+          if (typeof cell === "string" && cell.startsWith("="))
+            found.add(`${r}:${c}`);
+        }),
+      );
+    } catch (e) {
+      if (strict) throw e;
+      console.warn("Could not read the sheet formulas", e);
+      found.clear();
+    }
+    return found;
   }
 
   /**

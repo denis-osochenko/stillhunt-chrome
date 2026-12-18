@@ -64,6 +64,10 @@ runBackendContract("google-sheets", async (seed) => {
     const hex = i > 0 ? normalizeHex(String(row[1] ?? "")) : null;
     if (hex !== null) api.setFill("Categories", i, 1, hex);
   });
+  for (const key of seed.formulas ?? []) {
+    const [r, c] = key.split(":").map(Number);
+    api.setFormula(r as number, c as number, "=A1&B1");
+  }
   const { client } = clientFor(api.fetch);
   // Formatting on load is tested below; sorting on load is part of the contract.
   const backend = new SheetsBackend(client, api.spreadsheetId, {
@@ -1530,5 +1534,151 @@ describe("SheetsClient resilience", () => {
     const err = await rejection(client.get("spreadsheets/x"));
     expect(err.code).toBe("Offline");
     expect(err.message).toBe("Google Sheets did not answer in time.");
+  });
+});
+
+describe("formulas and undoStatus (board HLD §8.2, §8.3)", () => {
+  const FORMULA_PATH = (c: { path: string }) => c.path.includes("/values/");
+  const notesTables = (): TrackerTables => seedTables();
+  const NOTES = STANDARD_COLUMNS.indexOf("Notes");
+
+  it("load reads formulas in parallel", async () => {
+    const api = createFakeSheetsApi(notesTables());
+    api.setFormula(2, NOTES, "=A3&B3");
+    let formulaStarted: () => void = () => {};
+    const started = new Promise<void>((r) => (formulaStarted = r));
+    const gated: typeof fetch = async (input, init) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.includes("/values/")) formulaStarted();
+      // The batchGet cannot answer until the formula read has been sent.
+      if (url.includes("values:batchGet")) await started;
+      return api.fetch(input, init);
+    };
+    const { client } = clientFor(gated);
+    const backend = new SheetsBackend(client, api.spreadsheetId, {
+      today: () => TODAY,
+    });
+    const res = await backend.load();
+    expect(res.mainTabId).toBe(api.sheetId("Tracker"));
+    expect(res.rows.find((r) => r.company === "Acme")?.formulas).toEqual([
+      "Notes",
+    ]);
+    expect(res.rows.find((r) => r.company === "Globex")?.formulas).toBe(
+      undefined,
+    );
+    const render = api.calls.find(FORMULA_PATH)?.query.valueRenderOption;
+    expect(render).toEqual(["FORMULA"]);
+  });
+
+  it("formula read failure still loads", async () => {
+    const { api, backend } = setup(notesTables(), {}, {});
+    api.setFormula(2, NOTES, "=A3");
+    api.failOn(`/values/${encodeURIComponent(quoteTitle("Tracker"))}`, 403);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const res = await backend.load();
+    expect(res.rows).toHaveLength(2);
+    expect(res.rows.every((r) => r.formulas === undefined)).toBe(true);
+  });
+
+  it("read-only load skips the formula read", async () => {
+    const { api, backend } = setup();
+    await backend.load();
+    expect(api.calls.some(FORMULA_PATH)).toBe(false);
+  });
+
+  it("writes ask for formulas even on a read-only backend", async () => {
+    const { api, backend } = setup(notesTables());
+    api.setFormula(2, NOTES, "=A3");
+    await expect(
+      backend.updateCells(
+        { key: rowKey("Acme", "Engineer"), rowNumber: 3 },
+        { Notes: "x" },
+        {},
+      ),
+    ).rejects.toMatchObject({ code: "FormulaCell" });
+    expect(api.calls.filter((c) => c.path.endsWith(":batchUpdate"))).toEqual(
+      [],
+    );
+  });
+
+  it.each([
+    [403, "Forbidden"],
+    [429, "RateLimited"],
+  ])(
+    "a failed formula read (%s) fails updateCells without writing",
+    async (status, code) => {
+      const { api, backend } = setup(notesTables());
+      api.setFormula(2, NOTES, "=A3");
+      for (let n = 0; n < 5; n++)
+        // outlasts the client's GET retries
+        api.failOn(
+          `/values/${encodeURIComponent(quoteTitle("Tracker"))}`,
+          status,
+        );
+      await expect(
+        backend.updateCells(
+          { key: rowKey("Acme", "Engineer"), rowNumber: 3 },
+          { Notes: "x" },
+          {},
+        ),
+      ).rejects.toMatchObject({ code });
+      expect(api.calls.some((c) => c.path.endsWith(":batchUpdate"))).toBe(
+        false,
+      );
+    },
+  );
+
+  it("undoStatus does not read formulas", async () => {
+    const { api, backend } = setup();
+    const moved = await backend.setStatus(
+      { key: rowKey("Globex", "Designer"), rowNumber: 2 },
+      "Tech interview",
+      ["Saved"],
+    );
+    api.calls.length = 0;
+    await backend.undoStatus(moved.ref, moved.transition.undo, "2026-11-18", [
+      "Tech interview",
+    ]);
+    expect(api.calls.some(FORMULA_PATH)).toBe(false);
+  });
+
+  it("a sort on load keeps the formula marks with their rows", async () => {
+    const t = seedTables();
+    t.main = [HEADER, t.main[2] as never, t.main[1] as never]; // Acme above Globex: unsorted
+    const api = createFakeSheetsApi(t);
+    api.setFormula(1, NOTES, "=A2"); // Acme's Notes
+    const { client } = clientFor(api.fetch);
+    const backend = new SheetsBackend(client, api.spreadsheetId, {
+      today: () => TODAY,
+      formatOnLoad: true,
+      sortOnLoad: true,
+    });
+    const res = await backend.load();
+    expect(res.rows.map((r) => r.company)).toEqual(["Globex", "Acme"]);
+    expect(res.rows[1]?.formulas).toEqual(["Notes"]);
+    expect(res.rows[0]?.formulas).toBeUndefined();
+  });
+
+  it("undoStatus is one batchUpdate with the row moves", async () => {
+    const { api, backend } = setup();
+    const moved = await backend.setStatus(
+      { key: rowKey("Globex", "Designer"), rowNumber: 2 },
+      "Tech interview",
+      ["Saved"],
+    );
+    api.calls.length = 0;
+    const back = await backend.undoStatus(
+      moved.ref,
+      moved.transition.undo,
+      "2026-11-18",
+      ["Tech interview"],
+    );
+    const updates = api.calls.filter((c) => c.path.endsWith(":batchUpdate"));
+    expect(updates).toHaveLength(1);
+    const reqs = (updates[0]?.body as { requests: object[] }).requests;
+    expect(reqs.some((r) => "updateCells" in r)).toBe(true);
+    expect(reqs.some((r) => "moveDimension" in r)).toBe(true);
+    expect(back.rowNumber).toBe(2);
+    expect(api.tables().main[1]?.[0]).toBe("Globex");
   });
 });

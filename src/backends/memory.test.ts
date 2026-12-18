@@ -40,7 +40,10 @@ runBackendContract("memory", async (seed) => {
         ...(seed.ourRules ?? []).map((spec) => ({ ours: true, spec })),
       ],
     },
-    { today: () => seed.today },
+    {
+      today: () => seed.today,
+      ...(seed.formulas ? { formulas: seed.formulas } : {}),
+    },
   );
   return {
     backend,
