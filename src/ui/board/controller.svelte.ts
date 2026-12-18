@@ -210,9 +210,13 @@ export function createBoard(
     ackFailed();
   }
 
-  async function reload(): Promise<void> {
+  /** `fresh`: the user asked for a re-read (board HLD §7), so skip the 30 s cache. */
+  async function reload(fresh = false): Promise<void> {
     try {
-      adopt(await rpc("tracker.load", undefined), false);
+      adopt(
+        await rpc(fresh ? "tracker.refresh" : "tracker.load", undefined),
+        false,
+      );
       loadError = null;
     } catch (e) {
       loadError = e; // The notice line shows a failed read; what is on the board stays.
@@ -437,7 +441,7 @@ export function createBoard(
       later(() => (highlight = null), HIGHLIGHT_MS);
       await reload();
     },
-    refresh: reload,
+    refresh: () => reload(true),
     ackFailed,
   };
 }

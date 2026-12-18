@@ -113,6 +113,7 @@ function setup(
   let push: (s: TrackerSnapshot) => void = () => {};
   const handlers: Record<string, Handler> = {
     "tracker.load": () => state.server,
+    "tracker.refresh": () => state.server,
     "tracker.ackFailed": () => undefined,
     ...opts.handlers,
   };
@@ -611,7 +612,8 @@ describe("freshness and notice", () => {
     await t.ctl.init();
     expect(t.calls("tracker.load")).toHaveLength(1);
     await t.ctl.refresh();
-    expect(t.calls("tracker.load")).toHaveLength(2);
+    expect(t.calls("tracker.refresh")).toHaveLength(1);
+    expect(t.calls("tracker.load")).toHaveLength(1);
     const vis = (v: "hidden" | "visible") => {
       Object.defineProperty(document, "visibilityState", {
         value: v,
@@ -623,12 +625,12 @@ describe("freshness and notice", () => {
     t.state.now = () => NOON + 10_000;
     vis("visible");
     await flush();
-    expect(t.calls("tracker.load")).toHaveLength(2);
+    expect(t.calls("tracker.load")).toHaveLength(1);
     vis("hidden");
     t.state.now = () => NOON + 60_000;
     vis("visible");
     await flush();
-    expect(t.calls("tracker.load")).toHaveLength(3);
+    expect(t.calls("tracker.load")).toHaveLength(2);
     t.ctl.destroy();
   });
 
