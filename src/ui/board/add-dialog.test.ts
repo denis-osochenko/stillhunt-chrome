@@ -95,7 +95,7 @@ function mount(
 }
 
 const openDialog = async () => {
-  const add = await screen.findByRole("button", { name: "+ Add job" });
+  const add = await screen.findByRole("button", { name: "Add job" });
   add.focus();
   await fireEvent.click(add);
   return { add, dialog: await screen.findByRole("dialog") };
@@ -147,7 +147,7 @@ describe("AddDialog", () => {
       ] as { company: string };
       expect(d.company).toBe("Initech");
     });
-    await fireEvent.click(screen.getByRole("button", { name: "+ Add job" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Add job" }));
     const again = await screen.findByLabelText("Company");
     expect((again as HTMLInputElement).value).toBe("Initech");
   });

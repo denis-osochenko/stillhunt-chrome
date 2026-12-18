@@ -9,8 +9,11 @@
 </script>
 
 <header class="bar">
+  <!-- The rings are clipped to the bar here, so tooltips below it can overflow. -->
+  <div class="clip" aria-hidden="true">
+    <div class="rings"><Ripples /></div>
+  </div>
   <div class="mark-wrap">
-    <Ripples />
     <Mark />
   </div>
   <div class="text">
@@ -30,7 +33,21 @@
     background: var(--sh-bar);
     color: var(--sh-bar-text);
     position: relative;
+    z-index: 20; /* tooltips hang over the board below */
+  }
+  .clip {
+    position: absolute;
+    inset: 0;
     overflow: hidden;
+    pointer-events: none;
+  }
+  .rings {
+    position: absolute;
+    left: var(--sh-space-4);
+    top: 50%;
+    width: 36px; /* style-ok: the mark's size */
+    height: 36px; /* style-ok: the mark's size */
+    transform: translateY(-50%);
   }
   /* The global focus colour is the bar's own colour: draw the ring in the bar's text colour. */
   .bar :global(:focus-visible) {
@@ -70,9 +87,10 @@
   .actions-row {
     display: flex;
     align-items: center;
-    gap: var(--sh-space-3);
+    gap: var(--sh-space-2);
     flex: 1;
     min-width: 0;
+    margin-left: var(--sh-space-6);
     justify-content: flex-end;
     position: relative;
   }

@@ -303,14 +303,12 @@ describe("Board layout", () => {
   it("hides Add job on a view-only tracker", async () => {
     mount(snap(base(), { readOnly: true }));
     await screen.findByText(/is view-only/);
-    expect(screen.queryByRole("button", { name: "+ Add job" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add job" })).toBeNull();
   });
 
   it("shows Add job otherwise", async () => {
     mount(snap(base()));
-    expect(
-      await screen.findByRole("button", { name: "+ Add job" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Add job" })).toBeTruthy();
   });
 
   it("card shows Waiting to save, and fades a saving write", async () => {
@@ -386,7 +384,7 @@ describe("Board layout", () => {
   it("gives every icon button a tooltip", async () => {
     mount(snap(base()));
     await screen.findByText("Acme");
-    for (const name of ["Refresh", "Settings", "Card menu", "Expand Closed"]) {
+    for (const name of ["Card menu", "Expand Closed"]) {
       const b = screen.getAllByRole("button", {
         name: new RegExp(name),
       })[0] as HTMLElement;
@@ -402,7 +400,18 @@ describe("Board layout", () => {
     ).toBe("Collapse Closed");
   });
 
-  it("draws Refresh and Settings as 24px SVG icons", async () => {
+  it("gives Refresh and Settings a CSS tooltip saying what they do, not a title", async () => {
+    mount(snap(base()));
+    await screen.findByText("Acme");
+    const refresh = screen.getByRole("button", { name: "Refresh" });
+    expect(refresh.getAttribute("data-tip")).toBe("Reload from sheet");
+    expect(refresh.hasAttribute("title")).toBe(false);
+    const settings = screen.getByRole("button", { name: "Settings" });
+    expect(settings.getAttribute("data-tip")).toBe("Settings");
+    expect(settings.hasAttribute("title")).toBe(false);
+  });
+
+  it("draws Refresh and Settings as 22px SVG icons", async () => {
     mount(snap(base()));
     await screen.findByRole("button", { name: "Settings" });
     for (const name of ["Settings", "Refresh"]) {
@@ -412,10 +421,10 @@ describe("Board layout", () => {
       );
       expect(btn.textContent?.trim()).toBe("");
     }
-    const src = readFileSync("src/ui/board/BoardActions.svelte", "utf8");
-    const rule = src.split(".bar-btn.icon svg {")[1]?.split("}")[0] ?? "";
-    expect(rule).toContain("width: 24px");
-    expect(rule).toContain("height: 24px");
+    const src = readFileSync("src/ui/kit/IconButton.svelte", "utf8");
+    const rule = src.split(".icon-btn :global(svg) {")[1]?.split("}")[0] ?? "";
+    expect(rule).toContain("width: 22px");
+    expect(rule).toContain("height: 22px");
   });
 
   it("the card button keeps its content as its name (age, status)", async () => {

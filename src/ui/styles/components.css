@@ -154,3 +154,83 @@ button.danger:hover:not(:disabled) {
   display: grid;
   gap: var(--sh-space-1);
 }
+
+/* Header bar controls (board HLD §5.2): one system on the pine bar. Element-qualified so they outrank base.css's page-styled buttons and inputs. */
+button.bar-inset,
+a.bar-inset,
+input.bar-inset {
+  --inset: color-mix(in srgb, var(--sh-bar-text) 8%, transparent);
+  box-sizing: border-box;
+  height: var(--sh-control);
+  margin: 0;
+  background: var(--inset);
+  border: 1px solid var(--sh-bar-line);
+  border-radius: var(--sh-radius);
+  color: var(--sh-bar-text);
+  font-size: var(--sh-text-sm);
+  font-weight: var(--sh-weight-semibold);
+  white-space: nowrap;
+}
+
+button.bar-inset:hover:not(:disabled),
+a.bar-inset:hover,
+input.bar-inset:hover:not(:disabled) {
+  background: var(--inset);
+  border-color: var(--sh-bar-text);
+}
+
+button.bar-solid,
+a.bar-solid {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sh-space-2);
+  box-sizing: border-box;
+  height: var(--sh-control);
+  margin: 0;
+  padding: 0 var(--sh-space-5);
+  background: var(--sh-paper);
+  border: 1px solid var(--sh-paper);
+  border-radius: var(--sh-radius);
+  color: var(--sh-ink);
+  font-size: var(--sh-text-md);
+  font-weight: var(--sh-weight-semibold);
+  white-space: nowrap;
+}
+
+button.bar-solid:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--sh-paper) 85%, var(--sh-bar));
+  border-color: color-mix(in srgb, var(--sh-paper) 85%, var(--sh-bar));
+}
+
+.bar-solid svg {
+  width: 16px; /* style-ok: icon glyph size */
+  height: 16px; /* style-ok: icon glyph size */
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+button.bar-quiet {
+  height: var(--sh-control);
+  margin: 0;
+  padding: 0 var(--sh-space-2);
+  background: transparent;
+  border-color: transparent;
+  color: var(--sh-bar-muted);
+  white-space: nowrap;
+}
+
+button.bar-quiet:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--sh-bar-text);
+  text-decoration: underline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar-inset,
+  .bar-solid {
+    transition: none;
+  }
+}

@@ -34,11 +34,16 @@
   {#snippet subtitle()}Settings{/snippet}
   {#snippet actions()}
     {#if sheet}
-      <a class="open-sheet" href={sheet} target="_blank" rel="noreferrer">
+      <a
+        class="bar-inset open-sheet"
+        href={sheet}
+        target="_blank"
+        rel="noreferrer"
+      >
         Open sheet
       </a>
     {/if}
-    <button class="back" onclick={() => (location.hash = "#board")}>
+    <button class="bar-solid" onclick={() => (location.hash = "#board")}>
       ← Board
     </button>
   {/snippet}
@@ -80,32 +85,12 @@
   .banner :global(p:not(.title)) {
     margin: var(--sh-space-1) 0 0;
   }
-  /* A link dressed as a button, in the bar's colours. */
+  /* A link dressed as a bar-inset button. */
   .open-sheet {
     display: inline-flex;
     align-items: center;
-    min-height: var(--sh-control);
     padding: 0 var(--sh-space-4);
-    border: 1px solid var(--sh-bar-line);
-    border-radius: var(--sh-radius);
-    color: var(--sh-bar-text);
-    font-size: var(--sh-text-sm);
-    font-weight: var(--sh-weight-semibold);
     text-decoration: none;
-  }
-  .open-sheet:hover {
-    border-color: var(--sh-bar-text);
-  }
-  /* The light button of the bar (mockup screen 9). */
-  .back {
-    background: var(--sh-bar-text);
-    border-color: var(--sh-bar-text);
-    color: var(--sh-bar);
-  }
-  /* base.css's page hover would turn it translucent and lose it on the bar. */
-  .back:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--sh-bar-text) 85%, var(--sh-bar));
-    border-color: color-mix(in srgb, var(--sh-bar-text) 85%, var(--sh-bar));
   }
   /* The first section has nothing above it to separate from. */
   .column :global(.section:not(.section + .section)) {

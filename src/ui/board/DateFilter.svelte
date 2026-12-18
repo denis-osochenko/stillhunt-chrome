@@ -109,13 +109,15 @@
 
 <button
   bind:this={button}
-  class="chip"
+  class="bar-inset chip"
   class:on={date.kind !== "any"}
   aria-haspopup="dialog"
   aria-expanded={open}
   onclick={toggle}
 >
-  {label} <span aria-hidden="true">▾</span>
+  {#if date.kind !== "any"}<span class="dot" aria-hidden="true"></span>{/if}
+  {label}
+  <span aria-hidden="true">▾</span>
 </button>
 
 {#if open}
@@ -203,20 +205,23 @@
 {/if}
 
 <style>
-  .chip {
-    background: var(--sh-surface);
-    border-color: var(--sh-field-line);
-    white-space: nowrap;
+  /* Shares the bar-inset look; active changes colour only, never size, so it cannot jump. */
+  button.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sh-space-2);
+    padding: 0 var(--sh-space-3);
   }
-  /* It sits on the pine bar: base.css's translucent page hover would lose it. */
-  .chip:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--sh-surface) 85%, var(--sh-bar));
-    border-color: var(--sh-field-line);
-  }
-  .chip.on {
-    background: var(--sh-primary-bg);
-    color: var(--sh-primary-text);
+  button.chip.on,
+  button.chip.on:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--sh-bar-text) 14%, transparent);
     border-color: var(--sh-bar-text);
+  }
+  .dot {
+    width: 6px; /* style-ok: active-filter dot */
+    height: 6px; /* style-ok: active-filter dot */
+    border-radius: 50%;
+    background: var(--sh-bar-text);
   }
   .pop {
     position: fixed;

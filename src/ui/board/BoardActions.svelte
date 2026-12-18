@@ -1,6 +1,7 @@
 <!-- board HLD §7, PRD §5.1: search, date filter, Clear, count with load time and refresh, + Add job, settings. -->
 <script lang="ts">
   import type { BoardController } from "./controller.svelte";
+  import IconButton from "../kit/IconButton.svelte";
   import DateFilter from "./DateFilter.svelte";
   import { countText } from "./format";
 
@@ -17,96 +18,113 @@
   );
 </script>
 
-<input
-  class="search"
-  type="search"
-  aria-label="Search jobs"
-  placeholder="Search jobs"
-  value={ctl.view.query}
-  oninput={(e) => ctl.setView({ query: e.currentTarget.value })}
-/>
+<label class="search-wrap">
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />
+  </svg>
+  <input
+    class="bar-inset search"
+    type="search"
+    aria-label="Search jobs"
+    placeholder="Search jobs"
+    value={ctl.view.query}
+    oninput={(e) => ctl.setView({ query: e.currentTarget.value })}
+  />
+</label>
 <DateFilter {ctl} />
 {#if filtered}
   <button
-    class="bar-btn"
+    class="bar-quiet"
     onclick={() => ctl.setView({ query: "", date: { kind: "any" } })}
   >
     Clear
   </button>
 {/if}
+<span class="spacer"></span>
 <span class="count">{text}</span>
-<button
-  class="bar-btn icon"
-  aria-label="Refresh"
-  title="Refresh"
-  onclick={() => void ctl.refresh()}
->
-  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <path d="M20 12a8 8 0 1 1-2.34-5.66" /><path d="M20 4v5h-5" />
-  </svg>
-</button>
 {#if !readOnly}
-  <button class="add" onclick={onadd}>+ Add job</button>
+  <button class="bar-solid" onclick={onadd}>
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+    Add job
+  </button>
 {/if}
-<button
-  class="bar-btn icon"
-  aria-label="Settings"
-  title="Settings"
-  onclick={() => (location.hash = "#settings")}
->
-  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="6.5" /><path
-      d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.28 5.28l2.12 2.12M16.6 16.6l2.12 2.12M5.28 18.72l2.12-2.12M16.6 7.4l2.12-2.12"
-    />
-  </svg>
-</button>
+<span class="divider" aria-hidden="true"></span>
+<span class="icons">
+  <IconButton
+    label="Refresh"
+    tip="Reload from sheet"
+    onclick={() => void ctl.refresh()}
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M20 12a8 8 0 1 1-2.34-5.66" /><path d="M20 4v5h-5" />
+    </svg>
+  </IconButton>
+  <IconButton label="Settings" onclick={() => (location.hash = "#settings")}>
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path
+        d="M10.55 4.54L10.67 1.89L13.33 1.89L13.45 4.54A7.6 7.6 0 0 1 16.25 5.70L18.21 3.91L20.09 5.79L18.30 7.75A7.6 7.6 0 0 1 19.46 10.55L22.11 10.67L22.11 13.33L19.46 13.45A7.6 7.6 0 0 1 18.30 16.25L20.09 18.21L18.21 20.09L16.25 18.30A7.6 7.6 0 0 1 13.45 19.46L13.33 22.11L10.67 22.11L10.55 19.46A7.6 7.6 0 0 1 7.75 18.30L5.79 20.09L3.91 18.21L5.70 16.25A7.6 7.6 0 0 1 4.54 13.45L1.89 13.33L1.89 10.67L4.54 10.55A7.6 7.6 0 0 1 5.70 7.75L3.91 5.79L5.79 3.91L7.75 5.70A7.6 7.6 0 0 1 10.55 4.54Z"
+      />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  </IconButton>
+</span>
 
 <style>
-  .search {
-    flex: 1;
-    min-width: 220px;
-    width: auto;
+  .search-wrap {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 200px; /* style-ok: smallest usable search field */
+    max-width: 360px; /* style-ok: search stays a field, not a bar */
+  }
+  .search-wrap svg {
+    position: absolute;
+    left: var(--sh-space-3);
+    top: 50%;
+    width: 16px; /* style-ok: icon glyph size */
+    height: 16px; /* style-ok: icon glyph size */
+    transform: translateY(-50%);
+    fill: none;
+    stroke: var(--sh-bar-muted);
+    stroke-width: 2;
+    stroke-linecap: round;
+    pointer-events: none;
+  }
+  input.search {
+    width: 100%;
+    padding: 0 var(--sh-space-3) 0
+      calc(var(--sh-space-3) + var(--sh-space-4) + var(--sh-space-2));
+  }
+  input.search::placeholder {
+    color: var(--sh-bar-muted);
+    opacity: 1;
+  }
+  input.search[type="search"]:focus-visible {
+    outline: none;
+    box-shadow: none;
+    border-color: var(--sh-bar-text);
+    background: color-mix(in srgb, var(--sh-bar-text) 12%, transparent);
+  }
+  .spacer {
+    flex: 1 1 0;
   }
   .count {
     color: var(--sh-bar-muted);
     font-size: var(--sh-text-sm);
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
+    margin-right: var(--sh-space-2);
   }
-  .bar-btn {
-    background: transparent;
-    border-color: var(--sh-bar-line);
-    color: var(--sh-bar-text);
-    white-space: nowrap;
-  }
-  /* base.css's page hover (translucent fill, dark border) is invisible on the bar. */
-  .bar-btn:hover:not(:disabled) {
+  .divider {
+    width: 1px; /* style-ok: hairline divider */
+    height: 24px; /* style-ok: divider height */
+    margin: 0 var(--sh-space-1);
     background: var(--sh-bar-line);
-    border-color: var(--sh-bar-text);
   }
-  .bar-btn.icon {
-    display: grid;
-    place-items: center;
-    width: var(--sh-control);
-    padding: 0;
-    border-color: transparent;
-  }
-  .bar-btn.icon svg {
-    width: 24px;
-    height: 24px;
-    fill: none;
-    stroke: currentcolor;
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  .add {
-    background: var(--sh-paper);
-    border-color: var(--sh-paper);
-    color: var(--sh-ink);
-    white-space: nowrap;
-  }
-  .add:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--sh-paper) 85%, var(--sh-bar));
-    border-color: color-mix(in srgb, var(--sh-paper) 85%, var(--sh-bar));
+  .icons {
+    display: flex;
+    gap: var(--sh-space-1);
   }
 </style>
