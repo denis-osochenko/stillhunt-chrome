@@ -30,6 +30,13 @@ describe("withFormulas", () => {
     expect(rows[1]).not.toHaveProperty("formulas");
   });
 
+  it("lists names in sheet order for every row, whatever the set order", () => {
+    const d = doc(["2:4", "2:1", "1:3", "1:0", "2:0"]);
+    const rows = withFormulas(d, parseDocument(d).rows);
+    expect(rows[0]?.formulas).toEqual(["Company", "Foo"]);
+    expect(rows[1]?.formulas).toEqual(["Company", "Title", "Foo (2)"]);
+  });
+
   it("leaves rows untouched when there are no formulas", () => {
     for (const d of [doc(), doc([])]) {
       const rows = withFormulas(d, parseDocument(d).rows);

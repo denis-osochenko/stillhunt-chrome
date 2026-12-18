@@ -9,12 +9,13 @@ export function withFormulas(
 ): TrackerRow[] {
   const formulas = doc.formulas;
   if (formulas === undefined || formulas.size === 0) return rows;
-  const byIndex = new Map<number, string>();
-  for (const [name, i] of columnNames(doc.tables.main[0] ?? []))
-    byIndex.set(i, name);
+  // Sheet order, sorted once for all rows.
+  const byIndex = [...columnNames(doc.tables.main[0] ?? [])]
+    .map(([name, i]) => [i, name] as const)
+    .sort((a, b) => a[0] - b[0]);
   return rows.map((row) => {
     const names: string[] = [];
-    for (const [i, name] of [...byIndex].sort((a, b) => a[0] - b[0]))
+    for (const [i, name] of byIndex)
       if (formulas.has(`${row.ref.rowNumber - 1}:${i}`)) names.push(name);
     return names.length > 0 ? { ...row, formulas: names } : row;
   });
