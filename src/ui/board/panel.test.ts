@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { must } from "../../../test/helpers/must";
+import { spyAnimate } from "../../../test/helpers/motion";
 import { renderSection } from "../../../test/helpers/services";
 import type { TrackerSnapshot } from "../../service/snapshot";
 import { SEED_CATEGORIES } from "../../tracker/categories";
@@ -17,16 +18,17 @@ import { datesLine, dateText } from "./panel-logic";
 const NOW = new Date(2026, 11, 18, 14, 5).getTime();
 
 /** A window.matchMedia stand-in driven by one width. */
-function stubWidth(initial: number) {
+function stubWidth(initial: number, reduced = true) {
   let width = initial;
   const lists = new Set<{ q: string; fire: () => void }>();
   vi.stubGlobal("matchMedia", (q: string) => {
+    const motion = q.includes("prefers-reduced-motion");
     const min = Number(/min-width:\s*(\d+)px/.exec(q)?.[1]);
     const fns = new Set<() => void>();
     const mql = {
       media: q,
       get matches() {
-        return width >= min;
+        return motion ? reduced : width >= min;
       },
       addEventListener: (_: string, f: () => void) => fns.add(f),
       removeEventListener: (_: string, f: () => void) => fns.delete(f),
@@ -187,6 +189,28 @@ describe("panel-size", () => {
     expect(panel.style.width).toBe("460px");
     setWidth(600);
     await waitFor(() => expect(panel.className).toContain("full"));
+  });
+});
+
+describe("panel motion", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("animates opening, not switching cards", async () => {
+    setWidth = stubWidth(1280, false);
+    const spy = spyAnimate();
+    mount(snap([ACME(), row("Globex", ["Applied"], 3)]));
+    await screen.findAllByText("Acme");
+    expect(spy).not.toHaveBeenCalled();
+    const panel = await openAcme();
+    const on = () => spy.mock.contexts.filter((c) => c === panel).length;
+    await waitFor(() => expect(on()).toBeGreaterThan(0));
+    const before = on();
+    const other = must(
+      (await screen.findAllByText("Globex"))[0]?.closest("button"),
+    );
+    await fireEvent.click(other);
+    await waitFor(() => expect(field("Company")).toBeTruthy());
+    expect(on()).toBe(before);
   });
 });
 

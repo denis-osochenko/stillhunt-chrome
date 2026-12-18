@@ -4,6 +4,7 @@
   import type { BoardController } from "./controller.svelte";
   import DropZones from "./DropZones.svelte";
   import { labelTone, type Column } from "./model";
+  import { DRAG_MOTION_MS, growX, MOTION_MS, motionMs } from "./motion";
 
   let {
     column,
@@ -26,7 +27,13 @@
   }
 </script>
 
-<section class="col" aria-label={column.name}>
+<section
+  class="col"
+  aria-label={column.name}
+  transition:growX={{
+    duration: motionMs(ctl.drag !== null ? DRAG_MOTION_MS : MOTION_MS),
+  }}
+>
   <header>
     <span
       class="sq"

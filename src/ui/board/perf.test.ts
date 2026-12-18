@@ -8,6 +8,7 @@ import {
 } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
+import { reduceMotion } from "../../../test/helpers/motion";
 import { fakeServices, renderSection } from "../../../test/helpers/services";
 import type { TrackerSnapshot } from "../../service/snapshot";
 import { SEED_CATEGORIES } from "../../tracker/categories";
@@ -116,10 +117,12 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   location.hash = "";
+  reduceMotion();
   await fakeBrowser.storage.local.clear();
 });
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   for (const ctl of made) ctl.destroy();
   made.length = 0;
   vi.useRealTimers();

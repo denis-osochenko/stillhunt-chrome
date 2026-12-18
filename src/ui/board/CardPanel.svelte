@@ -18,6 +18,7 @@
     isFormula,
     statusOptions,
   } from "./panel-logic";
+  import { MOTION_MS, motionMs, panelMotion } from "./motion";
   import { createPanelSize } from "./panel-size.svelte";
 
   let { ctl }: { ctl: BoardController } = $props();
@@ -192,7 +193,6 @@
   }
   const company = (text: string) =>
     text.trim() === "" ? COMPANY_REQUIRED : duplicateOf("company")(text);
-
   const widthStyle = $derived(
     size.mode === "full" ? undefined : `width: ${size.width}px`,
   );
@@ -209,6 +209,7 @@
     aria-label="Job details"
     tabindex="-1"
     {onkeydown}
+    transition:panelMotion={{ mode: size.mode, duration: motionMs(MOTION_MS) }}
   >
     {#if row === undefined}
       <div class="gone">

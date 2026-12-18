@@ -62,6 +62,7 @@
         {#if column.last && !ctl.view.lastExpanded && ctl.drag === null}
           <CollapsedColumn
             {column}
+            dragging={ctl.drag !== null}
             onexpand={() => ctl.setView({ lastExpanded: true })}
           />
         {:else}

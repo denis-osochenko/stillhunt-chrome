@@ -9,6 +9,7 @@ import {
 } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
+import { reduceMotion, spyAnimate } from "../../../test/helpers/motion";
 import { renderSection } from "../../../test/helpers/services";
 import type { TrackerSnapshot } from "../../service/snapshot";
 import { SEED_CATEGORIES } from "../../tracker/categories";
@@ -94,10 +95,12 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   location.hash = "";
+  reduceMotion();
   await fakeBrowser.storage.local.clear();
 });
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -152,6 +155,49 @@ describe("Board layout", () => {
       screen.getByRole("button", { name: "Collapse Closed" }),
     );
     await screen.findByRole("button", { name: /Expand Closed/ });
+  });
+
+  describe("motion", () => {
+    const grown = (spy: {
+      mock: { calls: unknown[][]; contexts: unknown[] };
+    }) =>
+      spy.mock.calls
+        .map((c, i) => ({
+          node: spy.mock.contexts[i] as Element,
+          ms: (c[1] as { duration: number }).duration,
+        }))
+        .filter((a) => a.ms > 0);
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    it("animates the new column on expand, not on first load", async () => {
+      vi.unstubAllGlobals();
+      const spy = spyAnimate();
+      mount(snap(base()));
+      const strip = await screen.findByRole("button", {
+        name: /Expand Closed/,
+      });
+      expect(spy).not.toHaveBeenCalled();
+      await fireEvent.click(strip);
+      const col = column("Closed");
+      await waitFor(() =>
+        expect(grown(spy).some((a) => a.node === col)).toBe(true),
+      );
+    });
+
+    it("does not animate under reduced motion", async () => {
+      reduceMotion();
+      const spy = spyAnimate();
+      mount(snap(base()));
+      await fireEvent.click(
+        await screen.findByRole("button", { name: /Expand Closed/ }),
+      );
+      await screen.findByRole("button", { name: "Collapse Closed" });
+      expect(grown(spy)).toHaveLength(0);
+    });
   });
 
   it("restores an expanded last column", async () => {
