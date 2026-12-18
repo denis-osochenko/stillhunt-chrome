@@ -1,11 +1,34 @@
 import { describe, expect, it } from "vitest";
 import type { TrackerSnapshot } from "../service/snapshot";
-import { rowUrl } from "./sheet-url";
+import { rowUrl, sheetUrl, sheetUrlOf } from "./sheet-url";
 
 const base = {
   backend: "google-sheets",
   source: { name: "T", id: "a/b" },
 } as TrackerSnapshot;
+
+describe("sheetUrlOf", () => {
+  it("encodes an id that contains a slash", () => {
+    expect(sheetUrlOf("a/b")).toBe(
+      "https://docs.google.com/spreadsheets/d/a%2Fb/edit",
+    );
+  });
+});
+
+describe("sheetUrl", () => {
+  it("links to the sheet, id encoded", () => {
+    expect(sheetUrl(base)).toBe(
+      "https://docs.google.com/spreadsheets/d/a%2Fb/edit",
+    );
+  });
+  it("is null without a sheet or when signed out", () => {
+    expect(sheetUrl({ ...base, source: null })).toBeNull();
+    expect(sheetUrl({ ...base, backend: null })).toBeNull();
+    expect(
+      sheetUrl({ ...base, error: { code: "AuthExpired", message: "x" } }),
+    ).toBeNull();
+  });
+});
 
 describe("rowUrl", () => {
   it("links to the row with gid and range when mainTabId is known", () => {

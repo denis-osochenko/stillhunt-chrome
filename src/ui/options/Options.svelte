@@ -6,7 +6,7 @@
   import Notice from "../kit/Notice.svelte";
   import { getServices } from "../services";
   import AccountSection from "./AccountSection.svelte";
-  import { sheetUrl } from "./sheet-url";
+  import { sheetUrl } from "../sheet-url";
   import AppearanceSection from "./AppearanceSection.svelte";
   import BoardSection from "./BoardSection.svelte";
   import PreferencesSection from "./PreferencesSection.svelte";

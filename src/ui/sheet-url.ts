@@ -1,12 +1,16 @@
 import type { TrackerSnapshot } from "../service/snapshot";
 
+/** The edit URL of one sheet, id encoded; the one place the sheet URL shape lives. */
+export const sheetUrlOf = (id: string) =>
+  `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/edit`;
+
 /** The link to the tracker sheet; null when it cannot be opened (no sheet, or signed out). */
 export function sheetUrl(snapshot: TrackerSnapshot): string | null {
   const authExpired =
     snapshot.error?.code === "AuthExpired" &&
     snapshot.backend === "google-sheets";
   return snapshot.backend === "google-sheets" && snapshot.source && !authExpired
-    ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(snapshot.source.id)}/edit`
+    ? sheetUrlOf(snapshot.source.id)
     : null;
 }
 

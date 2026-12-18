@@ -6,6 +6,7 @@
   import { openAppPage } from "../../platform/app-page";
   import Popup from "../../ui/popup/Popup.svelte";
   import type { PopupServices } from "../../ui/popup/services";
+  import { sheetUrlOf } from "../../ui/sheet-url";
 
   const services: PopupServices = {
     rpc: callRpc,
@@ -22,9 +23,7 @@
     openOptions: (onboarding) => openAppPage("settings", { onboarding }),
     openBoard: () => openAppPage("board"),
     openSheet: async (sheetId) => {
-      await browser.tabs.create({
-        url: `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/edit`,
-      });
+      await browser.tabs.create({ url: sheetUrlOf(sheetId) });
     },
     close: () => window.close(),
   };

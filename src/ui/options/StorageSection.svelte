@@ -3,7 +3,7 @@
   import { trackingSummary } from "./tracker-stats";
   import Notice from "../kit/Notice.svelte";
   import Section from "../kit/Section.svelte";
-  import { sheetUrl as sheetLink } from "./sheet-url";
+  import { sheetUrl as sheetLink } from "../sheet-url";
   import { canWrite } from "../access";
   import { describeError } from "../errors";
   import { getServices } from "../services";
@@ -32,6 +32,7 @@
   );
 
   const sheetUrl = $derived(sheetLink(snapshot));
+  const waiting = $derived(snapshot.waitingWrites ?? 0);
 
   let busy = $state(false);
   let refreshing = $state(false);
@@ -177,9 +178,9 @@
     </div>
     {#if snapshot.pendingWrites > 0}
       <p class="muted">
-        {#if (snapshot.waitingWrites ?? 0) > 0}
-          {snapshot.waitingWrites}
-          {snapshot.waitingWrites === 1 ? "change" : "changes"} waiting to be saved.
+        {#if waiting > 0}
+          {waiting}
+          {waiting === 1 ? "change" : "changes"} waiting to be saved.
         {/if}
         {#if !confirmingDiscard}
           <button

@@ -11,6 +11,7 @@ import type { TrackerSnapshot } from "../../service/snapshot";
 import { trackerTitle } from "../../tracker/title";
 import type { StatusMode } from "../../tracker/types";
 import { describeError, type ErrorCopy } from "../errors";
+import { sheetUrlOf } from "../sheet-url";
 import type { Services } from "../services";
 
 export type Step =
@@ -375,7 +376,7 @@ export function createOnboarding(
     get sheetUrl() {
       const s = result?.snapshot;
       return s?.backend === "google-sheets" && s.source
-        ? `https://docs.google.com/spreadsheets/d/${s.source.id}/edit`
+        ? sheetUrlOf(s.source.id)
         : null;
     },
     get canCancel() {
