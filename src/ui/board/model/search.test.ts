@@ -82,3 +82,32 @@ describe("matches", () => {
     expect(matches(text, "   ")).toBe(true);
   });
 });
+
+describe("search with Unicode edge cases", () => {
+  it("ligature ﬁ matches ofi", () => {
+    const text = searchText(row({ company: "Oﬁce" })); // U+FB01 ligature
+    expect(matches(text, "ofi")).toBe(true);
+  });
+
+  it("full-width letters match their ASCII forms", () => {
+    const text = searchText(row({ company: "ＡＣＭＥ" })); // U+FF21…
+    expect(matches(text, "acme")).toBe(true);
+  });
+
+  it("Turkish dotted I folds to i; dotless ı stays a letter of its own", () => {
+    const dotted = searchText(row({ company: "İstanbul" })); // U+0130
+    expect(matches(dotted, "istanbul")).toBe(true);
+    const dotless = searchText(row({ company: "ılık" })); // U+0131 twice
+    // ı is neither a case variant nor an accent: NFKC and folding keep it.
+    expect(matches(dotless, "ilik")).toBe(false);
+  });
+
+  it("zero-width space is invisible in both text and query", () => {
+    expect(matches(searchText(row({ company: "Ac\u200Bme" })), "acme")).toBe(
+      true,
+    );
+    expect(matches(searchText(row({ company: "Acme" })), "ac\u200Bme")).toBe(
+      true,
+    );
+  });
+});
