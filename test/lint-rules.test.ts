@@ -321,10 +321,13 @@ describe("import zones", () => {
     ).toBe(1);
   });
 
-  it("kit may import only Ripples.svelte from src/ui/app", async () => {
+  it("kit may not import anything from src/ui/app", async () => {
     expect(
-      await zoneErrors("src/ui/kit/a.ts", "import '../app/Ripples.svelte';"),
+      await zoneErrors("src/ui/app/a.ts", "import '../kit/Ripples.svelte';"),
     ).toBe(0);
+    expect(await zoneErrors("src/ui/kit/a.ts", "import '../app/router';")).toBe(
+      1,
+    );
     expect(
       await zoneErrors("src/ui/kit/a.ts", "import '../app/App.svelte';"),
     ).toBe(1);

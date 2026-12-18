@@ -128,16 +128,8 @@ export default tseslint.config(
               ],
               from: "./src/ui/app",
             },
-            // board HLD §12: kit imports only Ripples.svelte from the app shell. The
-            // rule cannot express "every app file except one", so the rest is listed.
-            {
-              target: "./src/ui/kit",
-              from: [
-                "./src/ui/app/App.svelte",
-                "./src/ui/app/AppHeader.svelte",
-                "./src/ui/app/router.ts",
-              ],
-            },
+            // board HLD §12: kit imports nothing from the app shell.
+            { target: "./src/ui/kit", from: "./src/ui/app" },
             // picker/ is a standalone page: it imports nothing from the extension.
             // Only its Vite config may read tools/picker-origins.ts.
             { target: "./picker", from: "./src" },

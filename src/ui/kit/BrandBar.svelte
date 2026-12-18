@@ -2,7 +2,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import Mark from "../Mark.svelte";
-  import Ripples from "../app/Ripples.svelte";
+  import Ripples from "./Ripples.svelte";
 
   let {
     title,

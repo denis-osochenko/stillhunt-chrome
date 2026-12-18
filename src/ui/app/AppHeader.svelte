@@ -3,7 +3,7 @@
   import type { Snippet } from "svelte";
   import { PRODUCT_NAME } from "../../config";
   import Mark from "../Mark.svelte";
-  import Ripples from "./Ripples.svelte";
+  import Ripples from "../kit/Ripples.svelte";
 
   let { subtitle, actions }: { subtitle: Snippet; actions: Snippet } = $props();
 </script>
