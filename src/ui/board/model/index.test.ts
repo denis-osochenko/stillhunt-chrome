@@ -64,6 +64,7 @@ function snap(
 const view = (over: Partial<BoardView> = {}): BoardView => ({
   query: "",
   date: { kind: "any" },
+  statuses: [],
   lastExpanded: false,
   ...over,
 });
@@ -312,5 +313,44 @@ describe("search text memo", () => {
     const b = buildBoard({ ...s, pending: [p] }, view({ query: "zzz" }), TODAY);
     expect(all(b)).toEqual(["Acme"]);
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("buildBoard status filter", () => {
+  const names = (b: ReturnType<typeof buildBoard>) =>
+    b.columns.flatMap((c) => c.cards.map((x) => x.company)).sort();
+
+  it("keeps rows whose label is selected, case-insensitively", () => {
+    const b = buildBoard(
+      snap(rows()),
+      view({ statuses: ["applied", "Saved"] }),
+      TODAY,
+    );
+    expect(names(b)).toEqual(["Acme", "Globex", "Oscorp"]);
+    expect(b.visible).toBe(3);
+    expect(b.total).toBe(7);
+  });
+
+  it('"" selects the rows without status', () => {
+    const b = buildBoard(snap(rows()), view({ statuses: [""] }), TODAY);
+    expect(names(b)).toEqual(["Hooli"]);
+  });
+
+  it("ANDs with search and date", () => {
+    const b = buildBoard(
+      snap(rows()),
+      view({
+        statuses: ["Applied"],
+        query: "o",
+        date: { kind: "range", field: "updated", preset: "last30" },
+      }),
+      TODAY,
+    );
+    expect(names(b)).toEqual(["Oscorp"]);
+  });
+
+  it("a selected label that no row has shows nothing", () => {
+    const b = buildBoard(snap(rows()), view({ statuses: ["Gone"] }), TODAY);
+    expect(b.visible).toBe(0);
   });
 });

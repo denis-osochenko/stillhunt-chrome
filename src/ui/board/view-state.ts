@@ -2,10 +2,11 @@
 import { STORAGE_KEYS, readKey, writeKey } from "../../platform/storage";
 import type { BoardView, DateFilter, Preset } from "./model/types";
 
-export type ViewState = Pick<BoardView, "date" | "lastExpanded">;
+export type ViewState = Pick<BoardView, "date" | "statuses" | "lastExpanded">;
 
 export const DEFAULT_VIEW_STATE: ViewState = {
   date: { kind: "any" },
+  statuses: [],
   lastExpanded: false,
 };
 
@@ -46,18 +47,28 @@ function readDate(v: unknown): DateFilter {
   return { kind: "any" };
 }
 
+function readStatuses(v: unknown): string[] {
+  return Array.isArray(v) && v.every((x) => typeof x === "string") ? v : [];
+}
+
 /** Reads sh:board; anything malformed falls back to the defaults field by field. */
 export async function readViewState(): Promise<ViewState> {
   const v = await readKey<unknown>("local", STORAGE_KEYS.board).catch(
     () => undefined,
   );
-  if (!isObject(v)) return { ...DEFAULT_VIEW_STATE, date: { kind: "any" } };
-  return { date: readDate(v.date), lastExpanded: v.lastExpanded === true };
+  if (!isObject(v))
+    return { ...DEFAULT_VIEW_STATE, date: { kind: "any" }, statuses: [] };
+  return {
+    date: readDate(v.date),
+    statuses: readStatuses(v.statuses),
+    lastExpanded: v.lastExpanded === true,
+  };
 }
 
 export async function writeViewState(s: ViewState): Promise<void> {
   await writeKey("local", STORAGE_KEYS.board, {
     date: s.date,
+    statuses: s.statuses,
     lastExpanded: s.lastExpanded,
   });
 }
