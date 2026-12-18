@@ -222,6 +222,117 @@ describe("import zones", () => {
     ).toBe(0);
   });
 
+  it("the board model imports only tracker, service and itself", async () => {
+    expect(
+      await zoneErrors("src/ui/board/model/a.ts", "import './types';"),
+    ).toBe(0);
+    expect(
+      await zoneErrors(
+        "src/ui/board/model/a.ts",
+        "import '../../../tracker/b';",
+      ),
+    ).toBe(0);
+    expect(
+      await zoneErrors(
+        "src/ui/board/model/a.ts",
+        "import '../../../service/mod';",
+      ),
+    ).toBe(0);
+    expect(
+      await zoneErrors("src/ui/board/model/a.ts", "import 'svelte';"),
+    ).toBe(1);
+    expect(
+      await zoneErrors("src/ui/board/model/a.ts", "import 'wxt/browser';"),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/ui/board/model/a.ts",
+        "import '../../../platform/mod';",
+      ),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/ui/board/model/a.ts",
+        "import '../../../backends/mod';",
+      ),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/ui/board/model/a.ts",
+        "import '../../kit/tone-style';",
+      ),
+    ).toBe(1);
+  });
+
+  it("the board UI may not import the options, onboarding or popup UI", async () => {
+    for (const mod of ["options/outcome", "onboarding/focus", "popup/services"])
+      expect(await zoneErrors("src/ui/board/a.ts", `import '../${mod}';`)).toBe(
+        1,
+      );
+    expect(
+      await zoneErrors("src/ui/board/a.ts", "import '../kit/tone-style';"),
+    ).toBe(0);
+    expect(
+      await zoneErrors(
+        "src/ui/board/a.ts",
+        "import '../job-form/controller.svelte';",
+      ),
+    ).toBe(0);
+  });
+
+  it("the popup may not import the board or the app UI", async () => {
+    expect(
+      await zoneErrors(
+        "src/ui/popup/controller.svelte.ts",
+        "import '../board/model/search';",
+      ),
+    ).toBe(1);
+    // Flagged by both the popup zone and the app zone (board HLD §12).
+    expect(
+      await zoneErrors(
+        "src/ui/popup/controller.svelte.ts",
+        "import '../app/router';",
+      ),
+    ).toBe(2);
+  });
+
+  it("only the options entry, the board and the options views may import src/ui/app", async () => {
+    expect(
+      await zoneErrors(
+        "src/entrypoints/options/a.ts",
+        "import '../../ui/app/App.svelte';",
+      ),
+    ).toBe(0);
+    expect(
+      await zoneErrors(
+        "src/ui/board/a.ts",
+        "import '../app/AppHeader.svelte';",
+      ),
+    ).toBe(0);
+    expect(
+      await zoneErrors("src/ui/options/a.ts", "import '../app/App.svelte';"),
+    ).toBe(0);
+    expect(await zoneErrors("src/ui/app/a.ts", "import './router';")).toBe(0);
+    expect(
+      await zoneErrors("src/ui/onboarding/a.ts", "import '../app/router';"),
+    ).toBe(1);
+    expect(
+      await zoneErrors("src/service/a.ts", "import '../ui/app/router';"),
+    ).toBe(1);
+  });
+
+  it("kit may import only Ripples.svelte from src/ui/app", async () => {
+    expect(
+      await zoneErrors("src/ui/kit/a.ts", "import '../app/Ripples.svelte';"),
+    ).toBe(0);
+    expect(
+      await zoneErrors("src/ui/kit/a.ts", "import '../app/App.svelte';"),
+    ).toBe(1);
+    expect(
+      await zoneErrors("src/ui/kit/a.ts", "import '../app/AppHeader.svelte';"),
+    ).toBe(1);
+  });
+
   it("linkedin content script may not import the UI", async () => {
     expect(
       await zoneErrors(
