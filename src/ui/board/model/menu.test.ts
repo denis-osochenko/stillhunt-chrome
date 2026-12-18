@@ -125,17 +125,33 @@ describe("allStatuses", () => {
   it("groups in board order, labels in Statuses order, category in its schema spelling", () => {
     expect(allStatuses(s, ["Applied", "IN  progress"])).toEqual([
       { category: "Applied", labels: ["Applied"] },
-      { category: "In progress", labels: ["Interview", "Offer"] },
-      { category: "No category", labels: ["Rejected", "Saved"] },
+      {
+        category: "In progress",
+        labels: ["Interview", "Offer", "Rejected", "Saved"],
+      },
     ]);
   });
 
-  it("puts No category last, for empty or unknown categories", () => {
+  it("labels with an empty or unknown category join In progress", () => {
     const groups = allStatuses(s, ["Applied", "In progress"]);
-    expect(groups[groups.length - 1]).toEqual({
-      category: "No category",
-      labels: ["Rejected", "Saved"],
-    });
+    expect(groups.find((g) => g.category === "In progress")?.labels).toEqual([
+      "Interview",
+      "Offer",
+      "Rejected",
+      "Saved",
+    ]);
+    expect(groups.some((g) => g.category === "No category")).toBe(false);
+  });
+
+  it("No category remains when the sheet has no In progress category", () => {
+    const noFallback = schema(labels, [category("Applied")]);
+    expect(allStatuses(noFallback, ["Applied"])).toEqual([
+      { category: "Applied", labels: ["Applied"] },
+      {
+        category: "No category",
+        labels: ["Interview", "Offer", "Rejected", "Saved"],
+      },
+    ]);
   });
 
   it("drops empty groups and groups for names that are not categories", () => {
@@ -143,17 +159,18 @@ describe("allStatuses", () => {
       allStatuses(s, ["Saved", "Applied", "Ghost", "In progress"]),
     ).toEqual([
       { category: "Applied", labels: ["Applied"] },
-      { category: "In progress", labels: ["Interview", "Offer"] },
-      { category: "No category", labels: ["Rejected", "Saved"] },
+      {
+        category: "In progress",
+        labels: ["Interview", "Offer", "Rejected", "Saved"],
+      },
     ]);
   });
 
   it("leaves out labels whose valid category is not in the order", () => {
-    // boardOrder lists every category, so this cannot happen in the app; the brief
-    // defines No category as empty or unknown categories only.
+    // boardOrder lists every category, so this cannot happen in the app; labels
+    // that fall back to In progress leave too while it is not in the order.
     expect(allStatuses(s, ["Applied"])).toEqual([
       { category: "Applied", labels: ["Applied"] },
-      { category: "No category", labels: ["Rejected", "Saved"] },
     ]);
   });
 });

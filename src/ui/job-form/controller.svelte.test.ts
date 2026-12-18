@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Draft } from "../../service/drafts";
 import type { TrackerSnapshot } from "../../service/snapshot";
+import { SEED_CATEGORIES } from "../../tracker/categories";
 import { toneFromColour } from "../../tracker/tone";
 import type { TrackerRow } from "../../tracker/types";
 import { createJobForm, rowRefOf } from "./controller.svelte";
@@ -248,20 +249,34 @@ describe("duplicate", () => {
     expect(ctl.duplicateRow?.tone).toEqual(toneFromColour("#B6D7A8"));
   });
 
-  it("statusGroup is the label's sheet category; undefined when uncategorised or unknown", async () => {
+  it("statusGroup is the label's sheet category; In progress when empty or unknown, undefined without any category", async () => {
     const s = snap({ rows });
     const schema = s.schema;
     if (!schema) throw new Error("no schema");
     schema.labels = [
       { label: "Applied", category: "Active" },
       { label: "Saved", category: "" },
+      { label: "Offer", category: "Offer" },
     ];
+    schema.categories = [...SEED_CATEGORIES];
     const { ctl } = setup({}, s);
     await ctl.init();
-    expect(ctl.statusGroup("Applied")).toBe("Active");
-    expect(ctl.statusGroup("Saved")).toBeUndefined();
-    expect(ctl.statusGroup("Nope")).toBeUndefined();
+    expect(ctl.statusGroup("Offer")).toBe("Offer");
+    expect(ctl.statusGroup("Applied")).toBe("In progress");
+    expect(ctl.statusGroup("Saved")).toBe("In progress");
+    expect(ctl.statusGroup("Nope")).toBe("In progress");
     expect(ctl.statusGroup("")).toBeUndefined();
+  });
+
+  it("a label with no category is grouped under In progress", async () => {
+    const s = snap({ rows });
+    const schema = s.schema;
+    if (!schema) throw new Error("no schema");
+    schema.labels = [...LABELS, { label: "Phone screen", category: "" }];
+    schema.categories = [...SEED_CATEGORIES];
+    const { ctl } = setup({}, s);
+    await ctl.init();
+    expect(ctl.statusGroup("Phone screen")).toBe("In progress");
   });
 
   it("omits missing label and date", async () => {

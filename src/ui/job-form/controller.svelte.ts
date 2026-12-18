@@ -1,11 +1,16 @@
-/** add-page HLD §5, board HLD §9: the add form's state, validation, duplicate check, draft and submit. */
+/** add-page HLD §5, board HLD §8.5, §10: the add form's state, validation, duplicate check, draft and submit. */
 import type { callRpc } from "../../service/rpc";
 import type { TrackerSnapshot } from "../../service/snapshot";
 import type { WriteOutcome } from "../../service/outcomes";
 import { resolveDefaultStatus } from "../../tracker/settings";
 import { findRow, type NewRow } from "../../tracker/rows";
 import { currentLabel } from "../../tracker/status";
-import { labelColour, toneFromColour, type Tone } from "../../tracker/tone";
+import {
+  labelCategory,
+  labelColour,
+  toneFromColour,
+  type Tone,
+} from "../../tracker/tone";
 import type { RowRef } from "../../tracker/types";
 import { describeError } from "../errors";
 import { formatDate } from "./date";
@@ -77,11 +82,14 @@ export function createJobForm(deps: JobFormDeps) {
       ),
     );
   const labels = $derived((snap()?.schema?.labels ?? []).map((l) => l.label));
-  // The sheet category a status label is listed under; none for an uncategorised label.
-  const groupOf = (label: string): string | undefined => {
-    const c = snap()?.schema?.labels.find((l) => l.label === label)?.category;
-    return c === undefined || c === "" ? undefined : c;
-  };
+  // The sheet category a status label is listed under; the In progress fallback for
+  // empty or unknown ones, undefined only when the sheet has no such category.
+  const groupOf = (label: string): string | undefined =>
+    labelCategory(
+      snap()?.schema?.labels ?? [],
+      snap()?.schema?.categories ?? [],
+      label,
+    )?.name;
   const defaultStatus = () =>
     prefill.status !== ""
       ? prefill.status
@@ -264,7 +272,7 @@ export function createJobForm(deps: JobFormDeps) {
     },
     /** Tone of a status label's dot and pill, from its category's sheet colour; null is neutral. */
     statusTone: toneOf,
-    /** The sheet category a status label belongs to (its group in the status list); undefined when it has none. */
+    /** The sheet category a status label belongs to (its group in the status list); the In progress fallback for empty or unknown ones, undefined only when the sheet has no In progress category. */
     statusGroup: groupOf,
     /** The tracker row matching the form's Company and Title; null when there is none. */
     get duplicateRow() {

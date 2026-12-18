@@ -1,4 +1,4 @@
-<!-- add-page HLD §5, board HLD §9: the add form: job band, body (scrolls) and a fixed footer. -->
+<!-- add-page HLD §5, board HLD §8.5, §10: the add form: job band, body (scrolls) and a fixed footer. -->
 <script lang="ts">
   import { tick } from "svelte";
   import Notice from "../kit/Notice.svelte";

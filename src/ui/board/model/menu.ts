@@ -1,4 +1,5 @@
 import { fold } from "../../../tracker/keys";
+import { labelCategory } from "../../../tracker/tone";
 import type {
   LabelDef,
   TrackerRow,
@@ -42,14 +43,15 @@ export function mostUsed(
  * Every label grouped under its category, for the card menu's "All statuses" submenu
  * (board HLD §6). One group per category of `order` (board order), its labels in
  * `schema.labels` order under the category's `schema.categories` spelling, all matched with
- * `fold`; then a "No category" group for labels whose category is empty or not in
- * `schema.categories`. Empty groups are dropped.
+ * `fold`. A label whose category is empty or unknown joins the "In progress" group when the
+ * schema has that category (`labelCategory`'s fallback); the "No category" group holds only
+ * the labels `labelCategory` leaves undefined, i.e. a sheet without an "In progress"
+ * category. Empty groups are dropped.
  */
 export function allStatuses(
   schema: TrackerSchema,
   order: string[],
 ): { category: string; labels: string[] }[] {
-  const known = new Set(schema.categories.map((c) => fold(c.name)));
   const groups: { name: string; labels: string[] }[] = [];
   for (const name of order) {
     const category = schema.categories.find((c) => fold(c.name) === fold(name));
@@ -57,13 +59,12 @@ export function allStatuses(
   }
   const noCategory: string[] = [];
   for (const def of schema.labels) {
-    if (def.category === "" || !known.has(fold(def.category))) {
+    const cat = labelCategory(schema.labels, schema.categories, def.label);
+    if (!cat) {
       noCategory.push(def.label);
       continue;
     }
-    groups
-      .find((g) => fold(g.name) === fold(def.category))
-      ?.labels.push(def.label);
+    groups.find((g) => fold(g.name) === fold(cat.name))?.labels.push(def.label);
   }
   const result = groups
     .filter((g) => g.labels.length > 0)

@@ -1,4 +1,4 @@
-/** add-page HLD §5, board HLD §9: the shared add form's contract. */
+/** add-page HLD §5, board HLD §8.5, §10: the shared add form's contract. */
 import type { Draft } from "../../service/drafts";
 import type { createJobForm } from "./controller.svelte";
 
