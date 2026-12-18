@@ -32,10 +32,10 @@ export class OptionsPage extends ExtensionPage {
           e.getBoundingClientRect(),
         );
         return [
-          r[0]!.left - t.left - border,
-          r[1]!.left - r[0]!.right,
-          r[2]!.left - r[1]!.right,
-          t.right - border - r[2]!.right,
+          (r[0]?.left ?? 0) - t.left - border,
+          (r[1]?.left ?? 0) - (r[0]?.right ?? 0),
+          (r[2]?.left ?? 0) - (r[1]?.right ?? 0),
+          t.right - border - (r[2]?.right ?? 0),
         ].map((n) => Math.round(n));
       });
   }
