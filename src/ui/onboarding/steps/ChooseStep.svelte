@@ -1,6 +1,6 @@
 <script lang="ts">
   import { focusOnMount } from "../focus";
-  import AccountLine from "./AccountLine.svelte";
+  import AccountButton from "./AccountButton.svelte";
   import type { Onboarding } from "../controller.svelte";
 
   let { ctl }: { ctl: Onboarding } = $props();
@@ -15,5 +15,5 @@
     Choose spreadsheet
   </button>
   {#if ctl.canCancel}<button onclick={ctl.cancel}>Cancel</button>{/if}
+  <AccountButton {ctl} disabled={ctl.picking} />
 </div>
-<AccountLine {ctl} disabled={ctl.picking} />

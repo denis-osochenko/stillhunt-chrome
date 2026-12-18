@@ -2,7 +2,7 @@
   import { MAX_NAME_LENGTH } from "../../../config";
   import { STATUS_EXAMPLES } from "../../status-examples";
   import { focusOnMount } from "../focus";
-  import AccountLine from "./AccountLine.svelte";
+  import AccountButton from "./AccountButton.svelte";
   import type { Onboarding } from "../controller.svelte";
 
   let { ctl }: { ctl: Onboarding } = $props();
@@ -74,9 +74,9 @@
       Create tracker
     </button>
     <button type="button" onclick={ctl.back}>Back</button>
+    <AccountButton {ctl} disabled={ctl.pickingFolder} />
   </div>
 </form>
-<AccountLine {ctl} disabled={ctl.pickingFolder} />
 
 <style>
   /* Layout only; field looks come from base.css. */

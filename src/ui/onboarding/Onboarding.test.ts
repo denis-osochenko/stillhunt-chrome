@@ -951,10 +951,22 @@ describe("Onboarding", () => {
       ).toBeTruthy();
     });
 
-    it("says which kind of account is connected, without an email", async () => {
+    it("sits in the actions row as a destructive button, on the choice and on the form", async () => {
       setup({ getToken: signedIn() });
-      const line = await screen.findByText(/Signed in with Google/);
-      expect(line.textContent).not.toMatch(/@/);
+      for (const [primary, next] of [
+        [/Create a new tracker/, /Create a new tracker/],
+        [/Create tracker/, null],
+      ] as const) {
+        const own = await screen.findByRole("button", { name: primary });
+        const other = screen.getByRole("button", {
+          name: "Use another account",
+        });
+        expect(other.parentElement).toBe(own.parentElement);
+        expect(other.parentElement?.classList.contains("actions")).toBe(true);
+        expect(other.classList.contains("danger")).toBe(true);
+        if (next) await click(next);
+      }
+      expect(screen.queryByText(/Signed in with Google/)).toBeNull();
     });
 
     it("is not offered before sign-in", async () => {
