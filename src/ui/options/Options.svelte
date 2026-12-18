@@ -102,6 +102,11 @@
     border-color: var(--sh-bar-text);
     color: var(--sh-bar);
   }
+  /* base.css's page hover would turn it translucent and lose it on the bar. */
+  .back:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--sh-bar-text) 85%, var(--sh-bar));
+    border-color: color-mix(in srgb, var(--sh-bar-text) 85%, var(--sh-bar));
+  }
   /* The first section has nothing above it to separate from. */
   .column :global(.section:not(.section + .section)) {
     border-top: 0;
