@@ -30,4 +30,10 @@ describe("board column and drop zone styles", () => {
     expect(colSrc).not.toContain("⟨");
     expect(colSrc).toContain('d="M9 6l6 6-6 6"');
   });
+
+  it("keeps the collapse button from making the last column's header taller", () => {
+    expect(rule(colSrc, ".fold")).toContain(
+      "margin-block: calc(-1 * var(--sh-space-1))",
+    );
+  });
 });

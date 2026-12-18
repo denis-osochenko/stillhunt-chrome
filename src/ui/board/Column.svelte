@@ -114,6 +114,8 @@
   }
   .fold {
     margin-left: auto;
+    /* 28px button in a 20px row: overhang the padding instead of growing the header. */
+    margin-block: calc(-1 * var(--sh-space-1));
     display: grid;
     place-items: center;
     width: 28px;
