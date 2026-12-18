@@ -9,3 +9,7 @@ export const DEFAULT_INCLUDE: readonly string[] = [
 ];
 
 export const LIVE_INCLUDE: readonly string[] = ["test/live/**/*.live.ts"];
+
+// Perf budget tests run on their own (`npm run perf`), never in the default run.
+export const PERF_INCLUDE: readonly string[] = ["src/**/perf.test.ts"];
+export const DEFAULT_EXCLUDE: readonly string[] = ["src/**/perf.test.ts"];
