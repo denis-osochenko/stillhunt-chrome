@@ -1,20 +1,18 @@
-/**
- * Picker URL for a build. A production build must point at an https page, because the
- * extension hands an OAuth token to whatever origin this is. Dev keeps the localhost default.
- */
-export const DEV_PICKER_URL = "http://localhost:5174/";
+import { DEV_PICKER_URL, PROD_PICKER_URL } from "../src/config";
 
+export { DEV_PICKER_URL, PROD_PICKER_URL };
+
+/**
+ * Picker URL for a build. Unset or blank: dev uses localhost, a build the published page. An explicit
+ * value wins, but a build requires https, because the extension hands an OAuth token to that origin.
+ */
 export function resolvePickerUrl(
   raw: string | undefined,
   command: "build" | "serve",
 ): string {
   const value = raw?.trim() ?? "";
   if (command === "serve") return value || DEV_PICKER_URL;
-  if (!value) {
-    throw new Error(
-      "WXT_PICKER_URL is not set. A production build needs the https URL where picker/ is hosted (see CONTRIBUTING.md).",
-    );
-  }
+  if (!value) return PROD_PICKER_URL;
   let url: URL;
   try {
     url = new URL(value);

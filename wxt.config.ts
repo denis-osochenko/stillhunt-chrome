@@ -14,7 +14,7 @@ export default defineConfig({
   modules: ["@wxt-dev/module-svelte"],
   hooks: {
     // `wxt prepare` (typecheck) never reaches this hook; a production build or zip without an https
-    // WXT_PICKER_URL fails here. Dev (`wxt`) keeps the localhost default.
+    // non-https WXT_PICKER_URL fails here. Unset, dev (`wxt`) uses localhost and a build the published page.
     "build:before": (wxt) => {
       resolvePickerUrl(process.env.WXT_PICKER_URL, wxt.config.command);
       if (isRelease(process.env)) {

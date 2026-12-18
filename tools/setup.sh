@@ -153,15 +153,11 @@ echo "Create the OAuth client with item ID: $EXT_ID"
 ask WXT_GOOGLE_CLIENT_ID "WXT_GOOGLE_CLIENT_ID"
 ask WXT_PICKER_API_KEY "WXT_PICKER_API_KEY"
 ask WXT_PICKER_APP_ID "WXT_PICKER_APP_ID (Google Cloud project number)"
-ask WXT_PICKER_URL "WXT_PICKER_URL (https://…, where the Picker page is hosted)"
+ask WXT_PICKER_URL "WXT_PICKER_URL (optional https://… of another Picker page; default: the published one)"
 
 if [ "$DO_BUILD" = 1 ]; then
   step "Building"
-  picker_url="${WXT_PICKER_URL:-$(env_get WXT_PICKER_URL)}"
-  case "$picker_url" in
-    https://*) $BUILD_CMD ;;
-    *) echo "Skipped: set WXT_PICKER_URL=https://… in $ENV_FILE, then run: npm run build" ;;
-  esac
+  $BUILD_CMD
 fi
 
 cat <<EOF
