@@ -75,7 +75,7 @@
     display: flex;
     align-items: center;
     gap: var(--sh-space-2);
-    padding: var(--sh-space-3) var(--sh-space-3) var(--sh-space-2);
+    padding: var(--sh-space-3) var(--sh-space-3) var(--sh-space-1);
     font-size: var(--sh-text-xs);
     font-weight: var(--sh-weight-bold);
     letter-spacing: 0.02em;
@@ -114,7 +114,8 @@
     display: flex;
     flex-direction: column;
     gap: var(--sh-space-2);
-    padding: 0 var(--sh-space-2) var(--sh-space-2);
+    /* Room for the first card's selection ring and flash halo, which the scroller would clip. */
+    padding: var(--sh-space-1) var(--sh-space-2) var(--sh-space-2);
   }
   .list.away {
     display: none;
