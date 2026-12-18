@@ -148,3 +148,9 @@ button.danger:hover:not(:disabled) {
   border: 0;
   background: none;
 }
+
+/* A radio option's text: the name on top, its example underneath. */
+.option {
+  display: grid;
+  gap: var(--sh-space-1);
+}

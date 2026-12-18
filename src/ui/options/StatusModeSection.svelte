@@ -164,10 +164,6 @@
     width: 18px;
     height: 18px;
   }
-  .option {
-    display: grid;
-    gap: var(--sh-space-1);
-  }
   .name {
     font-size: var(--sh-text-md);
     font-weight: var(--sh-weight-bold);

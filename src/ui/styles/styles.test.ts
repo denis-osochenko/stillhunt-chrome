@@ -61,3 +61,20 @@ describe("disabled buttons", () => {
     expect(repaint.map((x) => x.sel)).toEqual([]);
   });
 });
+
+describe("radio option text", () => {
+  const components = readFileSync("src/ui/styles/components.css", "utf8");
+  const rule = /\n\.option\s*{([^}]*)}/.exec(components)?.[1] ?? "";
+
+  it("stacks the example under the option name on every page, not run together on one line", () => {
+    expect(rule).toMatch(/display:\s*grid/);
+    expect(rule).toMatch(/gap:\s*var\(--sh-space-1\)/);
+  });
+
+  it("comes from the shared stylesheet only, so no page has to repeat it", () => {
+    const scoped = readdirSync("src/ui", { recursive: true, encoding: "utf8" })
+      .filter((f) => f.endsWith(".svelte"))
+      .filter((f) => /<style[\s\S]*\n\s*\.option\s*{/.test(readFileSync(`src/ui/${f}`, "utf8")));
+    expect(scoped).toEqual([]);
+  });
+});
