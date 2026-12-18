@@ -45,6 +45,26 @@ describe("site pages", () => {
     expect(policy).toContain("not your name, email or profile");
   });
 
+  it("the privacy policy lists the board's local data", () => {
+    const t = text(read("privacy.html"));
+    const stored = t.slice(
+      t.indexOf("What is stored in your browser"),
+      t.indexOf("Who receives tracker data on LinkedIn pages"),
+    );
+    expect(stored).toContain(
+      "Your board view choices: the date filter, the selected statuses and whether the last column is expanded. The search text is never stored. They stay on this device.",
+    );
+    expect(stored).toContain(
+      "The unfinished add-job form, with the company, title, link, salary and notes you typed. It stays on this device until you save or discard it.",
+    );
+    expect(stored).toContain(
+      "A list of changes that failed to save to the sheet, with the company name, the error and the time. It stays on this device.",
+    );
+    expect(stored).toContain(
+      "Your light or dark theme choice. It syncs through your Chrome profile, and a copy stays in this device's page storage so pages paint in the right colours at once.",
+    );
+  });
+
   it("the privacy policy says nothing is sold", () => {
     expect(text(read("privacy.html"))).toContain(
       "Your data is never sold or shared with anyone.",
