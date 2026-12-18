@@ -247,7 +247,7 @@ describe("card menu", () => {
     ).toBeNull();
   });
 
-  it("Esc closes the menu and returns focus to the ⋯ button", async () => {
+  it("Esc closes the menu and returns focus to the ⋮ button", async () => {
     mount(snap(base()));
     const { more, menu } = await openMenu("Globex");
     await fireEvent.keyDown(menu, { key: "Escape" });
@@ -404,7 +404,7 @@ describe("card menu layer and fly-out", () => {
     window.innerHeight = size.h;
   });
 
-  it("is position fixed, placed from the ⋯ button, and the card stops clipping", async () => {
+  it("is position fixed, placed from the ⋮ button, and the card stops clipping", async () => {
     rects({});
     mount(snap(base()));
     const { menu } = await openMenu("Globex");

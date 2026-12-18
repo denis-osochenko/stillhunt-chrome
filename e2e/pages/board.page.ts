@@ -51,7 +51,7 @@ export class BoardPage extends ExtensionPage {
       .getByRole("article")
       .filter({ hasText: company });
   }
-  /** The card's ⋯ button. */
+  /** The card's ⋮ button. */
   menuButton(company: string): Locator {
     return this.card(company).getByRole("button", { name: "Card menu" });
   }

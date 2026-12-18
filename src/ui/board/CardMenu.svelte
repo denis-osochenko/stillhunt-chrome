@@ -1,4 +1,4 @@
-<!-- board HLD §7, PRD §7.2: the ⋯ menu of a card: most used labels, All statuses fly-out, Open items. Fixed layer: the card and the column list clip anything inside them. -->
+<!-- board HLD §7, PRD §7.2: the ⋮ menu of a card: most used labels, All statuses fly-out, Open items. Fixed layer: the card and the column list clip anything inside them. -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { fold } from "../../tracker/keys";
@@ -53,7 +53,7 @@
   const anchor = () =>
     root?.closest("article")?.querySelector<HTMLElement>(".more") ?? null;
 
-  /** Mockup screen 2: left edge at the ⋯ button, 8 px below it; kept inside the viewport (flips above when short of room). */
+  /** Mockup screen 2: left edge at the ⋮ button, 8 px below it; kept inside the viewport (flips above when short of room). */
   function place() {
     const a = anchor()?.getBoundingClientRect();
     const m = root?.getBoundingClientRect();

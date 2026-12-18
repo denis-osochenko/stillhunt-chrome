@@ -45,7 +45,7 @@ Open a LinkedIn job search (for example <https://www.linkedin.com/jobs/>). Still
 - The **Tracker** button (bottom left) re-reads your tracker. Hover it to see when it was last loaded and how many rows it has.
 - If the button turns red it tells you why: **Set up tracker**, **Sign in again**, **Tracker error**, **Can't read this page** (LinkedIn changed its layout, so Stillhunt needs an update), **English only** (see below) or **Reload page** (Stillhunt was updated while the tab was open).
 - Your tracker is a Google Sheet with four tabs: `Tracker` (one row per job), `Statuses` (your status labels and their categories), `Categories` (paint a category's `Color` cell to set its row colour) and `Settings`. Rows are coloured and kept sorted by the category of their latest status. Add jobs and change statuses on the board, from the toolbar popup or in the sheet itself.
-- The **board** (the board icon in the toolbar popup) shows each job as a card in a column per status category. Drag a card to another status or use its ⋯ menu, search, filter by date, open a card to edit its fields, and add jobs with **+ Add job**. Changes go straight to your sheet.
+- The **board** (the board icon in the toolbar popup) shows each job as a card in a column per status category. Drag a card to another status or use its ⋮ menu, search, filter by date, open a card to edit its fields, and add jobs with **+ Add job**. Changes go straight to your sheet.
 - The settings view (⚙ on the board, or Chrome's Options menu) shows your tracker, lets you change the status mode, add labels, switch or disconnect the tracker, and discard changes that could not be saved.
 
 ### Matching rules

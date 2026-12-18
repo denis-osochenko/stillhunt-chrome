@@ -579,7 +579,7 @@ describe("Card panel", () => {
     );
   });
 
-  it("returns focus to what opened the panel, e.g. the card's ⋯ button", async () => {
+  it("returns focus to what opened the panel, e.g. the card's ⋮ button", async () => {
     mount(snap([ACME()]));
     const more = await screen.findByRole("button", { name: "Card menu" });
     more.focus();
@@ -643,7 +643,7 @@ describe("Card panel", () => {
     expect(dialogEl()).toBeNull();
   });
 
-  it("Open details in the real card menu opens the panel; closing returns focus to ⋯", async () => {
+  it("Open details in the real card menu opens the panel; closing returns focus to ⋮", async () => {
     mount(snap([ACME()]));
     const more = await screen.findByRole("button", { name: "Card menu" });
     await fireEvent.click(more);
