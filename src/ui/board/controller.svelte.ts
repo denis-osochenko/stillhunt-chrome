@@ -234,7 +234,7 @@ export function createBoard(
     for (const f of [...fresh].reverse()) {
       shown.add(f.id);
       toast(
-        f.error.code === "Conflict"
+        f.error.code === "Conflict" && f.type === "setStatus"
           ? conflictText(f.company)
           : `A change to ${f.company} couldn't be saved: ${describeError(f.error).message}`,
       );

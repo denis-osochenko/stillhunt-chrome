@@ -563,6 +563,30 @@ describe("failed writes", () => {
   });
 });
 
+describe("failed queued edits", () => {
+  it("a queued edit that met a conflict uses the generic failed-change copy", async () => {
+    const t = setup();
+    await t.ctl.init();
+    t.push(
+      snap(rows(), {
+        failed: [
+          {
+            id: "f9",
+            type: "updateCells",
+            key: GLOBEX,
+            company: "Globex",
+            error: { code: "Conflict", message: "Changed in the sheet." },
+            at: 1,
+          } as FailedWrite,
+        ],
+      }),
+    );
+    expect(t.ctl.toasts[0]?.text).toBe(
+      "A change to Globex couldn't be saved: Changed in the sheet.",
+    );
+  });
+});
+
 describe("toasts (board HLD §7: one at a time)", () => {
   const f = (id: string, company: string): FailedWrite => ({
     id,
