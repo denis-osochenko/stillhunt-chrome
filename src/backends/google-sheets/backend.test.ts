@@ -518,16 +518,17 @@ describe("SheetsBackend writes", () => {
     expect(api.calls.some((c) => c.path.endsWith(":batchUpdate"))).toBe(false);
   });
 
-  it("updateCells clears a date with an empty value", async () => {
+  it("updateCells refuses a change to a date column (board HLD §8.3)", async () => {
     const { api, backend } = setup();
-    await backend.updateCells(
-      { key: rowKey("Acme", "Engineer"), rowNumber: 3 },
-      { "Added on": "", Notes: "hi" },
-      { "Added on": "2026-03-01" },
+    const err = await rejection(
+      backend.updateCells(
+        { key: rowKey("Acme", "Engineer"), rowNumber: 3 },
+        { "Added on": "" },
+        {},
+      ),
     );
-    const row = must(api.tables().main[2]);
-    expect(row[HEADER.indexOf("Added on")] ?? "").toBe("");
-    expect(row[HEADER.indexOf("Notes")]).toBe("hi");
+    expect(err.code).toBe("SchemaInvalid");
+    expect(api.calls.some((c) => c.path.endsWith(":batchUpdate"))).toBe(false);
   });
 
   it("ensureSchema grows a narrow grid and adds missing tabs", async () => {

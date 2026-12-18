@@ -18,7 +18,6 @@ import {
   setStatus,
   setStatusMode,
   sortDocument,
-  updateCells,
   type TrackerDocument,
 } from "./table-ops";
 
@@ -101,10 +100,6 @@ describe("table ops do not mutate their input", () => {
         insertRow(d, { company: "New", title: "Row", status: "Saved" }, TODAY),
     ],
     ["setStatus", (d) => setStatus(d, globex, "Applied", ["Saved"], TODAY)],
-    [
-      "updateCells",
-      (d) => updateCells(d, acme, { Notes: "x", Salary: "1" }, { Notes: "n1" }),
-    ],
     ["ensureSchema", (d) => ensureSchema(d)],
     ["ensureFormatting", (d) => ensureFormatting(d)],
     ["setStatusMode", (d) => setStatusMode(d, "history")],
@@ -253,34 +248,6 @@ describe("setStatus", () => {
     const { doc } = setStatus(d, globex, "Applied", ["Saved"], TODAY);
     expect(doc.tables.main[2]?.[3]).toBe(localDateToSerial("2026-01-01"));
     expect(doc.tables.main[2]?.[4]).toBe(TODAY);
-  });
-});
-
-describe("updateCells", () => {
-  it("compares a serial date cell as a LocalDate", () => {
-    const d = makeDoc();
-    const row = d.tables.main[1] ?? [];
-    row[3] = localDateToSerial("2026-03-01");
-    const { doc } = updateCells(
-      d,
-      acme,
-      { Notes: "ok" },
-      { "Added on": "2026-03-01" },
-    );
-    expect(doc.tables.main[1]?.[5]).toBe("ok");
-  });
-  it("returns one edit per changed mapped column and none for an unknown column", () => {
-    const { edits } = updateCells(
-      makeDoc(),
-      acme,
-      { Notes: "x", "Added on": "2026-03-09", Salary: "1" },
-      {},
-    );
-    expect(edits).toEqual([
-      { rowIndex: 1, columnIndex: 5, value: "x", isDate: false },
-      { rowIndex: 1, columnIndex: 3, value: "2026-03-09", isDate: true },
-    ]);
-    expect(updateCells(makeDoc(), acme, { Salary: "1" }, {}).edits).toEqual([]);
   });
 });
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { categoriesTable } from "../tracker/categories";
+import { localDateToSerial } from "../tracker/dates";
 import { rowKey } from "../tracker/keys";
 import { SEED_LABELS } from "../tracker/labels";
 import { settingsTable, statusesTable } from "../tracker/tabs";
@@ -69,6 +70,19 @@ describe("updateCells", () => {
       expect(code(() => updateCells(makeDoc(), ACME, { [k]: "x" }, {}))).toBe(
         "SchemaInvalid",
       );
+  });
+
+  it("compares a serial date cell as a LocalDate in expected", () => {
+    const d = makeDoc();
+    const row = d.tables.main[1] ?? [];
+    row[3] = localDateToSerial("2026-03-01");
+    const r = updateCells(
+      d,
+      ACME,
+      { Notes: "ok" },
+      { "Added on": "2026-03-01" },
+    );
+    expect(r.doc.tables.main[1]?.[5]).toBe("ok");
   });
 
   it("conflict reports current values by header", () => {

@@ -23,11 +23,8 @@ import { settingsTable, statusesTable } from "../../src/tracker/tabs";
 import type { LocalDate, RowRef } from "../../src/tracker/types";
 import { TrackerError, type TrackerErrorCode } from "../../src/errors";
 import type { TrackerBackend } from "../../src/backends/types";
-import {
-  setStatus,
-  updateCells,
-  type CellEdit,
-} from "../../src/backends/table-ops";
+import { updateCells } from "../../src/backends/row-ops";
+import { setStatus, type CellEdit } from "../../src/backends/table-ops";
 
 export interface ContractSeed {
   /** Initial stored tables; `statuses`/`settings` absent means empty or missing. */
@@ -266,7 +263,7 @@ export function runBackendContract(name: string, make: ContractFactory): void {
       it("both backends store exactly the edits updateCells returned", async () => {
         const h = await setup();
         const target = ref("Acme", "Engineer", 3);
-        const changes = { Notes: "edited", "Updated on": "2026-03-10" };
+        const changes = { Notes: "edited", Referral: "Cleo" };
         const { edits } = updateCells(
           docOf(await h.read()),
           target,
@@ -718,37 +715,40 @@ export function runBackendContract(name: string, make: ContractFactory): void {
         expect(cellAt(t, 3, "Referral")).toBe("Bob");
       });
 
-      it("writes dates", async () => {
+      it("refuses a change to a date column (board HLD §8.3)", async () => {
         const h = await setup();
-        await h.backend.updateCells(
-          ref("Globex", "Designer", 2),
-          { "Added on": "2026-03-10" },
-          { "Added on": "" },
+        await expectRefused(
+          h,
+          () =>
+            h.backend.updateCells(
+              ref("Globex", "Designer", 2),
+              { "Added on": "2026-03-10" },
+              { "Added on": "" },
+            ),
+          "SchemaInvalid",
         );
-        expect(dateAt(await h.read(), 2, "Added on")).toBe("2026-03-10");
-        expect(
-          (await h.backend.load()).rows.find((r) => r.company === "Globex")
-            ?.addedOn,
-        ).toBe("2026-03-10");
       });
 
-      it("ignores changes to columns the tracker does not have", async () => {
+      it("refuses a change to a column the tracker does not have", async () => {
         const h = await setup();
-        const before = normTables(await h.read());
-        await h.backend.updateCells(
-          ref("Acme", "Engineer", 3),
-          { Salary: "100k" },
-          {},
+        await expectRefused(
+          h,
+          () =>
+            h.backend.updateCells(
+              ref("Acme", "Engineer", 3),
+              { Salary: "100k" },
+              {},
+            ),
+          "SchemaInvalid",
         );
-        expect(normTables(await h.read())).toEqual(before);
       });
 
-      it("compares expected with the trimmed cell; a missing column counts as empty", async () => {
+      it("compares expected with the trimmed cell", async () => {
         const h = await setup();
         await h.backend.updateCells(
           ref("Acme", "Engineer", 3),
           { Notes: "ok" },
-          { Notes: " n1 ", Salary: "" },
+          { Notes: " n1 ", Referral: " Bob " },
         );
         expect(cellAt(await h.read(), 3, "Notes")).toBe("ok");
       });
@@ -761,11 +761,11 @@ export function runBackendContract(name: string, make: ContractFactory): void {
             h.backend.updateCells(
               ref("Acme", "Engineer", 3),
               { Notes: "x" },
-              { Notes: "other", Salary: "" },
+              { Notes: "other", Referral: "Ann" },
             ),
           "Conflict",
         );
-        expect(err.current).toEqual({ Notes: "n1", Salary: "" });
+        expect(err.current).toEqual({ Notes: "n1", Referral: "Bob" });
       });
 
       it("refuses a change to Status with SchemaInvalid", async () => {

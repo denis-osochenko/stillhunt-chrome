@@ -1,9 +1,30 @@
 import { describe, expect, it } from "vitest";
+import { SEED_CATEGORIES, categoriesTable } from "../tracker/categories";
 import { rowKey } from "../tracker/keys";
+import { SEED_LABELS } from "../tracker/labels";
+import { settingsTable, statusesTable } from "../tracker/tabs";
 import { runBackendContract } from "../../test/contracts/backend";
 import { TrackerError } from "../errors";
 import { MemoryBackend } from "./memory";
+import type { TrackerDocument } from "./table-ops";
 import { runOp } from "./types";
+
+/** Globex Saved above Acme Applied: the order the seed categories give. */
+function twoRows(): TrackerDocument {
+  return {
+    tables: {
+      main: [
+        ["Company", "Title", "Status", "Added on", "Updated on", "Notes"],
+        ["Globex", "Designer", "Saved", "", "2026-03-02", ""],
+        ["Acme", "Eng", "Applied", "2026-03-01", "2026-03-01", "n1"],
+      ],
+      statuses: statusesTable(SEED_LABELS),
+      settings: settingsTable({ statusMode: "single" }),
+      categories: categoriesTable(SEED_CATEGORIES),
+    },
+    rules: [],
+  };
+}
 
 runBackendContract("memory", async (seed) => {
   const backend = new MemoryBackend(
@@ -46,6 +67,46 @@ describe("MemoryBackend", () => {
     b.failNext("RateLimited");
     await expect(b.load()).rejects.toMatchObject({ code: "RateLimited" });
     expect((await b.load()).rows).toHaveLength(1);
+  });
+
+  it("undoStatus re-sorts and returns the final row number", async () => {
+    const b = new MemoryBackend(twoRows());
+    const ref = await b.undoStatus(
+      { key: rowKey("Acme", "Eng"), rowNumber: 3 },
+      { kind: "restore", previousCell: "Saved" },
+      "2026-03-05",
+      ["Applied"],
+    );
+    // Both rows are Saved now; Acme's newer Updated on lifts it to row 2.
+    expect(ref).toEqual({ key: rowKey("Acme", "Eng"), rowNumber: 2 });
+    const main = b.doc.tables.main;
+    expect(main[1]?.slice(0, 5)).toEqual([
+      "Acme",
+      "Eng",
+      "Saved",
+      "2026-03-01",
+      "2026-03-05",
+    ]);
+    expect(main[2]?.[0]).toBe("Globex");
+  });
+
+  it("load marks formula cells", async () => {
+    const b = new MemoryBackend(twoRows(), { formulas: ["1:5"] });
+    const { rows } = await b.load();
+    expect(rows[0]?.formulas).toEqual(["Notes"]);
+    expect(rows[1]?.formulas).toBeUndefined();
+  });
+
+  it("updateCells returns the new ref after a Company change", async () => {
+    const b = new MemoryBackend(twoRows());
+    const ref = await b.updateCells(
+      { key: rowKey("Acme", "Eng"), rowNumber: 3 },
+      { Company: "Acme Corp" },
+      {},
+    );
+    // No sort: the row keeps its place under its new key.
+    expect(ref).toEqual({ key: rowKey("Acme Corp", "Eng"), rowNumber: 3 });
+    expect(b.doc.tables.main[2]?.[0]).toBe("Acme Corp");
   });
 
   it("today defaults to the local date", async () => {

@@ -12,6 +12,7 @@ import type {
   StatusMode,
 } from "../../tracker/types";
 import { TrackerError } from "../../errors";
+import * as rowOps from "../row-ops";
 import * as ops from "../table-ops";
 import type {
   CellChanges,
@@ -221,8 +222,14 @@ export class SheetsBackend implements TrackerBackend {
     expected: CellValues,
   ): Promise<RowRef> {
     const state = await this.session.read();
-    // SchemaInvalid / RowNotFound / AmbiguousRow / Conflict
-    const { edits } = ops.updateCells(state.doc, ref, changes, expected);
+    // SchemaInvalid / RowNotFound / AmbiguousRow / Conflict / FormulaCell
+    // board HLD §8.3: no sort; the ref carries the new key after a Company/Title change.
+    const { edits, ref: next } = rowOps.updateCells(
+      state.doc,
+      ref,
+      changes,
+      expected,
+    );
     const first = edits[0];
     if (first === undefined) return ref;
     await this.session.batchUpdate(
@@ -232,7 +239,7 @@ export class SheetsBackend implements TrackerBackend {
         sheetWrites(edits),
       ),
     );
-    return ref;
+    return next;
   }
 
   /** board HLD §8.2: not implemented yet; the contract compiles with this stub. */

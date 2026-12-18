@@ -11,7 +11,6 @@ import {
   type RuleSpec,
 } from "../tracker/colors";
 import { mapHeader, STANDARD_COLUMNS } from "../tracker/columns";
-import { toLocalDate } from "../tracker/dates";
 import { fold, rowKey } from "../tracker/keys";
 import { SEED_LABELS, findLabel, validateLabel } from "../tracker/labels";
 import {
@@ -40,7 +39,7 @@ import {
   seededSettings,
   upsertSetting,
 } from "./settings-ops";
-import type { CellChanges, CellValues, StatusResult } from "./types";
+import type { StatusResult } from "./types";
 
 /** One cell write, 0-based with the header at row 0. A date's value is a LocalDate string. */
 export interface CellEdit {
@@ -104,21 +103,6 @@ export function applyEdits(
     row[e.columnIndex] = e.value;
   }
   return next;
-}
-
-/** Current cell value as compared against `expected`; date columns compare as LocalDate. */
-function currentValue(
-  doc: TrackerDocument,
-  row: TrackerRow,
-  columns: Partial<Record<StandardColumn, number>>,
-  col: StandardColumn,
-): string {
-  const i = columns[col];
-  if (i === undefined) return "";
-  const cell = doc.tables.main[row.ref.rowNumber - 1]?.[i];
-  if (DATE_COLUMNS.includes(col))
-    return toLocalDate(cell ?? null) ?? text(cell);
-  return text(cell);
 }
 
 export function insertRow(
@@ -208,47 +192,6 @@ export function setStatus(
       isDate: true,
     });
   return { doc: applyEdits(doc, edits), result, edits };
-}
-
-export function updateCells(
-  doc: TrackerDocument,
-  ref: RowRef,
-  changes: CellChanges,
-  expected: CellValues,
-): { doc: TrackerDocument; edits: CellEdit[] } {
-  if (changes.Status !== undefined)
-    throw new TrackerError("SchemaInvalid", "Use setStatus to change Status.");
-  const { schema, rows } = parseDocument(doc);
-  const row = resolveRef(rows, ref);
-  const current: CellValues = {};
-  let conflict = false;
-  for (const col of Object.keys(expected) as StandardColumn[]) {
-    const want = expected[col];
-    if (want === undefined) continue;
-    const have = currentValue(doc, row, schema.columns, col);
-    current[col] = have;
-    if (have !== want.trim()) conflict = true;
-  }
-  if (conflict)
-    throw new TrackerError(
-      "Conflict",
-      "The row changed since it was read.",
-      current,
-    );
-
-  const edits: CellEdit[] = [];
-  for (const col of Object.keys(changes) as StandardColumn[]) {
-    const v = changes[col];
-    const i = schema.columns[col];
-    if (v !== undefined && i !== undefined)
-      edits.push({
-        rowIndex: row.ref.rowNumber - 1,
-        columnIndex: i,
-        value: v,
-        isDate: DATE_COLUMNS.includes(col),
-      });
-  }
-  return { doc: applyEdits(doc, edits), edits };
 }
 
 /** Width up to the last non-blank cell of a row. */

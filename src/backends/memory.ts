@@ -1,8 +1,16 @@
 import { todayLocal } from "../tracker/dates";
 import type { NewRow } from "../tracker/rows";
-import type { LabelDef, LocalDate, RowRef, StatusMode } from "../tracker/types";
+import type {
+  LabelDef,
+  LocalDate,
+  RowRef,
+  StatusMode,
+  UndoRecord,
+} from "../tracker/types";
 import type { SettingKey } from "../tracker/settings";
 import { TrackerError, type TrackerErrorCode } from "../errors";
+import { withFormulas } from "./formula-cells";
+import * as rowOps from "./row-ops";
 import * as ops from "./table-ops";
 import type { TrackerDocument } from "./table-ops";
 import type {
@@ -24,8 +32,13 @@ export class MemoryBackend implements TrackerBackend {
   private readonly today: () => LocalDate;
   private pendingFailure: TrackerErrorCode | undefined;
 
-  constructor(doc?: TrackerDocument, opts?: { today?: () => LocalDate }) {
+  constructor(
+    doc?: TrackerDocument,
+    opts?: { today?: () => LocalDate; formulas?: string[] },
+  ) {
     this.doc = doc ?? emptyDocument();
+    if (opts?.formulas)
+      this.doc = { ...this.doc, formulas: new Set(opts.formulas) };
     this.today = opts?.today ?? (() => todayLocal(new Date()));
   }
 
@@ -53,7 +66,7 @@ export class MemoryBackend implements TrackerBackend {
     this.check();
     this.doc = ops.sortDocument(this.doc).doc;
     const { schema, rows, unknownLabels } = ops.parseDocument(this.doc);
-    return { schema, rows, unknownLabels };
+    return { schema, rows: withFormulas(this.doc, rows), unknownLabels };
   }
 
   async insertRow(fields: NewRow): Promise<RowRef> {
@@ -84,19 +97,40 @@ export class MemoryBackend implements TrackerBackend {
     return { ...result, ref: this.finalRef(result.ref) };
   }
 
+  /** board HLD §8.3: no sort; the op returns the ref under the new key. */
   async updateCells(
     ref: RowRef,
     changes: CellChanges,
     expected: CellValues,
   ): Promise<RowRef> {
     this.check();
-    this.doc = ops.updateCells(this.doc, ref, changes, expected).doc;
-    return this.finalRef(ref);
+    const { doc, ref: next } = rowOps.updateCells(
+      this.doc,
+      ref,
+      changes,
+      expected,
+    );
+    this.doc = doc;
+    return next;
   }
 
-  /** board HLD §8.2: not implemented yet; the contract compiles with this stub. */
-  async undoStatus(): Promise<RowRef> {
-    throw new TrackerError("Unknown", "undoStatus is not implemented yet");
+  /** board HLD §8.2: undo a saved move, then re-sort like setStatus. */
+  async undoStatus(
+    ref: RowRef,
+    undo: UndoRecord,
+    updatedOn: LocalDate | "",
+    expected: string[],
+  ): Promise<RowRef> {
+    this.check();
+    const { doc, ref: row } = rowOps.undoStatus(
+      this.doc,
+      ref,
+      undo,
+      updatedOn,
+      expected,
+    );
+    this.doc = ops.sortDocument(doc).doc;
+    return this.finalRef(row);
   }
 
   async ensureSchema(): Promise<void> {
