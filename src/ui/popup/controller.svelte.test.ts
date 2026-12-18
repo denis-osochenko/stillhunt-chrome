@@ -53,6 +53,7 @@ function setup(
       drop: vi.fn(async () => {}),
     },
     openOptions: vi.fn(async () => {}),
+    openBoard: vi.fn(async () => {}),
     openSheet: vi.fn(async () => {}),
     close: vi.fn(),
     ...over,

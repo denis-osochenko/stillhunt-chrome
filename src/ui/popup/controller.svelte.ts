@@ -162,6 +162,8 @@ export function createPopup(services: PopupServices) {
     setUp: () => open(services.openOptions(true)),
     signIn: () => open(services.openOptions(false)),
     openSettings: () => open(services.openOptions(false)),
+    /** Opens the Board view and closes the popup (board HLD §10). */
+    openBoard: () => open(services.openBoard()),
     openSheet: async () => {
       if (snapshot?.source) await open(services.openSheet(snapshot.source.id));
     },

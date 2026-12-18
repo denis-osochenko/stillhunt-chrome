@@ -10,7 +10,6 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TrackerSnapshot } from "../../service/snapshot";
 import { PRODUCT_NAME } from "../../config";
-import { currentScheme, setScheme } from "../color-scheme";
 import { findStyleViolations } from "../../../tools/style-rules";
 import { must } from "../../../test/helpers/must";
 import { toneFromColour } from "../../tracker/tone";
@@ -18,15 +17,8 @@ import { DUPLICATE_HINT } from "./controller.svelte";
 import Popup from "./Popup.svelte";
 import type { PopupServices } from "./services";
 
-vi.mock("../color-scheme", () => ({
-  currentScheme: vi.fn(() => "light"),
-  setScheme: vi.fn(async () => {}),
-}));
-
 afterEach(() => {
   cleanup();
-  vi.mocked(currentScheme).mockReturnValue("light");
-  vi.mocked(setScheme).mockClear();
 });
 
 /** Visible text only: the hidden live region repeats every outcome. */
@@ -71,6 +63,7 @@ function mountPopup(
       drop: vi.fn(async () => {}),
     },
     openOptions: vi.fn(async () => {}),
+    openBoard: vi.fn(async () => {}),
     openSheet: vi.fn(async () => {}),
     close: vi.fn(),
     ...over,
@@ -265,25 +258,6 @@ describe("Popup", () => {
     finish({ status: "done", result: null });
   });
 
-  it("Settings link opens the settings page", async () => {
-    const s = mountPopup();
-    await screen.findByLabelText(/^Company/);
-    await fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-    expect(s.openOptions).toHaveBeenCalledWith(false);
-  });
-
-  it("draws Settings as a cog, unlike the sun of the theme toggle", async () => {
-    vi.mocked(currentScheme).mockReturnValue("dark");
-    mountPopup();
-    await screen.findByLabelText(/^Company/);
-    const settings = screen.getByRole("button", { name: "Settings" });
-    const theme = screen.getByRole("button", { name: "Use light theme" });
-    expect(settings.querySelector("path.cog")).not.toBeNull();
-    expect(settings.querySelector("svg")?.innerHTML).not.toBe(
-      theme.querySelector("svg")?.innerHTML,
-    );
-  });
-
   it("flushes the draft on pagehide", async () => {
     const s = mountPopup();
     const company = await screen.findByLabelText(/^Company/);
@@ -377,27 +351,20 @@ describe("Popup header", () => {
     expect(inMain().queryByText(/Adding to/)).toBeNull();
   });
 
-  it("the theme toggle sets the opposite scheme and flips its label", async () => {
+  it("header has Open board and no theme toggle or settings", async () => {
     mountPopup();
     await screen.findByLabelText(/^Company/);
-    await fireEvent.click(
-      screen.getByRole("button", { name: "Use dark theme" }),
-    );
-    expect(setScheme).toHaveBeenCalledWith("dark");
-    await fireEvent.click(
-      screen.getByRole("button", { name: "Use light theme" }),
-    );
-    expect(setScheme).toHaveBeenLastCalledWith("light");
-    expect(screen.getByRole("button", { name: "Use dark theme" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open board" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /theme/i })).toBeNull();
   });
 
-  it("starts from the current scheme", async () => {
-    vi.mocked(currentScheme).mockReturnValue("dark");
-    mountPopup();
+  it("Open board opens the board and closes the popup", async () => {
+    const s = mountPopup();
     await screen.findByLabelText(/^Company/);
-    expect(
-      screen.getByRole("button", { name: "Use light theme" }),
-    ).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Open board" }));
+    expect(s.openBoard).toHaveBeenCalled();
+    expect(s.close).toHaveBeenCalled();
   });
 });
 

@@ -3,6 +3,7 @@
   import { callRpc } from "../../service/rpc";
   import { dropDraft, readDraft, writeDraft } from "../../service/drafts";
   import { onSnapshot, readSnapshot } from "../../service/snapshot";
+  import { openAppPage } from "../../platform/app-page";
   import Popup from "../../ui/popup/Popup.svelte";
   import type { PopupServices } from "../../ui/popup/services";
 
@@ -17,13 +18,9 @@
       return t?.id === undefined ? null : { id: t.id, url: t.url ?? "" };
     },
     drafts: { read: readDraft, write: writeDraft, drop: dropDraft },
-    openOptions: async (onboarding) => {
-      if (onboarding)
-        await browser.tabs.create({
-          url: browser.runtime.getURL("/options.html?onboarding=1"),
-        });
-      else await browser.runtime.openOptionsPage();
-    },
+    // board HLD §5.3: the app page, focused or opened, on the asked view.
+    openOptions: (onboarding) => openAppPage("settings", { onboarding }),
+    openBoard: () => openAppPage("board"),
     openSheet: async (sheetId) => {
       await browser.tabs.create({
         url: `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/edit`,

@@ -36,7 +36,7 @@
 <main>
   <PopupHeader
     tracker={showTracker ? ctl.sheetName : ""}
-    onsettings={() => void ctl.openSettings()}
+    onopenboard={() => void ctl.openBoard()}
   />
 
   {#if ctl.view === "form"}

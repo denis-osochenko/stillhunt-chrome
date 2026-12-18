@@ -18,6 +18,8 @@ export interface PopupServices {
   };
   /** Opens the settings page; `onboarding` starts it in set-up mode. */
   openOptions: (onboarding: boolean) => Promise<void>;
+  /** Opens the app page on the Board view (board HLD §10). */
+  openBoard: () => Promise<void>;
   openSheet: (sheetId: string) => Promise<void>;
   close: () => void;
 }
