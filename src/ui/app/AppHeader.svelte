@@ -33,7 +33,7 @@
     background: var(--sh-bar);
     color: var(--sh-bar-text);
     position: relative;
-    z-index: 20; /* tooltips hang over the board below */
+    z-index: var(--sh-z-raised); /* tooltips hang over the board below */
   }
   .clip {
     position: absolute;

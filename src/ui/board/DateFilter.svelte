@@ -233,7 +233,7 @@
   }
   .pop {
     position: fixed;
-    z-index: 50;
+    z-index: var(--sh-z-popover);
     width: 360px;
     padding: var(--sh-space-4);
     background: var(--sh-surface);

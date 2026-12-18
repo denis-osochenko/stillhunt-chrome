@@ -10,6 +10,24 @@ describe("shared stylesheets", () => {
     });
 });
 
+describe("z-index layers", () => {
+  const source = readFileSync("src/ui/styles/tokens.css", "utf8");
+  const value = (name: string) =>
+    Number(new RegExp(`--sh-z-${name}:\\s*(\\d+)\\s*;`).exec(source)?.[1]);
+
+  it("exist in strictly increasing order: panel < raised < popover < top", () => {
+    const layers = ["panel", "raised", "popover", "top"].map(value);
+    expect(layers.every(Number.isFinite)).toBe(true);
+    for (let i = 1; i < layers.length; i++) {
+      const prev = layers[i - 1];
+      const next = layers[i];
+      expect(prev !== undefined && next !== undefined && prev < next).toBe(
+        true,
+      );
+    }
+  });
+});
+
 describe("alert messages", () => {
   const base = readFileSync("src/ui/styles/base.css", "utf8");
   const rule = /\n\[role="alert"\]\s*{([^}]*)}/.exec(base)?.[1] ?? "";

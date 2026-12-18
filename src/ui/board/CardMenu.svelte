@@ -278,7 +278,7 @@
 
 <style>
   .menu {
-    z-index: 20;
+    z-index: var(--sh-z-raised);
     min-width: 240px;
     max-height: 440px;
     overflow: auto;

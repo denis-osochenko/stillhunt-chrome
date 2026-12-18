@@ -94,6 +94,12 @@
   --sh-header-h: 56px;
   --sh-page-w: 960px;
   --sh-narrow-w: 520px;
+
+  /* Z layers */
+  --sh-z-panel: 15; /* the card panel: above the board, below dialogs */
+  --sh-z-raised: 20; /* sticky bars and the card menu */
+  --sh-z-popover: 50; /* filter popovers */
+  --sh-z-top: 60; /* toasts and tooltips */
 }
 
 :root[data-theme="dark"] {

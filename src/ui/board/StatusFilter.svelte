@@ -132,7 +132,7 @@
   }
   .pop {
     position: fixed;
-    z-index: 50;
+    z-index: var(--sh-z-popover);
     width: 260px; /* style-ok: popover width */
     max-height: 70vh;
     overflow-y: auto;

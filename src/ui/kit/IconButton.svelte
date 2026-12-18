@@ -55,7 +55,7 @@
     top: calc(100% + var(--sh-space-2));
     left: 50%;
     transform: translateX(-50%);
-    z-index: 60;
+    z-index: var(--sh-z-top);
     padding: var(--sh-space-1) var(--sh-space-2);
     background: var(--sh-paper);
     color: var(--sh-ink);

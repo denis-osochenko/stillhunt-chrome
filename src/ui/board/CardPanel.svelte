@@ -308,7 +308,7 @@
     flex-direction: column;
     background: var(--sh-surface);
     border-left: 1px solid var(--sh-line);
-    z-index: 15; /* style-ok: above the board, below dialogs */
+    z-index: var(--sh-z-panel);
     min-height: 0;
     outline: none;
   }

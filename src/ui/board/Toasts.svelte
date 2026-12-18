@@ -31,7 +31,7 @@
     left: 50%;
     bottom: var(--sh-space-5);
     transform: translateX(-50%);
-    z-index: 60;
+    z-index: var(--sh-z-top);
   }
   .toast {
     display: flex;

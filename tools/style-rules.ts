@@ -2,7 +2,8 @@
 
 export interface StyleViolation {
   line: number; // 1-based line in the original source
-  rule: "colour" | "font-size" | "font-weight" | "spacing" | "radius";
+  rule:
+    "colour" | "font-size" | "font-weight" | "spacing" | "radius" | "z-index";
   text: string; // the offending declaration, trimmed, e.g. "color: #fff"
 }
 
@@ -16,6 +17,7 @@ const ZERO = /^0(?:\.0+)?$/;
 const PERCENT = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)%$/;
 const SPACE_VAR = /^var\(\s*--sh-space-[\w-]+\s*\)$/;
 const RADIUS_VAR = /^var\(\s*--sh-radius[\w-]*\s*\)$/;
+const Z_INDEX_VAR = /^var\(\s*--sh-z-[\w-]+\s*\)$/;
 const UNIT = /\d(?:px|rem|em|%|pt|vh|vw|vmin|vmax|ch|ex|cm|mm|in|pc|q)\b/i;
 const FONT_LEN = /\d(?:px|rem|em|pt)\b|\d%/i;
 const STYLE_ATTR = /style\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
@@ -222,6 +224,8 @@ function classify(prop: string, value: string): Rule[] {
     rules.push("spacing");
   if (RADIUS_PROPS.has(prop) && !splitParts(value).every(okRadiusPart))
     rules.push("radius");
+  // Stacking order lives in the z-layer tokens; no raw numbers, no local stacking.
+  if (prop === "z-index" && !Z_INDEX_VAR.test(value)) rules.push("z-index");
   return rules;
 }
 
