@@ -7,6 +7,8 @@
   import { getServices } from "../services";
   import AccountSection from "./AccountSection.svelte";
   import { sheetUrl } from "./sheet-url";
+  import AppearanceSection from "./AppearanceSection.svelte";
+  import BoardSection from "./BoardSection.svelte";
   import PreferencesSection from "./PreferencesSection.svelte";
   import LabelsSection from "./LabelsSection.svelte";
   import StatusModeSection from "./StatusModeSection.svelte";
@@ -59,6 +61,9 @@
   <LabelsSection {snapshot} />
   <StatusModeSection {snapshot} />
   <PreferencesSection {snapshot} />
+  <!-- board HLD §9.2: Board and Appearance go right after Adding jobs. -->
+  <BoardSection {snapshot} />
+  <AppearanceSection />
   <AccountSection {snapshot} disabled={trackerWorking} {onDisconnected} />
 </main>
 <AboutFooter />
