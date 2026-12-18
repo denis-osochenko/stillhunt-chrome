@@ -147,6 +147,13 @@ describe("TrackerService access (add-page HLD §4)", () => {
       expect(snap.readOnly).toBe(true);
       expect(snap.pendingWrites).toBe(0);
       expect(await new WriteQueue({ now: () => 1 }).length()).toBe(0);
+      // Nobody waits for it: the board hears about it through sh:failed.
+      const failed = (await fakeBrowser.storage.local.get("sh:failed"))[
+        "sh:failed"
+      ] as { type: string; error: { code: string } }[];
+      expect(failed).toMatchObject([
+        { type: "insertRow", error: { code: "ReadOnly" } },
+      ]);
     });
 
     it("canEdit runs once per refusal, not on every later load", async () => {

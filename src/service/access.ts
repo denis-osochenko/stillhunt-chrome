@@ -11,8 +11,7 @@ import {
   removeKey,
   writeKey,
 } from "../platform/storage";
-import type { WriteOutcome } from "./outcomes";
-import type { WriteQueue } from "./queue";
+import type { QueueEntry, WriteQueue } from "./queue";
 import type { BackendHandle } from "./types";
 
 export type Access = "edit" | "read-only";
@@ -96,13 +95,13 @@ export async function demoteIfViewOnly(
   return true;
 }
 
-/** Fails every queued entry with ReadOnly once access flipped; the callback reports each outcome. */
+/** Fails every queued entry with ReadOnly once access flipped; `fail` reports each (board HLD §8.4: the board shows the ones nobody waits for). */
 export async function failQueued(
   queue: WriteQueue,
-  settle: (id: string, outcome: WriteOutcome) => void,
+  fail: (entry: QueueEntry) => Promise<void>,
 ): Promise<void> {
   for (const e of await queue.load()) {
     await queue.remove(e.id);
-    settle(e.id, { status: "failed", error: READ_ONLY_ERROR });
+    await fail(e);
   }
 }

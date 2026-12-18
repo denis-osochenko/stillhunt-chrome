@@ -400,7 +400,7 @@ export class TrackerService {
             this.deps.now(),
           ));
         if (flipped) {
-          await failQueued(this.queue, (id, o) => this.settle(id, o));
+          await failQueued(this.queue, (e) => this.fail(e, READ_ONLY_ERROR));
           counts.pendingWrites = 0;
         }
         snapshot = {
