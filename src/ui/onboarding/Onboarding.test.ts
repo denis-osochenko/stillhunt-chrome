@@ -785,7 +785,7 @@ describe("Onboarding", () => {
     expect(screen.queryByText("All set")).toBeNull();
   });
 
-  it("calls onCancel from Cancel on the first step and onFinished from Done", async () => {
+  it("calls onCancel from Cancel on the first step and onFinished from Open board", async () => {
     const onFinished = vi.fn();
     const onCancel = vi.fn();
     setup({ extra: { onFinished, onCancel } });
@@ -795,7 +795,7 @@ describe("Onboarding", () => {
     await click(/Create a new tracker/);
     await click(/Create tracker/);
     await screen.findByText("All set");
-    await click(/Done/);
+    await click(/Open board/);
     expect(onFinished).toHaveBeenCalledTimes(1);
   });
 

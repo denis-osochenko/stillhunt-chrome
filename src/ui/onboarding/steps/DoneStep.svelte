@@ -29,6 +29,6 @@
 {/if}
 {#if ctl.canFinish}
   <div class="actions">
-    <button class="primary" onclick={ctl.finish}>Done</button>
+    <button class="primary" onclick={ctl.finish}>Open board</button>
   </div>
 {/if}

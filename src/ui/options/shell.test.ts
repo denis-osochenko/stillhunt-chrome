@@ -15,7 +15,7 @@ import { SEED_CATEGORIES } from "../../tracker/categories";
 import { SEED_LABELS } from "../../tracker/labels";
 import { findStyleViolations } from "../../../tools/style-rules";
 import { fakeServices } from "../../../test/helpers/services";
-import Options from "./Options.svelte";
+import App from "../app/App.svelte";
 
 afterEach(cleanup);
 
@@ -43,22 +43,20 @@ function page(first: TrackerSnapshot | null, forceOnboarding = false) {
     rpc: vi.fn(async () => first) as never,
     snapshots: { read: async () => first, subscribe: () => () => {} },
   });
-  render(Options, { services, forceOnboarding } as never);
+  render(App, { services, forceOnboarding } as never);
 }
 
 describe("Options shell", () => {
   it("shows the settings title and an Open sheet link in the bar", async () => {
     page(snap());
-    const bar = await screen.findByRole("banner");
-    expect(
-      within(bar).getByRole("heading", {
-        level: 1,
-        name: `${PRODUCT_NAME} settings`,
-      }),
-    ).toBeTruthy();
     const link = (await screen.findByRole("link", {
       name: "Open sheet",
     })) as HTMLAnchorElement;
+    const bar = screen.getByRole("banner");
+    expect(
+      within(bar).getByRole("heading", { level: 1, name: PRODUCT_NAME }),
+    ).toBeTruthy();
+    expect(bar.textContent).toContain("Settings");
     expect(bar.contains(link)).toBe(true);
     expect(link.getAttribute("href")).toBe(
       "https://docs.google.com/spreadsheets/d/sheet1/edit",
@@ -100,7 +98,7 @@ describe("Options shell", () => {
       ) as never,
       snapshots: { read: async () => view, subscribe: () => () => {} },
     });
-    render(Options, { services, forceOnboarding: false } as never);
+    render(App, { services, forceOnboarding: false } as never);
     const out = (await screen.findByRole("button", {
       name: /^Sign out and disconnect$/,
     })) as HTMLButtonElement;

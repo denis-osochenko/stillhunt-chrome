@@ -1,13 +1,10 @@
+<!-- The Settings view body (board HLD §5.1); the page shell in src/ui/app/App.svelte owns loading and routing. -->
 <script lang="ts">
-  import { onMount } from "svelte";
   import { PRODUCT_NAME } from "../../config";
-  import type { SiteHealth } from "../../service/site-health";
   import type { TrackerSnapshot } from "../../service/snapshot";
-  import { describeError } from "../errors";
-  import { setServices, type Services } from "../services";
-  import BrandBar from "../kit/BrandBar.svelte";
+  import AppHeader from "../app/AppHeader.svelte";
   import Notice from "../kit/Notice.svelte";
-  import Onboarding from "../onboarding/Onboarding.svelte";
+  import { getServices } from "../services";
   import AccountSection from "./AccountSection.svelte";
   import { sheetUrl } from "./sheet-url";
   import PreferencesSection from "./PreferencesSection.svelte";
@@ -17,198 +14,56 @@
   import AboutFooter from "./AboutFooter.svelte";
 
   type Props = {
-    services: Services;
-    /** `?onboarding=1`: the installer opened the page to set up a tracker. */
-    forceOnboarding: boolean;
-    /** Called once onboarding is done, e.g. to drop `?onboarding=1` from the address. */
-    onOnboardingFinished?: () => void;
-    /** Clock for the banner's 7-day window. */
-    now?: () => number;
+    snapshot: TrackerSnapshot;
+    /** Formatted date of a recent "layout changed" health report, or null. */
+    layoutChangedOn: string | null;
+    onSwitch: () => void;
+    onDisconnected: (s: TrackerSnapshot) => void;
   };
-  let {
-    services,
-    forceOnboarding,
-    onOnboardingFinished,
-    now = Date.now,
-  }: Props = $props();
-  // The context holds the object given at start; the page never swaps services.
-  // svelte-ignore state_referenced_locally
-  setServices(services);
-  // svelte-ignore state_referenced_locally
-  const { rpc, snapshots, health: healthSource, about } = services;
+  let { snapshot, layoutChangedOn, onSwitch, onDisconnected }: Props = $props();
+  const { about } = getServices();
 
-  const WEEK_MS = 7 * 86_400_000;
-  let health = $state<SiteHealth | null>(null);
-  const layoutChangedOn = $derived.by(() => {
-    const t = now();
-    return health?.state === "layout-changed" &&
-      t - health.at >= 0 &&
-      t - health.at < WEEK_MS
-      ? new Date(health.at).toLocaleDateString(undefined, {
-          dateStyle: "medium",
-        })
-      : null;
-  });
-
-  let snapshot = $state<TrackerSnapshot | null>(null);
-  // Decided once: the done step of onboarding must stay up after the snapshot turns configured.
-  let onboarding = $state<boolean | null>(null);
-  let switching = $state(false);
   // Reconnect, Refresh, Discard or Sign in is running in the Tracker section.
   let trackerWorking = $state(false);
-  let loadError = $state("");
-
-  const unconfigured = (s: TrackerSnapshot | null) =>
-    s === null || s.backend === null || s.error?.code === "NotConfigured";
-
-  /** A pushed snapshot always wins; a read never replaces a newer one. */
-  function adopt(s: TrackerSnapshot, pushed: boolean) {
-    if (
-      !pushed &&
-      snapshot !== null &&
-      (s.loadedAt ?? 0) < (snapshot.loadedAt ?? 0)
-    )
-      return;
-    snapshot = s;
-  }
-
-  async function load() {
-    loadError = "";
-    const stored = await snapshots.read();
-    let first = stored;
-    if (first === null) {
-      try {
-        first = await rpc("tracker.load", undefined);
-      } catch (e) {
-        if ((e as { code?: string } | null)?.code !== "NotConfigured") {
-          loadError = describeError(e).message;
-          onboarding = forceOnboarding;
-          return;
-        }
-      }
-    }
-    if (first !== null) adopt(first, false);
-    onboarding = forceOnboarding || unconfigured(snapshot);
-    if (stored !== null) {
-      // Show what was stored, then ask the worker for a fresh copy.
-      try {
-        const fresh = await rpc("tracker.load", undefined);
-        adopt(fresh, false);
-        // The stored copy can be out of date: the tracker is no longer connected.
-        if (unconfigured(snapshot)) onboarding = true;
-      } catch {
-        /* the stored copy stays */
-      }
-    }
-  }
-
-  function retry() {
-    onboarding = null;
-    void load();
-  }
-
-  onMount(() => {
-    const stop = snapshots.subscribe((s) => adopt(s, true));
-    const stopHealth = healthSource.subscribe((h) => (health = h));
-    healthSource
-      .read()
-      .then((h) => (health ??= h))
-      .catch(() => {});
-    void load();
-    return () => {
-      stop();
-      stopHealth();
-    };
-  });
-
-  function disconnected(s: TrackerSnapshot) {
-    adopt(s, true);
-    onboarding = true;
-  }
-
-  function finished() {
-    switching = false;
-    onboarding = false;
-    onOnboardingFinished?.();
-  }
+  const sheet = $derived(sheetUrl(snapshot));
 </script>
 
-<!-- add-page HLD §8: the bar spans the window, the column below it is page-w wide. -->
-<BrandBar
-  size="page"
-  narrow={onboarding === true || switching}
-  title={onboarding || switching
-    ? `Set up ${PRODUCT_NAME}`
-    : `${PRODUCT_NAME} settings`}
->
+<AppHeader>
+  {#snippet subtitle()}Settings{/snippet}
   {#snippet actions()}
-    {#if !onboarding && !switching && snapshot && sheetUrl(snapshot)}
-      <a
-        class="open-sheet"
-        href={sheetUrl(snapshot)}
-        target="_blank"
-        rel="noreferrer"
-      >
+    {#if sheet}
+      <a class="open-sheet" href={sheet} target="_blank" rel="noreferrer">
         Open sheet
       </a>
     {/if}
+    <button class="back" onclick={() => (location.hash = "#board")}>
+      ← Board
+    </button>
   {/snippet}
-</BrandBar>
-
-{#if onboarding === null && !loadError}
-  <main class="column">
-    <p role="status">Loading…</p>
-  </main>
-{:else if onboarding || switching}
-  <Onboarding
-    onCancel={switching ? () => (switching = false) : undefined}
-    onFinished={finished}
-  />
-{:else if snapshot}
-  <main class="column">
-    {#if layoutChangedOn}
-      <div class="banner">
-        <Notice title="LinkedIn page layout changed">
-          <p>
-            LinkedIn changed its page layout on {layoutChangedOn}. Dimming may
-            not work until {PRODUCT_NAME} is updated.
-            <a href={about.issuesUrl} target="_blank" rel="noreferrer">
-              Report a problem
-            </a>
-          </p>
-        </Notice>
-      </div>
-    {/if}
-    <StorageSection
-      {snapshot}
-      onSwitch={() => (switching = true)}
-      bind:working={trackerWorking}
-    />
-    <LabelsSection {snapshot} />
-    <StatusModeSection {snapshot} />
-    <PreferencesSection {snapshot} />
-    <AccountSection
-      {snapshot}
-      disabled={trackerWorking}
-      onDisconnected={disconnected}
-    />
-  </main>
-  <AboutFooter />
-{:else}
-  <main class="column">
-    <p role="alert">{loadError || describeError(undefined).message}</p>
-    <div class="actions">
-      <button class="primary" onclick={retry}>Try again</button>
+</AppHeader>
+<main class="column">
+  {#if layoutChangedOn}
+    <div class="banner">
+      <Notice title="LinkedIn page layout changed">
+        <p>
+          LinkedIn changed its page layout on {layoutChangedOn}. Dimming may not
+          work until {PRODUCT_NAME} is updated.
+          <a href={about.issuesUrl} target="_blank" rel="noreferrer">
+            Report a problem
+          </a>
+        </p>
+      </Notice>
     </div>
-  </main>
-{/if}
+  {/if}
+  <StorageSection {snapshot} {onSwitch} bind:working={trackerWorking} />
+  <LabelsSection {snapshot} />
+  <StatusModeSection {snapshot} />
+  <PreferencesSection {snapshot} />
+  <AccountSection {snapshot} disabled={trackerWorking} {onDisconnected} />
+</main>
+<AboutFooter />
 
 <style>
-  /* The bar is full width, so the page container gives up its own width. */
-  :global(#app) {
-    max-width: none;
-    padding: 0;
-  }
   .column {
     max-width: var(--sh-page-w);
     margin: 0 auto;
@@ -235,6 +90,12 @@
   }
   .open-sheet:hover {
     border-color: var(--sh-bar-text);
+  }
+  /* The light button of the bar (mockup screen 9). */
+  .back {
+    background: var(--sh-bar-text);
+    border-color: var(--sh-bar-text);
+    color: var(--sh-bar);
   }
   /* The first section has nothing above it to separate from. */
   .column :global(.section:not(.section + .section)) {

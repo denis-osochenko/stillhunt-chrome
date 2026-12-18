@@ -13,7 +13,7 @@ import {
 import AccountSection from "./AccountSection.svelte";
 import AboutFooter from "./AboutFooter.svelte";
 import LabelsSection from "./LabelsSection.svelte";
-import Options from "./Options.svelte";
+import App from "../app/App.svelte";
 import StatusModeSection from "./StatusModeSection.svelte";
 import StorageSection from "./StorageSection.svelte";
 
@@ -76,7 +76,7 @@ describe("Options loading", () => {
       read: () => new Promise((r) => (release = r)),
       rpc: vi.fn(async () => older),
     });
-    render(Options, { services, forceOnboarding: false } as never);
+    render(App, { services, forceOnboarding: false } as never);
     push(snap({ source: { name: "Pushed", id: "2" }, loadedAt: 5 }));
     release(older);
     expect(await screen.findByText("Pushed")).toBeTruthy();
@@ -89,7 +89,7 @@ describe("Options loading", () => {
       .mockRejectedValueOnce(new Error("worker asleep"))
       .mockResolvedValue(snap());
     const { services } = optionsServices({ rpc });
-    render(Options, { services, forceOnboarding: false } as never);
+    render(App, { services, forceOnboarding: false } as never);
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toMatch(/Something went wrong/);
     await click(/Try again/);
@@ -107,7 +107,7 @@ describe("Options loading", () => {
     services.auth.getToken = vi.fn(async () => {
       throw new Error("signed out");
     });
-    render(Options, { services, forceOnboarding: false } as never);
+    render(App, { services, forceOnboarding: false } as never);
     push(snap({ loadedAt: 5 }));
     release(notConfigured);
     expect(
@@ -125,7 +125,7 @@ describe("Options loading", () => {
       if (!interactive) throw new Error("signed out");
       return "tok";
     });
-    render(Options, { services, forceOnboarding: false } as never);
+    render(App, { services, forceOnboarding: false } as never);
     await fireEvent.click(
       await screen.findByRole("button", { name: /^Sign out and disconnect$/ }),
     );
@@ -138,7 +138,7 @@ describe("Options loading", () => {
 
   it("shows the footer on the settings page", async () => {
     const { services } = optionsServices({ rpc: vi.fn(async () => snap()) });
-    render(Options, { services, forceOnboarding: false } as never);
+    render(App, { services, forceOnboarding: false } as never);
     expect(await screen.findByText(/1\.2\.3/)).toBeTruthy();
   });
 });
@@ -545,7 +545,7 @@ describe("layout banner", () => {
       snapshots: { read: async () => snap(), subscribe: () => () => {} },
       health: h,
     });
-    render(Options, {
+    render(App, {
       services,
       forceOnboarding: false,
       now: () => NOW,

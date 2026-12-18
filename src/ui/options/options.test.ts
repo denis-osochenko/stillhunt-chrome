@@ -6,7 +6,7 @@ import {
   screen,
   within,
 } from "@testing-library/svelte";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TrackerError } from "../../errors";
 import { PRODUCT_NAME } from "../../config";
 import type { TrackerSnapshot } from "../../service/snapshot";
@@ -17,10 +17,15 @@ import { SEED_LABELS } from "../../tracker/labels";
 import { must } from "../../../test/helpers/must";
 import { ABOUT, renderSection } from "../../../test/helpers/services";
 import LabelsSection from "./LabelsSection.svelte";
-import Options from "./Options.svelte";
+import App from "../app/App.svelte";
 import StatusModeSection from "./StatusModeSection.svelte";
 import AccountSection from "./AccountSection.svelte";
 import StorageSection from "./StorageSection.svelte";
+
+// The page view comes from the hash; each test starts on Settings.
+beforeEach(() => {
+  location.hash = "";
+});
 
 const row = (status: string[], n: number): TrackerRow => ({
   ref: { key: `c${n}|t`, rowNumber: n + 1 } as never,
@@ -868,7 +873,7 @@ describe("Options page", () => {
       [snap(), true],
     ] as const) {
       const { props } = optionsProps(first, { forceOnboarding: force });
-      render(Options, props as never);
+      render(App, props as never);
       expect(
         await screen.findByRole("button", { name: /Sign in with Google/ }),
       ).toBeTruthy();
@@ -878,7 +883,7 @@ describe("Options page", () => {
 
   it("shows the sections for a configured tracker, uses the product name, and the notes", async () => {
     const { props } = optionsProps(snap());
-    render(Options, props as never);
+    render(App, props as never);
     expect(
       await screen.findByRole("heading", { name: "Tracker" }),
     ).toBeTruthy();
@@ -889,7 +894,8 @@ describe("Options page", () => {
     expect(screen.getByRole("button", { name: /Refresh/ })).toBeTruthy();
     const bar = await screen.findByRole("banner");
     expect(bar.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
-    expect(bar.textContent).toContain(`${PRODUCT_NAME} settings`);
+    expect(bar.textContent).toContain(PRODUCT_NAME);
+    expect(bar.textContent).toContain("Settings");
     expect(
       screen
         .getAllByText("HR screening")
@@ -906,7 +912,7 @@ describe("Options page", () => {
     const { props, push } = optionsProps(
       snap({ source: { name: "A", id: "1" } }),
     );
-    render(Options, props as never);
+    render(App, props as never);
     await screen.findByText("A");
     push(snap({ source: { name: "B", id: "2" } }));
     expect(await screen.findByText("B")).toBeTruthy();
@@ -914,7 +920,7 @@ describe("Options page", () => {
 
   it("Switch re-enters onboarding at sign-in; Cancel returns to the sections", async () => {
     const { props } = optionsProps(snap());
-    render(Options, props as never);
+    render(App, props as never);
     await fireEvent.click(
       await screen.findByRole("button", { name: /Switch/ }),
     );
@@ -927,7 +933,7 @@ describe("Options page", () => {
     ).toBeTruthy();
   });
 
-  it("switching with pending writes returns to Storage after Done", async () => {
+  it("switching with pending writes opens the board after Open board", async () => {
     const { props, rpc } = optionsProps(snap({ pendingWrites: 4 }));
     props.services.pick.spreadsheet.mockResolvedValue({
       fileId: "f1",
@@ -951,7 +957,7 @@ describe("Options page", () => {
       }
       return done;
     });
-    render(Options, props as never);
+    render(App, props as never);
     await fireEvent.click(
       await screen.findByRole("button", { name: /Switch/ }),
     );
@@ -960,10 +966,8 @@ describe("Options page", () => {
     await screen.findByRole("button", { name: /Discard and continue/ });
     await click(/Discard and continue/);
     await screen.findByText("All set");
-    await click(/Done/);
-    expect(
-      await screen.findByRole("heading", { name: "Tracker" }),
-    ).toBeTruthy();
+    await click(/Open board/);
+    expect(await screen.findByText("Board", { selector: "main" })).toBeTruthy();
   });
 
   it("finishing onboarding calls onOnboardingFinished once", async () => {
@@ -976,7 +980,7 @@ describe("Options page", () => {
           : done,
     );
     const onOnboardingFinished = vi.fn();
-    render(Options, { ...props, onOnboardingFinished } as never);
+    render(App, { ...props, onOnboardingFinished } as never);
     await screen.findByRole("button", { name: /Sign in/ });
     await click(/Sign in/);
     await fireEvent.click(
@@ -985,7 +989,9 @@ describe("Options page", () => {
     await fireEvent.click(
       await screen.findByRole("button", { name: /Create tracker/ }),
     );
-    await fireEvent.click(await screen.findByRole("button", { name: /Done/ }));
+    await fireEvent.click(
+      await screen.findByRole("button", { name: /Open board/ }),
+    );
     expect(onOnboardingFinished).toHaveBeenCalledTimes(1);
   });
 });
