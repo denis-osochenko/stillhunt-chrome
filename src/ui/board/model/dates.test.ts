@@ -32,6 +32,18 @@ describe("rangeOf", () => {
       to: "2026-12-18",
     });
   });
+  it("last7 on a leap day", () => {
+    expect(rangeOf("last7", "2028-02-29")).toEqual({
+      from: "2028-02-23",
+      to: "2028-02-29",
+    });
+  });
+  it("last7 crossing the year", () => {
+    expect(rangeOf("last7", "2027-01-01")).toEqual({
+      from: "2026-12-26",
+      to: "2027-01-01",
+    });
+  });
   it("thisMonth runs from the 1st to today", () => {
     expect(rangeOf("thisMonth", "2026-12-18")).toEqual({
       from: "2026-12-01",
@@ -44,6 +56,12 @@ describe("rangeOf", () => {
       to: "2026-01-05",
     });
   });
+  it("thisMonth ending on a leap day", () => {
+    expect(rangeOf("thisMonth", "2028-02-29")).toEqual({
+      from: "2028-02-01",
+      to: "2028-02-29",
+    });
+  });
   it("lastMonth is the whole previous month", () => {
     expect(rangeOf("lastMonth", "2026-12-18")).toEqual({
       from: "2026-11-01",
@@ -54,6 +72,12 @@ describe("rangeOf", () => {
     expect(rangeOf("lastMonth", "2026-01-15")).toEqual({
       from: "2025-12-01",
       to: "2025-12-31",
+    });
+  });
+  it("lastMonth one year earlier", () => {
+    expect(rangeOf("lastMonth", "2027-01-15")).toEqual({
+      from: "2026-12-01",
+      to: "2026-12-31",
     });
   });
   it("lastMonth ends on the real month length, leap years included", () => {
@@ -71,6 +95,11 @@ describe("rangeOf", () => {
       { from: "2026-11-19", to: "2026-12-18" },
     );
   });
+  it("custom swaps and labels a reversed range", () => {
+    const swapped = rangeOf("custom", "2026-12-18", "2026-12-18", "2026-12-01");
+    expect(swapped).toEqual({ from: "2026-12-01", to: "2026-12-18" });
+    expect(swapped && rangeLabel(swapped)).toBe("1–18 Dec");
+  });
   it("custom without both bounds is null", () => {
     expect(rangeOf("custom", "2026-12-18")).toBeNull();
     expect(rangeOf("custom", "2026-12-18", "2026-11-19")).toBeNull();
@@ -86,6 +115,11 @@ describe("rangeLabel", () => {
   });
   it("across months", () => {
     expect(rangeLabel({ from: "2025-12-28", to: "2026-01-03" })).toBe(
+      "28 Dec – 3 Jan",
+    );
+  });
+  it("across a year", () => {
+    expect(rangeLabel({ from: "2026-12-28", to: "2027-01-03" })).toBe(
       "28 Dec – 3 Jan",
     );
   });
