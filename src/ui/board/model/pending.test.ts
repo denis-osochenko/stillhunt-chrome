@@ -285,4 +285,69 @@ describe("applyPending", () => {
       expect(at(out.rows, 0).updatedOn).toBe(TODAY);
     });
   });
+
+  describe("idempotence: the overlay applied to its own output equals once", () => {
+    const K = rowKey("New", "Role");
+    const undo: PendingWrite = {
+      id: "2",
+      type: "undoStatus",
+      key: A,
+      previous: ["Wish"],
+      updatedOn: "2026-11-30",
+      attempts: 0,
+    };
+    const cells: PendingWrite = {
+      id: "3",
+      type: "updateCells",
+      key: A,
+      changes: { Notes: "hi", Salary: "100k", Referrer: "Bob" },
+      attempts: 2,
+    };
+    const company: PendingWrite = {
+      id: "5",
+      type: "updateCells",
+      key: A,
+      changes: { Company: "Acme Inc" },
+      attempts: 0,
+    };
+    const ins: PendingWrite = {
+      id: "4",
+      type: "insertRow",
+      key: K,
+      fields: { company: "New", title: "Role", status: "Wish", addedOn: TODAY },
+      attempts: 0,
+    };
+    const insExisting: PendingWrite = {
+      id: "6",
+      type: "insertRow",
+      key: A,
+      fields: { company: "Acme", title: "Dev" },
+      attempts: 1,
+    };
+    const lists: Array<[string, PendingWrite[]]> = [
+      ["setStatus", [set("Offer")]],
+      ["undoStatus", [undo]],
+      ["updateCells", [cells]],
+      ["insertRow, new key", [ins]],
+      ["insertRow, existing key", [insExisting]],
+    ];
+    for (const mode of ["single", "history"] as const)
+      for (const [name, list] of lists)
+        it(`${name} (${mode}): twice equals once, rows and marks`, () => {
+          const once = applyPending(rows(), list, mode, TODAY);
+          const twice = applyPending(once.rows, list, mode, TODAY);
+          expect(twice.rows).toEqual(once.rows);
+          expect(twice.marks).toEqual(once.marks);
+        });
+
+    // A Company edit recomputes the key, so the second pass no longer finds the
+    // entry ("unknown keys are ignored"): the rows still equal once, the marks
+    // cannot survive the re-application.
+    for (const mode of ["single", "history"] as const)
+      it(`a Company edit (${mode}): rows still equal on the second pass`, () => {
+        const once = applyPending(rows(), [company], mode, TODAY);
+        const twice = applyPending(once.rows, [company], mode, TODAY);
+        expect(twice.rows).toEqual(once.rows);
+      });
+  });
 });

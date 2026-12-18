@@ -54,7 +54,7 @@ function setField(row: TrackerRow, header: string, value: string): void {
 /**
  * Overlays waiting writes onto the rows (board HLD §4, §6). Pure and idempotent: applying the same list
  * twice gives the rows of applying it once. Entries run in order, each addressed by the key the row has at
- * that point; unknown keys are ignored. Rows touched by a setStatus or an insertRow go to the top, the latest entry first (also when an insert is skipped as already present), so the order is a fixpoint too. In History mode a run of setStatus entries on one key (other keys' entries may sit between) is skipped when the chain already ends with its labels (the snapshot already holds the write). `marks` is keyed by the resulting row key.
+ * that point; unknown keys are ignored. Rows touched by a setStatus or an insertRow go to the top, the latest entry first (also when an insert is skipped as already present, which keeps the entry's mark), so the order is a fixpoint too. In History mode a run of setStatus entries on one key (other keys' entries may sit between) is skipped when the chain already ends with its labels (the snapshot already holds the write). `marks` is keyed by the resulting row key.
  */
 export function applyPending(
   rows: TrackerRow[],
@@ -79,7 +79,10 @@ export function applyPending(
       const at = find(p.key);
       if (at >= 0) {
         const have = work[at];
-        if (have) have.top = n;
+        if (have) {
+          have.top = n;
+          have.mark = pickMark(have.mark, mark);
+        }
         continue;
       }
       const f = p.fields;
