@@ -125,7 +125,7 @@ describe("Options shell", () => {
 });
 
 describe("Statuses rows", () => {
-  it("shows tone pills with counts and 'N jobs' per category, and no counts without jobs", async () => {
+  it("shows tone pills without counts", async () => {
     const row = (n: number) =>
       ({
         ref: { key: `k${n}` },
@@ -136,16 +136,14 @@ describe("Statuses rows", () => {
       }) as never;
     page(snap({ rows: [row(1), row(2)] }));
     const applied = await screen.findByText("Applied", { selector: "h3" });
-    expect(applied.closest(".group")?.textContent).toContain("2 jobs");
+    const section = applied.closest("section");
+    expect(section?.textContent).not.toMatch(/\d jobs/);
+    expect(section?.querySelector(".count")).toBeNull();
     expect(
       screen
         .getAllByText("Applied")
         .some((e) => e.classList.contains("sh-pill")),
     ).toBe(true);
-    cleanup();
-    page(snap());
-    await screen.findByText("Applied", { selector: "h3" });
-    expect(document.body.textContent).not.toMatch(/\d jobs/);
   });
 });
 
