@@ -13,29 +13,44 @@ export function passesStatus(
 }
 
 export interface StatusGroup {
+  /** none = the built-in No status group, other = the built-in Other group; a category may share their names. */
+  kind: "none" | "category" | "other";
   group: string;
   labels: string[];
 }
 
 /**
- * The popover's options: No status (value "") first when some row has none, then the
- * Statuses labels per category in board column order, then the labels the sheet uses
- * but the Statuses list lacks under "Other". Empty groups are left out.
+ * The popover's options: No status first when some row has none (or it is selected), then the
+ * Statuses labels per category in board column order, then under "Other" the labels the sheet
+ * uses but Statuses lacks and any selected label found nowhere else, so every selection can be
+ * unticked. Empty groups are left out.
  */
 export function statusOptions(
   schema: TrackerSchema,
   unknown: readonly string[],
   hasNoStatus: boolean,
+  selected: readonly string[] = [],
 ): StatusGroup[] {
   const groups: StatusGroup[] = [];
-  if (hasNoStatus) groups.push({ group: "No status", labels: [""] });
+  if (hasNoStatus || selected.includes(""))
+    groups.push({ kind: "none", group: "No status", labels: [""] });
+  const seen = new Set<string>();
   for (const def of boardOrder(schema)) {
     const labels = schema.labels
       .filter((l) => fold(l.category) === fold(def.name))
       .map((l) => l.label);
-    if (labels.length > 0) groups.push({ group: def.name, labels });
+    labels.forEach((l) => seen.add(fold(l)));
+    if (labels.length > 0)
+      groups.push({ kind: "category", group: def.name, labels });
   }
-  if (unknown.length > 0) groups.push({ group: "Other", labels: [...unknown] });
+  const other: string[] = [];
+  for (const l of [...unknown, ...selected]) {
+    if (l === "" || seen.has(fold(l))) continue;
+    seen.add(fold(l));
+    other.push(l);
+  }
+  if (other.length > 0)
+    groups.push({ kind: "other", group: "Other", labels: other });
   return groups;
 }
 

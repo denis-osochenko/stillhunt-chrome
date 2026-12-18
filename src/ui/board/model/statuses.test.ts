@@ -51,16 +51,64 @@ describe("statusOptions", () => {
   });
   it("puts No status first when a row has none", () => {
     const groups = statusOptions(schema, [], true);
-    expect(groups[0]).toEqual({ group: "No status", labels: [""] });
+    expect(groups[0]).toEqual({
+      kind: "none",
+      group: "No status",
+      labels: [""],
+    });
   });
   it("puts unknown labels last under Other", () => {
     const groups = statusOptions(schema, ["Ghosted"], false);
-    expect(groups.at(-1)).toEqual({ group: "Other", labels: ["Ghosted"] });
+    expect(groups.at(-1)).toEqual({
+      kind: "other",
+      group: "Other",
+      labels: ["Ghosted"],
+    });
   });
   it("leaves out a category without labels", () => {
     const s = { ...schema, labels: [{ label: "Only", category: "Applied" }] };
     const groups = statusOptions(s, [], false);
-    expect(groups).toEqual([{ group: "Applied", labels: ["Only"] }]);
+    expect(groups).toEqual([
+      { kind: "category", group: "Applied", labels: ["Only"] },
+    ]);
+  });
+});
+
+describe("statusOptions with a selection", () => {
+  it("lists a selected label found nowhere under Other", () => {
+    const groups = statusOptions(schema, [], false, ["Ghost", "applied"]);
+    expect(groups.at(-1)).toEqual({
+      kind: "other",
+      group: "Other",
+      labels: ["Ghost"],
+    });
+  });
+  it("does not repeat an unknown label that is also selected", () => {
+    const groups = statusOptions(schema, ["Ghost"], false, ["ghost"]);
+    expect(groups.at(-1)?.labels).toEqual(["Ghost"]);
+  });
+  it("keeps No status listed while it is selected", () => {
+    expect(statusOptions(schema, [], false, [""])[0]).toEqual({
+      kind: "none",
+      group: "No status",
+      labels: [""],
+    });
+  });
+  it("tells a category named Other from the built-in group", () => {
+    const s = {
+      ...schema,
+      categories: [
+        ...schema.categories,
+        { name: "Other", color: null, meaning: "" },
+      ],
+      labels: [...schema.labels, { label: "Odd", category: "Other" }],
+      settings: { ...schema.settings, boardColumns: "Saved, Other" },
+    };
+    const kinds = statusOptions(s, ["Ghost"], false).map(
+      (g) => `${g.kind}:${g.group}`,
+    );
+    expect(kinds).toContain("category:Other");
+    expect(kinds).toContain("other:Other");
   });
 });
 

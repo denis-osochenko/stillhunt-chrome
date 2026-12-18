@@ -22,11 +22,14 @@
       schema,
       ctl.snapshot?.unknownLabels ?? [],
       hasNone,
+      selected,
     ).map((g) => ({
       ...g,
       tone: toneFromColour(
-        boardOrder(schema).find((d) => fold(d.name) === fold(g.group))?.color ??
-          null,
+        g.kind === "category"
+          ? (boardOrder(schema).find((d) => fold(d.name) === fold(g.group))
+              ?.color ?? null)
+          : null,
       ),
     }));
   });
@@ -92,12 +95,12 @@
     style:top="{at.top}px"
     style:left="{at.left}px"
   >
-    {#each groups as g (g.group)}
+    {#each groups as g (`${g.kind}:${g.group}`)}
       <div class="group">{g.group}</div>
       {#each g.labels as l (l)}
         <label class="opt">
           <input type="checkbox" checked={has(l)} onchange={() => flip(l)} />
-          {#if g.group !== "No status" && g.group !== "Other"}
+          {#if g.kind === "category"}
             <span class="sh-dot" aria-hidden="true" style={toneStyle(g.tone)}
             ></span>
           {/if}
