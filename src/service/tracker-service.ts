@@ -1,4 +1,4 @@
-import { TrackerError, toErrorInfo } from "../errors";
+import { TrackerError, toErrorInfo, type TrackerErrorInfo } from "../errors";
 import type { TrackerPreview, WriteOp } from "../backends/types";
 import { trackerTitle } from "../tracker/title";
 import {
@@ -29,7 +29,8 @@ import {
 
 export type { CreateParams, CreateResult, OpenParams, WriteOutcome };
 import { runDrain } from "./drain";
-import { WriteQueue } from "./queue";
+import { WriteQueue, type QueueEntry } from "./queue";
+import { failedStore, toFailedWrite, toPendingWrite } from "./published";
 import type { BackendHandle, TrackerServiceDeps } from "./types";
 import {
   emptySnapshot,
@@ -57,6 +58,8 @@ export class TrackerService {
    * worker is short-lived, so those few records are simply dropped with it.
    */
   private readonly outcomes = new Map<string, WriteOutcome>();
+  /** Entry ids whose `write()` call still waits for an answer (board HLD §8.4). */
+  private readonly waiters = new Set<string>();
 
   constructor(deps: TrackerServiceDeps) {
     this.deps = deps;
@@ -131,6 +134,7 @@ export class TrackerService {
     this.inflight = undefined; // later loads must see this change
     return this.serial(async () => {
       await this.queue.clear();
+      await failedStore.clear();
       await writeBackendConfig(null);
       await clearAccess();
       this.deps.backends.invalidate();
@@ -148,6 +152,7 @@ export class TrackerService {
     this.inflight = undefined; // later loads must see this change
     return this.serial(async () => {
       await this.queue.clear();
+      await failedStore.clear();
       await this.loadNow(await this.handle()); // pendingWrites -> 0
     });
   }
@@ -181,6 +186,7 @@ export class TrackerService {
       await writeAccess(configKey(config) ?? "", "edit", this.deps.now());
       await writeBackendConfig(config);
       await this.queue.clearDropped(); // a count about the previous tracker
+      await failedStore.clear();
       let folderMoveFailed = false;
       if (params.folderId !== undefined) {
         try {
@@ -224,6 +230,7 @@ export class TrackerService {
       await writeAccess(target, access, this.deps.now()); // before the config: a crash between the two leaves the old tracker reading as `edit`, which the Forbidden check corrects
       await writeBackendConfig(config);
       await this.queue.clearDropped(); // a count about the previous tracker
+      await failedStore.clear();
       if (editable) await this.formatQuietly(handle);
       return this.loadNow(handle);
     });
@@ -271,6 +278,7 @@ export class TrackerService {
     // Stamped with the tracker it was made for, so a switch cannot redirect it.
     const target = configKey(await readBackendConfig());
     const entry = await this.queue.push(op, target); // persisted before any attempt
+    this.waiters.add(entry.id);
     try {
       return await this.serial(async () => {
         // A disconnect may have run between the check above and the push.
@@ -279,7 +287,10 @@ export class TrackerService {
           return { status: "failed", error: NOT_CONFIGURED } as WriteOutcome;
         }
         // An earlier drain may already have run (or held back) this entry.
-        if (!this.outcomes.has(entry.id)) await runDrain(this);
+        if (!this.outcomes.has(entry.id)) {
+          await this.publishNow(); // board HLD §8.4: shown before the first attempt
+          await runDrain(this);
+        }
         const outcome = this.outcomes.get(entry.id);
         if (outcome) return outcome;
         const stillThere = (await this.queue.load()).some(
@@ -288,11 +299,71 @@ export class TrackerService {
         return {
           status: stillThere ? "queued" : "failed",
           error: stillThere ? STILL_QUEUED : DISCARDED,
+          ...(stillThere ? { id: entry.id } : {}),
         } as WriteOutcome;
       });
     } finally {
       this.outcomes.delete(entry.id);
+      this.waiters.delete(entry.id);
     }
+  }
+
+  /** board HLD §8.4: removes a waiting entry; `notFound` once it ran or was dropped. */
+  cancelPending(params: { id: string }): Promise<"cancelled" | "notFound"> {
+    return this.serial(async () => {
+      const there = (await this.queue.load()).some((e) => e.id === params.id);
+      if (!there) return "notFound";
+      await this.queue.remove(params.id);
+      await this.publishNow();
+      return "cancelled";
+    });
+  }
+
+  /** board HLD §8.4: the board has shown these failures. */
+  ackFailed(params: { ids: string[] }): Promise<void> {
+    return this.serial(async () => {
+      await failedStore.ack(params.ids);
+      await this.publishNow();
+    });
+  }
+
+  /** Settles `failed`; an entry nobody waits for (answered `queued`, or left by an earlier worker) is recorded in `sh:failed`. */
+  async fail(entry: QueueEntry, error: TrackerErrorInfo): Promise<void> {
+    this.settle(entry.id, { status: "failed", error });
+    if (this.waiters.has(entry.id)) return;
+    const w = toFailedWrite(
+      entry,
+      error,
+      await readSnapshot(),
+      this.deps.now(),
+    );
+    if (w) await failedStore.append(w);
+  }
+
+  /** board HLD §8.4: re-stores the snapshot with the current `pending` and `failed`. Runs on the chain. */
+  async publishNow(): Promise<void> {
+    const snap = await readSnapshot();
+    if (snap === null) return;
+    await writeSnapshot(await this.withQueue(snap));
+  }
+
+  private async withQueue(snap: TrackerSnapshot): Promise<TrackerSnapshot> {
+    const entries = await this.queue.load();
+    const current = configKey(await readBackendConfig());
+    const pending = entries
+      .filter(
+        (e) =>
+          e.target === undefined ||
+          current === undefined ||
+          e.target === current,
+      )
+      .flatMap((e) => toPendingWrite(e, snap) ?? []);
+    return {
+      ...snap,
+      pendingWrites: entries.length,
+      pending,
+      failed: await failedStore.read(),
+    };
   }
 
   private serial<T>(fn: () => Promise<T>): Promise<T> {
@@ -315,7 +386,7 @@ export class TrackerService {
       snapshot = emptySnapshot(NOT_CONFIGURED, counts);
     } else {
       try {
-        const { schema, rows, unknownLabels, cosmeticRefused } =
+        const { schema, rows, unknownLabels, cosmeticRefused, mainTabId } =
           await handle.backend.load();
         // add-page HLD §4.2: a refused cosmetic write may mean view-only.
         const flipped =
@@ -342,6 +413,7 @@ export class TrackerService {
           loadedAt: this.deps.now(),
           stale: false,
           ...counts,
+          ...(mainTabId !== undefined ? { mainTabId } : {}),
         };
       } catch (err) {
         snapshot = staleSnapshot(
@@ -353,6 +425,7 @@ export class TrackerService {
         );
       }
     }
+    snapshot = await this.withQueue(snapshot);
     await writeSnapshot(snapshot);
     return snapshot;
   }

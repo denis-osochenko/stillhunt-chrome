@@ -14,7 +14,7 @@ import {
   SWITCHED,
   type WriteOutcome,
 } from "./outcomes";
-import type { WriteQueue } from "./queue";
+import type { QueueEntry, WriteQueue } from "./queue";
 import type { TrackerSnapshot } from "./snapshot";
 import type { BackendHandle, TrackerServiceDeps } from "./types";
 
@@ -27,6 +27,10 @@ export interface DrainContext {
   settle(id: string, outcome: WriteOutcome): void;
   formatQuietly(handle: BackendHandle): Promise<void>;
   loadNow(handle: BackendHandle | null): Promise<TrackerSnapshot>;
+  /** board HLD §8.4: settles `failed`; records it in `sh:failed` when no caller waits for the entry. */
+  fail(entry: QueueEntry, error: TrackerErrorInfo): Promise<void>;
+  /** board HLD §8.4: stores the snapshot with the current `pending` and `failed`. */
+  publishNow(): Promise<void>;
 }
 
 /**
@@ -40,7 +44,11 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
   let handle = await ctx.handle();
   if (handle === null) {
     for (const e of entries)
-      ctx.settle(e.id, { status: "queued", error: NOT_CONFIGURED });
+      ctx.settle(e.id, {
+        status: "queued",
+        error: NOT_CONFIGURED,
+        id: e.id,
+      });
     await ctx.loadNow(null);
     return;
   }
@@ -55,16 +63,18 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       e.target !== current
     ) {
       await ctx.queue.remove(e.id);
-      ctx.settle(e.id, { status: "failed", error: SWITCHED });
+      await ctx.fail(e, SWITCHED);
+      await ctx.publishNow();
       continue;
     }
     if (readOnly) {
       await ctx.queue.remove(e.id);
-      ctx.settle(e.id, { status: "failed", error: READ_ONLY_ERROR });
+      await ctx.fail(e, READ_ONLY_ERROR);
+      await ctx.publishNow();
       continue;
     }
     if (blocked) {
-      ctx.settle(e.id, { status: "queued", error: blocked });
+      ctx.settle(e.id, { status: "queued", error: blocked, id: e.id });
       continue;
     }
     try {
@@ -73,6 +83,7 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       // HLD §6.1: new labels need colour rules; a failure here is not the write's.
       if (e.op.type === "addLabels") await ctx.formatQuietly(handle);
       ctx.settle(e.id, { status: "done", result: result ?? null });
+      await ctx.publishNow();
     } catch (err) {
       let error = toErrorInfo(err);
       // add-page HLD §4.2: a refused write may mean the file became view-only.
@@ -97,12 +108,14 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       if (retryable && !exhausted) {
         if (!isUnsent(err)) await ctx.queue.bump(e.id);
         blocked = error;
-        ctx.settle(e.id, { status: "queued", error });
+        ctx.settle(e.id, { status: "queued", error, id: e.id });
+        await ctx.publishNow();
       } else {
         // Counted when a retryable failure ends at the cap; the snapshot reports it.
         if (retryable) await ctx.queue.drop(e.id);
         else await ctx.queue.remove(e.id);
-        ctx.settle(e.id, { status: "failed", error });
+        await ctx.fail(e, error);
+        await ctx.publishNow();
       }
     }
   }

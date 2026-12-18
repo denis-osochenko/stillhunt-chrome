@@ -5,7 +5,7 @@ import type { StatusMode } from "../tracker/types";
 export type WriteOutcome =
   | { status: "done"; result: unknown }
   | { status: "failed"; error: TrackerErrorInfo }
-  | { status: "queued"; error: TrackerErrorInfo };
+  | { status: "queued"; error: TrackerErrorInfo; id: string };
 
 export type CreateParams = {
   type: "google-sheets";

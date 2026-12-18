@@ -83,6 +83,37 @@ describe("toPageSnapshot", () => {
     expect(JSON.stringify(out)).not.toMatch(/secret|100k|example\.com|Bob/);
   });
 
+  it("toPageSnapshot drops pending, failed, formulas and mainTabId", () => {
+    const out = toPageSnapshot(
+      snapshot({
+        pending: [
+          {
+            id: "p",
+            type: "setStatus",
+            key: "k",
+            label: "Applied",
+            attempts: 0,
+          },
+        ],
+        failed: [
+          {
+            id: "f",
+            type: "setStatus",
+            key: "k",
+            company: "Acme",
+            error: { code: "Conflict", message: "m" },
+            at: 1,
+          },
+        ],
+        mainTabId: 5,
+        rows: [{ ...row, formulas: ["Salary"] }],
+      }),
+    );
+    const text = JSON.stringify(out);
+    for (const word of ["pending", "failed", "formulas", "mainTabId"])
+      expect(text).not.toContain(word);
+  });
+
   it("omits addedOn when absent and copies the status array", () => {
     const src = snapshot({ rows: [{ ...row, addedOn: undefined }] });
     const out = toPageSnapshot(src);

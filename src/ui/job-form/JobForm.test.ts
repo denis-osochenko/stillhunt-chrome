@@ -41,6 +41,7 @@ describe("JobForm onDone", () => {
     const outcome: WriteOutcome = {
       status: "queued",
       error: { code: "Offline", message: "x" },
+      id: "6f1c2a52-0d4e-4b7a-9a43-2d5f6a1b8c90",
     };
     const onDone = await submitWith(outcome);
     expect(onDone).toHaveBeenCalledWith(outcome, null);
