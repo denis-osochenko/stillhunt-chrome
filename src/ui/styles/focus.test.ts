@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const base = readFileSync("src/ui/styles/base.css", "utf8");
-const form = readFileSync("src/ui/popup/PopupForm.svelte", "utf8");
+const form = readFileSync("src/ui/job-form/JobForm.svelte", "utf8");
 const header = readFileSync("src/ui/popup/PopupHeader.svelte", "utf8");
 
 /** The declarations of the first rule whose selector list starts with `selector`. */

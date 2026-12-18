@@ -470,7 +470,7 @@ describe("Popup form layout", () => {
   });
 
   it("the Company input is the headline size", () => {
-    const form = readFileSync("src/ui/popup/PopupForm.svelte", "utf8");
+    const form = readFileSync("src/ui/job-form/JobForm.svelte", "utf8");
     const rule = /input\.company\s*{([^}]*)}/.exec(form)?.[1] ?? "";
     expect(rule).toMatch(/font-size:\s*var\(--sh-text-headline\)/);
     expect(rule).toMatch(/font-weight:\s*var\(--sh-weight-bold\)/);
@@ -492,7 +492,7 @@ describe("Popup form layout", () => {
     expect(select.options[0]?.textContent?.trim()).toBe("No status");
     expect(select.options[0]?.value).toBe("");
     // Grouping and tint are StatusSelect props; the form must pass them.
-    const form = readFileSync("src/ui/popup/PopupForm.svelte", "utf8");
+    const form = readFileSync("src/ui/job-form/JobForm.svelte", "utf8");
     expect(form).toMatch(/group:\s*ctl\.statusGroup\(l\)/);
     expect(form).toMatch(/<StatusSelect[^>]*\btinted\b/);
   });
@@ -736,7 +736,7 @@ describe("Popup styles", () => {
   it.each([
     "Popup.svelte",
     "PopupHeader.svelte",
-    "PopupForm.svelte",
+    "../job-form/JobForm.svelte",
     "AddedView.svelte",
     "popup.css",
   ])("%s follows the design-system style rules", (file) => {
@@ -747,7 +747,7 @@ describe("Popup styles", () => {
 
 describe("popup control height", () => {
   const popupCss = readFileSync("src/ui/popup/popup.css", "utf8");
-  const form = readFileSync("src/ui/popup/PopupForm.svelte", "utf8");
+  const form = readFileSync("src/ui/job-form/JobForm.svelte", "utf8");
 
   it("sets one control height for the whole popup", () => {
     const app = /#app\s*{([^}]*)}/.exec(popupCss)?.[1] ?? "";
@@ -777,7 +777,7 @@ describe("popup footer", () => {
     expect(css).not.toMatch(/margin-left:\s*calc\(.*-1\)/);
   });
 
-  it.each(["PopupForm.svelte", "AddedView.svelte"])(
+  it.each(["../job-form/JobForm.svelte", "AddedView.svelte"])(
     "%s: the secondary action is an outlined button, not a quiet text button",
     (file) => {
       const src = readFileSync(`src/ui/popup/${file}`, "utf8");

@@ -3,7 +3,7 @@
   import { onMount } from "svelte";
   import { createPopup, DUPLICATE_HINT } from "./controller.svelte";
   import AddedView from "./AddedView.svelte";
-  import PopupForm from "./PopupForm.svelte";
+  import JobForm from "../job-form/JobForm.svelte";
   import PopupHeader from "./PopupHeader.svelte";
   import type { PopupServices } from "./services";
 
@@ -40,7 +40,7 @@
   />
 
   {#if ctl.view === "form"}
-    <PopupForm {ctl} />
+    <JobForm ctl={ctl.jobForm} onOpenSheet={() => void ctl.openSheet()} />
   {:else if ctl.view === "added"}
     <AddedView {ctl} />
   {:else}
