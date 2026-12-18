@@ -1714,6 +1714,16 @@ describe("typed user cells (board HLD §8.3)", () => {
     ]);
   });
 
+  it("reads a boolean cell as TRUE and marks it typed", async () => {
+    const t = dueTables();
+    t.main = t.main.map((r, i) => (i === 2 ? [...r.slice(0, DUE), true] : r)); // Acme's Due holds a boolean
+    const { backend } = setup(t);
+    const { rows } = await backend.load();
+    const acme = rows.find((r) => r.company === "Acme");
+    expect(acme?.extra.Due).toBe("TRUE");
+    expect(acme?.typed).toEqual(["Due"]);
+  });
+
   it("a failed formatted read still loads and marks the cell with the raw text", async () => {
     const { api, backend } = setup(dueTables());
     api.setShown(1, DUE, "12/31/2026");

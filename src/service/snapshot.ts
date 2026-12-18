@@ -22,7 +22,7 @@ interface PendingBase {
   written?: true;
 }
 
-/** A queue entry as the pages see it (board HLD §8.4): published in the snapshot, never the queue itself. */
+/** A queued write or one written since the last successful load, as the pages see it (board HLD §8.4): published in the snapshot, never the queue itself. */
 export type PendingWrite =
   | (PendingBase & {
       type: "setStatus";
@@ -70,7 +70,7 @@ export interface TrackerSnapshot {
   waitingWrites?: number;
   /** Queued writes dropped at the retry cap (20 attempts or 7 days) since the queue was last cleared. Absent in copies stored before this field existed. */
   droppedWrites?: number;
-  /** Queue entries for the current tracker, in order (board HLD §8.4). Absent in copies stored before this field existed. */
+  /** The writes the pages see, in order: those written since the last successful load (`written: true`), then the queue entries for the current tracker (board HLD §8.4). Absent in copies stored before this field existed. */
   pending?: PendingWrite[];
   /** Writes that failed after being queued, newest first, at most 10 (board HLD §8.4). */
   failed?: FailedWrite[];

@@ -162,6 +162,16 @@ describe("updateCells", () => {
     expect(ok.doc.tables.main[1]?.[5]).toBe("z");
   });
 
+  it("refuses a formula cell that is also typed", () => {
+    const doc = {
+      ...makeDoc("single", ["1:6"]),
+      typed: new Map([["1:6", "12/31/2026"]]),
+    };
+    const e = err(() => updateCells(doc, ACME, { Foo: "z" }, {}));
+    expect(e.code).toBe("FormulaCell");
+    expect(e.message).toBe("This cell holds a formula in the sheet.");
+  });
+
   it("compares expected on a typed cell with the display text", () => {
     const doc = { ...makeDoc(), typed: new Map([["1:6", " 12/31/2026 "]]) };
     (doc.tables.main[1] as Cell[])[6] = 46372;

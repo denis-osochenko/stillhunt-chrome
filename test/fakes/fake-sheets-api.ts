@@ -677,6 +677,10 @@ function getSpreadsheet(
   };
 }
 
+/** The text a FORMATTED_VALUE read falls back to with no display text: booleans upper case, as the real API shows them. */
+const formattedText = (c: Cell | undefined): string =>
+  typeof c === "boolean" ? (c ? "TRUE" : "FALSE") : String(c ?? "");
+
 /** `values.get` of one tab (no A1 part), UNFORMATTED_VALUE or FORMULA render. */
 function valuesGet(
   ss: FakeSpreadsheet,
@@ -699,7 +703,7 @@ function valuesGet(
       render === "FORMULA"
         ? (sheet.formulas[`${r}:${c0}`] ?? c ?? "")
         : render === "FORMATTED_VALUE"
-          ? (sheet.shown[`${r}:${c0}`] ?? String(c ?? ""))
+          ? (sheet.shown[`${r}:${c0}`] ?? formattedText(c))
           : (c ?? ""),
     );
     while (out.length > 0 && text(out[out.length - 1]) === "") out.pop();
