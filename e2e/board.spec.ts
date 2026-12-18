@@ -125,6 +125,18 @@ test("the gear opens Settings and ← Board returns to the board", async ({
   await expect(board.card("Acme")).toBeVisible();
 });
 
+test("the theme choices sit evenly spaced inside one track", async ({
+  board,
+  worker,
+}) => {
+  await worker.seedTracker(SEED);
+  await board.open();
+  await board.settingsButton.click();
+  const [inset, ...rest] = await board.settings.themeSpacing();
+  expect(inset).toBeGreaterThan(0);
+  expect(rest).toEqual([inset, inset, inset]);
+});
+
 test("Appearance Dark applies to the board", async ({ board, worker }) => {
   await worker.seedTracker(SEED);
   await board.open();

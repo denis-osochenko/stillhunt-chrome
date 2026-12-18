@@ -53,25 +53,28 @@
     font-weight: var(--sh-weight-semibold);
     color: var(--sh-label);
   }
+  /* One framed track; the choices sit inside it, evenly spaced, and the picked one is filled. */
   .seg {
     display: flex;
+    gap: var(--sh-space-1);
+    padding: var(--sh-space-1);
     border: 1px solid var(--sh-field-line);
     border-radius: var(--sh-radius);
-    overflow: hidden;
+    background: var(--sh-field);
   }
+  /* Overrides the global button look (border, radius, side-by-side margin). */
   .seg button {
     flex: 1;
+    margin: 0;
+    min-height: 0;
     padding: var(--sh-space-2) var(--sh-space-3);
     border: 0;
-    background: var(--sh-field);
-    font: inherit;
-    font-size: var(--sh-text-sm);
-    font-weight: var(--sh-weight-semibold);
+    border-radius: var(--sh-radius-sm);
+    background: transparent;
     color: var(--sh-heading);
-    cursor: pointer;
   }
-  .seg button + button {
-    border-left: 1px solid var(--sh-field-line);
+  .seg button:hover:not([aria-checked="true"]) {
+    background: var(--sh-hover);
   }
   .seg button[aria-checked="true"] {
     background: var(--sh-primary-bg);
