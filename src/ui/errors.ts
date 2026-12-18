@@ -67,4 +67,5 @@ const PASS_THROUGH_CODES: ReadonlySet<string> = new Set([
   "AmbiguousRow",
   "SignInCancelled",
   "ReadOnly",
+  "FormulaCell",
 ]);
