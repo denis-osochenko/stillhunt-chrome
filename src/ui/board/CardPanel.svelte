@@ -17,7 +17,8 @@
     NO_LONGER,
     footerText,
     isFormula,
-    layerAbove,
+    claimEscape,
+    escapeClaimed,
     makesDuplicate,
     pressCloses,
     statusOptions,
@@ -100,11 +101,11 @@
   const onwindowpointer = (e: PointerEvent) =>
     key !== null && ctl.drag === null && pressCloses(e.target, root) && close();
 
-  /** Esc closes the panel from anywhere, unless a menu or dialog is open above it or a drag is on (board HLD §7). */
+  /** Esc closes the panel from anywhere, unless a layer above it claimed the key or a drag is on (board HLD §7). */
   function onwindowkey(e: KeyboardEvent) {
-    if (e.key !== "Escape" || key === null || e.defaultPrevented) return;
-    if (ctl.drag !== null || layerAbove()) return;
-    e.preventDefault();
+    if (e.key !== "Escape" || key === null || escapeClaimed(e)) return;
+    if (ctl.drag !== null) return;
+    claimEscape(e);
     close();
   }
 
@@ -142,8 +143,9 @@
         : null;
   async function setUpdated(date: string) {
     if (row === undefined) return;
-    const r = await edit("Updated on", session)(date, row.updatedOn ?? "");
-    if ("conflict" in r) failure = CONFLICT_NOTE;
+    const s = session;
+    const r = await edit("Updated on", s)(date, row.updatedOn ?? "");
+    if ("conflict" in r && s === session) failure = CONFLICT_NOTE;
   }
   const company = (text: string): CheckResult =>
     text.trim() === ""
@@ -156,6 +158,7 @@
   );
 </script>
 
+<!-- The filters listen on window too and run before this handler only because they mount before the panel. -->
 <svelte:window onkeydown={onwindowkey} onpointerdown={onwindowpointer} />
 
 {#if key !== null}

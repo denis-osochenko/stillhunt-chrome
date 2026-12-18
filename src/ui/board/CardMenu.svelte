@@ -3,7 +3,7 @@
   import { onMount } from "svelte";
   import { fold } from "../../tracker/keys";
   import { rowUrl } from "../sheet-url";
-  import { isHttp } from "./panel-logic";
+  import { claimEscape, isHttp } from "./panel-logic";
   import StatusPill from "../kit/StatusPill.svelte";
   import type { BoardController } from "./controller.svelte";
   import {
@@ -123,8 +123,7 @@
     const at = list.indexOf(document.activeElement as HTMLElement);
     const key = e.key;
     if (key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
+      claimEscape(e);
       if (sub) closeSub();
       else onclose();
     } else if (key === "ArrowDown") {

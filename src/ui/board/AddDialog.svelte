@@ -11,7 +11,7 @@
   import { sheetUrl } from "../sheet-url";
   import { boardDraft } from "./board-draft";
   import type { BoardController } from "./controller.svelte";
-  import { cardEl } from "./panel-logic";
+  import { cardEl, claimEscape } from "./panel-logic";
 
   interface Props {
     ctl: BoardController;
@@ -82,6 +82,12 @@
   bind:this={dialog}
   class="add-dialog"
   aria-labelledby="add-dialog-title"
+  onkeydown={(e) => {
+    // A claimed Esc keydown makes Chrome skip the dialog's own `cancel`, so close here.
+    if (e.key !== "Escape") return;
+    claimEscape(e);
+    onclose();
+  }}
   oncancel={(e) => {
     e.preventDefault();
     onclose();

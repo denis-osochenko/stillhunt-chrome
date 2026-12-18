@@ -4,6 +4,7 @@
   import { toneFromColour } from "../../tracker/tone";
   import { toneStyle } from "../kit/tone-style";
   import type { BoardController } from "./controller.svelte";
+  import { claimEscape } from "./panel-logic";
   import { statusFilterLabel, statusOptions } from "./model";
 
   let { ctl }: { ctl: BoardController } = $props();
@@ -62,7 +63,7 @@
   onclick={outside}
   onkeydown={(e) => {
     if (open && e.key === "Escape") {
-      e.preventDefault(); // one Esc closes one layer: the panel skips it
+      claimEscape(e); // one Esc closes one layer: the panel yields
       close(true);
     }
   }}

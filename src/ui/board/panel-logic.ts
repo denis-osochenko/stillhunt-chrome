@@ -116,7 +116,16 @@ export function pressCloses(
   return !layerAbove();
 }
 
-/** A menu, a dialog or the open date filter is above the panel: Esc and outside presses are theirs. */
+/** A layer that closes on Esc claims the key; the panel yields to a claimed one (board HLD §7). */
+export function claimEscape(e: KeyboardEvent): void {
+  e.preventDefault();
+}
+
+export function escapeClaimed(e: KeyboardEvent): boolean {
+  return e.defaultPrevented;
+}
+
+/** Guard for pointer presses outside the panel: with a menu, a dialog or the open date filter above it, the press is theirs (Esc uses claimEscape instead). */
 export function layerAbove(): boolean {
   return (
     document.querySelector(

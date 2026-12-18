@@ -6,6 +6,7 @@
   import type { LocalDate, TrackerRow } from "../../tracker/types";
   import {
     MIN_UPDATED,
+    claimEscape,
     canSetUpdated,
     dateText,
     pickedDate,
@@ -58,7 +59,7 @@
   function onkeydown(e: KeyboardEvent) {
     if (e.key === "Escape") {
       // Esc is the field's: the panel stays open.
-      e.preventDefault();
+      claimEscape(e);
       void done(false);
     } else if (e.key === "Enter") {
       e.preventDefault();

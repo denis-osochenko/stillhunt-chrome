@@ -2,6 +2,7 @@
 <script lang="ts">
   import { resolveStaleDays } from "../../tracker/settings";
   import type { BoardController } from "./controller.svelte";
+  import { claimEscape } from "./panel-logic";
   import {
     buildBoard,
     filterLabel,
@@ -108,7 +109,7 @@
   onclick={outside}
   onkeydown={(e) => {
     if (open && e.key === "Escape") {
-      e.preventDefault(); // one Esc closes one layer: the panel skips it
+      claimEscape(e); // one Esc closes one layer: the panel yields
       close(true);
     }
   }}

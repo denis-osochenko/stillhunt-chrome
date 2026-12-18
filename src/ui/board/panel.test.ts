@@ -790,12 +790,11 @@ describe("Card panel", () => {
   it("Esc closes the panel with focus on the board, not with a menu open", async () => {
     mount(snap([ACME()]));
     await openAcme();
-    const menu = document.createElement("div");
-    menu.setAttribute("role", "menu");
-    document.body.append(menu);
-    await fireEvent.keyDown(document.body, { key: "Escape" });
+    await fireEvent.click(screen.getByRole("button", { name: "Card menu" }));
+    const menu = await screen.findByRole("menu");
+    await fireEvent.keyDown(menu, { key: "Escape" });
     expect(dialogEl()).not.toBeNull();
-    menu.remove();
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     await fireEvent.keyDown(document.body, { key: "Escape" });
     expect(dialogEl()).toBeNull();
   });
@@ -857,6 +856,63 @@ describe("Card panel", () => {
     expect(dialogEl()).not.toBeNull();
     await fireEvent.keyDown(document.body, { key: "Escape" });
     expect(dialogEl()).toBeNull();
+  });
+
+  it("Esc in the add dialog closes only the dialog; a second Esc closes the panel", async () => {
+    mount(snap([ACME()]));
+    await openAcme();
+    await fireEvent.click(screen.getByRole("button", { name: "Add job" }));
+    const add = must(
+      document.querySelector<HTMLDialogElement>("dialog.add-dialog"),
+    );
+    await waitFor(() => expect(add.open).toBe(true));
+    await fireEvent.keyDown(add, { key: "Escape" });
+    await waitFor(() => expect(add.open).toBe(false));
+    expect(dialogEl()).not.toBeNull();
+    await fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(dialogEl()).toBeNull();
+  });
+
+  it("Esc with the status filter open closes only the filter; a second Esc closes the panel", async () => {
+    mount(snap([ACME()]));
+    await openAcme();
+    await fireEvent.click(
+      screen.getByRole("button", { name: /status|saved|applied/i }),
+    );
+    await screen.findByRole("dialog", { name: "Status filter" });
+    await fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Status filter" }),
+      ).toBeNull(),
+    );
+    expect(dialogEl()).not.toBeNull();
+    await fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(dialogEl()).toBeNull();
+  });
+
+  it("an Updated on conflict that answers after another card opened is not shown there", async () => {
+    const releases: ((v: unknown) => void)[] = [];
+    mount(dated([row("Acme", ["Saved"], 2), row("Globex", ["Saved"], 3)]), {
+      "tracker.updateCells": () => new Promise((r) => releases.push(r)),
+    });
+    const open = async (name: string) =>
+      fireEvent.click(must((await screen.findByText(name)).closest("button")));
+    await open("Acme");
+    await screen.findByRole("dialog", { name: "Job details" });
+    await fireEvent.click(screen.getByRole("button", { name: PEN }));
+    await fireEvent.input(dateInput(), { target: { value: "2026-12-01" } });
+    await fireEvent.keyDown(dateInput(), { key: "Enter" });
+    await waitFor(() => expect(releases).toHaveLength(1));
+    await fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await open("Globex");
+    await waitFor(() => expect(field("Company").value).toBe("Globex"));
+    releases[0]?.({
+      status: "failed",
+      error: { code: "Conflict", message: "x", current: { "Updated on": "x" } },
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByText("Changed in the sheet.")).toBeNull();
   });
 
   it("Open details in the real card menu opens the panel; closing returns focus to ⋮", async () => {
