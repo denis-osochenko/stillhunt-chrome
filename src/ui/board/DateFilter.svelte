@@ -261,6 +261,7 @@
   }
   .opt {
     display: flex;
+    align-items: center;
     justify-content: space-between;
     gap: var(--sh-space-3);
     width: 100%;

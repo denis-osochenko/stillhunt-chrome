@@ -17,6 +17,10 @@ describe("date popover layout", () => {
     expect(rule(".opt")).toContain("margin-left: 0");
   });
 
+  it("centres an option's text in its row, so the hover and selected fills sit evenly", () => {
+    expect(rule(".opt")).toContain("align-items: center");
+  });
+
   it("joins the Added on / Updated on toggle with no gap", () => {
     expect(rule(".seg button")).toContain("margin-left: 0");
     expect(rule(".seg button + button")).toContain("margin-left: -1px");
