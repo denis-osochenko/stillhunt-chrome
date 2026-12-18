@@ -368,6 +368,46 @@ describe("Card panel", () => {
     expect(screen.getByText("100k")).toBeTruthy();
   });
 
+  it("shows a typed user cell as sheet text, read-only with its note", async () => {
+    mount(
+      snap([
+        {
+          ...ACME(),
+          extra: { Source: "Referral", Rating: "4.5" },
+          typed: ["Rating"],
+        },
+      ]),
+    );
+    await openAcme();
+    expect(screen.getByText("Number or date in the sheet")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: /Rating/ })).toBeNull();
+    expect(screen.getByText("4.5")).toBeTruthy();
+    expect(field(/Source/)).toBeTruthy();
+  });
+
+  it("shows an empty typed cell read-only with its note", async () => {
+    mount(snap([{ ...ACME(), extra: { Rating: "" }, typed: ["Rating"] }]));
+    await openAcme();
+    expect(screen.getByText("Number or date in the sheet")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: /Rating/ })).toBeNull();
+  });
+
+  it("a cell that is a formula and typed shows the formula note only", async () => {
+    mount(
+      snap([
+        {
+          ...ACME(),
+          extra: { Rating: "4.5" },
+          formulas: ["Rating"],
+          typed: ["Rating"],
+        },
+      ]),
+    );
+    await openAcme();
+    expect(screen.getByText("Formula in the sheet")).toBeTruthy();
+    expect(screen.queryByText("Number or date in the sheet")).toBeNull();
+  });
+
   it("shows a conflict with the sheet's value and Use my text", async () => {
     let n = 0;
     const t = mount(snap([ACME()]), {

@@ -20,6 +20,7 @@ export const LIMITS = {
 export const NO_LONGER = "This job is no longer in the tracker.";
 export const COMPANY_REQUIRED = "Company is required.";
 export const FORMULA_NOTE = "Formula in the sheet";
+export const TYPED_NOTE = "Number or date in the sheet";
 export const CONFLICT_NOTE = "Changed in the sheet.";
 /** The panel's notice for a Company/Title that makes the row a duplicate (the add form has its own, `DUPLICATE_HINT`). */
 export const PANEL_DUPLICATE_HINT =
@@ -55,6 +56,11 @@ export function canSetUpdated(
 /** Whether a header's cell holds a formula in the sheet. */
 export function isFormula(row: TrackerRow, header: string): boolean {
   return (row.formulas ?? []).some((h) => fold(h) === fold(header));
+}
+
+/** Whether a user-column cell holds a number or a date in the sheet: shown as there, never written (board HLD §8.3). */
+export function isTyped(row: TrackerRow, header: string): boolean {
+  return (row.typed ?? []).some((h) => fold(h) === fold(header));
 }
 
 /** Company or Title set to `text` would make `row` a duplicate of another row (PRD §7.3). */

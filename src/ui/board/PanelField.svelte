@@ -3,7 +3,12 @@
   import { untrack } from "svelte";
   import type { EditResult } from "./edits";
   import { createFieldEdit, type CheckResult } from "./field-edit.svelte";
-  import { CONFLICT_NOTE, FORMULA_NOTE, isHttp } from "./panel-logic";
+  import {
+    CONFLICT_NOTE,
+    FORMULA_NOTE,
+    isHttp,
+    TYPED_NOTE,
+  } from "./panel-logic";
   import Notice from "../kit/Notice.svelte";
 
   let {
@@ -15,6 +20,7 @@
     limit,
     readonly = false,
     formula = false,
+    typed = false,
     required = false,
     check,
     save,
@@ -33,6 +39,8 @@
     /** View-only tracker: plain text. */
     readonly?: boolean;
     formula?: boolean;
+    /** A number or date in the sheet: view-only, the formula note wins. */
+    typed?: boolean;
     required?: boolean;
     /** A reason not to save the text, or null. */
     check?: (text: string) => CheckResult;
@@ -65,7 +73,7 @@
       .filter((x) => x !== null)
       .join(" ") || undefined,
   );
-  const showValue = $derived(readonly || formula);
+  const showValue = $derived(readonly || formula || typed);
 </script>
 
 <div class="f" class:band class:area>
@@ -112,7 +120,11 @@
       {/if}
     </div>
   {/if}
-  {#if formula}<span class="hint">{FORMULA_NOTE}</span>{/if}
+  {#if formula}<span class="hint">{FORMULA_NOTE}</span>{:else if typed}<span
+      class="hint"
+    >
+      {TYPED_NOTE}
+    </span>{/if}
   {#if required && edit.draft.trim() === ""}<span class="hint">
       Required
     </span>{/if}

@@ -30,6 +30,19 @@ describe("searchText", () => {
   });
 });
 
+describe("searchText typed cells", () => {
+  it("finds the formatted text of a typed cell", () => {
+    const text = searchText(
+      row({
+        extra: { Rating: "4.5", Due: "30 Nov 2026" },
+        typed: ["Rating", "Due"],
+      }),
+    );
+    expect(matches(text, "4.5")).toBe(true);
+    expect(matches(text, "30 nov 2026")).toBe(true);
+  });
+});
+
 describe("matches", () => {
   it("resume finds Résumé", () => {
     const text = searchText(

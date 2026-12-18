@@ -11,6 +11,7 @@ import {
   dateText,
   footerText,
   isHttp,
+  isTyped,
   makesDuplicate,
   pickedDate,
   statusOptions,
@@ -192,5 +193,25 @@ describe("canSetUpdated", () => {
 
   it("is false without a snapshot", () => {
     expect(canSetUpdated(null, row())).toBe(false);
+  });
+});
+
+describe("isTyped", () => {
+  const r = (typed?: string[]): TrackerRow => ({
+    ref: { key: "acme|engineer", rowNumber: 2 },
+    company: "Acme",
+    title: "Engineer",
+    status: ["Applied"],
+    extra: { Rating: "4.5" },
+    ...(typed ? { typed } : {}),
+  });
+  it("is true for a header in row.typed", () => {
+    expect(isTyped(r(["Rating"]), "Rating")).toBe(true);
+  });
+  it("is false for another header", () => {
+    expect(isTyped(r(["Rating"]), "Source")).toBe(false);
+  });
+  it("is false when typed is missing", () => {
+    expect(isTyped(r(), "Rating")).toBe(false);
   });
 });

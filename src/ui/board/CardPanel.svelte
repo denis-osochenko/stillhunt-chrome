@@ -17,6 +17,7 @@
     NO_LONGER,
     footerText,
     isFormula,
+    isTyped,
     claimEscape,
     escapeClaimed,
     makesDuplicate,
@@ -283,6 +284,7 @@
               limit={LIMITS.extra}
               readonly={readOnly}
               formula={isFormula(row, header)}
+              typed={isTyped(row, header)}
               save={edit(header, s)}
               useMine={mine(header, s)}
             />
