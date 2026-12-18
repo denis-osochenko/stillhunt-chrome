@@ -1,0 +1,105 @@
+/** board HLD §8.3: panel edits through `tracker.updateCells`, with conflicts kept for "use mine". */
+import type { TrackerErrorInfo } from "../../errors";
+import type { WriteOutcome } from "../../service/outcomes";
+import type { PendingWrite } from "../../service/snapshot";
+import { fold, rowKey } from "../../tracker/keys";
+import type { TrackerRow } from "../../tracker/types";
+import { describeError } from "../errors";
+import type { Services } from "../services";
+import { cellText } from "./cells";
+
+export type EditResult =
+  { ok: true } | { conflict: string } | { error: string };
+
+/** The in-flight entry of a write: removed on failure, marked settled on success (controller). */
+export interface Tracked {
+  write: PendingWrite;
+  settled: boolean;
+}
+
+/** What the edit path needs from the controller. */
+export interface EditDeps {
+  rpc: Services["rpc"];
+  /** The row with every waiting write applied; refs and `expected` come from it. */
+  rowOf(key: string): TrackerRow | undefined;
+  nextId(): string;
+  track(write: PendingWrite): Tracked;
+  untrack(e: Tracked): void;
+  reload(): Promise<void>;
+  selected(): string | null;
+  select(key: string | null): void;
+}
+
+/** An RPC that may throw is read as a failed outcome. */
+export async function send(
+  call: () => Promise<WriteOutcome>,
+): Promise<WriteOutcome> {
+  try {
+    return await call();
+  } catch (error) {
+    return { status: "failed", error: error as TrackerErrorInfo };
+  }
+}
+
+export function createEdits(d: EditDeps) {
+  // Plain bookkeeping, never read reactively.
+  const conflicts = new Map<string, string>();
+  const slot = (key: string, header: string) => `${key}\n${fold(header)}`;
+
+  async function write(
+    key: string,
+    header: string,
+    value: string,
+    expected: string | undefined,
+  ): Promise<EditResult> {
+    const row = d.rowOf(key);
+    if (row === undefined) return { error: describeError(undefined).message };
+    const was = cellText(row, header);
+    const renamed = ["company", "title"].includes(fold(header));
+    const next = renamed
+      ? rowKey(
+          fold(header) === "company" ? value : row.company,
+          fold(header) === "title" ? value : row.title,
+        )
+      : key;
+    const entry = d.track({
+      id: d.nextId(),
+      type: "updateCells",
+      key,
+      changes: { [header]: value },
+      attempts: 0,
+    });
+    if (d.selected() === key) d.select(next);
+    const outcome = await send(() =>
+      d.rpc("tracker.updateCells", {
+        ref: row.ref,
+        changes: { [header]: value },
+        expected: { [header]: expected ?? was },
+      }),
+    );
+    if (outcome.status !== "failed") {
+      entry.settled = true;
+      conflicts.delete(slot(key, header));
+      await d.reload();
+      return { ok: true };
+    }
+    d.untrack(entry);
+    if (d.selected() === next) d.select(key);
+    await d.reload();
+    if (outcome.error.code === "Conflict") {
+      const cur = outcome.error.current ?? {};
+      const theirs = cur[header] ?? Object.values(cur)[0] ?? "";
+      conflicts.set(slot(key, header), theirs);
+      return { conflict: theirs };
+    }
+    return { error: describeError(outcome.error).message };
+  }
+
+  return {
+    edit: (key: string, header: string, value: string) =>
+      write(key, header, value, undefined),
+    /** Keeps the user's text after a conflict: sends it again against the value the sheet holds now. */
+    useMine: (key: string, header: string, value: string) =>
+      write(key, header, value, conflicts.get(slot(key, header))),
+  };
+}

@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { PRODUCT_NAME } from "../../config";
+import type { TrackerSnapshot } from "../../service/snapshot";
+import { noticeOf } from "./notice";
+
+function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
+  return {
+    backend: "memory",
+    source: { name: "Jobs", id: "s1" },
+    schema: null,
+    rows: [],
+    unknownLabels: [],
+    readOnly: false,
+    loadedAt: Date.UTC(2026, 11, 18, 14, 2),
+    stale: false,
+    pendingWrites: 0,
+    ...over,
+  };
+}
+
+describe("noticeOf (PRD §5.2, first that applies)", () => {
+  it("is null when nothing needs attention or there is no snapshot", () => {
+    expect(noticeOf(snap())).toBeNull();
+    expect(noticeOf(null)).toBeNull();
+  });
+
+  it("view-only wins over everything", () => {
+    const n = noticeOf(
+      snap({
+        readOnly: true,
+        error: { code: "AuthExpired", message: "x" },
+        pendingWrites: 2,
+      }),
+    );
+    expect(n).toEqual({
+      kind: "readOnly",
+      text: `“Jobs” is view-only. ${PRODUCT_NAME} can show it but can't move or edit jobs. Ask the owner for edit access, then Reconnect in Settings.`,
+      action: "Settings",
+    });
+  });
+
+  it("signed out beats a failed read", () => {
+    expect(
+      noticeOf(snap({ error: { code: "AuthExpired", message: "x" } })),
+    ).toEqual({
+      kind: "signIn",
+      text: "Signed out of Google. Sign in to save changes and see the latest copy.",
+      action: "Sign in",
+    });
+  });
+
+  it("a failed read names the time of the copy shown", () => {
+    expect(
+      noticeOf(snap({ error: { code: "Offline", message: "x" }, stale: true })),
+    ).toEqual({
+      kind: "readFailed",
+      text: "Couldn't reach your sheet. Showing the copy from 14:02.",
+      action: "Try again",
+    });
+  });
+
+  it("counts waiting changes, without an action", () => {
+    expect(noticeOf(snap({ pendingWrites: 2 }))).toEqual({
+      kind: "pending",
+      text: "2 changes waiting to be saved. They will be saved when the tracker is reachable.",
+      action: null,
+    });
+    expect(noticeOf(snap({ pendingWrites: 1 }))?.text).toBe(
+      "1 change waiting to be saved. It will be saved when the tracker is reachable.",
+    );
+  });
+});
