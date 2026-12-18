@@ -392,6 +392,52 @@ describe("Undo", () => {
     ]);
   });
 
+  it("does nothing once the move's message timed out", async () => {
+    const t = setup({
+      handlers: {
+        "tracker.setStatus": () => done(transition("Rejected", "Applied")),
+        "tracker.undoStatus": () => done({}),
+        "tracker.cancelPending": () => "cancelled",
+      },
+    });
+    await t.ctl.init();
+    await t.ctl.move(GLOBEX, "Rejected");
+    vi.advanceTimersByTime(8000);
+    await t.ctl.undo();
+    expect(t.calls("tracker.undoStatus")).toEqual([]);
+    expect(t.calls("tracker.cancelPending")).toEqual([]);
+  });
+
+  it("does nothing once the queued move's message timed out", async () => {
+    const t = setup({
+      handlers: {
+        "tracker.setStatus": () => queued("q1"),
+        "tracker.undoStatus": () => done({}),
+        "tracker.cancelPending": () => "cancelled",
+      },
+    });
+    await t.ctl.init();
+    await t.ctl.move(GLOBEX, "Rejected");
+    vi.advanceTimersByTime(8000);
+    await t.ctl.undo();
+    expect(t.calls("tracker.undoStatus")).toEqual([]);
+    expect(t.calls("tracker.cancelPending")).toEqual([]);
+  });
+
+  it("does nothing once the message was dismissed", async () => {
+    const t = setup({
+      handlers: {
+        "tracker.setStatus": () => done(transition("Rejected", "Applied")),
+        "tracker.undoStatus": () => done({}),
+      },
+    });
+    await t.ctl.init();
+    await t.ctl.move(GLOBEX, "Rejected");
+    t.ctl.dismiss(t.ctl.toasts[0]?.id ?? -1);
+    await t.ctl.undo();
+    expect(t.calls("tracker.undoStatus")).toEqual([]);
+  });
+
   it("does nothing without a move to undo", async () => {
     const t = setup();
     await t.ctl.init();
@@ -888,5 +934,56 @@ describe("destroy during init", () => {
     await t.ctl.refresh();
     expect(t.ctl.loadError).toBeNull();
     expect(t.ctl.snapshot).not.toBeNull();
+  });
+});
+
+describe("day tick and opened counter", () => {
+  const TO_MIDNIGHT = Date.UTC(2026, 11, 18, 23, 59, 30);
+
+  it("today follows midnight", async () => {
+    const t = setup({
+      server: snap([
+        row("Acme", ["Saved"], 2, { updatedOn: "2026-12-18" }),
+        row("Globex", ["Applied"], 3),
+      ]),
+    });
+    let elapsed = 0;
+    t.state.now = () => TO_MIDNIGHT + elapsed;
+    const advance = (ms: number) => {
+      elapsed += ms;
+      vi.advanceTimersByTime(ms);
+    };
+    const ageOf = (c: string) =>
+      t.ctl.board.columns.flatMap((x) => x.cards).find((x) => x.company === c)
+        ?.ageDays;
+    await t.ctl.init();
+    expect(t.ctl.today).toBe("2026-12-18");
+    expect(ageOf("Acme")).toBe(0);
+    advance(31_000);
+    expect(t.ctl.today).toBe("2026-12-19");
+    expect(ageOf("Acme")).toBe(1);
+    advance(DAY);
+    expect(t.ctl.today).toBe("2026-12-20");
+    expect(ageOf("Acme")).toBe(2);
+    t.ctl.destroy();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("opened changes on opening another card, not on a rename", async () => {
+    const t = setup();
+    await t.ctl.init();
+    expect(t.ctl.opened).toBe(0);
+    t.ctl.selected = GLOBEX;
+    expect(t.ctl.opened).toBe(1);
+    t.ctl.selected = GLOBEX;
+    expect(t.ctl.opened).toBe(1);
+    t.ctl.selected = null;
+    expect(t.ctl.opened).toBe(1);
+    t.ctl.selected = rowKey("Acme", "");
+    expect(t.ctl.opened).toBe(2);
+    t.handlers["tracker.updateCells"] = () => done();
+    await t.ctl.edit(rowKey("Acme", ""), "Company", "Acme Inc");
+    expect(t.ctl.selected).toBe(rowKey("Acme Inc", ""));
+    expect(t.ctl.opened).toBe(2);
   });
 });

@@ -1,7 +1,7 @@
 /** board HLD §7, §8.1–8.2, §8.4: the board's state, its writes and its freshness. The components only render it. */
 import type { TrackerErrorInfo } from "../../errors";
 import type { WriteOutcome } from "../../service/outcomes";
-import type { PendingWrite, TrackerSnapshot } from "../../service/snapshot";
+import type { TrackerSnapshot } from "../../service/snapshot";
 import { todayLocal } from "../../tracker/dates";
 import { currentLabel, formatChain, splitStatus } from "../../tracker/status";
 import type {
@@ -12,31 +12,25 @@ import type {
 } from "../../tracker/types";
 import { describeError } from "../errors";
 import type { Services } from "../services";
-import { createEdits, send } from "./edits";
+import { createEdits, failedSaveText, send } from "./edits";
 import { fold } from "../../tracker/keys";
-import { applyPending, buildBoard, type Board, type BoardView } from "./model";
+import { buildBoard, type Board, type BoardView } from "./model";
+import { msToNextMidnight } from "./midnight";
 import { noticeOf } from "./notice";
-import { readViewState, writeViewState } from "./view-state";
+import { createOverlay } from "./overlay.svelte";
+import { createToasts, type Toast } from "./toast-queue.svelte";
+import {
+  DEFAULT_VIEW_STATE,
+  readViewState,
+  writeViewState,
+} from "./view-state";
 
 export type { EditResult } from "./edits";
-export interface Toast {
-  id: number;
-  text: string;
-  /** The message carries an Undo button (a move just made). */
-  undo: boolean;
-}
+export type { Toast } from "./toast-queue.svelte";
 
-const TOAST_MS = 8000;
 const HIGHLIGHT_MS = 2000;
 const HIDDEN_MS = 30_000;
 const EMPTY: Board = { columns: [], visible: 0, total: 0 };
-
-/** The queue entry the board shows between the click and the stored snapshot (board HLD §4). */
-interface InFlight {
-  write: PendingWrite;
-  /** The RPC has answered: the entry goes as soon as a snapshot is adopted. */
-  settled: boolean;
-}
 
 /** What Undo needs about the last move (board HLD §8.2). */
 interface LastMove {
@@ -73,103 +67,56 @@ export function createBoard(
   let snapshot = $state.raw<TrackerSnapshot | null>(null);
   let view = $state.raw<BoardView>({
     query: "",
-    date: { kind: "any" },
-    statuses: [],
-    lastExpanded: false,
+    ...DEFAULT_VIEW_STATE,
+    date: { ...DEFAULT_VIEW_STATE.date },
+    statuses: [...DEFAULT_VIEW_STATE.statuses],
   });
   let selected = $state<string | null>(null);
+  /** Grows when a different card is opened; a rename keeps it. */
+  let opened = $state(0);
   let drag = $state<{ key: string } | null>(null);
-  /** The message queue: the first is the visible one (board HLD §7). */
-  let toasts = $state.raw<Toast[]>([]);
+  const toasts = createToasts();
   let highlight = $state<string | null>(null);
-  let inFlight = $state.raw<InFlight[]>([]);
-  /** Queue entries cancelled by Undo, hidden until a snapshot without them arrives. */
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced, never mutated
-  let cancelled = $state.raw<ReadonlySet<string>>(new Set());
   /** Bumped when `today` may have changed: the clock is not reactive. */
   let tick = $state(0);
   /** The last read failed with this (the first load's error shows when there is no snapshot yet). */
   let loadError = $state.raw<unknown>(null);
   let destroyed = false;
 
-  let seq = 0;
   let last: LastMove | null = null;
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- plain bookkeeping
   const shown = new Set<string>(); // failed-write ids already toasted
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- plain bookkeeping
   const timers = new Set<ReturnType<typeof setTimeout>>();
-  let toastTimer: ReturnType<typeof setTimeout> | undefined;
   let unsubscribe: (() => void) | undefined;
   let hiddenAt: number | null = null;
 
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a one-off timestamp
   const today = () => todayLocal(new Date(clock.now()));
 
-  /** The snapshot as the board sees it: queue entries minus the cancelled ones. */
-  function effective(s: TrackerSnapshot): TrackerSnapshot {
-    return cancelled.size === 0
-      ? s
-      : {
-          ...s,
-          pending: (s.pending ?? []).filter((p) => !cancelled.has(p.id)),
-        };
-  }
+  const overlay = createOverlay(() => snapshot, today);
 
   const board = $derived.by<Board>(() => {
     void tick;
     const s = snapshot;
     return s === null
       ? EMPTY
-      : buildBoard(
-          effective(s),
-          view,
-          today(),
-          inFlight.map((e) => e.write),
-        );
+      : buildBoard(overlay.effective(s), view, today(), overlay.writes);
   });
   const notice = $derived(noticeOf(snapshot));
 
-  /** The rows with every waiting write applied: refs and `expected` are always taken from these (board HLD §8.1). */
-  function rowsNow(): TrackerRow[] {
-    const s = snapshot;
-    if (s === null || s.schema === null) return [];
-    return applyPending(
-      s.rows,
-      [...(effective(s).pending ?? []), ...inFlight.map((e) => e.write)],
-      s.schema.statusMode,
-      today(),
-    ).rows;
-  }
-  const rowOf = (key: string) => rowsNow().find((r) => r.ref.key === key);
+  const rowOf = (key: string) => overlay.rows().find((r) => r.ref.key === key);
 
-  /** Starts the 8 s timer of the visible message; the next one starts when it goes. */
-  function arm() {
-    clearTimeout(toastTimer);
-    toastTimer = undefined;
-    const head = toasts[0];
-    if (head !== undefined)
-      toastTimer = setTimeout(() => dismiss(head.id), TOAST_MS);
-  }
+  const toast = (text: string, undo = false) => toasts.push(text, undo).id;
 
-  function toast(text: string, undo = false): number {
-    const id = ++seq;
-    const at = undo ? toasts.findIndex((t) => t.undo) : -1;
-    const item = { id, text, undo };
-    // A new move replaces the previous move's message, shown or waiting (PRD §7.1).
-    if (at >= 0) {
-      const old = toasts[at];
-      if (last?.toast === old?.id) last = null;
-      toasts = toasts.map((t, i) => (i === at ? item : t));
-    } else toasts = [...toasts, item];
-    if (at === 0 || toasts.length === 1) arm();
-    return id;
-  }
-
-  function dismiss(id: number) {
-    const wasHead = toasts[0]?.id === id;
-    toasts = toasts.filter((t) => t.id !== id);
-    if (last?.toast === id) last = null;
-    if (wasHead) arm();
+  /** Bumps `tick` just after each local midnight: card ages count whole local days (board HLD §6). */
+  function armMidnight() {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a one-off timestamp
+    const ms = msToNextMidnight(new Date(clock.now()));
+    later(() => {
+      tick++;
+      armMidnight();
+    }, ms);
   }
 
   function later(fn: () => void, ms: number) {
@@ -178,19 +125,6 @@ export function createBoard(
       fn();
     }, ms);
     timers.add(t);
-  }
-
-  function track(write: PendingWrite): InFlight {
-    const e = { write, settled: false };
-    inFlight = [...inFlight, e];
-    return e;
-  }
-  const untrack = (e: InFlight) => (inFlight = inFlight.filter((x) => x !== e));
-
-  /** The snapshot takes over from settled in-flight entries. */
-  function dropSettled() {
-    if (inFlight.some((e) => e.settled))
-      inFlight = inFlight.filter((e) => !e.settled);
   }
 
   /** A pushed snapshot always wins; a read never replaces a newer one (as the app shell does). */
@@ -202,13 +136,8 @@ export function createBoard(
     )
       return;
     snapshot = s;
-    dropSettled();
-    if (cancelled.size > 0) {
-      // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local lookup
-      const ids = new Set((s.pending ?? []).map((p) => p.id));
-      // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced, never mutated
-      cancelled = new Set([...cancelled].filter((id) => ids.has(id)));
-    }
+    overlay.dropSettled();
+    overlay.prune(s);
     tick++;
     ackFailed();
   }
@@ -224,7 +153,7 @@ export function createBoard(
     } catch (e) {
       loadError = e; // The notice line shows a failed read; what is on the board stays.
     }
-    dropSettled();
+    overlay.dropSettled();
     tick++;
   }
 
@@ -237,7 +166,7 @@ export function createBoard(
       toast(
         f.error.code === "Conflict" && f.type === "setStatus"
           ? conflictText(f.company)
-          : `A change to ${f.company} couldn't be saved: ${describeError(f.error).message}`,
+          : failedSaveText(f.company, f.error),
       );
     }
     rpc("tracker.ackFailed", { ids: fresh.map((f) => f.id) }).catch(() => {});
@@ -249,8 +178,8 @@ export function createBoard(
     const now = currentLabel(row.status);
     if (now !== undefined && fold(now) === fold(label)) return; // PRD §7.1
     const before = [...row.status];
-    const entry = track({
-      id: `inflight:${++seq}`,
+    const entry = overlay.track({
+      id: overlay.nextId(),
       type: "setStatus",
       key,
       label,
@@ -261,7 +190,7 @@ export function createBoard(
       rpc("tracker.setStatus", { ref: row.ref, label, expected: before }),
     );
     if (outcome.status === "failed") {
-      untrack(entry);
+      overlay.untrack(entry);
       toast(reason(row.company, outcome.error));
       await reload();
       return;
@@ -290,20 +219,20 @@ export function createBoard(
     const u = last;
     if (u === null) return;
     last = null;
-    dismiss(u.toast);
+    if (!toasts.list.some((t) => t.id === u.toast)) return; // its message timed out
+    toasts.dismiss(u.toast);
     if (u.id !== undefined) {
       const answer = await rpc("tracker.cancelPending", { id: u.id }).catch(
         () => "notFound" as const,
       );
       if (answer === "cancelled") {
-        // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced, never mutated
-        cancelled = new Set([...cancelled, u.id]);
+        overlay.cancel(u.id);
         await reload();
         return;
       }
     }
-    const entry = track({
-      id: `inflight:${++seq}`,
+    const entry = overlay.track({
+      id: overlay.nextId(),
       type: "undoStatus",
       key: u.key,
       previous: u.before,
@@ -319,7 +248,7 @@ export function createBoard(
       }),
     );
     if (outcome.status === "failed") {
-      untrack(entry);
+      overlay.untrack(entry);
       toast(reason(u.company, outcome.error));
     } else entry.settled = true;
     await reload();
@@ -339,9 +268,9 @@ export function createBoard(
   const edits = createEdits({
     rpc,
     rowOf,
-    nextId: () => `inflight:${++seq}`,
-    track,
-    untrack,
+    nextId: overlay.nextId,
+    track: overlay.track,
+    untrack: overlay.untrack,
     reload,
     selected: () => selected,
     select: (key) => (selected = key),
@@ -356,7 +285,12 @@ export function createBoard(
       return selected;
     },
     set selected(key: string | null) {
+      if (key !== null && key !== selected) opened++;
       selected = key;
+    },
+    /** Grows when a different card is opened, not on a rename. */
+    get opened() {
+      return opened;
     },
     /** The open card's row with every waiting write applied; undefined when none is open or the row is gone (board HLD §7). */
     get selectedRow(): TrackerRow | undefined {
@@ -364,7 +298,7 @@ export function createBoard(
     },
     /** Every row with the waiting writes applied (duplicate checks). */
     get rows(): TrackerRow[] {
-      return rowsNow();
+      return overlay.rows();
     },
     get drag() {
       return drag;
@@ -374,11 +308,11 @@ export function createBoard(
     },
     /** The message waiting to be shown, in order; the first is the visible one. */
     get toasts() {
-      return toasts;
+      return toasts.list;
     },
     /** The visible message (board HLD §7: one at a time). */
     get toast(): Toast | null {
-      return toasts[0] ?? null;
+      return toasts.head;
     },
     get highlight() {
       return highlight;
@@ -408,6 +342,7 @@ export function createBoard(
       view = { ...view, ...state };
       unsubscribe = snapshots.subscribe((s) => adopt(s, true));
       document.addEventListener("visibilitychange", onVisibility);
+      armMidnight();
       const stored = await snapshots.read().catch(() => null);
       if (destroyed) return;
       if (stored !== null) adopt(stored, false);
@@ -417,7 +352,7 @@ export function createBoard(
       destroyed = true;
       unsubscribe?.();
       document.removeEventListener("visibilitychange", onVisibility);
-      clearTimeout(toastTimer);
+      toasts.destroy();
       for (const t of timers) clearTimeout(t);
       timers.clear();
     },
@@ -428,7 +363,7 @@ export function createBoard(
       if (["date", "statuses", "lastExpanded"].some((k) => k in patch))
         void writeViewState(view).catch(() => {});
     },
-    dismiss,
+    dismiss: toasts.dismiss,
     move,
     undo,
     edit: edits.edit,

@@ -42,6 +42,11 @@ export async function send(
   }
 }
 
+/** The message for a failed save nobody is waiting on. */
+export function failedSaveText(company: string, error: unknown): string {
+  return `A change to ${company} couldn't be saved: ${describeError(error).message}`;
+}
+
 export function createEdits(d: EditDeps) {
   // Plain bookkeeping, never read reactively.
   const conflicts = new Map<string, string>();
@@ -88,9 +93,7 @@ export function createEdits(d: EditDeps) {
     if (d.selected() === next) d.select(key);
     // The field that would show the failure is gone (panel closed or on another card): say it here (PRD §3).
     if (d.selected() !== key)
-      d.toast(
-        `A change to ${row.company} couldn't be saved: ${describeError(outcome.error).message}`,
-      );
+      d.toast(failedSaveText(row.company, outcome.error));
     await d.reload();
     if (outcome.error.code === "Conflict") {
       const cur = outcome.error.current ?? {};
