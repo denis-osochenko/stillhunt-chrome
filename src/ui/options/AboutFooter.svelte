@@ -9,12 +9,12 @@
 <footer>
   <div class="links">
     <span>{PRODUCT_NAME} {about.version}</span>
-    <a href={about.privacyUrl} target="_blank" rel="noreferrer"
-      >Privacy policy</a
-    >
-    <a href={about.issuesUrl} target="_blank" rel="noreferrer"
-      >Report a problem</a
-    >
+    <a href={about.privacyUrl} target="_blank" rel="noreferrer">
+      Privacy policy
+    </a>
+    <a href={about.issuesUrl} target="_blank" rel="noreferrer">
+      Report a problem
+    </a>
   </div>
 </footer>
 

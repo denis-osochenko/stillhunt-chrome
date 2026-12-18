@@ -166,8 +166,10 @@
             {#if writable}<button
                 disabled={busy}
                 aria-label={`Add ${label}`}
-                onclick={() => addUnknown(label)}>Add</button
-              >{/if}
+                onclick={() => addUnknown(label)}
+              >
+                Add
+              </button>{/if}
           </li>
         {/each}
       </ul>

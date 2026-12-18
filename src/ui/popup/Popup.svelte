@@ -47,21 +47,23 @@
     <div class="body">
       {#if ctl.view === "setup"}
         <p>No tracker is set up yet.</p>
-        <button type="button" class="primary" onclick={() => void ctl.setUp()}
-          >Set up tracker</button
-        >
+        <button type="button" class="primary" onclick={() => void ctl.setUp()}>
+          Set up tracker
+        </button>
       {:else if ctl.view === "signin"}
         <p>Sign in to Google to add jobs.</p>
-        <button type="button" class="primary" onclick={() => void ctl.signIn()}
-          >Sign in</button
-        >
+        <button type="button" class="primary" onclick={() => void ctl.signIn()}>
+          Sign in
+        </button>
       {:else if ctl.view === "readonly"}
         <p>This spreadsheet is view-only, so jobs can't be added.</p>
         <button
           type="button"
           class="primary"
-          onclick={() => void ctl.openSheet()}>Open sheet</button
+          onclick={() => void ctl.openSheet()}
         >
+          Open sheet
+        </button>
       {/if}
       <p class="out">{ctl.status.text}</p>
     </div>

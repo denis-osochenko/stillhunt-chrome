@@ -59,8 +59,10 @@
         class="danger"
         disabled={busy || disabled}
         aria-describedby="disconnect-note"
-        onclick={signOutAndDisconnect}>Sign out and disconnect</button
+        onclick={signOutAndDisconnect}
       >
+        Sign out and disconnect
+      </button>
       <p id="disconnect-note" class="muted">
         Signs you out of Google and forgets the tracker in this browser. Your
         spreadsheet is not changed.

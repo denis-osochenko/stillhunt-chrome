@@ -13,8 +13,8 @@
   another spreadsheet.
 </p>
 <div class="actions">
-  <button class="primary" disabled={ctl.picking} onclick={ctl.pickAnother}
-    >Pick another</button
-  >
+  <button class="primary" disabled={ctl.picking} onclick={ctl.pickAnother}>
+    Pick another
+  </button>
   <button onclick={ctl.back}>Back</button>
 </div>

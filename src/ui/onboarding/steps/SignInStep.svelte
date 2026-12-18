@@ -27,16 +27,18 @@
         stroke-width="2.2"
         stroke-linecap="round"
         stroke-linejoin="round"
-        aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg
+        aria-hidden="true"
       >
+        <path d="M5 12.5l4.5 4.5L19 7.5" />
+      </svg>
       <span>{promise}</span>
     </li>
   {/each}
 </ul>
 <div class="actions">
-  <button class="primary" disabled={ctl.signingIn} onclick={ctl.signIn}
-    >Sign in with Google</button
-  >
+  <button class="primary" disabled={ctl.signingIn} onclick={ctl.signIn}>
+    Sign in with Google
+  </button>
   {#if ctl.canCancel}<button onclick={ctl.cancel}>Cancel</button>{/if}
 </div>
 
