@@ -56,8 +56,9 @@ function mount(
     status: "done",
     result: { key: rowKey("Newco", ""), rowNumber: 9 },
   }),
+  extra: Partial<TrackerSnapshot> = {},
 ) {
-  let current = snap(rows);
+  let current: TrackerSnapshot = { ...snap(rows), ...extra };
   const rpc = vi.fn(async (method: string) => {
     if (method === "tracker.insertRow") {
       const out = insert();
@@ -264,5 +265,34 @@ describe("AddDialog", () => {
       "_blank",
       "noreferrer",
     );
+  });
+
+  it("treats a job still waiting to be saved as already in the tracker", async () => {
+    mount([row("Initech", 1)], undefined, {
+      pending: [
+        {
+          id: "q1",
+          type: "insertRow",
+          key: rowKey("Acme", "Engineer"),
+          fields: { company: "Acme", title: "Engineer" },
+          attempts: 1,
+        },
+      ],
+    });
+    const { dialog } = await openDialog();
+    const company = await within(dialog).findByLabelText("Company");
+    await fireEvent.input(company, { target: { value: "Acme" } });
+    const title = await within(dialog).findByLabelText("Title");
+    await fireEvent.input(title, { target: { value: "Engineer" } });
+    expect(
+      await within(dialog).findByText("Already in your tracker"),
+    ).toBeTruthy();
+    expect(
+      (
+        within(dialog).getByRole("button", {
+          name: "Add to tracker",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
   });
 });

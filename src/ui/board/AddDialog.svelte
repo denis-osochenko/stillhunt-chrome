@@ -11,6 +11,7 @@
   import { sheetUrl } from "../sheet-url";
   import { boardDraft } from "./board-draft";
   import type { BoardController } from "./controller.svelte";
+  import { cardEl } from "./panel-logic";
 
   interface Props {
     ctl: BoardController;
@@ -23,7 +24,9 @@
   let sent: NewRow | null = null;
   const form = createJobForm({
     rpc,
-    snapshot: () => ctl.snapshot,
+    // The duplicate check sees the waiting writes too (board HLD §8.1).
+    snapshot: () =>
+      ctl.snapshot === null ? null : { ...ctl.snapshot, rows: ctl.rows },
     draft: boardDraft,
     // The board has no current tab; an empty status means the Default status setting.
     prefill: { link: "", status: "" },
@@ -66,10 +69,7 @@
     await ctl.added(outcome, { key });
     await tick();
     // No card when its column is collapsed or a filter hides it: nothing to scroll to.
-    const card = [...document.querySelectorAll("[data-key]")].find(
-      (el) => el.getAttribute("data-key") === key,
-    );
-    card?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    cardEl(key)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }
   function openSheet() {
     const s = ctl.snapshot;
