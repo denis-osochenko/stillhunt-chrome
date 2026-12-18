@@ -18,6 +18,8 @@ interface PendingBase {
   attempts: number;
   /** board HLD §8.4: the write is not being written: its try sent no request (signed out) or it waits behind a failed entry. */
   held?: true;
+  /** The write reached the sheet; the rows show it only after the next successful load. Never queued, never counted. */
+  written?: true;
 }
 
 /** A queue entry as the pages see it (board HLD §8.4): published in the snapshot, never the queue itself. */

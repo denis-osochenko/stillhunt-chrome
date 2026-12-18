@@ -5,9 +5,11 @@ import type { PendingWrite } from "../../../service/snapshot";
 
 type Mark = "saving" | "waiting";
 
-/** board HLD §6: `saving` until the first try ends: no attempt counted and not held (an unsent try holds the entry). */
+/** board HLD §6: `saving` until the first try ends: no attempt counted and not held (an unsent try holds the entry). A written entry is still saving: the rows are not reloaded yet. */
 const markOf = (p: PendingWrite): Mark =>
-  p.attempts === 0 && p.held !== true ? "saving" : "waiting";
+  p.written === true || (p.attempts === 0 && p.held !== true)
+    ? "saving"
+    : "waiting";
 
 /** Header (folded) -> how to set it on a row. Anything else is an `extra` column. */
 const STANDARD: Record<string, string> = {

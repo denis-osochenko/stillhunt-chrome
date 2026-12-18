@@ -359,4 +359,12 @@ describe("applyPending", () => {
         expect(twice.rows).toEqual(once.rows);
       });
   });
+
+  it("a written entry with attempts or held still reads as saving", () => {
+    for (const extra of [{ attempts: 2 }, { held: true as const }]) {
+      const p: PendingWrite = { ...set("Offer"), written: true, ...extra };
+      const out = applyPending(rows(), [p], "single", TODAY);
+      expect([...out.marks.values()]).toEqual(["saving"]);
+    }
+  });
 });

@@ -26,11 +26,41 @@ export interface DrainContext {
   access(): Promise<Access>;
   settle(id: string, outcome: WriteOutcome): void;
   formatQuietly(handle: BackendHandle): Promise<void>;
-  loadNow(handle: BackendHandle | null): Promise<TrackerSnapshot>;
+  /** `done`: entries written in this drain; a failed reload keeps them in `pending` (old rows). */
+  loadNow(
+    handle: BackendHandle | null,
+    done?: readonly QueueEntry[],
+  ): Promise<TrackerSnapshot>;
   /** board HLD §8.4: settles `failed`; records it in `sh:failed` when no caller waits for the entry. */
   fail(entry: QueueEntry, error: TrackerErrorInfo): Promise<void>;
-  /** board HLD §8.4: stores the snapshot with the current `pending` and `failed`. */
-  publishNow(): Promise<void>;
+  /**
+   * board HLD §8.4: stores the snapshot with the current `pending` and `failed`.
+   * `done` (written in this drain, rows not yet reloaded) is listed first.
+   */
+  publishNow(done?: readonly QueueEntry[]): Promise<void>;
+}
+
+/** Formatting is cosmetic; load's format-on-load retries a failure. */
+export async function formatQuietly(handle: BackendHandle): Promise<void> {
+  try {
+    await handle.backend.ensureFormatting();
+  } catch (e) {
+    console.warn("Could not update the tracker formatting", e);
+  }
+}
+
+/** Ends an entry that will not be retried: `remove` (refused, switched) or `drop` (counted at the cap). */
+async function discard(
+  ctx: DrainContext,
+  e: QueueEntry,
+  error: TrackerErrorInfo,
+  how: "remove" | "drop",
+  done: readonly QueueEntry[],
+): Promise<void> {
+  if (how === "drop") await ctx.queue.drop(e.id);
+  else await ctx.queue.remove(e.id);
+  await ctx.fail(e, error);
+  await ctx.publishNow(done);
 }
 
 /**
@@ -55,6 +85,8 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
   }
   const current = configKey(await readBackendConfig());
   let blocked: TrackerErrorInfo | undefined;
+  const written: QueueEntry[] = [];
+  let held = false;
   let readOnly = (await ctx.access()) === "read-only";
   for (const e of entries) {
     // Conflict (not NotConfigured): a tracker exists, this edit was meant for another.
@@ -63,31 +95,30 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       current !== undefined &&
       e.target !== current
     ) {
-      await ctx.queue.remove(e.id);
-      await ctx.fail(e, SWITCHED);
-      await ctx.publishNow();
+      await discard(ctx, e, SWITCHED, "remove", written);
       continue;
     }
     if (readOnly) {
-      await ctx.queue.remove(e.id);
-      await ctx.fail(e, READ_ONLY_ERROR);
-      await ctx.publishNow();
+      await discard(ctx, e, READ_ONLY_ERROR, "remove", written);
       continue;
     }
     if (blocked) {
       // Waits behind the failed entry: not being written, so "waiting", not "saving".
       await ctx.queue.hold(e.id);
       ctx.settle(e.id, { status: "queued", error: blocked, id: e.id });
+      held = true;
       continue;
     }
     try {
       const result = await runOp(handle.backend, e.op);
       await ctx.queue.remove(e.id);
+      // Stored at once: a worker that dies from here on leaves the mark for the
+      // next instance. Only the gap between the remove and this publish is open.
+      written.push(e);
+      await ctx.publishNow(written).catch(console.warn); // not the write's failure
       // HLD §6.1: new labels need colour rules; a failure here is not the write's.
       if (e.op.type === "addLabels") await ctx.formatQuietly(handle);
       ctx.settle(e.id, { status: "done", result: result ?? null });
-      // No publish: the snapshot keeps the entry as pending until the final
-      // `loadNow`, so the overlay never drops while the rows are still old.
     } catch (err) {
       let error = toErrorInfo(err);
       // add-page HLD §4.2: a refused write may mean the file became view-only.
@@ -114,16 +145,14 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
         else await ctx.queue.bump(e.id);
         blocked = error;
         ctx.settle(e.id, { status: "queued", error, id: e.id });
-        await ctx.publishNow();
+        await ctx.publishNow(written);
       } else {
         // Counted when a retryable failure ends at the cap; the snapshot reports it.
-        if (retryable) await ctx.queue.drop(e.id);
-        else await ctx.queue.remove(e.id);
-        await ctx.fail(e, error);
-        await ctx.publishNow();
+        await discard(ctx, e, error, retryable ? "drop" : "remove", written);
       }
     }
   }
+  if (held) await ctx.publishNow(written);
   if (readOnly) handle = (await ctx.handle()) ?? handle;
-  await ctx.loadNow(handle);
+  await ctx.loadNow(handle, written);
 }

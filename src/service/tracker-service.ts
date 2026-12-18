@@ -28,9 +28,9 @@ import {
 } from "./outcomes";
 
 export type { CreateParams, CreateResult, OpenParams, WriteOutcome };
-import { runDrain } from "./drain";
+import { formatQuietly, runDrain, type DrainContext } from "./drain";
 import { WriteQueue, type QueueEntry } from "./queue";
-import { failedStore, toFailedWrite, toPendingWrite } from "./published";
+import { failedStore, publishedQueue, toFailedWrite } from "./published";
 import type { BackendHandle, TrackerServiceDeps } from "./types";
 import {
   emptySnapshot,
@@ -45,9 +45,8 @@ import {
  * drains run one at a time on a single promise chain.
  */
 export class TrackerService {
-  /** `deps`, `queue` and the helpers below are the `DrainContext` (drain.ts). */
-  readonly deps: TrackerServiceDeps;
-  readonly queue: WriteQueue;
+  private readonly deps: TrackerServiceDeps;
+  private readonly queue: WriteQueue;
   private chain: Promise<unknown> = Promise.resolve();
   /** The load running or queued; later callers share it (see load). */
   private inflight:
@@ -93,12 +92,12 @@ export class TrackerService {
   }
 
   /** add-page HLD §4: the stored access of the current tracker. */
-  async access(): Promise<Access> {
+  private async access(): Promise<Access> {
     return readAccess(configKey(await readBackendConfig()));
   }
 
   /** The current tracker's handle, built for the stored access (read-only: no formatting, no sort). */
-  async handle(): Promise<BackendHandle | null> {
+  private async handle(): Promise<BackendHandle | null> {
     const readOnly = (await this.access()) === "read-only";
     return this.deps.backends.current(readOnly ? { readOnly } : undefined);
   }
@@ -117,6 +116,7 @@ export class TrackerService {
       snap.backend !== handle.kind ||
       snap.source?.id !== handle.source?.id ||
       snap.pendingWrites !== 0 ||
+      (snap.pending?.length ?? 0) !== 0 ||
       (await this.queue.length()) !== 0
     )
       return null;
@@ -144,7 +144,7 @@ export class TrackerService {
 
   /** Drains every persisted entry, including ones left by an earlier worker. */
   retry(): Promise<void> {
-    return this.serial(() => runDrain(this));
+    return this.serial(() => runDrain(this.drainContext()));
   }
 
   /** Empties the persisted queue (D9). */
@@ -197,7 +197,7 @@ export class TrackerService {
         }
       }
       const handle = this.deps.backends.forConfig(config);
-      await this.formatQuietly(handle);
+      await formatQuietly(handle);
       return { snapshot: await this.loadNow(handle), folderMoveFailed };
     });
   }
@@ -231,7 +231,7 @@ export class TrackerService {
       await writeBackendConfig(config);
       await this.queue.clearDropped(); // a count about the previous tracker
       await failedStore.clear();
-      if (editable) await this.formatQuietly(handle);
+      if (editable) await formatQuietly(handle);
       return this.loadNow(handle);
     });
   }
@@ -255,18 +255,9 @@ export class TrackerService {
       );
       this.deps.backends.invalidate();
       const handle = await this.handle();
-      if (editable && handle !== null) await this.formatQuietly(handle);
+      if (editable && handle !== null) await formatQuietly(handle);
       return this.loadNow(handle);
     });
-  }
-
-  /** Formatting is cosmetic; load's format-on-load retries a failure. */
-  async formatQuietly(handle: BackendHandle): Promise<void> {
-    try {
-      await handle.backend.ensureFormatting();
-    } catch (e) {
-      console.warn("Could not update the tracker formatting", e);
-    }
   }
 
   async write(op: WriteOp): Promise<WriteOutcome> {
@@ -289,7 +280,7 @@ export class TrackerService {
         // An earlier drain may already have run (or held back) this entry.
         if (!this.outcomes.has(entry.id)) {
           await this.publishNow(); // board HLD §8.4: shown before the first attempt
-          await runDrain(this);
+          await runDrain(this.drainContext());
         }
         const outcome = this.outcomes.get(entry.id);
         if (outcome) return outcome;
@@ -328,7 +319,10 @@ export class TrackerService {
   }
 
   /** Settles `failed`; an entry nobody waits for (answered `queued`, or left by an earlier worker) is recorded in `sh:failed`. */
-  async fail(entry: QueueEntry, error: TrackerErrorInfo): Promise<void> {
+  private async fail(
+    entry: QueueEntry,
+    error: TrackerErrorInfo,
+  ): Promise<void> {
     this.settle(entry.id, { status: "failed", error });
     if (this.waiters.has(entry.id)) return;
     const w = toFailedWrite(
@@ -341,29 +335,37 @@ export class TrackerService {
   }
 
   /** board HLD §8.4: re-stores the snapshot with the current `pending` and `failed`. Runs on the chain. */
-  async publishNow(): Promise<void> {
+  private async publishNow(done: readonly QueueEntry[] = []): Promise<void> {
     const snap = await readSnapshot();
     if (snap === null) return;
-    await writeSnapshot(await this.withQueue(snap));
+    await writeSnapshot(await this.withQueue(snap, done, snap));
   }
 
-  private async withQueue(snap: TrackerSnapshot): Promise<TrackerSnapshot> {
-    const entries = await this.queue.load();
+  /** The service as `runDrain` sees it: the only way the drain reaches in. */
+  private drainContext(): DrainContext {
+    return {
+      deps: this.deps,
+      queue: this.queue,
+      handle: () => this.handle(),
+      access: () => this.access(),
+      settle: (id, outcome) => this.settle(id, outcome),
+      formatQuietly,
+      loadNow: (handle, done) => this.loadNow(handle, done),
+      fail: (entry, error) => this.fail(entry, error),
+      publishNow: (done) => this.publishNow(done),
+    };
+  }
+
+  private async withQueue(
+    snap: TrackerSnapshot,
+    done: readonly QueueEntry[],
+    prev: TrackerSnapshot | null,
+  ): Promise<TrackerSnapshot> {
+    const queued = await this.queue.load();
     const current = configKey(await readBackendConfig());
-    const pending = entries
-      .filter(
-        (e) =>
-          e.target === undefined ||
-          current === undefined ||
-          e.target === current,
-      )
-      .flatMap((e) => toPendingWrite(e, snap) ?? []);
     return {
       ...snap,
-      pendingWrites: entries.length,
-      waitingWrites: entries.filter((e) => e.attempts > 0 || e.held === true)
-        .length,
-      pending,
+      ...publishedQueue(snap, queued, done, current, prev),
       failed: await failedStore.read(),
     };
   }
@@ -374,16 +376,21 @@ export class TrackerService {
     return run;
   }
 
-  settle(id: string, outcome: WriteOutcome): void {
+  private settle(id: string, outcome: WriteOutcome): void {
     this.outcomes.set(id, outcome);
   }
 
-  async loadNow(handle: BackendHandle | null): Promise<TrackerSnapshot> {
+  private async loadNow(
+    handle: BackendHandle | null,
+    done: readonly QueueEntry[] = [],
+  ): Promise<TrackerSnapshot> {
     const pendingWrites = await this.queue.length();
     const droppedWrites = await this.queue.dropped();
     const access = handle === null ? "edit" : await this.access();
     let snapshot: TrackerSnapshot; // built without undefined-valued keys (JSON-safe)
     const counts = { pendingWrites, droppedWrites };
+    let kept: readonly QueueEntry[] = []; // written, rows not loaded
+    let prev: TrackerSnapshot | null = null; // its written marks carry over
     if (handle === null) {
       snapshot = emptySnapshot(NOT_CONFIGURED, counts);
     } else {
@@ -418,16 +425,18 @@ export class TrackerService {
           ...(mainTabId !== undefined ? { mainTabId } : {}),
         };
       } catch (err) {
+        kept = done; // rows still old: overlay stays until a load succeeds
+        prev = await readSnapshot();
         snapshot = staleSnapshot(
           handle,
-          await readSnapshot(),
+          prev,
           access === "read-only",
           toErrorInfo(err),
           counts,
         );
       }
     }
-    snapshot = await this.withQueue(snapshot);
+    snapshot = await this.withQueue(snapshot, kept, prev);
     await writeSnapshot(snapshot);
     return snapshot;
   }

@@ -75,6 +75,52 @@ export function toPendingWrite(
   }
 }
 
+/** An entry written in this drain, as the pages see it: `written`, never `held`. */
+function toWritten(e: QueueEntry, snap: TrackerSnapshot): PendingWrite[] {
+  const w = toPendingWrite(e, snap);
+  if (w === null) return [];
+  const written = { ...w, written: true } as PendingWrite;
+  delete written.held;
+  return [written];
+}
+
+/**
+ * The queue part of a snapshot. Written entries (`done` of this call, and those
+ * `prev` already lists as `written` when it is for the same tracker) stay in
+ * `pending` before the queue's entries until a load succeeds (`prev` null);
+ * they are not queue entries, so the counts leave them out.
+ */
+export function publishedQueue(
+  snap: TrackerSnapshot,
+  queued: readonly QueueEntry[],
+  done: readonly QueueEntry[],
+  current: string | undefined,
+  prev: TrackerSnapshot | null,
+): Pick<TrackerSnapshot, "pendingWrites" | "waitingWrites" | "pending"> {
+  const mine = (e: QueueEntry): boolean =>
+    e.target === undefined || current === undefined || e.target === current;
+  const sameTracker =
+    prev !== null &&
+    prev.backend === snap.backend &&
+    prev.source?.id === snap.source?.id;
+  const written = new Map<string, PendingWrite>();
+  if (sameTracker)
+    for (const w of prev.pending ?? []) if (w.written) written.set(w.id, w);
+  for (const e of done.filter(mine))
+    for (const w of toWritten(e, snap)) written.set(w.id, w);
+  const ids = new Set(queued.map((e) => e.id));
+  const pending = [
+    ...[...written.values()].filter((w) => !ids.has(w.id)),
+    ...queued.filter(mine).flatMap((e) => toPendingWrite(e, snap) ?? []),
+  ];
+  return {
+    pendingWrites: queued.length,
+    waitingWrites: queued.filter((e) => e.attempts > 0 || e.held === true)
+      .length,
+    pending,
+  };
+}
+
 /** A failed write for `entry`; null for ops that are not row writes. */
 export function toFailedWrite(
   entry: QueueEntry,

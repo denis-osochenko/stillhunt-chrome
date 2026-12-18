@@ -32,14 +32,12 @@ async function memService(
   await fakeBrowser.storage.sync.set({
     "sh:backend": { type: "google-sheets", sheetId: "m1", sheetName: "Mem" },
   });
-  const service = new TrackerService({
-    backends: fixedFactory(
-      { backend, kind: "memory", source: { name: "Mem", id: "m1" } },
-      { canEdit },
-    ),
-    now: () => 1000,
-  });
-  return { backend, service };
+  const backends = fixedFactory(
+    { backend, kind: "memory", source: { name: "Mem", id: "m1" } },
+    { canEdit },
+  );
+  const service = new TrackerService({ backends, now: () => 1000 });
+  return { backend, service, backends };
 }
 
 describe("TrackerService access (add-page HLD §4)", () => {
@@ -173,12 +171,9 @@ describe("TrackerService access (add-page HLD §4)", () => {
     });
 
     it("write on a read-only tracker keeps the read-only handle cached", async () => {
-      const { service } = await memService(true);
+      const { service, backends } = await memService(true);
       await writeAccess(TARGET, "read-only", 1);
-      const factory = (
-        service as unknown as { deps: { backends: { current: unknown } } }
-      ).deps.backends;
-      const spy = vi.spyOn(factory as { current: () => unknown }, "current");
+      const spy = vi.spyOn(backends, "current");
       await service.write(insert("A"));
       expect(spy).toHaveBeenCalledWith({ readOnly: true });
     });

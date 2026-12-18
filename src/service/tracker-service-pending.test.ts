@@ -141,6 +141,206 @@ describe("pending and failed writes", () => {
     ).toBe(false);
   });
 
+  /** Every snapshot stored while `fn` runs, in order. */
+  async function snapshotsDuring(fn: () => Promise<unknown>) {
+    const seen: TrackerSnapshot[] = [];
+    const listener = (
+      changes: Record<string, { newValue?: unknown } | undefined>,
+    ) => {
+      const c = changes["sh:snapshot"];
+      if (c?.newValue) seen.push(c.newValue as TrackerSnapshot);
+    };
+    fakeBrowser.storage.local.onChanged.addListener(listener);
+    try {
+      await fn();
+    } finally {
+      fakeBrowser.storage.local.onChanged.removeListener(listener);
+    }
+    return seen;
+  }
+
+  /** A and B queued offline; online, A is written and B throws `fail`. */
+  async function aWrittenThenB(fail: TrackerError | undefined) {
+    const b = await seeded();
+    const g = gated(b);
+    const svc = serviceFor(g.backend);
+    await svc.load();
+    g.on = true;
+    await svc.write(row("A"));
+    await svc.write(row("B"));
+    g.on = false;
+    const insert = b.insertRow.bind(b);
+    let calls = 0;
+    vi.spyOn(b, "insertRow").mockImplementation((f) => {
+      if (++calls === 2 && fail) throw fail;
+      return insert(f);
+    });
+    return { b, svc };
+  }
+
+  it("a written entry stays pending while a later one fails, without counting as waiting", async () => {
+    const { svc } = await aWrittenThenB(new TrackerError("RateLimited"));
+    const seen = await snapshotsDuring(() => svc.retry());
+    const final = must(seen.at(-1));
+    expect(final.pending?.map((p) => p.key)).toEqual([rowKey("B", "T")]);
+    const before = seen.slice(0, -1);
+    expect(before.length).toBeGreaterThan(0);
+    for (const s of before)
+      expect(s.pending?.map((p) => p.key)).toContain(rowKey("A", "T"));
+    const mid = must(before.at(-1));
+    expect(mid.pending?.map((p) => p.key)).toEqual([
+      rowKey("A", "T"),
+      rowKey("B", "T"),
+    ]);
+    expect(mid.pendingWrites).toBe(1);
+    expect(mid.waitingWrites).toBe(1);
+  });
+
+  it("a failed reload keeps the written entry pending until a load succeeds", async () => {
+    const { b, svc } = await aWrittenThenB(new TrackerError("RateLimited"));
+    const load = b.load.bind(b);
+    vi.spyOn(b, "load").mockRejectedValueOnce(new TrackerError("Offline"));
+    await svc.retry();
+    const snap = await stored();
+    expect(snap.stale).toBe(true);
+    expect(snap.rows).toEqual([]);
+    expect(snap.pending?.map((p) => p.key)).toEqual([
+      rowKey("A", "T"),
+      rowKey("B", "T"),
+    ]);
+    expect(snap.pendingWrites).toBe(1);
+    vi.spyOn(b, "load").mockImplementation(load);
+    const next = await svc.load();
+    expect(next.rows.map((r) => r.company)).toEqual(["A"]);
+    expect(next.pending?.map((p) => p.key)).toEqual([rowKey("B", "T")]);
+  });
+
+  const keys = (s: TrackerSnapshot) => (s.pending ?? []).map((p) => p.key);
+  const A = rowKey("A", "T");
+  const B = rowKey("B", "T");
+
+  /** A written, B fails, the reload at the end of the drain fails Offline. */
+  async function staleAfterWrite() {
+    const s = await aWrittenThenB(new TrackerError("RateLimited"));
+    const load = s.b.load.bind(s.b);
+    const spy = vi.spyOn(s.b, "load");
+    spy.mockRejectedValue(new TrackerError("Offline"));
+    await s.svc.retry();
+    return { ...s, restore: () => spy.mockImplementation(load) };
+  }
+
+  it("a written mark survives a later failed load", async () => {
+    const { svc } = await staleAfterWrite();
+    const snap = await svc.load();
+    expect(snap.stale).toBe(true);
+    expect(snap.rows).toEqual([]);
+    expect(keys(snap)).toEqual([A, B]);
+    expect(snap.pending?.[0]?.written).toBe(true);
+    expect(snap.pending?.[1]?.written).toBeUndefined();
+    expect(snap.pendingWrites).toBe(1);
+    expect(snap.waitingWrites).toBe(1);
+  });
+
+  it("a written mark survives ackFailed, cancelPending and a new write", async () => {
+    const { svc } = await staleAfterWrite();
+    await svc.ackFailed({ ids: [] });
+    expect(keys(await stored())).toEqual([A, B]);
+    const [q] = await new WriteQueue({ now: () => 0 }).load();
+    await svc.cancelPending({ id: must(q).id });
+    expect(keys(await stored())).toEqual([A]);
+    await svc.write(row("C")); // its drain's reload fails too
+    const snap = await stored();
+    expect(keys(snap)).toEqual([A, rowKey("C", "T")]);
+    expect(snap.pendingWrites).toBe(0);
+  });
+
+  it("a new instance keeps the mark until its first successful load", async () => {
+    const { b, svc, restore } = await staleAfterWrite();
+    const [q] = await new WriteQueue({ now: () => 0 }).load();
+    await svc.cancelPending({ id: must(q).id });
+    restore();
+    const second = serviceFor(b);
+    await second.ackFailed({ ids: [] });
+    expect(keys(await stored())).toEqual([A]);
+    const snap = await second.load({ maxAgeMs: 60_000 });
+    expect(snap.stale).toBe(false);
+    expect(snap.rows.map((r) => r.company)).toEqual(["A"]);
+    expect(snap.pending).toEqual([]);
+  });
+
+  it("a snapshot of another tracker carries no written mark", async () => {
+    const { b, svc } = await staleAfterWrite();
+    const snap = await stored();
+    await fakeBrowser.storage.local.set({
+      "sh:snapshot": { ...snap, source: { name: "Other", id: "o1" } },
+    });
+    vi.spyOn(b, "load").mockRejectedValue(new TrackerError("Offline"));
+    expect(keys(await svc.load())).toEqual([B]);
+  });
+
+  it("a written entry is listed once and never counted", async () => {
+    const { svc } = await aWrittenThenB(new TrackerError("RateLimited"));
+    const seen = await snapshotsDuring(() => svc.retry());
+    for (const s of seen) {
+      const ids = (s.pending ?? []).map((p) => p.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      const written = (s.pending ?? []).filter((p) => p.written).length;
+      expect((s.pending ?? []).length - written).toBe(s.pendingWrites);
+    }
+    expect(must(seen.at(-1)).pending?.some((p) => p.written)).toBe(false);
+  });
+
+  it("a discarded entry is published with the written one still pending", async () => {
+    const { svc } = await aWrittenThenB(new TrackerError("NotFound"));
+    const seen = await snapshotsDuring(() => svc.retry());
+    const mid = must(seen.at(-2));
+    expect(mid.pending?.map((p) => p.key)).toEqual([rowKey("A", "T")]);
+    expect(mid.failed?.map((f) => f.key)).toEqual([rowKey("B", "T")]);
+  });
+
+  it("entries put on hold are published as held before the final load", async () => {
+    const b = await seeded();
+    const g = gated(b);
+    const svc = serviceFor(g.backend);
+    await svc.load();
+    g.on = true;
+    // Persisted without a drain: the first try then fails for all three.
+    const q = new WriteQueue({ now: () => 0 });
+    for (const c of ["A", "B", "C"]) await q.push(row(c), undefined);
+    const seen = await snapshotsDuring(() => svc.retry());
+    const beforeFinal = seen.at(-2);
+    expect(beforeFinal?.pending?.map((p) => p.held ?? false)).toEqual([
+      false,
+      true,
+      true,
+    ]);
+  });
+
+  it("a new service reloads the rows when the stored snapshot still lists a written entry", async () => {
+    const b = await seeded();
+    const first = serviceFor(b);
+    await first.load();
+    await b.insertRow({ company: "Acme", title: "T" });
+    // A worker died after writing, before the reload: queue empty, rows old.
+    const snap = await stored();
+    const pending = [
+      {
+        id: "p1",
+        type: "insertRow" as const,
+        key: rowKey("Acme", "T"),
+        fields: { company: "Acme", title: "T" },
+        attempts: 0,
+      },
+    ];
+    await fakeBrowser.storage.local.set({
+      "sh:snapshot": { ...snap, pending, pendingWrites: 0, waitingWrites: 0 },
+    });
+    const second = serviceFor(b);
+    const out = await second.load({ maxAgeMs: 60_000 });
+    expect(out.rows.map((r) => r.company)).toEqual(["Acme"]);
+    expect(out.pending).toEqual([]);
+  });
+
   it("a write queued behind a signed-out one is held too", async () => {
     const b = await seeded();
     vi.spyOn(b, "insertRow").mockRejectedValue(
