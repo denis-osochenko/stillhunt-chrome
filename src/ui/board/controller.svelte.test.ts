@@ -755,7 +755,9 @@ describe("freshness and notice", () => {
   });
 
   it("notice follows the snapshot", async () => {
-    const t = setup({ server: snap(rows(), { pendingWrites: 2 }) });
+    const t = setup({
+      server: snap(rows(), { pendingWrites: 2, waitingWrites: 2 }),
+    });
     await t.ctl.init();
     expect(t.ctl.notice?.kind).toBe("pending");
   });

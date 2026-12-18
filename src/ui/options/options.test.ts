@@ -783,6 +783,7 @@ describe("StorageSection refresh, link and signed-out state", () => {
         error: { code: "AuthExpired", message: "Sign in again." },
         stale: true,
         pendingWrites: 2,
+        waitingWrites: 2,
       }),
     });
     expect(screen.getByRole("alert").textContent).toBe("");

@@ -361,6 +361,8 @@ export class TrackerService {
     return {
       ...snap,
       pendingWrites: entries.length,
+      waitingWrites: entries.filter((e) => e.attempts > 0 || e.held === true)
+        .length,
       pending,
       failed: await failedStore.read(),
     };

@@ -60,13 +60,21 @@ describe("noticeOf (PRD §5.2, first that applies)", () => {
   });
 
   it("counts waiting changes, without an action", () => {
-    expect(noticeOf(snap({ pendingWrites: 2 }))).toEqual({
+    expect(noticeOf(snap({ pendingWrites: 2, waitingWrites: 2 }))).toEqual({
       kind: "pending",
       text: "2 changes waiting to be saved. They will be saved when the tracker is reachable.",
       action: null,
     });
-    expect(noticeOf(snap({ pendingWrites: 1 }))?.text).toBe(
+    expect(noticeOf(snap({ pendingWrites: 1, waitingWrites: 1 }))?.text).toBe(
       "1 change waiting to be saved. It will be saved when the tracker is reachable.",
     );
+  });
+
+  it("a write in its first try is not a waiting change", () => {
+    expect(noticeOf(snap({ pendingWrites: 1, waitingWrites: 0 }))).toBeNull();
+  });
+
+  it("a snapshot without waitingWrites shows no pending notice", () => {
+    expect(noticeOf(snap({ pendingWrites: 3 }))).toBeNull();
   });
 });

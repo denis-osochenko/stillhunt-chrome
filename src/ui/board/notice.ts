@@ -44,13 +44,14 @@ export function noticeOf(s: TrackerSnapshot | null): Notice | null {
       action: "Try again",
     };
   }
-  if (s.pendingWrites > 0) {
-    const one = s.pendingWrites === 1;
+  const waiting = s.waitingWrites ?? 0;
+  if (waiting > 0) {
+    const one = waiting === 1;
     return {
       kind: "pending",
       text: one
         ? "1 change waiting to be saved. It will be saved when the tracker is reachable."
-        : `${s.pendingWrites} changes waiting to be saved. They will be saved when the tracker is reachable.`,
+        : `${waiting} changes waiting to be saved. They will be saved when the tracker is reachable.`,
       action: null,
     };
   }

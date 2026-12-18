@@ -91,6 +91,7 @@ describe("pending and failed writes", () => {
     await entered;
     const snap = await stored();
     expect(snap.pendingWrites).toBe(1);
+    expect(snap.waitingWrites).toBe(0);
     expect(snap.pending).toMatchObject([
       {
         type: "insertRow",
@@ -156,6 +157,20 @@ describe("pending and failed writes", () => {
     ]);
     const snap = await stored();
     expect(snap.pending?.map((p) => p.held)).toEqual([true, true]);
+  });
+
+  it("waitingWrites counts the entries that were tried, and those behind them", async () => {
+    const g = gated(await seeded());
+    const svc = serviceFor(g.backend);
+    await svc.load();
+    g.on = true;
+    await svc.write(row("A"));
+    expect((await stored()).waitingWrites).toBe(1);
+    await svc.write(row("B"));
+    await svc.write(row("C"));
+    const snap = await stored();
+    expect(snap.pendingWrites).toBe(3);
+    expect(snap.waitingWrites).toBe(3);
   });
 
   it("queued outcome carries the entry id", async () => {

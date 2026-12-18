@@ -177,8 +177,10 @@
     </div>
     {#if snapshot.pendingWrites > 0}
       <p class="muted">
-        {snapshot.pendingWrites}
-        {snapshot.pendingWrites === 1 ? "change" : "changes"} waiting to be saved.
+        {#if (snapshot.waitingWrites ?? 0) > 0}
+          {snapshot.waitingWrites}
+          {snapshot.waitingWrites === 1 ? "change" : "changes"} waiting to be saved.
+        {/if}
         {#if !confirmingDiscard}
           <button
             class="quiet"

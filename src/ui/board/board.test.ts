@@ -436,7 +436,7 @@ describe("Board layout", () => {
   });
 
   it("shows the waiting-changes notice", async () => {
-    mount(snap(base(), { pendingWrites: 2 }));
+    mount(snap(base(), { pendingWrites: 2, waitingWrites: 2 }));
     await screen.findByText(/2 changes waiting to be saved/);
   });
 

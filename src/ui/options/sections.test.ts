@@ -248,7 +248,7 @@ describe("StorageSection", () => {
   it("Discard asks first, then calls tracker.discardPending", async () => {
     const rpc = vi.fn(async () => undefined);
     renderSection(StorageSection, {
-      snapshot: snap({ pendingWrites: 3 }),
+      snapshot: snap({ pendingWrites: 3, waitingWrites: 3 }),
       rpc,
       onSwitch: vi.fn(),
     });
@@ -257,6 +257,16 @@ describe("StorageSection", () => {
     expect(rpc).not.toHaveBeenCalled();
     await click(/^Discard changes$/);
     expect(rpc).toHaveBeenCalledWith("tracker.discardPending", undefined);
+  });
+
+  it("a write in its first try shows no waiting line, but Discard stays", () => {
+    renderSection(StorageSection, {
+      snapshot: snap({ pendingWrites: 1, waitingWrites: 0 }),
+      rpc: vi.fn(),
+      onSwitch: vi.fn(),
+    });
+    expect(screen.queryByText(/waiting to be saved/)).toBeNull();
+    expect(screen.getByRole("button", { name: /^Discard$/ })).toBeTruthy();
   });
 
   it("cancelling the discard sends nothing", async () => {
