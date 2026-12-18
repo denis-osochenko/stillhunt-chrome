@@ -24,7 +24,7 @@ Stillhunt is an independent project. It is not affiliated with, endorsed by or s
 ## Install
 
 1. Open the [Chrome Web Store page](https://chromewebstore.google.com/detail/stillhunt/gkmmglekedfpmfdjdlphpmkbogbcehjo) and click **Add to Chrome**.
-2. Optional: pin the extension from the puzzle-piece menu so the popup and the board are one click away.
+2. Optional: pin the extension from the puzzle-piece menu so the popup is one click away; the board opens from the popup.
 
 You need Google Chrome (or another Chromium browser with Manifest V3 support, version 140 or newer) and a Google account.
 
