@@ -126,6 +126,23 @@ describe("Section", () => {
     });
     expect(screen.getByText("What we store")).toBeTruthy();
   });
+
+  it("renders the aside inside the section only when given", () => {
+    render(Section, {
+      props: { title: "Tracker", children: snippet("<span></span>") },
+    });
+    expect(document.querySelector(".aside")).toBeNull();
+    cleanup();
+    render(Section, {
+      props: {
+        title: "Tracker",
+        aside: snippet("<button>X</button>"),
+        children: snippet("<span></span>"),
+      },
+    });
+    const aside = must(document.querySelector("section.section > .aside"));
+    expect(aside.textContent).toBe("X");
+  });
 });
 
 describe("StatusPill", () => {

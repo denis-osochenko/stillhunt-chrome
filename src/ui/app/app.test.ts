@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { PRODUCT_NAME } from "../../config";
 import {
   cleanup,
   fireEvent,
   render,
   screen,
+  within,
   waitFor,
 } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -83,6 +85,29 @@ describe("App shell", () => {
       await screen.findByRole("button", { name: "Settings" }),
     );
     expect(location.hash).toBe("#settings");
+  });
+
+  it("the X in the Tracker section assigns #board", async () => {
+    mount();
+    const tracker = await screen.findByRole("region", { name: "Tracker" });
+    await fireEvent.click(
+      within(tracker).getByRole("button", { name: "Close settings" }),
+    );
+    expect(location.hash).toBe("#board");
+  });
+
+  it("the Settings header sits in a sticky wrapper", async () => {
+    mount();
+    await screen.findByRole("heading", { name: "Tracker" });
+    const bar = screen.getByRole("banner");
+    expect(bar.parentElement?.classList.contains("sticky-bar")).toBe(true);
+    const src = readFileSync(
+      `${process.cwd()}/src/ui/options/Options.svelte`,
+      "utf8",
+    );
+    expect(src).toMatch(
+      /\.sticky-bar\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;/,
+    );
   });
 
   it("the Settings header has the subtitle and the tracker link", async () => {

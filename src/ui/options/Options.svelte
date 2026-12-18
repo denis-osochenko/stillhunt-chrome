@@ -28,26 +28,28 @@
   // Reconnect, Refresh, Discard or Sign in is running in the Tracker section.
   let trackerWorking = $state(false);
   const sheet = $derived(sheetUrl(snapshot));
+  const toBoard = () => (location.hash = "#board");
 </script>
 
-<AppHeader>
-  {#snippet subtitle()}Settings{/snippet}
-  {#snippet actions()}
-    {#if sheet}
-      <a
-        class="bar-inset open-sheet"
-        href={sheet}
-        target="_blank"
-        rel="noreferrer"
-      >
-        Open sheet
-      </a>
-    {/if}
-    <button class="bar-solid" onclick={() => (location.hash = "#board")}>
-      ← Board
-    </button>
-  {/snippet}
-</AppHeader>
+<!-- The bar stays on screen while the settings scroll under it. -->
+<div class="sticky-bar">
+  <AppHeader>
+    {#snippet subtitle()}Settings{/snippet}
+    {#snippet actions()}
+      {#if sheet}
+        <a
+          class="bar-inset open-sheet"
+          href={sheet}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Open sheet
+        </a>
+      {/if}
+      <button class="bar-solid" onclick={toBoard}> ← Board </button>
+    {/snippet}
+  </AppHeader>
+</div>
 <main class="column">
   {#if layoutChangedOn}
     <div class="banner">
@@ -62,7 +64,12 @@
       </Notice>
     </div>
   {/if}
-  <StorageSection {snapshot} {onSwitch} bind:working={trackerWorking} />
+  <StorageSection
+    {snapshot}
+    {onSwitch}
+    bind:working={trackerWorking}
+    onClose={toBoard}
+  />
   <LabelsSection {snapshot} />
   <StatusModeSection {snapshot} />
   <PreferencesSection {snapshot} />
@@ -74,6 +81,11 @@
 <AboutFooter />
 
 <style>
+  .sticky-bar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
   .column {
     max-width: var(--sh-page-w);
     margin: 0 auto;
