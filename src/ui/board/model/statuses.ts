@@ -17,12 +17,14 @@ export interface StatusGroup {
   kind: "none" | "category" | "other";
   group: string;
   labels: string[];
+  /** The category's colour (null = none); null for the other kinds. */
+  color: string | null;
 }
 
 /**
  * The popover's options: No status first when some row has none (or it is selected), then the
- * Statuses labels per category in board column order, then under "Other" the labels the sheet
- * uses but Statuses lacks and any selected label found nowhere else, so every selection can be
+ * Statuses labels per category in board column order, then under "Other" the Statuses labels outside
+ * the board columns, the labels the sheet uses but Statuses lacks and any selected label found nowhere else, so every selection can be
  * unticked. Empty groups are left out.
  */
 export function statusOptions(
@@ -33,7 +35,12 @@ export function statusOptions(
 ): StatusGroup[] {
   const groups: StatusGroup[] = [];
   if (hasNoStatus || selected.includes(""))
-    groups.push({ kind: "none", group: "No status", labels: [""] });
+    groups.push({
+      kind: "none",
+      group: "No status",
+      labels: [""],
+      color: null,
+    });
   const seen = new Set<string>();
   for (const def of boardOrder(schema)) {
     const labels = schema.labels
@@ -41,16 +48,26 @@ export function statusOptions(
       .map((l) => l.label);
     labels.forEach((l) => seen.add(fold(l)));
     if (labels.length > 0)
-      groups.push({ kind: "category", group: def.name, labels });
+      groups.push({
+        kind: "category",
+        group: def.name,
+        labels,
+        color: def.color,
+      });
   }
   const other: string[] = [];
-  for (const l of [...unknown, ...selected]) {
+  // Schema labels outside the board columns still sit on the board (fallback column).
+  for (const l of [
+    ...schema.labels.map((d) => d.label),
+    ...unknown,
+    ...selected,
+  ]) {
     if (l === "" || seen.has(fold(l))) continue;
     seen.add(fold(l));
     other.push(l);
   }
   if (other.length > 0)
-    groups.push({ kind: "other", group: "Other", labels: other });
+    groups.push({ kind: "other", group: "Other", labels: other, color: null });
   return groups;
 }
 

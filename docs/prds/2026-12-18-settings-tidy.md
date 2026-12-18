@@ -22,8 +22,10 @@ The **Statuses** section of the settings page (add-page §6) shows the tracker's
 A status filter in the board header, next to the date filter (board §5.1, §8):
 
 - **Button text:** "Any status" with nothing picked; the label when one is picked ("No status" for jobs without a status); "N statuses" for several.
-- **Popover:** a list of checkboxes. "No status" first, when some job has no status. Then each category's labels, in board column order, with the category's colour dot. Then the labels used in rows but not in the Statuses tab under **Other** — including any picked label the Statuses tab does not list, so it can be unticked.
+- **Popover:** a list of checkboxes. "No status" first, when some job has no status. Then each category's labels, in board column order, with the category's colour dot. Then under **Other**: Statuses labels whose category is not a board column, and the labels used in rows but not in the Statuses tab — including any picked label the Statuses tab does not list, so it can be unticked.
 - Several labels can be picked. A job passes when its current label (the last one, board §3) matches any pick, ignoring case.
 - Search, the date filter and the status filter combine with AND (board §8). **Clear** resets all three.
 - The picks are kept in this browser with the date filter (board §8.2) and survive reloads.
+- The picks are not tied to a tracker: after switching trackers they still apply, and Clear removes them.
+- A card moved to a status that is not picked leaves the filtered board at once.
 - Esc or a click outside closes the popover and focus returns to the button (board §12).

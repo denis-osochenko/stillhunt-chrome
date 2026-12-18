@@ -55,6 +55,7 @@ describe("statusOptions", () => {
       kind: "none",
       group: "No status",
       labels: [""],
+      color: null,
     });
   });
   it("puts unknown labels last under Other", () => {
@@ -63,13 +64,39 @@ describe("statusOptions", () => {
       kind: "other",
       group: "Other",
       labels: ["Ghosted"],
+      color: null,
     });
   });
   it("leaves out a category without labels", () => {
     const s = { ...schema, labels: [{ label: "Only", category: "Applied" }] };
     const groups = statusOptions(s, [], false);
     expect(groups).toEqual([
-      { kind: "category", group: "Applied", labels: ["Only"] },
+      {
+        kind: "category",
+        group: "Applied",
+        labels: ["Only"],
+        color: schema.categories.find((c) => c.name === "Applied")?.color,
+      },
+    ]);
+  });
+  it("offers a label whose category is not a board column under Other", () => {
+    // every defined category is a column, so this is a category the schema lacks
+    const s = {
+      ...schema,
+      labels: [
+        { label: "Only", category: "Applied" },
+        { label: "Parked", category: "Nowhere" },
+      ],
+    };
+    const groups = statusOptions(s, [], false);
+    expect(groups.map((g) => g.group)).toEqual(["Applied", "Other"]);
+    expect(groups[1]?.labels).toEqual(["Parked"]);
+  });
+  it("offers a label with an empty category under Other, once", () => {
+    const s = { ...schema, labels: [{ label: "Loose", category: "" }] };
+    const groups = statusOptions(s, ["loose"], false, ["LOOSE"]);
+    expect(groups).toEqual([
+      { kind: "other", group: "Other", labels: ["Loose"], color: null },
     ]);
   });
 });
@@ -81,6 +108,7 @@ describe("statusOptions with a selection", () => {
       kind: "other",
       group: "Other",
       labels: ["Ghost"],
+      color: null,
     });
   });
   it("does not repeat an unknown label that is also selected", () => {
@@ -92,6 +120,7 @@ describe("statusOptions with a selection", () => {
       kind: "none",
       group: "No status",
       labels: [""],
+      color: null,
     });
   });
   it("tells a category named Other from the built-in group", () => {

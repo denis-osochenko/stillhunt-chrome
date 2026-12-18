@@ -4,7 +4,7 @@
   import { toneFromColour } from "../../tracker/tone";
   import { toneStyle } from "../kit/tone-style";
   import type { BoardController } from "./controller.svelte";
-  import { boardOrder, statusFilterLabel, statusOptions } from "./model";
+  import { statusFilterLabel, statusOptions } from "./model";
 
   let { ctl }: { ctl: BoardController } = $props();
 
@@ -25,12 +25,7 @@
       selected,
     ).map((g) => ({
       ...g,
-      tone: toneFromColour(
-        g.kind === "category"
-          ? (boardOrder(schema).find((d) => fold(d.name) === fold(g.group))
-              ?.color ?? null)
-          : null,
-      ),
+      tone: toneFromColour(g.color),
     }));
   });
 
@@ -95,18 +90,20 @@
     style:top="{at.top}px"
     style:left="{at.left}px"
   >
-    {#each groups as g (`${g.kind}:${g.group}`)}
-      <div class="group">{g.group}</div>
-      {#each g.labels as l (l)}
-        <label class="opt">
-          <input type="checkbox" checked={has(l)} onchange={() => flip(l)} />
-          {#if g.kind === "category"}
-            <span class="sh-dot" aria-hidden="true" style={toneStyle(g.tone)}
-            ></span>
-          {/if}
-          <span>{l === "" ? "No status" : l}</span>
-        </label>
-      {/each}
+    {#each groups as g, i (`${g.kind}:${g.group}`)}
+      <div class="group" id="status-group-{i}">{g.group}</div>
+      <div role="group" aria-labelledby="status-group-{i}">
+        {#each g.labels as l (l)}
+          <label class="opt">
+            <input type="checkbox" checked={has(l)} onchange={() => flip(l)} />
+            {#if g.kind === "category"}
+              <span class="sh-dot" aria-hidden="true" style={toneStyle(g.tone)}
+              ></span>
+            {/if}
+            <span>{l === "" ? "No status" : l}</span>
+          </label>
+        {/each}
+      </div>
     {:else}
       <div class="group">No statuses</div>
     {/each}

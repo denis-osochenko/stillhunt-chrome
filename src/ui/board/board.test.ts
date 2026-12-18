@@ -252,6 +252,13 @@ describe("Board layout", () => {
       expect(screen.getByRole("button", { name: /Any status/ })).toBeTruthy();
     });
 
+    it("exposes each category group as a named group", async () => {
+      mount(snap(base()));
+      const dlg = await open();
+      const g = within(dlg).getByRole("group", { name: "Saved" });
+      expect(within(g).getByRole("checkbox", { name: "Saved" })).toBeTruthy();
+    });
+
     it("closes on Esc with focus back on the button, and on an outside click", async () => {
       mount(snap(base()));
       await open();
