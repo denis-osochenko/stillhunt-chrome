@@ -13,7 +13,7 @@ import { SEED_SETTINGS } from "../../tracker/settings";
 import type { TrackerRow } from "../../tracker/types";
 import Board from "./Board.svelte";
 import { createPanelSize } from "./panel-size.svelte";
-import { datesLine, dateText } from "./panel-logic";
+import { dateText, pickedDate } from "./panel-logic";
 
 const NOW = new Date(2026, 11, 18, 14, 5).getTime();
 
@@ -135,6 +135,17 @@ async function openAcme() {
 
 const field = (name: string | RegExp) =>
   screen.getByLabelText(name) as HTMLInputElement;
+const datesText = () =>
+  must(document.querySelector(".dates"))
+    .textContent?.replace(/\s+/g, " ")
+    .trim();
+const PEN = "Change updated date";
+/** A tracker whose sheet has an Updated on column, so the date can be set. */
+const dated = (rows: TrackerRow[], over: Partial<TrackerSnapshot> = {}) => {
+  const s = snap(rows, over);
+  return { ...s, schema: { ...must(s.schema), columns: { "Updated on": 5 } } };
+};
+const dateInput = () => screen.getByLabelText("Updated") as HTMLInputElement;
 const dialogEl = () => screen.queryByRole("dialog", { name: "Job details" });
 
 let setWidth: (w: number) => void;
@@ -217,10 +228,14 @@ describe("panel motion", () => {
 describe("panel-logic", () => {
   it("formats dates", () => {
     expect(dateText("2026-11-30")).toBe("30 Nov 2026");
-    expect(datesLine(ACME())).toBe("Added 30 Nov 2026 · Updated 16 Dec 2026");
-    expect(
-      datesLine(row("X", [], 1, { addedOn: undefined, updatedOn: undefined })),
-    ).toBe("");
+  });
+
+  it("takes a picked date only when it is a real date up to today", () => {
+    const today = "2026-12-18";
+    expect(pickedDate("2026-12-10", today)).toBe("2026-12-10");
+    expect(pickedDate("2026-12-18", today)).toBe("2026-12-18");
+    for (const v of ["", "x", "2026-12-19", "2026-02-30", "0202-01-01"])
+      expect(pickedDate(v, today)).toBeNull();
   });
 });
 
@@ -235,9 +250,7 @@ describe("Card panel", () => {
     expect(field("Notes").value).toBe("hello");
     expect(screen.getByText("· your column")).toBeTruthy();
     expect(field(/^Source/).value).toBe("Referral");
-    expect(
-      screen.getByText("Added 30 Nov 2026 · Updated 16 Dec 2026"),
-    ).toBeTruthy();
+    expect(datesText()).toBe("Added 30 Nov 2026 · Updated 16 Dec 2026");
     expect(
       screen
         .getByRole("link", { name: "Open row in sheet ↗" })
@@ -499,6 +512,74 @@ describe("Card panel", () => {
       "Too long: 5000 characters at most.",
     );
     expect(field("Notes").value).toBe(big);
+    expect(t.calls("tracker.updateCells")).toHaveLength(0);
+  });
+
+  it("the pencil shows only when Updated on can be written", async () => {
+    mount(snap([ACME()]));
+    await openAcme();
+    expect(screen.queryByRole("button", { name: PEN })).toBeNull();
+    cleanup();
+    mount(dated([ACME()], { readOnly: true }));
+    await openAcme();
+    expect(screen.queryByRole("button", { name: PEN })).toBeNull();
+    cleanup();
+    mount(dated([{ ...ACME(), formulas: ["Updated on"] }]));
+    await openAcme();
+    expect(screen.queryByRole("button", { name: PEN })).toBeNull();
+    cleanup();
+    mount(dated([ACME()]));
+    await openAcme();
+    expect(screen.getByRole("button", { name: PEN })).toBeTruthy();
+  });
+
+  it("a date picked in the calendar saves Updated on at once", async () => {
+    const t = mount(dated([ACME()]));
+    await openAcme();
+    await fireEvent.click(screen.getByRole("button", { name: PEN }));
+    const input = dateInput();
+    expect(input.type).toBe("date");
+    expect(input.value).toBe("2026-12-16");
+    expect(input.max).toBe("2026-12-18");
+    expect(document.activeElement).toBe(input);
+    await fireEvent.change(input, { target: { value: "2026-12-10" } });
+    await waitFor(() => expect(t.calls("tracker.updateCells")).toHaveLength(1));
+    expect(t.calls("tracker.updateCells")[0]).toMatchObject({
+      changes: { "Updated on": "2026-12-10" },
+      expected: { "Updated on": "2026-12-16" },
+    });
+    expect(screen.queryByLabelText("Updated")).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: PEN }),
+    );
+  });
+
+  it("a typed date waits for Enter", async () => {
+    const t = mount(dated([ACME()]));
+    await openAcme();
+    await fireEvent.click(screen.getByRole("button", { name: PEN }));
+    await fireEvent.keyDown(dateInput(), { key: "1" });
+    await fireEvent.change(dateInput(), { target: { value: "2026-12-01" } });
+    expect(t.calls("tracker.updateCells")).toHaveLength(0);
+    await fireEvent.keyDown(dateInput(), { key: "Enter" });
+    await waitFor(() => expect(t.calls("tracker.updateCells")).toHaveLength(1));
+    expect(t.calls("tracker.updateCells")[0]).toMatchObject({
+      changes: { "Updated on": "2026-12-01" },
+    });
+  });
+
+  it("Esc in the date field cancels and keeps the panel open; a future or unchanged date saves nothing", async () => {
+    const t = mount(dated([ACME()]));
+    await openAcme();
+    await fireEvent.click(screen.getByRole("button", { name: PEN }));
+    await fireEvent.input(dateInput(), { target: { value: "2026-12-01" } });
+    await fireEvent.keyDown(dateInput(), { key: "Escape" });
+    expect(screen.queryByLabelText("Updated")).toBeNull();
+    expect(dialogEl()).not.toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: PEN }));
+    await fireEvent.change(dateInput(), { target: { value: "2026-12-25" } });
+    await fireEvent.click(screen.getByRole("button", { name: PEN }));
+    await fireEvent.change(dateInput(), { target: { value: "2026-12-16" } });
     expect(t.calls("tracker.updateCells")).toHaveLength(0);
   });
 

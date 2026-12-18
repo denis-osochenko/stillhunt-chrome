@@ -65,11 +65,34 @@ describe("updateCells", () => {
     expect(r.doc.tables.main[1]?.slice(6)).toEqual(["a", "y"]);
   });
 
-  it("refuses Status, Added on, Updated on and unknown keys", () => {
-    for (const k of ["Status", "Added on", "Updated on", "Nope"])
+  it("refuses Status, Added on and unknown keys", () => {
+    for (const k of ["Status", "Added on", "Nope"])
       expect(code(() => updateCells(makeDoc(), ACME, { [k]: "x" }, {}))).toBe(
         "SchemaInvalid",
       );
+  });
+
+  it("sets Updated on to a date, written as a date cell", () => {
+    const r = updateCells(
+      makeDoc(),
+      ACME,
+      { "Updated on": "2026-04-10" },
+      { "Updated on": "2026-03-05" },
+    );
+    expect(r.edits).toEqual([
+      { rowIndex: 1, columnIndex: 4, value: "2026-04-10", isDate: true },
+    ]);
+    expect(parseDocument(r.doc).rows[0]?.updatedOn).toBe("2026-04-10");
+  });
+
+  it("refuses an Updated on that is not a calendar date", () => {
+    for (const v of ["", "x", "2026-02-30", "10/04/2026"]) {
+      const e = err(() =>
+        updateCells(makeDoc(), ACME, { "Updated on": v }, {}),
+      );
+      expect(e.code).toBe("SchemaInvalid");
+      expect(e.message).toBe("Updated on must be a date.");
+    }
   });
 
   it("compares a serial date cell as a LocalDate in expected", () => {

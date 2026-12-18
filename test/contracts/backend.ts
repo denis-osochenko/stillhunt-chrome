@@ -495,6 +495,25 @@ export function runBackendContract(name: string, make: ContractFactory): void {
         ]);
       });
 
+      it("setting Updated on stores a date and moves the row to its place in the group", async () => {
+        const h = await setup(
+          sortTables([
+            ["S1", "T", "Saved", "", "2026-03-10", "", ""],
+            ["S2", "T", "Saved", "", "2026-03-01", "", ""],
+            ["A1", "T", "Applied", "", "2026-03-20", "", ""],
+          ]),
+        );
+        const r = await h.backend.updateCells(
+          ref("S2", "T", 3),
+          { "Updated on": "2026-03-15" },
+          { "Updated on": "2026-03-01" },
+        );
+        expect(r).toEqual(ref("S2", "T", 2));
+        const t = await h.read();
+        expect(companies(t)).toEqual(["S2", "S1", "A1"]);
+        expect(dateAt(t, 2, "Updated on")).toBe("2026-03-15");
+      });
+
       it("a status change moves the row to its new category group", async () => {
         const h = await setup();
         const res = await h.backend.setStatus(
@@ -722,7 +741,7 @@ export function runBackendContract(name: string, make: ContractFactory): void {
         expect(cellAt(t, 3, "Referral")).toBe("Bob");
       });
 
-      it("refuses a change to a date column (board HLD §8.3)", async () => {
+      it("refuses a change to Added on, and an Updated on that is not a date", async () => {
         const h = await setup();
         await expectRefused(
           h,
@@ -731,6 +750,16 @@ export function runBackendContract(name: string, make: ContractFactory): void {
               ref("Globex", "Designer", 2),
               { "Added on": "2026-03-10" },
               { "Added on": "" },
+            ),
+          "SchemaInvalid",
+        );
+        await expectRefused(
+          h,
+          () =>
+            h.backend.updateCells(
+              ref("Globex", "Designer", 2),
+              { "Updated on": "tomorrow" },
+              {},
             ),
           "SchemaInvalid",
         );

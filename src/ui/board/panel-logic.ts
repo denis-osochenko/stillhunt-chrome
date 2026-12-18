@@ -3,7 +3,8 @@ import type { TrackerSnapshot } from "../../service/snapshot";
 import { fold } from "../../tracker/keys";
 import { labelCategory } from "../../tracker/tone";
 import { labelTone } from "./model";
-import type { TrackerRow } from "../../tracker/types";
+import { toLocalDate } from "../../tracker/dates";
+import type { LocalDate, TrackerRow } from "../../tracker/types";
 
 /** Field limits as in the popup (PRD §7.3); a user column takes up to 5000. */
 export const LIMITS = {
@@ -44,14 +45,26 @@ export function dateText(d: string): string {
   return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1] ?? m[2]} ${m[1]}`;
 }
 
-/** `Added 30 Nov 2026 · Updated 16 Dec 2026`; "" when neither date is set. */
-export function datesLine(row: TrackerRow): string {
-  return [
-    row.addedOn ? `Added ${dateText(row.addedOn)}` : "",
-    row.updatedOn ? `Updated ${dateText(row.updatedOn)}` : "",
-  ]
-    .filter((s) => s !== "")
-    .join(" · ");
+/** The earliest Updated on the panel's date picker offers. */
+export const MIN_UPDATED: LocalDate = "2000-01-01";
+
+/** A date from the picker, or null when it is empty, not a date, before MIN_UPDATED or after today. */
+export function pickedDate(value: string, today: LocalDate): LocalDate | null {
+  const d = toLocalDate(value);
+  return d !== undefined && d >= MIN_UPDATED && d <= today ? d : null;
+}
+
+/** Updated on can be set by hand: an editable tracker with that column, not a formula there (PRD §7.3). */
+export function canSetUpdated(
+  s: TrackerSnapshot | null,
+  row: TrackerRow,
+): boolean {
+  return (
+    s !== null &&
+    !s.readOnly &&
+    s.schema?.columns["Updated on"] !== undefined &&
+    !isFormula(row, "Updated on")
+  );
 }
 
 /** Whether a header's cell holds a formula in the sheet. */

@@ -8,12 +8,13 @@
   import type { BoardController } from "./controller.svelte";
   import PanelField from "./PanelField.svelte";
   import PanelHistory from "./PanelHistory.svelte";
+  import UpdatedOn from "./UpdatedOn.svelte";
   import {
     COMPANY_REQUIRED,
     DUPLICATE,
+    CONFLICT_NOTE,
     LIMITS,
     NO_LONGER,
-    datesLine,
     footerText,
     isFormula,
     layerAbove,
@@ -170,6 +171,11 @@
       return clash ? DUPLICATE : null;
     };
   }
+  async function setUpdated(date: string) {
+    if (row === undefined) return;
+    const r = await edit("Updated on")(date, row.updatedOn ?? "");
+    if ("conflict" in r) failure = CONFLICT_NOTE;
+  }
   const company = (text: string) =>
     text.trim() === "" ? COMPANY_REQUIRED : duplicateOf("company")(text);
   /** A drag is on: the overlay or full panel steps aside so the board shows; docked covers nothing and stays (PRD §7.3). */
@@ -310,7 +316,7 @@
           {#if history && snapshot}
             <PanelHistory labels={row.status} {snapshot} />
           {/if}
-          {#if datesLine(row) !== ""}<p class="dates">{datesLine(row)}</p>{/if}
+          <UpdatedOn {row} {snapshot} onpick={setUpdated} />
         </div>
         <footer role="status" aria-live="polite">
           {#if footer === "Saved"}✓&nbsp;{/if}{footer}
@@ -425,11 +431,6 @@
     padding: 0 var(--sh-space-3);
     background: var(--sh-hover);
     border-radius: var(--sh-radius);
-  }
-  .dates {
-    margin: 0;
-    font-size: var(--sh-text-xs);
-    color: var(--sh-muted);
   }
   footer {
     flex: none;

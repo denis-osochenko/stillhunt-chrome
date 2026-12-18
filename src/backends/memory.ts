@@ -97,7 +97,7 @@ export class MemoryBackend implements TrackerBackend {
     return { ...result, ref: this.finalRef(result.ref) };
   }
 
-  /** board HLD §8.3: no sort; the op returns the ref under the new key. */
+  /** board HLD §8.3: the op returns the ref under the new key; only a new Updated on re-sorts. */
   async updateCells(
     ref: RowRef,
     changes: CellChanges,
@@ -110,8 +110,12 @@ export class MemoryBackend implements TrackerBackend {
       changes,
       expected,
     );
-    this.doc = doc;
-    return next;
+    if (!("Updated on" in changes)) {
+      this.doc = doc;
+      return next;
+    }
+    this.doc = ops.sortDocument(doc).doc;
+    return this.finalRef(next);
   }
 
   /** board HLD §8.2: undo a saved move, then re-sort like setStatus. */

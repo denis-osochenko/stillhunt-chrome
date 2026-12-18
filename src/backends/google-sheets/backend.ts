@@ -235,23 +235,26 @@ export class SheetsBackend implements TrackerBackend {
   ): Promise<RowRef> {
     const state = await this.session.read(false, { formulas: "strict" });
     // SchemaInvalid / RowNotFound / AmbiguousRow / Conflict / FormulaCell
-    // board HLD §8.3: no sort; the ref carries the new key after a Company/Title change.
-    const { edits, ref: next } = rowOps.updateCells(
-      state.doc,
-      ref,
-      changes,
-      expected,
-    );
+    // board HLD §8.3: the ref carries the new key after a Company/Title change; only a new Updated on re-sorts.
+    const {
+      doc: after,
+      edits,
+      ref: next,
+    } = rowOps.updateCells(state.doc, ref, changes, expected);
     const first = edits[0];
     if (first === undefined) return ref;
-    await this.session.batchUpdate(
-      updateRowCellsRequests(
+    const order = "Updated on" in changes ? orderOf(after) : null;
+    await this.session.batchUpdate([
+      ...updateRowCellsRequests(
         state.main.sheetId,
         first.rowIndex,
         sheetWrites(edits),
       ),
-    );
-    return next;
+      ...(order ? moveRowsRequests(state.main.sheetId, order) : []),
+    ]);
+    return order
+      ? { ...next, rowNumber: finalRowNumber(next.rowNumber, order) }
+      : next;
   }
 
   undoStatus(

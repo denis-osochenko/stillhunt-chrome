@@ -22,7 +22,9 @@ import type { CellChanges, CellValues } from "./types";
 const text = (c: Cell | undefined): string => String(c ?? "").trim();
 const isDateName = (name: string): boolean =>
   (DATE_COLUMNS as readonly string[]).includes(name);
-const READ_ONLY = ["Status", "Added on", "Updated on"];
+const READ_ONLY = ["Status", "Added on"];
+/** The one date column a person may set by hand (the panel's date picker); always a calendar date. */
+const UPDATED_ON = "Updated on";
 
 export function updateCells(
   doc: TrackerDocument,
@@ -41,6 +43,8 @@ export function updateCells(
       );
     if (!names.has(k))
       throw new TrackerError("SchemaInvalid", `Unknown column "${k}".`);
+    if (k === UPDATED_ON && toLocalDate(changes[k] ?? null) === undefined)
+      throw new TrackerError("SchemaInvalid", `${k} must be a date.`);
   }
   for (const k of Object.keys(expected))
     if (!names.has(k))
@@ -91,7 +95,7 @@ export function updateCells(
     rowIndex,
     columnIndex: names.get(k) as number,
     value,
-    isDate: false,
+    isDate: k === UPDATED_ON,
   }));
   return {
     doc: applyEdits(doc, edits),
