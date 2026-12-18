@@ -248,6 +248,65 @@ describe("Card panel", () => {
     ).toBe("https://acme.test/job");
   });
 
+  it.each([
+    [1280, true],
+    [800, true],
+    [2400, false],
+  ])(
+    "at %i px a drag moves the panel aside: %s; the drop brings it back",
+    async (w, aside) => {
+      setWidth(w);
+      mount(snap([ACME(), row("Globex", ["Saved"], 3)]));
+      const panel = await openAcme();
+      const card = must(document.querySelector<HTMLElement>("article.card"));
+      const dataTransfer = {
+        setData: vi.fn(),
+        setDragImage: vi.fn(),
+        effectAllowed: "",
+        dropEffect: "",
+      };
+      await fireEvent.dragStart(card, { dataTransfer });
+      await waitFor(() =>
+        expect(document.querySelector("article.dragging")).not.toBeNull(),
+      );
+      expect(panel.classList.contains("away")).toBe(aside);
+      expect(panel.inert).toBe(aside);
+      await fireEvent.dragEnd(card, { dataTransfer });
+      await waitFor(() => expect(panel.classList.contains("away")).toBe(false));
+      expect(panel.inert).toBe(false);
+    },
+  );
+
+  it("puts Open ↗ on the Link line, after the text", async () => {
+    mount(snap([ACME()]));
+    await openAcme();
+    const open = screen.getByRole("link", { name: "Open ↗" });
+    expect(open.parentElement).toBe(field("Link").parentElement);
+    expect(open.parentElement?.classList.contains("fade")).toBe(true);
+  });
+
+  it("shows a custom label in the Status field, listed and coloured as In progress", async () => {
+    mount(snap([row("Acme", ["Contacted by Recruiter", "PO Interview"], 2)]));
+    await openAcme();
+    const select = screen.getByLabelText("Status") as HTMLSelectElement;
+    const custom = must(
+      [...select.querySelectorAll("option")].find(
+        (o) => o.value === "PO Interview",
+      ),
+    );
+    expect(custom.selected).toBe(true);
+    expect(custom.closest("optgroup")?.getAttribute("label")).toBe(
+      "In progress",
+    );
+    const inProgress = must(
+      [...select.querySelectorAll("option")].find(
+        (o) => o.value === "Tech interview",
+      ),
+    );
+    expect(custom.getAttribute("style")).toBe(inProgress.getAttribute("style"));
+    expect(custom.getAttribute("style")).not.toBe("");
+  });
+
   it("saves on blur only when changed, and on Enter", async () => {
     const t = mount(snap([ACME()]));
     await openAcme();
@@ -273,8 +332,9 @@ describe("Card panel", () => {
   it("does not save an empty Company", async () => {
     const t = mount(snap([ACME()]));
     await openAcme();
-    expect(screen.getByText("Required")).toBeTruthy();
+    expect(screen.queryByText("Required")).toBeNull();
     await fireEvent.input(field("Company"), { target: { value: "  " } });
+    expect(screen.getByText("Required")).toBeTruthy();
     await fireEvent.blur(field("Company"));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Company is required.",

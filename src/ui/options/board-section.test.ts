@@ -78,9 +78,18 @@ describe("BoardSection", () => {
     expect(swatch("Applied")?.getAttribute("style")).toBeNull();
     const last = rows()[rows().length - 1];
     expect(last?.querySelector(".tag")?.textContent?.trim()).toBe(
-      "last: collapsed, no ⚠",
+      "Done column",
     );
     expect(rows()[0]?.querySelector(".tag")).toBeNull();
+    const hint = must(document.getElementById("board-order-hint"));
+    expect(hint.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "The last column is your done column: it starts folded on the board, and its jobs are never marked stale.",
+    );
+    expect(
+      screen
+        .getByRole("list", { name: "Column order" })
+        .getAttribute("aria-describedby"),
+    ).toBe("board-order-hint");
   });
 
   it("the first up and the last down are disabled", () => {

@@ -1,6 +1,7 @@
 /** board HLD §7, §8.3: the pure parts of the card panel. */
 import type { TrackerSnapshot } from "../../service/snapshot";
 import { fold } from "../../tracker/keys";
+import { labelCategory } from "../../tracker/tone";
 import { labelTone } from "./model";
 import type { TrackerRow } from "../../tracker/types";
 
@@ -60,16 +61,22 @@ export function isFormula(row: TrackerRow, header: string): boolean {
 
 export const isHttp = (link: string): boolean => /^https?:\/\//i.test(link);
 
-/** The status select's options, grouped by category (the popup's list). */
+/**
+ * The status select's options, grouped by category (the popup's list). Unknown and
+ * uncategorised labels go under "In progress" (initial §5.4); a current label the
+ * Labels tab does not list is offered too, so the field shows it.
+ */
 export function statusOptions(s: TrackerSnapshot, current: string) {
   const labels = s.schema?.labels ?? [];
   const cats = s.schema?.categories ?? [];
-  const opts = labels.map((l) => ({
-    value: l.label,
-    label: l.label,
-    tone: s.schema ? labelTone(s.schema, l.label) : null,
-    group:
-      cats.find((c) => fold(c.name) === fold(l.category))?.name ?? undefined,
+  const names = labels.map((l) => l.label);
+  if (current !== "" && !names.some((n) => fold(n) === fold(current)))
+    names.push(current);
+  const opts = names.map((l) => ({
+    value: l,
+    label: l,
+    tone: s.schema ? labelTone(s.schema, l) : null,
+    group: labelCategory(labels, cats, l)?.name,
   }));
   return current === ""
     ? [{ value: "", label: "No status", tone: null }, ...opts]
@@ -107,3 +114,29 @@ export function layerAbove(): boolean {
     ) !== null
   );
 }
+
+const FOCUSABLE =
+  'button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Tab and Shift+Tab wrap inside the panel (board HLD §7). */
+export function trapTab(e: KeyboardEvent, root: HTMLElement): void {
+  if (e.key !== "Tab") return;
+  const items = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)];
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (first === undefined || last === undefined) return;
+  const at = document.activeElement;
+  if (e.shiftKey && (at === first || at === root)) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && at === last) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
+/** The board's card element of a row key. */
+export const cardEl = (k: string): HTMLElement | undefined =>
+  [...document.querySelectorAll<HTMLElement>("[data-key]")].find(
+    (e) => e.dataset.key === k,
+  );

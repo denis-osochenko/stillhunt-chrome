@@ -110,9 +110,13 @@
 >
   {#if writable}
     <div class="fields">
-      <div class="field">
+      <div class="field wide">
         <span class="flabel" id="board-order-label">Column order</span>
-        <ul class="order" aria-labelledby="board-order-label">
+        <ul
+          class="order"
+          aria-labelledby="board-order-label"
+          aria-describedby="board-order-hint"
+        >
           {#each names as name, i (name)}
             <li
               class="orow"
@@ -131,7 +135,7 @@
               ></span>
               <span class="name">{name}</span>
               {#if i === names.length - 1}
-                <span class="tag">last: collapsed, no ⚠</span>
+                <span class="tag">Done column</span>
               {/if}
               <span class="ud">
                 <button
@@ -154,6 +158,10 @@
             </li>
           {/each}
         </ul>
+        <p class="muted" id="board-order-hint">
+          The last column is your done column: it starts folded on the board,
+          and its jobs are never marked stale.
+        </p>
       </div>
       <div class="field">
         <label for="stale-days">Mark a job stale after</label>
@@ -183,10 +191,19 @@
 </Section>
 
 <style>
+  /* The Adding jobs grid (PreferencesSection): the stale select is as wide as Default status. */
   .fields {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sh-space-4);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sh-space-4) var(--sh-space-5);
+  }
+  @media (max-width: 719px) {
+    .fields {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .field.wide {
+    grid-column: 1 / -1;
   }
   .field {
     display: flex;
@@ -206,7 +223,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--sh-space-1);
-    max-width: 480px;
   }
   .orow {
     display: flex;
@@ -250,9 +266,6 @@
     min-height: 28px;
     padding: 0;
     font-size: var(--sh-text-sm);
-  }
-  .field select {
-    max-width: 200px;
   }
   p {
     margin: 0;

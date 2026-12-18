@@ -312,6 +312,8 @@ const tracked = (over: Partial<TrackerSnapshot> = {}) =>
       ],
       // Sheet colours: only In progress and Closed have one.
       categories: [
+        { name: "Saved", color: null, meaning: "" },
+        { name: "Applied", color: null, meaning: "" },
         { name: "In progress", color: "#B7791F", meaning: "" },
         { name: "Offer", color: null, meaning: "" },
         { name: "Closed", color: "#718096", meaning: "" },

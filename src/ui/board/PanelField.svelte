@@ -142,36 +142,45 @@
   <label for={uid} class:sr-only={band}>
     {label}{#if note !== ""}<span class="note"> · {note}</span>{/if}
   </label>
-  {#if showValue}
-    <div class="plain" id={uid}>{value}</div>
-    {#if formula}<span class="hint">{FORMULA_NOTE}</span>{/if}
-  {:else if area}
-    <textarea
-      id={uid}
-      bind:value={draft}
-      aria-invalid={error !== null}
-      onblur={() => {
-        void commit();
-      }}></textarea>
+  {#if area}
+    {#if showValue}
+      <div class="plain" id={uid}>{value}</div>
+    {:else}
+      <textarea
+        id={uid}
+        bind:value={draft}
+        aria-invalid={error !== null}
+        onblur={() => {
+          void commit();
+        }}></textarea>
+    {/if}
   {:else}
-    <input
-      id={uid}
-      bind:value={draft}
-      aria-invalid={error !== null}
-      aria-required={required}
-      placeholder={band ? label : undefined}
-      onblur={() => {
-        void commit();
-      }}
-      onkeydown={(e) => {
-        if (e.key === "Enter") void commit();
-      }}
-    />
+    <!-- The Link line: the text fades out at the right edge, Open ↗ sits after it (PRD §7.3). -->
+    <div class="row" class:fade={link}>
+      {#if showValue}
+        <div class="plain" id={uid}>{value}</div>
+      {:else}
+        <input
+          id={uid}
+          bind:value={draft}
+          aria-invalid={error !== null}
+          aria-required={required}
+          placeholder={band ? label : undefined}
+          onblur={() => {
+            void commit();
+          }}
+          onkeydown={(e) => {
+            if (e.key === "Enter") void commit();
+          }}
+        />
+      {/if}
+      {#if link && isHttp(value)}
+        <a class="open" href={value} target="_blank" rel="noreferrer">Open ↗</a>
+      {/if}
+    </div>
   {/if}
-  {#if link && isHttp(value)}
-    <a class="open" href={value} target="_blank" rel="noreferrer">Open ↗</a>
-  {/if}
-  {#if required}<span class="hint">Required</span>{/if}
+  {#if formula}<span class="hint">{FORMULA_NOTE}</span>{/if}
+  {#if required && draft.trim() === ""}<span class="hint">Required</span>{/if}
   {#if mine !== null}
     <div class="conflict" role="status">
       <span class="hint">{CONFLICT_NOTE}</span>
@@ -261,10 +270,34 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: var(--sh-space-3);
+    min-width: 0;
+  }
+  .row > input,
+  .row > .plain {
+    flex: 1;
+    min-width: 0;
+  }
+  /* A link longer than the line dims out at its end; while typing it shows in full. */
+  .fade > input:not(:focus),
+  .fade > .plain {
+    mask-image: linear-gradient(
+      to right,
+      #000 calc(100% - 48px),
+      transparent
+    ); /* style-ok: fade mask */
+  }
+  .fade > .plain {
+    white-space: nowrap;
+    overflow: hidden;
+  }
   .open {
+    flex: none;
     font-size: var(--sh-text-xs);
     color: inherit;
-    align-self: flex-start;
   }
 
   /* Band lines: transparent on the pine row, a rule underneath. */

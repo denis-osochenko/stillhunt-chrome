@@ -89,7 +89,7 @@ describe("toCard", () => {
     expect(withColour.tone).toEqual(toneFromColour("#FFF2CC"));
   });
 
-  it("an unknown label has no tone", () => {
+  it("an unknown label takes the In progress tone (initial §5.4 fallback)", () => {
     const card = toCard(
       row({ status: ["Ghost"] }),
       s,
@@ -98,7 +98,7 @@ describe("toCard", () => {
       "2026-12-18",
     );
     expect(card.label).toBe("Ghost");
-    expect(card.tone).toBeNull();
+    expect(card.tone).toEqual(toneFromColour("#D9EAD3"));
   });
 
   it("hides the pill when the column's only label is the card's label", () => {

@@ -130,20 +130,32 @@ export function toneFromColour(colour: string | null | undefined): Tone | null {
 }
 
 /**
- * The sheet colour of a label's category; null when the label is empty, unknown,
- * has no category, or the category has no colour.
+ * The category a label belongs to: its own when valid, else "In progress" when the
+ * tracker has it (initial §5.4 fallback for unknown and uncategorised labels); else
+ * undefined. Empty labels have none.
  */
+export function labelCategory(
+  labels: readonly LabelDef[],
+  categories: readonly CategoryDef[],
+  label: string,
+): CategoryDef | undefined {
+  const target = fold(label);
+  if (!target) return undefined;
+  const def = labels.find((d) => fold(d.label) === target);
+  const own =
+    def && def.category
+      ? categories.find((c) => fold(c.name) === fold(def.category))
+      : undefined;
+  return own ?? categories.find((c) => fold(c.name) === fold("In progress"));
+}
+
+/** The sheet colour of a label's category (with the In progress fallback); null when none or uncoloured. */
 export function labelColour(
   labels: readonly LabelDef[],
   categories: readonly CategoryDef[],
   label: string,
 ): string | null {
-  const target = fold(label);
-  if (!target) return null;
-  const def = labels.find((d) => fold(d.label) === target);
-  if (!def || !def.category) return null;
-  const name = fold(def.category);
-  return categories.find((c) => fold(c.name) === name)?.color ?? null;
+  return labelCategory(labels, categories, label)?.color ?? null;
 }
 
 /** Key of a label in the page snapshot's `tones` map: the same folding labelColour matches by. */

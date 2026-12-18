@@ -19,6 +19,8 @@
     layerAbove,
     pressCloses,
     statusOptions,
+    trapTab,
+    cardEl,
   } from "./panel-logic";
   import { MOTION_MS, motionMs, panelMotion } from "./motion";
   import { createPanelSize } from "./panel-size.svelte";
@@ -56,11 +58,6 @@
   const url = $derived(
     snapshot && row ? rowUrl(snapshot, row.ref.rowNumber) : null,
   );
-
-  const cardEl = (k: string): HTMLElement | undefined =>
-    [...document.querySelectorAll<HTMLElement>("[data-key]")].find(
-      (e) => e.dataset.key === k,
-    );
 
   // Focus returns to what had it when the panel opened (PRD §12); openKey: the card's key as last seen.
   let opener: HTMLElement | null = null;
@@ -129,25 +126,7 @@
     close();
   }
 
-  const FOCUSABLE =
-    'button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-  function onkeydown(e: KeyboardEvent) {
-    if (e.key === "Tab" && root) {
-      const items = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)];
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (first === undefined || last === undefined) return;
-      const at = document.activeElement;
-      if (e.shiftKey && (at === first || at === root)) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && at === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    }
-  }
+  const onkeydown = (e: KeyboardEvent) => root && trapTab(e, root);
 
   async function run(
     go: () => Promise<{ ok: true } | { conflict: string } | { error: string }>,
@@ -193,6 +172,8 @@
   }
   const company = (text: string) =>
     text.trim() === "" ? COMPANY_REQUIRED : duplicateOf("company")(text);
+  /** A drag is on: the overlay or full panel steps aside so the board shows; docked covers nothing and stays (PRD §7.3). */
+  const away = $derived(ctl.drag !== null && size.mode !== "docked");
   const widthStyle = $derived(
     size.mode === "full" ? undefined : `width: ${size.width}px`,
   );
@@ -204,6 +185,8 @@
   <div
     bind:this={root}
     class="panel {size.mode}"
+    class:away
+    inert={away}
     style={widthStyle}
     role="dialog"
     aria-label="Job details"
@@ -361,6 +344,22 @@
     position: absolute;
     inset: 0;
     border-left: 0;
+  }
+  .panel.overlay,
+  .panel.full {
+    transition: 160ms ease; /* style-ok: the step-aside slide */
+    transition-property: transform, opacity;
+  }
+  .panel.away {
+    transform: translateX(100%);
+    opacity: 0;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .panel.overlay,
+    .panel.full {
+      transition: none;
+    }
   }
   .band {
     flex: none;
