@@ -2,6 +2,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { EditResult } from "./edits";
+  import { createFieldEdit } from "./field-edit.svelte";
   import {
     CONFLICT_NOTE,
     DUPLICATE,
@@ -49,92 +50,27 @@
   } = $props();
 
   const uid = $props.id();
-  let draft = $state(untrack(() => value));
-  /** The cell as it was when the edit began: sent as `expected`, so a sheet edit made meanwhile is a conflict. */
-  let base = untrack(() => value);
-  /** A save is in flight: the board's value is in motion (applied, then reverted on failure). */
-  let busy = false;
-  /** The field lost focus while a save was in flight: save again when it answers. */
-  let again: typeof save | null = null;
-  /** The last value seen: the field may outlive its row while a save answers. */
-  let latest = untrack(() => value);
+  const edit = createFieldEdit({
+    value: () => value,
+    limit: untrack(() => limit),
+    check: () => check,
+    save: () => save,
+    useMine: () => useMine,
+  });
   $effect.pre(() => {
-    latest = value;
-  });
-  let error = $state<string | null>(null);
-  let mine = $state<string | null>(null);
-
-  // A re-read updates the field while nothing is typed in it, focused or not; typed text is kept.
-  $effect(() => {
     const v = value;
-    untrack(() => {
-      if (busy || v === base) return;
-      if (draft === base) {
-        draft = v;
-        base = v;
-      }
-    });
+    untrack(() => edit.sync(v));
   });
+  const commit = () => edit.commit();
 
-  async function send(go: () => Promise<EditResult>, text: string) {
-    busy = true;
-    let r: EditResult;
-    let next: typeof save | null;
-    try {
-      r = await go();
-    } finally {
-      busy = false;
-      next = again;
-      again = null;
-    }
-    settle(r, text);
-    // The row may have been re-keyed by this save (Company, Title): the follow-up goes to that key.
-    if (next !== null) await commit(next, "key" in r ? r.key : undefined);
-  }
-
-  function settle(r: EditResult, text: string) {
-    if ("ok" in r) {
-      error = null;
-      mine = null;
-      base = text;
-    } else if ("conflict" in r) {
-      // Text typed while the save was in flight is the one to keep.
-      mine = draft !== text && draft !== base ? draft : text;
-      error = null;
-      draft = r.conflict;
-      base = r.conflict;
-    } else error = r.error;
-  }
-
-  async function commit(using: typeof save = save, at?: string) {
-    const text = draft;
-    if (busy) {
-      again = using;
-      return;
-    }
-    if (text === base) return;
-    if (text === latest) {
-      base = text;
-      return;
-    }
-    const bad =
-      text.length > limit
-        ? `Too long: ${limit} characters at most.`
-        : (check?.(text) ?? null);
-    if (bad !== null) {
-      error = bad;
-      return;
-    }
-    error = null;
-    await send(() => using(text, base, at), text);
-  }
-
-  async function keepMine() {
-    if (mine === null) return;
-    const text = mine;
-    await send(() => useMine(text), text);
-  }
-
+  const describedBy = $derived(
+    [
+      edit.mine !== null ? `${uid}-conflict` : null,
+      edit.error !== null ? `${uid}-error` : null,
+    ]
+      .filter((x) => x !== null)
+      .join(" ") || undefined,
+  );
   const showValue = $derived(readonly || formula);
 </script>
 
@@ -148,8 +84,10 @@
     {:else}
       <textarea
         id={uid}
-        bind:value={draft}
-        aria-invalid={error !== null}
+        bind:value={edit.draft}
+        aria-invalid={edit.error !== null}
+        aria-required={required}
+        aria-describedby={describedBy}
         onblur={() => {
           void commit();
         }}></textarea>
@@ -162,8 +100,9 @@
       {:else}
         <input
           id={uid}
-          bind:value={draft}
-          aria-invalid={error !== null}
+          bind:value={edit.draft}
+          aria-invalid={edit.error !== null}
+          aria-describedby={describedBy}
           aria-required={required}
           placeholder={band ? label : undefined}
           onblur={() => {
@@ -180,19 +119,25 @@
     </div>
   {/if}
   {#if formula}<span class="hint">{FORMULA_NOTE}</span>{/if}
-  {#if required && draft.trim() === ""}<span class="hint">Required</span>{/if}
-  {#if mine !== null}
-    <div class="conflict" role="status">
+  {#if required && edit.draft.trim() === ""}<span class="hint">
+      Required
+    </span>{/if}
+  {#if edit.mine !== null}
+    <div class="conflict" role="status" id="{uid}-conflict">
       <span class="hint">{CONFLICT_NOTE}</span>
-      <span class="mine">{mine}</span>
-      <button type="button" onclick={() => void keepMine()}>Use my text</button>
+      <span class="mine">{edit.mine}</span>
+      <button type="button" onclick={() => void edit.keepMine()}>
+        Use my text
+      </button>
     </div>
   {/if}
-  {#if error === DUPLICATE}
+  {#if edit.error === DUPLICATE}
     <Notice title="Already in your tracker" role="alert">
-      <p class="dup">{DUPLICATE_HINT}</p>
+      <p class="dup" id="{uid}-error">{DUPLICATE_HINT}</p>
     </Notice>
-  {:else if error !== null}<p class="err" role="alert">{error}</p>{/if}
+  {:else if edit.error !== null}<p class="err" id="{uid}-error" role="alert">
+      {edit.error}
+    </p>{/if}
 </div>
 
 <style>

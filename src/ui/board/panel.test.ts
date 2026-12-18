@@ -384,11 +384,19 @@ describe("Card panel", () => {
   });
 
   it("shows a conflict with the sheet's value and Use my text", async () => {
+    let n = 0;
     const t = mount(snap([ACME()]), {
-      "tracker.updateCells": () => ({
-        status: "failed",
-        error: { code: "Conflict", message: "x", current: { Salary: "90k" } },
-      }),
+      "tracker.updateCells": () =>
+        n++ > 0
+          ? { status: "done", result: {} }
+          : {
+              status: "failed",
+              error: {
+                code: "Conflict",
+                message: "x",
+                current: { Salary: "90k" },
+              },
+            },
     });
     await openAcme();
     await fireEvent.input(field("Salary"), { target: { value: "120k" } });
@@ -403,6 +411,7 @@ describe("Card panel", () => {
       changes: { Salary: "120k" },
       expected: { Salary: "90k" },
     });
+    await waitFor(() => expect(field("Salary").value).toBe("120k"));
   });
 
   it("Use my text keeps what was typed while the conflicting save was in flight", async () => {
@@ -513,6 +522,49 @@ describe("Card panel", () => {
     );
     expect(field("Notes").value).toBe(big);
     expect(t.calls("tracker.updateCells")).toHaveLength(0);
+  });
+
+  it("ties the error and conflict blocks to the control and marks required fields", async () => {
+    mount(snap([ACME(), row("Globex", ["Saved"], 3, { title: "Engineer" })]));
+    await openAcme();
+    expect(field("Notes").getAttribute("aria-describedby")).toBeNull();
+    expect(field("Company").getAttribute("aria-required")).toBe("true");
+    expect(field("Notes").getAttribute("aria-required")).toBe("false");
+
+    await fireEvent.input(field("Notes"), {
+      target: { value: "x".repeat(5001) },
+    });
+    await fireEvent.blur(field("Notes"));
+    const err = await screen.findByRole("alert");
+    expect(field("Notes").getAttribute("aria-describedby")).toBe(err.id);
+
+    await fireEvent.input(field("Company"), { target: { value: "Globex" } });
+    await fireEvent.blur(field("Company"));
+    await waitFor(() =>
+      expect(field("Company").getAttribute("aria-describedby")).toMatch(
+        /-error$/,
+      ),
+    );
+    const id = field("Company").getAttribute("aria-describedby") ?? "";
+    expect(document.getElementById(id)?.textContent).toContain(
+      "Change the company or title",
+    );
+  });
+
+  it("names the conflict block in aria-describedby", async () => {
+    mount(snap([ACME()]), {
+      "tracker.updateCells": () => ({
+        status: "failed",
+        error: { code: "Conflict", message: "x", current: { Salary: "90k" } },
+      }),
+    });
+    await openAcme();
+    await fireEvent.input(field("Salary"), { target: { value: "120k" } });
+    await fireEvent.blur(field("Salary"));
+    const note = await screen.findByText("Changed in the sheet.");
+    const id = field("Salary").getAttribute("aria-describedby") ?? "";
+    expect(id).toMatch(/-conflict$/);
+    expect(document.getElementById(id)?.contains(note)).toBe(true);
   });
 
   it("the pencil shows only when Updated on can be written", async () => {
