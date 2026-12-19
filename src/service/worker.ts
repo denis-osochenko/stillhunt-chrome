@@ -1,3 +1,4 @@
+import { TrackerError } from "@/errors";
 import { STORAGE_KEYS, writeKey } from "@/platform/storage";
 import { toPageSnapshot } from "./contract/page-snapshot";
 import { RPC_CALLERS, registerRpc } from "./contract/tracker-rpc";
@@ -55,6 +56,14 @@ export function startWorker({
       "tracker.refresh": () => reload(0),
       "page.load": async ({ force }) =>
         toPageSnapshot(await reload(force ? 0 : 30_000)),
+      // T9 wires site access
+      "site.choose": () => {
+        throw new TrackerError("BadRequest", "Not available");
+      },
+      // T9 wires site access
+      "site.dismiss": () => {
+        throw new TrackerError("BadRequest", "Not available");
+      },
       "site.health": async ({ siteId, state }) => {
         await writeKey("local", STORAGE_KEYS.siteHealth, {
           siteId,

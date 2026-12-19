@@ -38,6 +38,8 @@ describe("VALIDATORS", () => {
         "ui.openOptions",
         "page.load",
         "site.health",
+        "site.choose",
+        "site.dismiss",
         "tracker.inspect",
         "tracker.disconnect",
         "tracker.setSetting",
@@ -376,6 +378,26 @@ describe("VALIDATORS", () => {
       "layout-changed",
       "unsupported-language",
     ]);
+  });
+
+  it("site.choose", () => {
+    expect(
+      VALIDATORS["site.choose"]({ siteId: "indeed", on: true, extra: 1 }),
+    ).toEqual({ siteId: "indeed", on: true });
+    rejects("site.choose", { siteId: "", on: true });
+    rejects("site.choose", { siteId: "x".repeat(41), on: true });
+    rejects("site.choose", { siteId: "indeed", on: "yes" });
+    rejects("site.choose", { siteId: "indeed" });
+    rejects("site.choose", null);
+  });
+
+  it("site.dismiss", () => {
+    expect(VALIDATORS["site.dismiss"]({ siteId: "indeed", x: 1 })).toEqual({
+      siteId: "indeed",
+    });
+    rejects("site.dismiss", { siteId: "" });
+    rejects("site.dismiss", { siteId: 3 });
+    rejects("site.dismiss", { siteId: "x".repeat(41) });
   });
 
   it("site.health", () => {
