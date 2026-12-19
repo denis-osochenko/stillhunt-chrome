@@ -19,8 +19,8 @@ import { settingsTable, statusesTable } from "@/tracker/tabs";
 import type { LocalDate, RowRef } from "@/tracker/types";
 import { TrackerError, type TrackerErrorCode } from "@/errors";
 import type { TrackerBackend } from "@/backends/types";
-import { updateCells } from "@/backends/row-ops";
-import { setStatus, type CellEdit } from "@/backends/table-ops";
+import { updateCells } from "@/backends/ops/row-ops";
+import { setStatus, type CellEdit } from "@/backends/ops/table-ops";
 
 export interface ContractSeed {
   /** Initial stored tables; `statuses`/`settings` absent means empty or missing. */
