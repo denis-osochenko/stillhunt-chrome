@@ -21,6 +21,7 @@
     "postinstall": "wxt prepare",
     "dev": "wxt",
     "build": "wxt build",
+    "build:e2e": "WXT_E2E_GRANT_SITES=1 wxt build",
     "test": "vitest run",
     "typecheck": "wxt prepare && tsc --noEmit && svelte-check --tsconfig ./tsconfig.json --threshold warning",
     "lint": "eslint .",

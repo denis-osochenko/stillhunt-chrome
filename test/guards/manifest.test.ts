@@ -16,7 +16,12 @@ describe.skipIf(!built)("built manifest", () => {
   it("has the expected identity and permissions", () => {
     expect(m.manifest_version).toBe(3);
     expect(m.name).toBe(PRODUCT_NAME);
-    expect(m.permissions).toEqual(["storage", "identity", "activeTab"]);
+    expect(m.permissions).toEqual([
+      "storage",
+      "identity",
+      "activeTab",
+      "scripting",
+    ]);
     expect(m.host_permissions).toEqual([
       "https://sheets.googleapis.com/*",
       "https://www.googleapis.com/drive/v3/files/*",
@@ -62,11 +67,14 @@ describe.skipIf(!built)("built manifest", () => {
     expect(m.oauth2.client_id.length).toBeGreaterThan(0);
   });
 
-  it("has one content script for LinkedIn", () => {
-    expect(m.content_scripts).toHaveLength(1);
-    expect(m.content_scripts[0].matches).toEqual([
-      "https://www.linkedin.com/*",
-    ]);
-    expect(m.content_scripts[0].run_at).toBe("document_idle");
+  it("declares LinkedIn as an optional host permission", () => {
+    expect(m.optional_host_permissions).toEqual(["https://www.linkedin.com/*"]);
+  });
+
+  it("registers no content scripts statically but still builds the files", () => {
+    expect(m.content_scripts ?? []).toEqual([]);
+    const dir = path.dirname(file);
+    for (const f of ["linkedin.js", "linkedin.css"])
+      expect(fs.existsSync(path.resolve(dir, "content-scripts", f))).toBe(true);
   });
 });

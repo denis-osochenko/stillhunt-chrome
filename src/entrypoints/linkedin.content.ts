@@ -15,6 +15,7 @@ import { adapterFor } from "@/sites/registry";
 export default defineContentScript({
   matches: ["https://www.linkedin.com/*"],
   runAt: "document_idle",
+  registration: "runtime",
   main(ctx) {
     const adapter = adapterFor(location);
     if (!adapter) return;

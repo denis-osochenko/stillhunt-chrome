@@ -176,7 +176,7 @@ describe("ci workflow", () => {
 
   it("e2e builds and runs the Playwright suite", () => {
     const e2e = job(wf("ci.yml"), "e2e");
-    expect(e2e).toContain("npm run build");
+    expect(e2e).toContain("run: npm run build:e2e");
     expect(e2e).toContain("WXT_PICKER_URL: https://picker.invalid/");
     expect(e2e).toContain("npx playwright install --with-deps chromium");
     expect(e2e).toContain("run: npm run e2e");
