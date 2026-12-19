@@ -2,6 +2,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { PRODUCT_NAME } from "@/config";
+  import { APP_VIEWS, type AppView } from "@/platform/app-page";
   import { siteById } from "@/sites/catalog";
   import type { SiteHealth } from "@/service/contract/site-health";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
@@ -58,6 +59,12 @@
   let switching = $state(false);
   let loadError = $state("");
   let hash = $state(location.hash);
+
+  /** One markup branch per view-table row: a new APP_VIEWS entry fails typecheck here until the markup grows a branch for it. */
+  const RENDERED: Record<AppView, true> = { board: true, settings: true };
+  // Dev-only tripwire for the record above.
+  if (import.meta.env.DEV && Object.keys(RENDERED).length !== APP_VIEWS.length)
+    console.error("RENDERED is out of sync with APP_VIEWS");
 
   const view = $derived(
     viewFor(snapshot, hash, onboarding === true || switching),
@@ -183,7 +190,7 @@
     onCancel={switching ? () => (switching = false) : undefined}
     onFinished={finished}
   />
-{:else if snapshot}
+{:else if view === "settings" && snapshot}
   <Settings
     {snapshot}
     {layoutChanged}

@@ -1,6 +1,7 @@
 import { PRODUCT_NAME } from "@/config";
+import { APP_VIEWS, type AppView } from "@/platform/app-page";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
-import { viewOfHash, type AppView } from "@/ui/shared/app-view";
+import { viewOfHash } from "@/ui/shared/app-view";
 
 export type View = AppView | "setup";
 
@@ -18,5 +19,8 @@ export function viewFor(
   return viewOfHash(hash);
 }
 
-export const titleFor = (view: View): string =>
-  `${PRODUCT_NAME} ${view === "board" ? "board" : "settings"}`;
+/** The document title: the product name and the view's title from the view table; set-up borrows the settings title. */
+export const titleFor = (view: View): string => {
+  const id: AppView = view === "setup" ? "settings" : view;
+  return `${PRODUCT_NAME} ${APP_VIEWS.find((v) => v.id === id)?.title ?? ""}`;
+};

@@ -1,6 +1,8 @@
-/** The page's views and their address hashes, named in one place (board HLD §5.1). */
+/** The page's address hashes and the view a hash addresses (board HLD §5.1). */
 
-export type AppView = "board" | "settings";
+import { APP_VIEWS, DEFAULT_VIEW, type AppView } from "@/platform/app-page";
+
+export type { AppView };
 
 /** The address hash that shows the view. */
 export const hashOf = (view: AppView): string => `#${view}`;
@@ -10,6 +12,6 @@ export function goTo(view: AppView): void {
   location.hash = hashOf(view);
 }
 
-/** Which view a hash addresses; anything but `#board` is the settings view. */
+/** Which view a hash addresses; a hash the table does not name is the default view. */
 export const viewOfHash = (hash: string): AppView =>
-  hash === hashOf("board") ? "board" : "settings";
+  APP_VIEWS.find((v) => hash === hashOf(v.id))?.id ?? DEFAULT_VIEW;
