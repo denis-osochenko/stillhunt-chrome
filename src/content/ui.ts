@@ -108,7 +108,7 @@ function watch(chip: HTMLElement): void {
   if (!RO) return;
   let observer = observers.get(doc);
   if (!observer) {
-    // A chip the page took away (LinkedIn drops cards as you scroll) reports once more, detached:
+    // A chip the page took away (the site drops cards as you scroll) reports once more, detached:
     // stop watching it then, or the observer would keep every removed chip alive.
     const o = new RO((entries) => {
       for (const e of entries)
@@ -136,7 +136,7 @@ function renderChip(chip: HTMLElement, c: ChipContent): void {
   const status = doc.createElement("span");
   status.className = "seg status";
   status.setAttribute("aria-hidden", "true");
-  if (badge.kind !== "linkedin") {
+  if (badge.kind !== "site") {
     const dot = doc.createElement("span");
     dot.className = "dot";
     status.append(dot);

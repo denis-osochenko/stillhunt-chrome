@@ -249,6 +249,29 @@ it("a French page reports unsupported-language and still dims tracker matches", 
   );
 });
 
+it("the layout and language descriptions name the adapter's site", async () => {
+  const other = {
+    ...linkedinAdapter,
+    name: "Indeed",
+    flagLabels: { viewed: "Visited", applied: "Sent" },
+  };
+  const fr = loadFixture();
+  fr.documentElement.setAttribute("lang", "fr-FR");
+  const a = setup(snap([]), fr);
+  a.env.adapter = other;
+  await startPage(a.env).ready;
+  expect(descr(fr)).toBe(
+    `English only. ${PRODUCT_NAME} reads Indeed in English only. Sorting and Visited/Sent marks are off.`,
+  );
+  const document = stripped();
+  const b = setup(snap([]), document);
+  b.env.adapter = other;
+  await startPage(b.env).ready;
+  expect(descr(document)).toBe(
+    `Can't read this page. Indeed changed its page layout. Update ${PRODUCT_NAME}.`,
+  );
+});
+
 it("an empty results list stays ok", async () => {
   const document = parseHTML(
     '<html><body><div data-testid="lazy-column" componentkey="SearchResultsMainContent"><div>loading</div></div></body></html>',

@@ -3,7 +3,21 @@ import { must } from "@@/test/helpers/must";
 import type { JobCard } from "@/sites/types";
 import type { TrackerRow } from "@/tracker/types";
 import { toneFromColour, toneKey } from "@/tracker/tone";
-import { buildIndex, classify } from "./classify";
+import { linkedinAdapter } from "@@/test/helpers/linkedin";
+import {
+  buildIndex,
+  classify as classifyFor,
+  siteText,
+  type PageRow,
+  type Tones,
+} from "./classify";
+
+const linkedin = siteText(linkedinAdapter);
+const classify = (
+  c: JobCard,
+  index: Map<string, PageRow[]>,
+  tones: Tones = {},
+) => classifyFor(c, index, tones, linkedin);
 
 let n = 1;
 function row(
@@ -258,7 +272,7 @@ it("linkedin badge: flags only, no details, neutral", () => {
     status: "Viewed · Saved on LinkedIn",
     details: "",
     tone: null,
-    kind: "linkedin",
+    kind: "site",
   });
 });
 
@@ -293,5 +307,29 @@ it("LinkedIn's marks on a tracked job say 'on LinkedIn' once, after the last mar
   expect(c.badge?.details).toBe("added 30 Oct · Viewed · Saved on LinkedIn");
   expect(c.reason).toBe(
     "In tracker: Saved · added 30 Oct · Viewed · Saved on LinkedIn",
+  );
+});
+
+it("another site's name and flag labels word the marks", () => {
+  const indeed = siteText({
+    name: "Indeed",
+    flagLabels: { viewed: "Visited" },
+  });
+  const c = classifyFor(
+    card("Nowhere", "X", ["viewed", "saved"]),
+    idx,
+    {},
+    indeed,
+  );
+  expect(c.reason).toBe("Visited · Saved on Indeed");
+  expect(c.badge?.kind).toBe("site");
+  const t = classifyFor(
+    card("Supabase", "Engineering Manager - Spark", ["viewed"]),
+    idx,
+    {},
+    indeed,
+  );
+  expect(t.reason).toBe(
+    "In tracker: Applied · added 30 Oct · Visited on Indeed",
   );
 });

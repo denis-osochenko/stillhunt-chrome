@@ -1,4 +1,4 @@
-import type { JobCard } from "@/sites/types";
+import type { JobCard, JobFlag, SiteAdapter } from "@/sites/types";
 import { rowKey, normalize } from "@/tracker/keys";
 import { currentLabel } from "@/tracker/status";
 import { toneKey, type Tone } from "@/tracker/tone";
@@ -18,7 +18,7 @@ export interface Badge {
   details: string;
   /** null = neutral. */
   tone: Tone | null;
-  kind: "tracked" | "company" | "linkedin";
+  kind: "tracked" | "company" | "site";
 }
 export type Tones = Record<string, Tone>;
 export interface Classification {
@@ -76,15 +76,31 @@ function formatDate(date: string): string {
 const capitalize = (s: string): string =>
   s.charAt(0).toUpperCase() + s.slice(1);
 
-/** LinkedIn's own marks, named as LinkedIn's so "Saved" is never read as a tracker status. */
-const linkedInMarks = (flags: string[]): string =>
-  `${flags.map(capitalize).join(" · ")} on LinkedIn`;
+/** The site's name and how it words its card flags. */
+export interface SiteText {
+  name: string;
+  flagLabel(flag: JobFlag): string;
+}
 
-function exactReason(row: PageRow, flags: string[]): string {
+/** Default label for a flag: the flag, capitalised. */
+export function siteText(
+  adapter: Pick<SiteAdapter, "name" | "flagLabels">,
+): SiteText {
+  return {
+    name: adapter.name,
+    flagLabel: (flag) => adapter.flagLabels?.[flag] ?? capitalize(flag),
+  };
+}
+
+/** The site's own marks, named as the site's so "Saved" is never read as a tracker status. */
+const siteMarks = (flags: JobFlag[], site: SiteText): string =>
+  `${flags.map(site.flagLabel).join(" · ")} on ${site.name}`;
+
+function exactReason(row: PageRow, flags: JobFlag[], site: SiteText): string {
   const label = currentLabel(row.status);
   let reason = label ? `In tracker: ${label}` : "In tracker";
   if (row.addedOn) reason += ` · added ${formatDate(row.addedOn)}`;
-  if (flags.length) reason += ` · ${linkedInMarks(flags)}`;
+  if (flags.length) reason += ` · ${siteMarks(flags, site)}`;
   return reason;
 }
 
@@ -92,11 +108,16 @@ function toneOf(label: string | null | undefined, tones: Tones): Tone | null {
   return label ? (tones[toneKey(label)] ?? null) : null;
 }
 
-function exactBadge(row: PageRow, flags: string[], tones: Tones): Badge {
+function exactBadge(
+  row: PageRow,
+  flags: JobFlag[],
+  tones: Tones,
+  site: SiteText,
+): Badge {
   const label = currentLabel(row.status);
   const parts: string[] = [];
   if (row.addedOn) parts.push(`added ${formatDate(row.addedOn)}`);
-  if (flags.length) parts.push(linkedInMarks(flags));
+  if (flags.length) parts.push(siteMarks(flags, site));
   return {
     status: label || "In tracker",
     details: parts.join(" · "),
@@ -131,7 +152,8 @@ function companyReason(rows: PageRow[]): string {
 export function classify(
   card: JobCard,
   index: Map<string, PageRow[]>,
-  tones: Tones = {},
+  tones: Tones,
+  site: SiteText,
 ): Classification {
   const companyRows = index.get(normalize(card.company)) ?? [];
   const key = rowKey(card.company, card.title);
@@ -144,16 +166,16 @@ export function classify(
     const row = mostRecent(tracked);
     return {
       level: "strong",
-      reason: exactReason(row, card.flags),
-      badge: exactBadge(row, card.flags, tones),
+      reason: exactReason(row, card.flags, site),
+      badge: exactBadge(row, card.flags, tones, site),
     };
   }
   if (card.flags.length) {
-    const status = linkedInMarks(card.flags);
+    const status = siteMarks(card.flags, site);
     return {
       level: "strong",
       reason: status,
-      badge: { status, details: "", tone: null, kind: "linkedin" },
+      badge: { status, details: "", tone: null, kind: "site" },
     };
   }
   if (companyRows.length)

@@ -91,7 +91,7 @@ test("an unseeded LinkedIn results page", async ({ linkedin, worker }) => {
 
   await test.step("flag-only badges are a quiet chip: no fill, no dot", async () => {
     const chips = await linkedin.chips();
-    const flagged = chips.filter((c) => c.kind === "linkedin");
+    const flagged = chips.filter((c) => c.kind === "site");
     expect(flagged.length).toBeGreaterThanOrEqual(6);
     for (const c of flagged) {
       expect(c.status).toMatch(/ on LinkedIn$/);
@@ -163,7 +163,7 @@ test("a long chip stays one line, fades at the edge and shows its full text on h
   const tracked = async () =>
     must((await linkedin.chips()).find((c) => c.status === "Applied"));
   const flagged = async () =>
-    must((await linkedin.chips()).find((c) => c.kind === "linkedin"));
+    must((await linkedin.chips()).find((c) => c.kind === "site"));
 
   await linkedin.setListWidth(null);
   const wide = await tracked();

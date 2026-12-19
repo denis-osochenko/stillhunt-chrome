@@ -1,6 +1,6 @@
 import type { PageHealth, SiteAdapter } from "@/sites/types";
 import { PRODUCT_NAME } from "@/config";
-import { buildIndex, type PageRow, type Tones } from "./classify";
+import { buildIndex, siteText, type PageRow, type Tones } from "./classify";
 import { FRESH_MINUTES } from "./time";
 import { createMemory, decorate, undecorate } from "./decorate";
 import { debounce, isOwnMutation, type MutationLike } from "./observe";
@@ -64,6 +64,7 @@ export const isContextInvalidated = (err: unknown): boolean =>
  */
 export function startPage(env: PageEnv): PageHandle {
   const { document, adapter } = env;
+  const site = siteText(adapter);
   const memory = createMemory();
   let activeList: Element | null = null; // the list the last successful run decorated
   let index = buildIndex([]);
@@ -115,13 +116,13 @@ export function startPage(env: PageEnv): PageHandle {
       return {
         kind: "layout",
         label: "Can't read this page",
-        description: `Can't read this page. LinkedIn changed its page layout. Update ${PRODUCT_NAME}.`,
+        description: `Can't read this page. ${adapter.name} changed its page layout. Update ${PRODUCT_NAME}.`,
       };
     if (health === "unsupported-language")
       return {
         kind: "language",
         label: "English only",
-        description: `English only. ${PRODUCT_NAME} reads LinkedIn in English only. Sorting and Viewed/Applied marks are off.`,
+        description: `English only. ${PRODUCT_NAME} reads ${adapter.name} in English only. Sorting and ${site.flagLabel("viewed")}/${site.flagLabel("applied")} marks are off.`,
       };
     if (!snap)
       return {
