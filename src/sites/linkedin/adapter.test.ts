@@ -2,51 +2,33 @@
 import fs from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { FIXTURE, parseHTML } from "@@/test/helpers/dom";
+import { LINKEDIN_FIXTURES } from "@@/test/helpers/linkedin";
 import { must } from "@@/test/helpers/must";
-import { runAdapterContract } from "@@/test/contracts/site-adapter";
+import {
+  runAdapterContract,
+  type ContractFixture,
+} from "@@/test/contracts/site-adapter";
 import { linkedinAdapter } from "./adapter";
 
 const html = fs.readFileSync(FIXTURE, "utf8");
-const ID = "4492027424";
 const url = (id: string) => `https://www.linkedin.com/jobs/view/${id}/`;
-const ids = [
-  ...parseHTML(html).querySelectorAll(
-    'div[role="button"][componentkey^="job-card-component-ref-"]',
-  ),
-].map((e) =>
-  must(e.getAttribute("componentkey")).slice("job-card-component-ref-".length),
-);
-const at = (id: string) => ids.indexOf(id);
 
-runAdapterContract(linkedinAdapter, {
-  html,
-  cardCount: 25,
-  samples: [
-    {
-      index: at(ID),
-      card: {
-        title: "AI Tech Lead",
-        company: "ALTEN",
-        postedMinutesAgo: 23,
-        flags: [],
-        jobId: ID,
-        url: url(ID),
-      },
-    },
-    {
-      index: at("4491197298"),
-      card: expect.objectContaining({ jobId: "4491197298", flags: ["viewed"] }),
-    },
-    {
-      index: at("4491434337"),
-      card: expect.objectContaining({ jobId: "4491434337", flags: ["saved"] }),
-    },
-  ],
-  urls: [
-    [`${url(ID)}?trk=abc`, url(ID)],
-    ["https://example.com/", null],
-  ],
-});
+/** Adapter-wide url canonicalization cases; fixtures only supply html, cardCount and samples. */
+const urls: ContractFixture["urls"] = [
+  [`${url("4492027424")}?trk=abc`, url("4492027424")],
+  ["https://example.com/", null],
+];
+
+for (const f of LINKEDIN_FIXTURES) {
+  describe(f.name, () =>
+    runAdapterContract(linkedinAdapter, {
+      html: f.html,
+      cardCount: f.cardCount,
+      samples: f.samples,
+      urls,
+    }),
+  );
+}
 
 describe("linkedin adapter", () => {
   it.each([

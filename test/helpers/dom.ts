@@ -2,7 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { Window } from "happy-dom";
 
-export const FIXTURE = path.resolve(__dirname, "../fixtures/linkedin.html");
+export const FIXTURE = path.resolve(
+  __dirname,
+  "../fixtures/linkedin/default.html",
+);
 
 /** Parse HTML into a fresh happy-dom Document. */
 export function parseHTML(html: string): Document {
