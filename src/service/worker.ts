@@ -1,6 +1,7 @@
 import { TrackerError } from "@/errors";
 import { STORAGE_KEYS, readKey, writeKey } from "@/platform/storage";
 import { SITES } from "@/sites/catalog";
+import { readSnapshot } from "./contract/snapshot";
 import { toPageSnapshot } from "./contract/page-snapshot";
 import { RPC_CALLERS, registerRpc } from "./contract/tracker-rpc";
 import { VALIDATORS } from "./validate";
@@ -41,6 +42,9 @@ export interface WorkerDeps {
   onSnapshot?: (cb: (s: TrackerSnapshot) => void) => () => void;
 }
 
+/** Least gap between two forced page loads from a job-site page. */
+export const CONTENT_FORCE_MIN_MS = 5_000;
+
 const noSites = (): never => {
   throw new TrackerError("BadRequest", "Not available");
 };
@@ -57,6 +61,7 @@ export function startWorker({
   grants,
   onSnapshot,
 }: WorkerDeps): void {
+  let lastContentForce: number | undefined;
   let healthWrites: Promise<void> = Promise.resolve();
   // Listeners are added now (MV3: first tick); handlers wait for storage setup.
   const afterReady = (what: string, fn: (a: SiteAccess) => Promise<void>) => {
@@ -86,8 +91,21 @@ export function startWorker({
     {
       "tracker.load": () => reload(30_000),
       "tracker.refresh": () => reload(0),
-      "page.load": async ({ force }) =>
-        toPageSnapshot(await reload(force ? 0 : 30_000)),
+      "page.load": async ({ force }, { caller }) => {
+        let maxAge = force ? 0 : 30_000;
+        if (force && caller === "content") {
+          const t = now();
+          if (
+            lastContentForce !== undefined &&
+            t - lastContentForce < CONTENT_FORCE_MIN_MS
+          ) {
+            const stored = await readSnapshot();
+            if (stored) return toPageSnapshot(stored);
+            maxAge = 30_000;
+          } else lastContentForce = t;
+        }
+        return toPageSnapshot(await reload(maxAge));
+      },
       "site.choose": ({ siteId, on }) =>
         siteAccess ? siteAccess.choose(siteId, on) : noSites(),
       "site.dismiss": async ({ siteId }) => {

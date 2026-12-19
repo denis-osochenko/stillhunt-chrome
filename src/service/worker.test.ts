@@ -15,7 +15,8 @@ import type { TrackerSnapshot } from "./contract/snapshot";
 import type { WriteOutcome } from "./contract/outcomes";
 import { TrackerService } from "./tracker-service";
 import { fixedFactory } from "@@/test/helpers/fixed-factory";
-import { startWorker } from "./worker";
+import { writeSnapshot } from "./contract/snapshot";
+import { CONTENT_FORCE_MIN_MS, startWorker } from "./worker";
 
 const ref = { key: rowKey("Acme", "Engineer"), rowNumber: 2 };
 const snap = { rows: [], pendingWrites: 0 } as unknown as TrackerSnapshot;
@@ -180,6 +181,62 @@ describe("startWorker", () => {
       params: { force: false },
     });
     expect(service.load).toHaveBeenLastCalledWith({ maxAgeMs: 30_000 });
+  });
+
+  describe("page.load force limit", () => {
+    const stored = {
+      rows: [],
+      pendingWrites: 0,
+      loadedAt: 7,
+      error: { code: "Network", message: "offline" },
+    } as unknown as TrackerSnapshot;
+    const setup = () => {
+      const service = fakeService();
+      let t = 0;
+      startWorker({
+        service,
+        openOptions: async () => {},
+        onOnline: () => {},
+        now: () => t,
+      });
+      return { service, at: (n: number) => void (t = n) };
+    };
+    const force = (sender = CONTENT_SENDER) =>
+      sendAs(sender, { rpc: "page.load", params: { force: true } });
+
+    it("serves the stored copy (error included) inside the window, reads again after", async () => {
+      await writeSnapshot(stored);
+      const { service, at } = setup();
+      await force();
+      expect(service.load).toHaveBeenCalledTimes(1);
+      at(CONTENT_FORCE_MIN_MS - 1);
+      const res = await force();
+      expect(service.load).toHaveBeenCalledTimes(1);
+      expect(res).toMatchObject({
+        ok: true,
+        value: { loadedAt: 7, error: { code: "Network" } },
+      });
+      at(CONTENT_FORCE_MIN_MS);
+      await force();
+      expect(service.load).toHaveBeenCalledTimes(2);
+      expect(service.load).toHaveBeenLastCalledWith({ maxAgeMs: 0 });
+    });
+
+    it("falls through to a 30 s load with no stored snapshot", async () => {
+      const { service, at } = setup();
+      await force();
+      at(10);
+      await force();
+      expect(service.load).toHaveBeenLastCalledWith({ maxAgeMs: 30_000 });
+    });
+
+    it("never limits a page caller", async () => {
+      const { service } = setup();
+      await force(PAGE_SENDER);
+      await force(PAGE_SENDER);
+      expect(service.load).toHaveBeenCalledTimes(2);
+      expect(service.load).toHaveBeenLastCalledWith({ maxAgeMs: 0 });
+    });
   });
 
   it("site.health stores the state with a timestamp", async () => {
