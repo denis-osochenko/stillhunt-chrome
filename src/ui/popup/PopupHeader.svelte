@@ -42,7 +42,7 @@
     display: flex;
     align-items: center;
   }
-  button.icon {
+  .icon {
     display: grid;
     place-items: center;
     width: var(--sh-control);
@@ -53,7 +53,7 @@
     background: transparent;
     color: var(--sh-bar-icon);
   }
-  button.icon:hover:not(:disabled) {
+  .icon:hover:not(:disabled) {
     background: var(--sh-bar-line);
     color: var(--sh-bar-text);
   }

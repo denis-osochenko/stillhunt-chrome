@@ -63,6 +63,10 @@
     color: var(--sh-label);
     font-weight: var(--sh-weight-semibold);
   }
+  .zone:not(.hot):hover:not(:disabled) {
+    background: var(--sh-hover);
+    border-color: var(--sh-heading);
+  }
   .zone.hot {
     border-style: solid;
     border-color: var(--sh-heading);

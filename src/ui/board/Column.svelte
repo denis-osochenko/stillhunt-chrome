@@ -121,6 +121,10 @@
     border-color: transparent;
     background: transparent;
   }
+  .fold:hover:not(:disabled) {
+    background: var(--sh-hover);
+    border-color: var(--sh-heading);
+  }
   .fold svg {
     width: 16px;
     height: 16px;

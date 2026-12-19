@@ -337,6 +337,15 @@ test("the board bar, columns, menus and cards keep their layout", async ({
     expect(solid.background).not.toBe(pageHover);
   });
 
+  await test.step("a class-styled button owns its hover: the card body is clear at rest and fills with the page hover colour", async () => {
+    await board.tab.mouse.move(0, 0);
+    const rest = await board.paint(board.cardBody("Globex"));
+    expect(rest.background).toBe("rgba(0, 0, 0, 0)");
+    await board.cardBody("Globex").hover();
+    const hovered = await board.paint(board.cardBody("Globex"));
+    expect(hovered.background).toBe(await board.tokenColour("--sh-hover"));
+  });
+
   await test.step("every bar control is as tall as --sh-control", async () => {
     const control = await board.tokenLength("--sh-control");
     expect(control).toBeGreaterThan(0);

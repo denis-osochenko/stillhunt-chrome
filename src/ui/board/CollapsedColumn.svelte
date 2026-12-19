@@ -41,6 +41,9 @@
     letter-spacing: 0.04em;
     min-height: 0;
   }
+  .strip:hover:not(:disabled) {
+    background: var(--sh-hover);
+  }
   .n {
     color: var(--sh-muted);
   }

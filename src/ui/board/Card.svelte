@@ -140,6 +140,9 @@
     line-height: var(--sh-leading-tight);
     color: var(--sh-text);
   }
+  .body:hover:not(:disabled) {
+    background: var(--sh-hover);
+  }
   .co {
     font-weight: var(--sh-weight-semibold);
     font-size: var(--sh-text-md);
@@ -188,7 +191,6 @@
     color: var(--sh-alert);
     font-weight: var(--sh-weight-semibold);
   }
-  /* base.css boxes every button and re-boxes it on hover (0,2,1, beating this scoped 0,2,0). */
   .more {
     position: absolute;
     top: var(--sh-space-1);

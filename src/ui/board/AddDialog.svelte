@@ -154,6 +154,10 @@
     background: transparent;
     color: var(--sh-bar-text);
   }
+  .close:hover:not(:disabled) {
+    background: var(--sh-hover);
+    border-color: var(--sh-heading);
+  }
   /* The footer's styles belong to the popup page; the dialog styles its own. */
   .add-dialog :global(.pp-footer) {
     display: flex;

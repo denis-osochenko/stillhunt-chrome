@@ -113,14 +113,14 @@
 
 <style>
   /* Same bar-inset look as the date button; active changes colour only, never size. */
-  button.chip {
+  .chip {
     display: inline-flex;
     align-items: center;
     gap: var(--sh-space-2);
     padding: 0 var(--sh-space-3);
   }
-  button.chip.on,
-  button.chip.on:hover:not(:disabled) {
+  .chip.on,
+  .chip.on:hover:not(:disabled) {
     background: color-mix(in srgb, var(--sh-bar-text) 14%, transparent);
     border-color: var(--sh-bar-text);
   }

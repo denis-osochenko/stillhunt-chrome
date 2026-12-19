@@ -20,7 +20,7 @@
 </button>
 
 <style>
-  button.icon-btn {
+  .icon-btn {
     position: relative;
     display: grid;
     place-items: center;
@@ -33,7 +33,7 @@
     border-color: transparent;
     color: var(--sh-bar-icon);
   }
-  button.icon-btn:hover:not(:disabled) {
+  .icon-btn:hover:not(:disabled) {
     background: color-mix(in srgb, var(--sh-bar-text) 12%, transparent);
     border-color: transparent;
     color: var(--sh-bar-text);

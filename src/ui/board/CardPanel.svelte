@@ -374,6 +374,10 @@
     width: 32px;
     padding: 0;
   }
+  .x:hover:not(:disabled) {
+    background: var(--sh-hover);
+    border-color: var(--sh-heading);
+  }
   .body {
     flex: 1;
     min-height: 0;

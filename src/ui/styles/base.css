@@ -65,8 +65,8 @@ strong {
   color: var(--sh-heading);
 }
 
-/* Buttons: secondary by default; `.primary` for the one main action of a view. */
-button {
+/* Buttons: secondary by default; `.primary` for the one main action of a view. Zero specificity (:where): any class rule restyles a button, hover included, without an element-qualified selector. */
+:where(button) {
   font-family: inherit;
   font-size: var(--sh-text-sm);
   font-weight: var(--sh-weight-semibold);
@@ -83,13 +83,13 @@ button {
     border-color 120ms ease;
 }
 
-button:hover:not(:disabled) {
+:where(button:hover:not(:disabled)) {
   border-color: var(--sh-heading);
   background: var(--sh-hover);
 }
 
 /* Disabled keeps the button's own shape and colours, faded: it reads as "not now", never as a different control. */
-button:disabled {
+:where(button:disabled) {
   opacity: var(--sh-disabled-opacity);
   cursor: default;
 }

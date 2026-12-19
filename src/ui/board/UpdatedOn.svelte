@@ -122,7 +122,7 @@
     font-size: var(--sh-text-xs);
     color: var(--sh-muted);
   }
-  button.pen {
+  .pen {
     display: grid;
     place-items: center;
     width: 28px; /* style-ok: small icon button in a text line */
@@ -134,7 +134,7 @@
     border-radius: var(--sh-radius-sm);
     color: var(--sh-label);
   }
-  button.pen:hover:not(:disabled) {
+  .pen:hover:not(:disabled) {
     background: var(--sh-hover);
     border-color: transparent;
     color: var(--sh-heading);

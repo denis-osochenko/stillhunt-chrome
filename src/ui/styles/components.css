@@ -173,9 +173,8 @@ button.link:hover:not(:disabled) {
   gap: var(--sh-space-1);
 }
 
-/* Header bar controls (board HLD §5.2): one system on the pine bar. Element-qualified so they outrank base.css's page-styled buttons and inputs. */
-button.bar-inset,
-a.bar-inset,
+/* Header bar controls (board HLD §5.2): one system on the pine bar. `input.bar-inset` stays element-qualified to outrank base.css's text-field rules. */
+.bar-inset,
 input.bar-inset {
   --inset: color-mix(in srgb, var(--sh-bar-text) 8%, transparent);
   box-sizing: border-box;
@@ -189,15 +188,15 @@ input.bar-inset {
   white-space: nowrap;
 }
 
-button.bar-inset:hover:not(:disabled),
-a.bar-inset:hover,
+/* An `a` has no disabled state, so :not(:disabled) always matches it. */
+.bar-inset:hover:not(:disabled),
 input.bar-inset:hover:not(:disabled) {
   background: var(--inset);
   border-color: var(--sh-bar-text);
 }
 
-button.bar-solid,
-a.bar-solid {
+/* A bar-solid is a button or a link. */
+.bar-solid {
   display: inline-flex;
   align-items: center;
   gap: var(--sh-space-2);
@@ -213,7 +212,8 @@ a.bar-solid {
   white-space: nowrap;
 }
 
-button.bar-solid:hover:not(:disabled) {
+/* Disabled keeps its rest look. */
+.bar-solid:hover:not(:disabled) {
   background: color-mix(in srgb, var(--sh-paper) 85%, var(--sh-bar));
   border-color: color-mix(in srgb, var(--sh-paper) 85%, var(--sh-bar));
 }

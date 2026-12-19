@@ -57,7 +57,7 @@ describe("popup header", () => {
   it("builds on the brand bar with 40px icon buttons in the bar icon colour", () => {
     expect(header).toContain("<BrandBar");
     expect(header).toContain('size="popup"');
-    const icon = rule(header, "button.icon {");
+    const icon = rule(header, ".icon {");
     expect(icon).toContain("width: var(--sh-control)");
     expect(icon).toContain("color: var(--sh-bar-icon)");
   });

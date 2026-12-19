@@ -66,7 +66,7 @@
     gap: var(--sh-space-3);
   }
 
-  button.choice {
+  .choice {
     min-width: 0;
     display: flex;
     flex-direction: column;
@@ -81,7 +81,7 @@
     background: var(--sh-surface);
   }
 
-  button.choice:hover:not(:disabled) {
+  .choice:hover:not(:disabled) {
     background: var(--sh-surface);
     border-color: var(--sh-heading);
   }
