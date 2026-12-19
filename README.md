@@ -32,15 +32,12 @@ You need Google Chrome (or another Chromium browser with Manifest V3 support, ve
 
 ## Set up
 
-The settings page opens when you install. It walks you through three steps:
+The settings page opens when you install. It walks you through four steps:
 
 1. **Sign in with Google.** Stillhunt asks for one permission, access to the files it creates or that you pick. It cannot see the rest of your Drive.
 2. **Start a new tracker or use one you already have.** For a new one, choose how statuses work (one status per job, or a history of statuses), a name and a folder. For an existing spreadsheet, pick it in the Google file picker. If it is not a tracker yet, Stillhunt shows what it would add and asks before it touches the file.
-3. **Done.** You get a link to the sheet.
-
-After the tracker is connected, set-up offers **Show your tracker on job sites**. Ticking LinkedIn makes Chrome ask for access to www.linkedin.com; you can change this later in Settings > Job sites.
-
-Until a tracker is connected, the page still sorts by posting time, highlights fresh posts and dims cards LinkedIn marks Viewed, Saved or Applied.
+3. **Show your tracker on job sites.** Optional, off by default. Ticking LinkedIn makes Chrome ask for access to www.linkedin.com; you can change this later in Settings > Job sites.
+4. **Done.** You get a link to the sheet.
 
 ## Use
 
