@@ -3,10 +3,14 @@ import { PRODUCT_NAME } from "@/config";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 
 export interface Notice {
-  kind: "readOnly" | "signIn" | "readFailed" | "pending";
+  kind: "readOnly" | "signIn" | "readFailed" | "pending" | "siteNudge";
   text: string;
   /** Label of the button, null when the notice has none. */
-  action: "Settings" | "Sign in" | "Try again" | null;
+  action: "Settings" | "Sign in" | "Try again" | "Allow" | null;
+  /** Second button; only the site nudge has one. */
+  secondary?: "Not here";
+  /** The site a siteNudge is for. */
+  siteId?: string;
 }
 
 const pad = (n: number): string => String(n).padStart(2, "0");
@@ -17,7 +21,10 @@ function clock(ms: number | null): string {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export function noticeOf(s: TrackerSnapshot | null): Notice | null {
+export function noticeOf(
+  s: TrackerSnapshot | null,
+  nudge: { siteId: string; name: string } | null = null,
+): Notice | null {
   if (s === null) return null;
   if (s.readOnly) {
     return {
@@ -53,6 +60,15 @@ export function noticeOf(s: TrackerSnapshot | null): Notice | null {
         ? "1 change waiting to be saved. It will be saved when the tracker is reachable."
         : `${waiting} changes waiting to be saved. They will be saved when the tracker is reachable.`,
       action: null,
+    };
+  }
+  if (nudge !== null) {
+    return {
+      kind: "siteNudge",
+      text: `${nudge.name} is on in your tracker. Allow it in this browser?`,
+      action: "Allow",
+      secondary: "Not here",
+      siteId: nudge.siteId,
     };
   }
   return null;

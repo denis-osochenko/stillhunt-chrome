@@ -16,6 +16,7 @@ import { createEdits, failedSaveText, send } from "./edits";
 import { fold } from "@/tracker/keys";
 import { buildBoard, cardPlace, type Board, type BoardView } from "../model";
 import { msToNextMidnight } from "./midnight";
+import { createSiteNudge } from "@/ui/shared/site-nudge.svelte";
 import { noticeOf } from "./notice";
 import { createOverlay } from "./overlay.svelte";
 import { createToasts, type Toast } from "./toast-queue.svelte";
@@ -103,7 +104,8 @@ export function createBoard(
       ? EMPTY
       : buildBoard(overlay.effective(s), view, today(), overlay.writes);
   });
-  const notice = $derived(noticeOf(snapshot));
+  const siteNudge = createSiteNudge(services.sites, () => snapshot);
+  const notice = $derived(noticeOf(snapshot, siteNudge.value));
 
   const rowOf = (key: string) => overlay.rows().find((r) => r.ref.key === key);
 
@@ -355,6 +357,7 @@ export function createBoard(
       unsubscribe = snapshots.subscribe((s) => adopt(s, true));
       document.addEventListener("visibilitychange", onVisibility);
       armMidnight();
+      siteNudge.start();
       const stored = await snapshots.read().catch(() => null);
       if (destroyed) return;
       if (stored !== null) adopt(stored, false);
@@ -363,6 +366,7 @@ export function createBoard(
     destroy() {
       destroyed = true;
       unsubscribe?.();
+      siteNudge.stop();
       document.removeEventListener("visibilitychange", onVisibility);
       toasts.destroy();
       for (const t of timers) clearTimeout(t);
@@ -389,6 +393,8 @@ export function createBoard(
     },
     refresh: () => reload(true),
     ackFailed,
+    allowSite: siteNudge.allow,
+    siteNotHere: siteNudge.notHere,
   };
 }
 

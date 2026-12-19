@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SiteView, SiteViewInput } from "./site-state";
-import { siteView } from "./site-state";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import { nudgeSite, siteView } from "./site-state";
 
 interface Case {
   title: string;
@@ -167,5 +168,36 @@ describe("siteView", () => {
     expect(
       siteView({ sheet: "On", granted: true, notHere: false, readOnly: true }),
     ).toEqual({ switchOn: true, line: "viewOnly", nudge: false });
+  });
+});
+
+describe("nudgeSite", () => {
+  const snap = (
+    linkedinPages: string | undefined,
+    readOnly = false,
+    schema = true,
+  ): TrackerSnapshot =>
+    ({
+      schema: schema
+        ? { settings: linkedinPages === undefined ? {} : { linkedinPages } }
+        : null,
+      readOnly,
+    }) as unknown as TrackerSnapshot;
+
+  it("is the site that is on, not granted, not dismissed", () => {
+    expect(nudgeSite(snap("On"), {}, {})?.id).toBe("linkedin");
+  });
+  it("is null without a snapshot or schema", () => {
+    expect(nudgeSite(null, {}, {})).toBeNull();
+    expect(nudgeSite(snap("On", false, false), {}, {})).toBeNull();
+  });
+  it("is null when off, unset, granted, dismissed or view-only", () => {
+    expect(nudgeSite(snap("Off"), {}, {})).toBeNull();
+    expect(nudgeSite(snap(undefined), {}, {})).toBeNull();
+    expect(nudgeSite(snap("On"), { linkedin: true }, {})).toBeNull();
+    expect(
+      nudgeSite(snap("On"), {}, { linkedin: { seen: "On", notHere: true } }),
+    ).toBeNull();
+    expect(nudgeSite(snap("On", true), {}, {})).toBeNull();
   });
 });

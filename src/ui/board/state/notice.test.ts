@@ -77,4 +77,33 @@ describe("noticeOf (PRD §5.2, first that applies)", () => {
   it("a snapshot without waitingWrites shows no pending notice", () => {
     expect(noticeOf(snap({ pendingWrites: 3 }))).toBeNull();
   });
+
+  describe("siteNudge", () => {
+    const nudge = { siteId: "linkedin", name: "LinkedIn" };
+
+    it("is the lowest priority line, with Allow and Not here", () => {
+      expect(noticeOf(snap(), nudge)).toEqual({
+        kind: "siteNudge",
+        text: "LinkedIn is on in your tracker. Allow it in this browser?",
+        action: "Allow",
+        secondary: "Not here",
+        siteId: "linkedin",
+      });
+      expect(noticeOf(snap(), null)).toBeNull();
+      expect(noticeOf(null, nudge)).toBeNull();
+    });
+
+    it("loses to readOnly, signIn, readFailed and pending", () => {
+      const kind = (o: Partial<TrackerSnapshot>) =>
+        noticeOf(snap(o), nudge)?.kind;
+      expect(kind({ readOnly: true })).toBe("readOnly");
+      expect(
+        kind({ error: { code: "AuthExpired", message: "x" } as never }),
+      ).toBe("signIn");
+      expect(kind({ error: { code: "Network", message: "x" } as never })).toBe(
+        "readFailed",
+      );
+      expect(kind({ waitingWrites: 2 })).toBe("pending");
+    });
+  });
 });
