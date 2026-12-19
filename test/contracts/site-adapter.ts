@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { must } from "../helpers/must";
-import type { JobCard, SiteAdapter } from "@/sites/types";
+import { JOB_FLAGS, type JobCard, type SiteAdapter } from "@/sites/types";
 
 export interface ContractFixture {
   html: string;
@@ -40,6 +40,12 @@ export function runAdapterContract(
         fixture.cardCount,
       );
       expect(adapter.languageSupported(doc)).toBe(true);
+    });
+
+    it("every flag a card carries is in JOB_FLAGS", () => {
+      for (const el of adapter.findCards(parse(fixture.html)))
+        for (const f of adapter.readCard(el)?.flags ?? [])
+          expect(JOB_FLAGS).toContain(f);
     });
 
     it("canonicalizes urls", () => {

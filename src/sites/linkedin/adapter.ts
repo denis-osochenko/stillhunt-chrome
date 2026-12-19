@@ -1,4 +1,4 @@
-import type { JobCard, SiteAdapter } from "../types";
+import type { JobCard, JobFlag, SiteAdapter } from "../types";
 import {
   APPLIED,
   JOB_URL_PREFIX,
@@ -30,7 +30,7 @@ export const SECONDARY_TEXT = "rgba(128, 128, 128, 0.9)";
 const text = (el: Element | null | undefined): string =>
   (el?.textContent ?? "").trim();
 
-function flagOf(s: string): JobCard["flags"][number] | null {
+function flagOf(s: string): JobFlag | null {
   if (s === VIEWED) return "viewed";
   if (s === SAVED) return "saved";
   if (APPLIED.test(s)) return "applied";
@@ -118,7 +118,7 @@ function luminance(color: string): number | null {
 export const linkedinAdapter: SiteAdapter = {
   id: "linkedin",
   name: "LinkedIn",
-  hostPatterns: ["www.linkedin.com"],
+  flagLabels: { viewed: "Viewed", saved: "Saved", applied: "Applied" },
   findResultsList: findContainer,
   findCards: findCardElements,
   readCard,

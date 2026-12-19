@@ -28,4 +28,11 @@ export function siteById(id: string): SiteEntry | null {
   return SITES.find((s) => s.id === id) ?? null;
 }
 
+/** "A", "A and B", "A, B and C". */
+export function siteNames(sites: readonly SiteEntry[] = SITES): string {
+  const names = sites.map((s) => s.name);
+  if (names.length < 2) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
 export const scriptId = (s: SiteEntry): string => `site:${s.id}`;

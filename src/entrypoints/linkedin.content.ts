@@ -11,7 +11,7 @@ import {
   readPageSnapshot,
 } from "@/service/contract/page-snapshot";
 import { readSiteOn, watchSiteOn } from "@/service/contract/sites";
-import { adapterFor } from "@/sites/registry";
+import { adapterById } from "@/sites/registry";
 import { onContextGone, startOnce } from "@/platform/start-once";
 
 export default defineContentScript({
@@ -19,7 +19,7 @@ export default defineContentScript({
   runAt: "document_idle",
   registration: "runtime",
   main(ctx) {
-    const adapter = adapterFor(location);
+    const adapter = adapterById("linkedin");
     if (!adapter) return;
     void startOnce({
       start: () => {

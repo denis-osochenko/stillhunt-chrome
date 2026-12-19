@@ -1,10 +1,8 @@
 import { expect, it } from "vitest";
-import { adapterFor } from "./registry";
+import { adapterById } from "./registry";
 import { linkedinAdapter } from "./linkedin/adapter";
 
-it("adapterFor matches by host", () => {
-  expect(adapterFor({ hostname: "www.linkedin.com", href: "" })).toBe(
-    linkedinAdapter,
-  );
-  expect(adapterFor({ hostname: "notwww.linkedin.com", href: "" })).toBeNull();
+it("adapterById finds an adapter by id", () => {
+  expect(adapterById("linkedin")).toBe(linkedinAdapter);
+  expect(adapterById("nope")).toBeNull();
 });
