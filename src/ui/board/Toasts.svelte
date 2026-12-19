@@ -1,6 +1,6 @@
 <!-- board HLD §7: one message at a time, with Undo for a move; always mounted, so it is the polite live region of every move outcome. -->
 <script lang="ts">
-  import type { BoardController } from "./controller.svelte";
+  import type { BoardController } from "./state/controller.svelte";
 
   let { ctl }: { ctl: BoardController } = $props();
   const toast = $derived(ctl.toast);

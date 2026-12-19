@@ -1,0 +1,370 @@
+// @vitest-environment happy-dom
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/svelte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import {
+  card,
+  columnRows,
+  dt,
+  mount,
+  NOW,
+  tabSnap,
+} from "@@/test/helpers/board";
+import { reduceMotion } from "@@/test/helpers/motion";
+import { rowKey } from "@/tracker/keys";
+
+async function openMenu(name: string) {
+  await screen.findByText(name);
+  const more = within(card(name)).getByRole("button", { name: "Card menu" });
+  await fireEvent.click(more);
+  return { more, menu: within(card(name)).getByRole("menu") };
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+  location.hash = "";
+  reduceMotion();
+  await fakeBrowser.storage.local.clear();
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("card menu", () => {
+  it("lists the most used labels with counts, without the card's own", async () => {
+    mount(tabSnap(columnRows()));
+    const { menu } = await openMenu("Globex");
+    const items = within(menu)
+      .getAllByRole("menuitem")
+      .map((el) => el.textContent?.replace(/\s+/g, " ").trim());
+    expect(items.slice(0, 3)).toEqual(["Rejected 2", "Saved 1", "Offer 1"]);
+    expect(items).not.toContain("Applied 3");
+    expect(within(menu).getByText("Move to · most used")).toBeTruthy();
+  });
+
+  it("moves to a most used label", async () => {
+    const rpc = mount(tabSnap(columnRows()));
+    const { menu } = await openMenu("Globex");
+    await fireEvent.click(within(menu).getByText("Rejected"));
+    await waitFor(() =>
+      expect(rpc).toHaveBeenCalledWith(
+        "tracker.setStatus",
+        expect.objectContaining({ label: "Rejected" }),
+      ),
+    );
+  });
+
+  it("All statuses opens every label by category and marks the current one", async () => {
+    mount(tabSnap(columnRows()));
+    const { menu } = await openMenu("Globex");
+    await fireEvent.click(
+      within(menu).getByRole("menuitem", { name: /All statuses/ }),
+    );
+    const sub = await within(menu).findByRole("menu", {
+      name: "All statuses",
+    });
+    const applied = within(sub).getByRole("group", { name: "Applied" });
+    expect(within(applied).getByText("current")).toBeTruthy();
+    expect(
+      within(applied)
+        .getAllByRole("menuitem")
+        .map((el) => el.textContent?.replace(/\s+/g, " ").trim()),
+    ).toEqual(["Applied current", "Contacted by Recruiter"]);
+    expect(within(sub).getByRole("group", { name: "Closed" })).toBeTruthy();
+    expect(within(sub).getAllByText("current")).toHaveLength(1);
+  });
+
+  it("opens the link only for http(s) and the row in the sheet via rowUrl", async () => {
+    mount(tabSnap(columnRows()));
+    const a = await openMenu("Acme");
+    expect(
+      within(a.menu).getByRole("menuitem", { name: "Open link ↗" }),
+    ).toHaveProperty("href", "https://acme.test/job");
+    expect(
+      within(a.menu)
+        .getByRole("menuitem", { name: "Open row in sheet ↗" })
+        .getAttribute("href"),
+    ).toBe("https://docs.google.com/spreadsheets/d/s1/edit#gid=7&range=2:2");
+    await fireEvent.keyDown(a.menu, { key: "Escape" });
+    const g = await openMenu("Globex");
+    expect(
+      within(g.menu).queryByRole("menuitem", { name: /Open link/ }),
+    ).toBeNull();
+  });
+
+  it("Open details selects the card", async () => {
+    mount(tabSnap(columnRows()));
+    const { menu } = await openMenu("Acme");
+    await fireEvent.click(
+      within(menu).getByRole("menuitem", { name: "Open details" }),
+    );
+    expect(card("Acme").classList.contains("sel")).toBe(true);
+    expect(within(card("Acme")).queryByRole("menu")).toBeNull();
+  });
+
+  it("view-only: only the Open items", async () => {
+    mount(tabSnap(columnRows(), { readOnly: true }));
+    const { menu } = await openMenu("Acme");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((el) => el.textContent?.trim()),
+    ).toEqual(["Open details", "Open link ↗", "Open row in sheet ↗"]);
+  });
+
+  it("arrow keys move inside the menu, wrapping; right/left open and close the submenu", async () => {
+    mount(tabSnap(columnRows()));
+    const { menu } = await openMenu("Globex");
+    const list = within(menu).getAllByRole("menuitem");
+    await waitFor(() => expect(document.activeElement).toBe(list[0]));
+    await fireEvent.keyDown(menu, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(list[1]);
+    await fireEvent.keyDown(menu, { key: "ArrowUp" });
+    await fireEvent.keyDown(menu, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(list[list.length - 1]);
+    const all = within(menu).getByRole("menuitem", { name: /All statuses/ });
+    all.focus();
+    await fireEvent.keyDown(menu, { key: "ArrowRight" });
+    await within(menu).findByRole("menu", { name: "All statuses" });
+    await fireEvent.keyDown(menu, { key: "ArrowLeft" });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(menu).getByRole("menuitem", { name: /All statuses/ }),
+      ),
+    );
+    expect(
+      within(menu).queryByRole("menu", { name: "All statuses" }),
+    ).toBeNull();
+  });
+
+  it("Esc closes the menu and returns focus to the ⋮ button", async () => {
+    mount(tabSnap(columnRows()));
+    const { more, menu } = await openMenu("Globex");
+    await fireEvent.keyDown(menu, { key: "Escape" });
+    expect(within(card("Globex")).queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(more);
+  });
+
+  it("a click outside closes the menu", async () => {
+    mount(tabSnap(columnRows()));
+    await openMenu("Globex");
+    await fireEvent.pointerDown(card("Acme"));
+    expect(within(card("Globex")).queryByRole("menu")).toBeNull();
+  });
+});
+
+describe("card menu layer and fly-out", () => {
+  const rects = (a: Partial<DOMRect>, size = { width: 240, height: 200 }) =>
+    vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.classList.contains("more")) {
+          return {
+            left: 500,
+            right: 528,
+            top: 100,
+            bottom: 128,
+            ...a,
+          } as DOMRect;
+        }
+        const left = Number.parseFloat(this.style.left || "0");
+        const top = Number.parseFloat(this.style.top || "0");
+        return {
+          left,
+          top,
+          right: left + size.width,
+          bottom: top + size.height,
+          ...size,
+        } as DOMRect;
+      });
+
+  const size = { w: window.innerWidth, h: window.innerHeight };
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.innerWidth = size.w;
+    window.innerHeight = size.h;
+  });
+
+  it("is position fixed, placed from the ⋮ button, and the card stops clipping", async () => {
+    rects({});
+    mount(tabSnap(columnRows()));
+    const { menu } = await openMenu("Globex");
+    expect(card("Globex").classList.contains("open")).toBe(true);
+    expect(menu.style.left).toBe("500px");
+    expect(menu.style.top).toBe("136px");
+    expect(menu.style.position).toBe("fixed");
+    await fireEvent.keyDown(menu, { key: "Escape" });
+    expect(card("Globex").classList.contains("open")).toBe(false);
+  });
+
+  it("stays inside the viewport: clamps to the right and flips above at the bottom", async () => {
+    window.innerWidth = 600;
+    window.innerHeight = 260;
+    rects({});
+    mount(tabSnap(columnRows()));
+    const { menu } = await openMenu("Globex");
+    expect(menu.style.left).toBe("352px"); // 600 - 240 - 8
+    expect(menu.style.top).toBe("52px"); // above does not fit: clamped to 260-200-8
+  });
+
+  it("closes when the board scrolls, the window resizes or the user clicks outside, without taking focus", async () => {
+    mount(tabSnap(columnRows()));
+    for (const act of [
+      () => window.dispatchEvent(new Event("scroll")),
+      () => window.dispatchEvent(new Event("resize")),
+      () => fireEvent.pointerDown(document.body),
+    ]) {
+      const { more } = await openMenu("Globex");
+      await act();
+      await waitFor(() =>
+        expect(within(card("Globex")).queryByRole("menu")).toBeNull(),
+      );
+      expect(document.activeElement).not.toBe(more);
+    }
+  });
+
+  it("All statuses is a fly-out next to the main menu, no Back row", async () => {
+    mount(tabSnap(columnRows()));
+    const { menu } = await openMenu("Globex");
+    const all = within(menu).getByRole("menuitem", { name: /All statuses/ });
+    expect(all.getAttribute("aria-expanded")).toBe("false");
+    await fireEvent.click(all);
+    const sub = await within(menu).findByRole("menu", { name: "All statuses" });
+    expect(all.getAttribute("aria-expanded")).toBe("true");
+    expect(
+      within(menu).getAllByRole("menuitem", { name: /Open details/ }),
+    ).toHaveLength(1);
+    expect(within(sub).queryByText(/Back/)).toBeNull();
+    expect(sub.style.position).toBe("fixed");
+    await fireEvent.keyDown(menu, { key: "ArrowLeft" });
+    await waitFor(() =>
+      expect(
+        within(menu).queryByRole("menu", { name: "All statuses" }),
+      ).toBeNull(),
+    );
+    expect(all.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("hover opens the fly-out; it flips left without room on the right", async () => {
+    window.innerWidth = 700;
+    window.innerHeight = 900;
+    rects({});
+    mount(tabSnap(columnRows()));
+    const { menu } = await openMenu("Globex");
+    const all = within(menu).getByRole("menuitem", { name: /All statuses/ });
+    await fireEvent.pointerEnter(all);
+    const sub = await within(menu).findByRole("menu", { name: "All statuses" });
+    // menu left 452 (700-240-8), right 692: no room right of it
+    await waitFor(() =>
+      expect(Number.parseFloat(sub.style.left)).toBeLessThan(452),
+    );
+  });
+
+  it("click keeps a fly-out opened by hover; hovering another item closes it", async () => {
+    mount(tabSnap(columnRows()));
+    const { menu } = await openMenu("Globex");
+    const all = within(menu).getByRole("menuitem", { name: /All statuses/ });
+    await fireEvent.pointerEnter(all);
+    await within(menu).findByRole("menu", { name: "All statuses" });
+    await fireEvent.click(all);
+    expect(
+      within(menu).getByRole("menu", { name: "All statuses" }),
+    ).toBeTruthy();
+    await fireEvent.pointerEnter(
+      within(menu).getByRole("menuitem", { name: "Open details" }),
+    );
+    expect(
+      within(menu).queryByRole("menu", { name: "All statuses" }),
+    ).toBeNull();
+  });
+
+  it("Esc closes the fly-out first, then the menu", async () => {
+    mount(tabSnap(columnRows()));
+    const { menu } = await openMenu("Globex");
+    const all = within(menu).getByRole("menuitem", { name: /All statuses/ });
+    await fireEvent.click(all);
+    await within(menu).findByRole("menu", { name: "All statuses" });
+    await fireEvent.keyDown(menu, { key: "Escape" });
+    expect(
+      within(menu).queryByRole("menu", { name: "All statuses" }),
+    ).toBeNull();
+    expect(within(card("Globex")).queryByRole("menu")).not.toBeNull();
+    await fireEvent.keyDown(menu, { key: "Escape" });
+    expect(within(card("Globex")).queryByRole("menu")).toBeNull();
+  });
+
+  it("Open link follows a waiting Link edit", async () => {
+    mount(
+      tabSnap(columnRows(), {
+        pending: [
+          {
+            id: "p1",
+            type: "updateCells",
+            key: rowKey("Globex", ""),
+            changes: { Link: "https://new.test/x" },
+            attempts: 0,
+          },
+        ],
+      }),
+    );
+    const { menu } = await openMenu("Globex");
+    expect(
+      within(menu).getByRole("menuitem", { name: "Open link ↗" }),
+    ).toHaveProperty("href", "https://new.test/x");
+  });
+
+  it("an unmounted source card ends the drag (listeners removed, ctl.drag cleared)", async () => {
+    const ctl = { drag: null as { key: string } | null, snapshot: null };
+    const key = rowKey("Globex", "");
+    const c = {
+      key,
+      ref: { key, rowNumber: 3 },
+      company: "Globex",
+      title: "",
+      label: "Applied",
+      tone: null,
+      showPill: false,
+      ageDays: null,
+      stale: false,
+      hasNotes: false,
+      link: "",
+      pending: null,
+    };
+    const { render } = await import("@testing-library/svelte");
+    const CardView = (await import("./Card.svelte")).default;
+    render(
+      CardView as never,
+      {
+        card: c,
+        ctl: {
+          ...ctl,
+          get drag() {
+            return ctl.drag;
+          },
+          set drag(d) {
+            ctl.drag = d;
+          },
+          snapshot: { readOnly: false },
+        },
+      } as never,
+    );
+    const remove = vi.spyOn(document, "removeEventListener");
+    await fireEvent.dragStart(screen.getByRole("article"), {
+      dataTransfer: dt(),
+    });
+    await waitFor(() => expect(ctl.drag).toEqual({ key }));
+    cleanup();
+    expect(ctl.drag).toBeNull();
+    expect(remove).toHaveBeenCalledWith("keydown", expect.anything(), true);
+    expect(remove).toHaveBeenCalledWith("dragend", expect.anything(), true);
+  });
+});

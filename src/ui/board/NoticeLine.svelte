@@ -3,7 +3,7 @@
   import { getServices } from "@/ui/services";
   import { describeError } from "@/ui/errors";
   import { goTo } from "@/ui/app-view";
-  import type { BoardController } from "./controller.svelte";
+  import type { BoardController } from "./state/controller.svelte";
 
   let { ctl }: { ctl: BoardController } = $props();
   const { auth, rpc } = getServices();
