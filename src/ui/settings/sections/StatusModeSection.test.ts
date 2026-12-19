@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { fireEvent, screen } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
@@ -98,9 +98,7 @@ describe("StatusModeSection", () => {
       screen.getByRole("button", { name: /Switch to one status per job/ }),
     ).not.toBeNull();
   });
-});
 
-describe("StatusModeSection", () => {
   it("History to Single with chained rows warns with the count and writes only after confirm", async () => {
     const rpc = vi.fn(async () => done);
     renderSection(StatusModeSection, {
