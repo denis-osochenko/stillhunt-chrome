@@ -427,6 +427,13 @@ describe("Board layout", () => {
     expect(location.hash).toBe("#settings");
   });
 
+  it("shows the waiting-changes notice", async () => {
+    mount(snap(base(), { pendingWrites: 2, waitingWrites: 2 }));
+    await screen.findByText(/2 changes waiting to be saved/);
+    const notice = document.querySelector(".notice") as HTMLElement;
+    expect(within(notice).queryByRole("button")).toBeNull();
+  });
+
   it("hides Add job on a view-only tracker", async () => {
     mount(snap(base(), { readOnly: true }));
     await screen.findByText(/is view-only/);
