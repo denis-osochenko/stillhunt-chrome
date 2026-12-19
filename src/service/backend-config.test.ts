@@ -71,6 +71,31 @@ describe("backend config", () => {
     expect(await readBackendConfig()).toBeNull();
   });
 
+  it.each([
+    null,
+    "x",
+    42,
+    [],
+    {},
+    { type: "google-sheets" },
+    { type: "google-sheets", sheetId: 5 },
+    { type: "other", sheetId: "S" },
+    { sheetId: "S" },
+  ])("reads %j as no config", async (v) => {
+    await fakeBrowser.storage.sync.set({ "sh:backend": v });
+    expect(await readBackendConfig()).toBeNull();
+  });
+
+  it("drops a non-string sheetName but keeps the rest", async () => {
+    await fakeBrowser.storage.sync.set({
+      "sh:backend": { type: "google-sheets", sheetId: "S", sheetName: 7 },
+    });
+    expect(await readBackendConfig()).toEqual({
+      type: "google-sheets",
+      id: "S",
+    });
+  });
+
   it("configKey: type plus sheet id", () => {
     expect(configKey(null)).toBeUndefined();
     expect(configKey({ type: "google-sheets", id: "abc" })).toBe(

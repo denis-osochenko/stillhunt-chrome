@@ -33,6 +33,12 @@ describe("parseSiteHealths", () => {
     { linkedin: { ...REC, at: "5" } },
     { linkedin: { ...REC, at: Number.NaN } },
     { unknown: REC },
+    { linkedin: "ok" },
+    { linkedin: { state: "nope", at: 1 } },
+    { linkedin: { state: "ok", at: "1" } },
+    { linkedin: { state: "ok", at: Number.POSITIVE_INFINITY } },
+    { unknownSite: { state: "ok", at: 1 } },
+    { siteId: "linkedin", state: "ok", at: 1 },
   ])("treats %j as no reports", (v) => {
     expect(parseSiteHealths(v)).toEqual([]);
   });
