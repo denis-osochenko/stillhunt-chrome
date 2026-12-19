@@ -1,4 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import {
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+  type MockedFunction,
+} from "vitest";
 import type { TrackerErrorInfo } from "@/errors";
 import type { PendingWrite, TrackerSnapshot } from "@/service/snapshot";
 import { SEED_CATEGORIES } from "@/tracker/categories";
@@ -7,7 +14,7 @@ import { SEED_LABELS } from "@/tracker/labels";
 import { SEED_SETTINGS } from "@/tracker/settings";
 import type { TrackerRow, TrackerSchema } from "@/tracker/types";
 import { buildBoard, cardPlace } from "./index";
-import * as search from "./search";
+import type * as search from "./search";
 import type { BoardView } from "./types";
 
 vi.mock("./search", async (orig) => {
@@ -293,15 +300,24 @@ describe("buildBoard on the seeded tracker", () => {
 });
 
 describe("search text memo", () => {
-  const spy = vi.mocked(search.searchText);
+  let spy: MockedFunction<typeof search.searchText>;
+  let build: typeof buildBoard;
+
+  // isolate: false shares the module cache: another file may have cached ./index
+  // bound to the real ./search, so load both fresh after the mock is registered.
+  beforeAll(async () => {
+    vi.resetModules();
+    spy = vi.mocked((await import("./search")).searchText);
+    build = (await import("./index")).buildBoard;
+  });
 
   it("recomputes only for rows a pending write touches", () => {
     const s = snap(rows());
     spy.mockClear();
-    buildBoard(s, view({ query: "zzz" }), TODAY);
+    build(s, view({ query: "zzz" }), TODAY);
     expect(spy).toHaveBeenCalledTimes(7);
     spy.mockClear();
-    expect(buildBoard(s, view({ query: "zzz" }), TODAY).visible).toBe(0);
+    expect(build(s, view({ query: "zzz" }), TODAY).visible).toBe(0);
     expect(spy).toHaveBeenCalledTimes(0);
     const p: PendingWrite = {
       id: "3",
@@ -310,7 +326,7 @@ describe("search text memo", () => {
       changes: { Notes: "zzz" },
       attempts: 0,
     };
-    const b = buildBoard({ ...s, pending: [p] }, view({ query: "zzz" }), TODAY);
+    const b = build({ ...s, pending: [p] }, view({ query: "zzz" }), TODAY);
     expect(all(b)).toEqual(["Acme"]);
     expect(spy).toHaveBeenCalledTimes(1);
   });
