@@ -66,7 +66,7 @@ For a view `<view>`:
 | `src/sites/catalog.ts` | `SITES`, `siteById`, `siteNames`, `scriptId`. |
 | `src/content/start-site.ts` | `SiteServices`, `startSite`. |
 | `src/service/contract/page-services.ts` | `pageServices()`. |
-| `src/service/contract/site-health.ts` | `SiteHealth`, `parseSiteHealths`, `readSiteHealths`, `onSiteHealths`. |
+| `src/service/contract/site-health.ts` | `SiteHealth`, `parseSiteHealths`, `readSiteHealths`, `onSiteHealths`, `createHealthWriter`. |
 | `src/tracker/page-view.ts` | `PageRow`, `PageTones`, `PageSnapshot`. Imports only from `src/tracker`. |
 | `src/backends/types.ts` | `BACKEND_TYPES`, `BackendType`, `DEFAULT_BACKEND`, `BackendConfig`, `BackendProvider`, `TrackerBackend`. |
 | `src/backends/google-sheets/provider.ts` | `googleSheetsProvider(client)`. |
@@ -84,9 +84,9 @@ For a view `<view>`:
 
 ## 6. Details
 
-- **Health writes**: the `site.health` handler chains each read-modify-write of `sh:siteHealth` on one promise. Do not write the key from anywhere else.
+- **Health writes**: `createHealthWriter` (`contract/site-health.ts`) chains each read-modify-write of `sh:siteHealth` on one promise; the `site.health` handler calls it. Do not write the key from anywhere else.
 - **Forced-load window**: the worker keeps the time of the last content-forced backend read; the injected clock drives it in tests. A forced load inside the window returns `toPageSnapshot(stored)` even when the stored snapshot carries an error.
-- **Fail-closed gate**: one check at the top of the RPC dispatch in `startWorker`, before any handler; it removes `sh:snapshot` the first time it refuses and logs once per worker start.
+- **Fail-closed gate**: one check at the top of the RPC dispatch in `startWorker`, before any handler; it removes `sh:snapshot` once, on the first refusal or when start-up sees `ready()` false, whichever comes first. The log line comes from `storage-init.ts`, not the gate.
 - **Page snapshot reader**: a stored `sh:page` without `freshMinutes` reads as 720, without `tones` as `{}`; `content/` never sees a partial copy.
 - **Backend config**: `readBackendConfig` returns null for a stored value it cannot decode; it never throws.
 

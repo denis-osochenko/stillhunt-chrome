@@ -59,7 +59,7 @@ A guard test checks every `SITES` entry has an adapter with the same id, an entr
 
 ### 3.1 Page health per site
 
-`sh:siteHealth` (`storage.local`) holds `Record<siteId, { state: PageHealth; at: number }>`. `parseSiteHealths(v)` returns `SiteHealth[]` (`{ siteId, state, at }`) in catalog order; a value of any other shape, including a single record, reads as `[]`. A report replaces only its own site's record. The worker chains the writes of concurrent reports on one promise, so none is lost.
+`sh:siteHealth` (`storage.local`) holds `Record<siteId, { state: PageHealth; at: number }>`. `parseSiteHealths(v)` returns `SiteHealth[]` (`{ siteId, state, at }`) in catalog order; a value of any other shape, including a single record, reads as `[]`. A report replaces only its own site's record. `createHealthWriter` in `contract/site-health.ts` chains the writes of concurrent reports on one promise, so none is lost.
 
 The `site.health` validator rejects a `siteId` that is not in the catalog with BadRequest, and nothing is stored. Page services expose `health.read()` and `health.subscribe(cb)` over the list. The app shows one notice per site that reported `layout-changed` within 7 days, titled `<name> page layout changed`, body `<name> changed its page layout on <date>.` followed by the standing sentence. Settings receive `layoutChanged: { site: string; on: string }[]`.
 
@@ -149,7 +149,7 @@ The reader in `page-snapshot.ts` fills a stored copy that lacks `freshMinutes` o
 `createStorageInit()` returns `() => Promise<boolean>`: true once `storage.local` and `storage.sync` are restricted to trusted contexts. Each call retries what has not succeeded yet. The worker takes it as `WorkerDeps.ready` and gates every handler on it:
 
 - While `ready()` is false, every handler except `ui.openOptions` rejects with `TrackerError("Unknown", "Stillhunt could not protect its stored data. Restart Chrome and try again.")`. `service.load`, `service.write` and `service.retry` are not called.
-- `sh:snapshot` is removed from `storage.local` once. `sh:queue` is kept, so no queued write is lost.
+- `sh:snapshot` is removed from `storage.local` once: on the first refused call, or at worker start when `ready()` is already false. `sh:queue` is kept, so no queued write is lost.
 - When a later call finds `ready()` true, the extension works again without a restart and the queue drains.
 - The console message: "Could not restrict storage access; the tracker copy stays readable by content scripts on job sites. Will retry."
 
