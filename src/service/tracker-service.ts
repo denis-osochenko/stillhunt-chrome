@@ -1,26 +1,17 @@
-import { TrackerError, toErrorInfo, type TrackerErrorInfo } from "@/errors";
+import { toErrorInfo, type TrackerErrorInfo } from "@/errors";
 import {
   DEFAULT_BACKEND,
   type TrackerPreview,
   type WriteOp,
 } from "@/backends/types";
-import { trackerTitle } from "@/tracker/title";
-import {
-  configKey,
-  readBackendConfig,
-  writeBackendConfig,
-  type BackendConfig,
-} from "./backend-config";
+import { configKey } from "./backend-config";
 import {
   READ_ONLY_ERROR,
-  clearAccess,
   failQueued,
   demoteIfViewOnly,
-  readAccess,
-  requireTracker,
-  writeAccess,
   type Access,
 } from "./access";
+import { TrackerConnection } from "./connection";
 import {
   DISCARDED,
   NOT_CONFIGURED,
@@ -30,18 +21,13 @@ import {
   type OpenParams,
   type WriteOutcome,
 } from "./contract/outcomes";
-
-import { formatQuietly, runDrain, type DrainContext } from "./drain";
+import { runDrain, type DrainContext } from "./drain";
 import { WriteQueue, type QueueEntry } from "./queue";
-import { failedStore, publishedQueue, toFailedWrite } from "./published";
+import { publishedQueue, toFailedWrite } from "./published";
+import { chromeStores, type ServiceStores } from "./stores";
 import type { BackendHandle, TrackerServiceDeps } from "./types";
-import {
-  emptySnapshot,
-  readSnapshot,
-  writeSnapshot,
-  type TrackerSnapshot,
-} from "./contract/snapshot";
-import { staleSnapshot } from "./stale-snapshot";
+import { emptySnapshot, type TrackerSnapshot } from "./contract/snapshot";
+import { freshSnapshot, staleSnapshot } from "./stale-snapshot";
 
 /**
  * HLD §7. The one owner of tracker state, living in the worker. Loads and queue
@@ -49,23 +35,34 @@ import { staleSnapshot } from "./stale-snapshot";
  */
 export class TrackerService {
   private readonly deps: TrackerServiceDeps;
+  private readonly stores: ServiceStores;
   private readonly queue: WriteQueue;
+  private readonly connection: TrackerConnection;
   private chain: Promise<unknown> = Promise.resolve();
-  /** The load running or queued; later callers share it (see load). */
   private inflight:
+    // the load running or queued; later callers share it
     { promise: Promise<TrackerSnapshot>; maxAgeMs: number } | undefined;
-  /**
-   * Outcome of each entry run by this instance, keyed by entry id, until its
-   * caller takes it. Entries left by an earlier worker have no caller; the
-   * worker is short-lived, so those few records are simply dropped with it.
-   */
+  /** Outcome of each entry run by this instance until its caller takes it; entries of an earlier worker have no caller and are dropped with it. */
   private readonly outcomes = new Map<string, WriteOutcome>();
   /** Entry ids whose `write()` call still waits for an answer (board HLD §8.4). */
   private readonly waiters = new Set<string>();
 
   constructor(deps: TrackerServiceDeps) {
     this.deps = deps;
+    this.stores = deps.stores ?? chromeStores();
     this.queue = new WriteQueue({ now: deps.now });
+    this.connection = new TrackerConnection({
+      backends: deps.backends,
+      stores: this.stores,
+      queue: this.queue,
+      now: deps.now,
+      serial: (fn) => this.serial(fn),
+      dropInflight: () => {
+        this.inflight = undefined; // later loads must see the change
+      },
+      handle: () => this.handle(),
+      loadNow: (handle) => this.loadNow(handle),
+    });
   }
 
   /**
@@ -83,7 +80,13 @@ export class TrackerService {
     const promise: Promise<TrackerSnapshot> = this.serial(async () => {
       const handle = await this.handle();
       if (maxAgeMs > 0 && handle !== null) {
-        const hit = await this.fresh(handle, maxAgeMs);
+        const hit = freshSnapshot(
+          await this.stores.snapshot.read(),
+          handle,
+          maxAgeMs,
+          this.deps.now(),
+          await this.queue.length(),
+        );
         if (hit) return hit;
       }
       return this.loadNow(handle);
@@ -96,7 +99,7 @@ export class TrackerService {
 
   /** add-page HLD §4: the stored access of the current tracker. */
   private async access(): Promise<Access> {
-    return readAccess(configKey(await readBackendConfig()));
+    return this.stores.access.read(configKey(await this.stores.config.read()));
   }
 
   /** The current tracker's handle, built for the stored access (read-only: no formatting, no sort). */
@@ -105,44 +108,13 @@ export class TrackerService {
     return this.deps.backends.current(readOnly ? { readOnly } : undefined);
   }
 
-  /** The stored snapshot when it can stand in for a fetch; null otherwise. */
-  private async fresh(
-    handle: BackendHandle,
-    maxAgeMs: number,
-  ): Promise<TrackerSnapshot | null> {
-    const snap = await readSnapshot();
-    if (
-      snap === null ||
-      snap.stale ||
-      snap.error !== undefined ||
-      snap.loadedAt === null ||
-      snap.backend !== handle.kind ||
-      snap.source?.id !== handle.source?.id ||
-      snap.pendingWrites !== 0 ||
-      (snap.pending?.length ?? 0) !== 0 ||
-      (await this.queue.length()) !== 0
-    )
-      return null;
-    const age = this.deps.now() - snap.loadedAt;
-    return age >= 0 && age < maxAgeMs ? snap : null;
-  }
-
   /** What opening the file as a tracker would add; reads only. */
   inspect(params: { fileId: string }): Promise<TrackerPreview> {
     return this.deps.backends.inspect(DEFAULT_BACKEND, params.fileId);
   }
 
-  /** Forgets the tracker: empties the queue, removes the config, stores the empty snapshot. */
   disconnect(): Promise<TrackerSnapshot> {
-    this.inflight = undefined; // later loads must see this change
-    return this.serial(async () => {
-      await this.queue.clear();
-      await failedStore.clear();
-      await writeBackendConfig(null);
-      await clearAccess();
-      this.deps.backends.invalidate();
-      return this.loadNow(null);
-    });
+    return this.connection.disconnect();
   }
 
   /** Drains every persisted entry, including ones left by an earlier worker. */
@@ -155,112 +127,21 @@ export class TrackerService {
     this.inflight = undefined; // later loads must see this change
     return this.serial(async () => {
       await this.queue.clear();
-      await failedStore.clear();
+      await this.stores.failed.clear();
       await this.loadNow(await this.handle()); // pendingWrites -> 0
     });
   }
 
-  /**
-   * D9: refuse with PendingWrites unless the caller chose to discard them.
-   * Returns whether there is something to discard; the caller clears the queue
-   * only once the switch can no longer fail (see create and open).
-   */
-  private async guardPending(discard: boolean | undefined): Promise<boolean> {
-    if ((await this.queue.length()) === 0) return false;
-    if (!discard)
-      throw new TrackerError(
-        "PendingWrites",
-        "Some changes have not been saved to the current tracker yet.",
-      );
-    return true;
-  }
-
-  /** Creates a tracker, stores it as the backend and loads it. */
   create(params: CreateParams): Promise<CreateResult> {
-    this.inflight = undefined; // later loads must see this change
-    return this.serial(async () => {
-      const discard = await this.guardPending(params.discardPending);
-      const config = await this.deps.backends.create(DEFAULT_BACKEND, {
-        title: params.title ?? trackerTitle(new Date(this.deps.now())),
-        statusMode: params.statusMode,
-      });
-      if (discard) await this.queue.clear(); // a failed create keeps the old writes
-      // Stored before anything else can fail: the spreadsheet exists now.
-      await writeAccess(configKey(config) ?? "", "edit", this.deps.now());
-      await writeBackendConfig(config);
-      await this.queue.clearDropped(); // a count about the previous tracker
-      await failedStore.clear();
-      let folderMoveFailed = false;
-      if (params.folderId !== undefined) {
-        try {
-          await this.deps.backends.moveToFolder(config, params.folderId);
-        } catch (e) {
-          console.warn("Could not move the tracker into the folder", e);
-          folderMoveFailed = true;
-        }
-      }
-      const handle = this.deps.backends.forConfig(config);
-      await formatQuietly(handle);
-      return { snapshot: await this.loadNow(handle), folderMoveFailed };
-    });
+    return this.connection.create(params);
   }
 
-  /**
-   * Connects an existing Sheet. add-page HLD §4.2: asks Drive first. Editable:
-   * ensure its schema, store the config, format, load. View-only: read it as
-   * it is (it must already be a tracker), write nothing, store `read-only`.
-   */
   open(params: OpenParams): Promise<TrackerSnapshot> {
-    this.inflight = undefined; // later loads must see this change
-    return this.serial(async () => {
-      const config: BackendConfig = {
-        type: params.type,
-        id: params.fileId,
-        name: params.name,
-      };
-      const discard = await this.guardPending(params.discardPending);
-      const target = configKey(config) ?? "";
-      const editable = await this.deps.backends.canEdit(config);
-      const handle = this.deps.backends.forConfig(
-        config,
-        editable ? undefined : { readOnly: true },
-      );
-      if (editable) await handle.backend.ensureSchema();
-      else await requireTracker(handle, params.name); // read again by loadNow: accepted cost
-      if (discard) await this.queue.clear(); // a failed open keeps the old writes
-      // Stored only now: a failed open leaves the current tracker untouched.
-      const access = editable ? "edit" : "read-only";
-      await writeAccess(target, access, this.deps.now()); // before the config: a crash between the two leaves the old tracker reading as `edit`, which the Forbidden check corrects
-      await writeBackendConfig(config);
-      await this.queue.clearDropped(); // a count about the previous tracker
-      await failedStore.clear();
-      if (editable) await formatQuietly(handle);
-      return this.loadNow(handle);
-    });
+    return this.connection.open(params);
   }
 
-  /**
-   * add-page HLD §4.2: the user's Reconnect or Switch. Re-checks access,
-   * stores it and reloads; editable runs the formatting pass first. A failing
-   * check leaves the access as it was and rethrows.
-   */
   reconnect(): Promise<TrackerSnapshot> {
-    this.inflight = undefined;
-    return this.serial(async () => {
-      const config = await readBackendConfig();
-      if (config === null)
-        throw new TrackerError(NOT_CONFIGURED.code, NOT_CONFIGURED.message);
-      const editable = await this.deps.backends.canEdit(config);
-      await writeAccess(
-        configKey(config) ?? "",
-        editable ? "edit" : "read-only",
-        this.deps.now(),
-      );
-      this.deps.backends.invalidate();
-      const handle = await this.handle();
-      if (editable && handle !== null) await formatQuietly(handle);
-      return this.loadNow(handle);
-    });
+    return this.connection.reconnect();
   }
 
   async write(op: WriteOp): Promise<WriteOutcome> {
@@ -270,7 +151,7 @@ export class TrackerService {
     if ((await this.access()) === "read-only")
       return { status: "failed", error: READ_ONLY_ERROR };
     // Stamped with the tracker it was made for, so a switch cannot redirect it.
-    const target = configKey(await readBackendConfig());
+    const target = configKey(await this.stores.config.read());
     const entry = await this.queue.push(op, target); // persisted before any attempt
     this.waiters.add(entry.id);
     try {
@@ -316,7 +197,7 @@ export class TrackerService {
   /** board HLD §8.4: the board has shown these failures. */
   ackFailed(params: { ids: string[] }): Promise<void> {
     return this.serial(async () => {
-      await failedStore.ack(params.ids);
+      await this.stores.failed.ack(params.ids);
       await this.publishNow();
     });
   }
@@ -331,23 +212,24 @@ export class TrackerService {
     const w = toFailedWrite(
       entry,
       error,
-      await readSnapshot(),
+      await this.stores.snapshot.read(),
       this.deps.now(),
     );
-    if (w) await failedStore.append(w);
+    if (w) await this.stores.failed.append(w);
   }
 
   /** board HLD §8.4: re-stores the snapshot with the current `pending` and `failed`. Runs on the chain. */
   private async publishNow(done: readonly QueueEntry[] = []): Promise<void> {
-    const snap = await readSnapshot();
+    const snap = await this.stores.snapshot.read();
     if (snap === null) return;
-    await writeSnapshot(await this.withQueue(snap, done, snap));
+    await this.stores.snapshot.write(await this.withQueue(snap, done, snap));
   }
 
   /** The service as `runDrain` sees it: the only way the drain reaches in. */
   private drainContext(): DrainContext {
     return {
       deps: this.deps,
+      stores: this.stores,
       queue: this.queue,
       handle: () => this.handle(),
       access: () => this.access(),
@@ -364,11 +246,11 @@ export class TrackerService {
     prev: TrackerSnapshot | null,
   ): Promise<TrackerSnapshot> {
     const queued = await this.queue.load();
-    const current = configKey(await readBackendConfig());
+    const current = configKey(await this.stores.config.read());
     return {
       ...snap,
       ...publishedQueue(snap, queued, done, current, prev),
-      failed: await failedStore.read(),
+      failed: await this.stores.failed.read(),
     };
   }
 
@@ -405,8 +287,12 @@ export class TrackerService {
           access === "edit" &&
           (await demoteIfViewOnly(
             () => this.deps.backends.canEdit(handle.config),
-            configKey(handle.config) ?? "",
-            this.deps.now(),
+            () =>
+              this.stores.access.write(
+                configKey(handle.config) ?? "",
+                "read-only",
+                this.deps.now(),
+              ),
           ));
         if (flipped) {
           await failQueued(this.queue, (e) => this.fail(e, READ_ONLY_ERROR));
@@ -426,7 +312,7 @@ export class TrackerService {
         };
       } catch (err) {
         kept = done; // rows still old: overlay stays until a load succeeds
-        prev = await readSnapshot();
+        prev = await this.stores.snapshot.read();
         snapshot = staleSnapshot(
           handle,
           prev,
@@ -437,7 +323,7 @@ export class TrackerService {
       }
     }
     snapshot = await this.withQueue(snapshot, kept, prev);
-    await writeSnapshot(snapshot);
+    await this.stores.snapshot.write(snapshot);
     return snapshot;
   }
 }

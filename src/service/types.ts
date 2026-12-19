@@ -6,6 +6,7 @@ import type {
 import type { StatusMode } from "@/tracker/types";
 import type { BackendConfig } from "./backend-config";
 import type { TrackerSnapshot } from "./contract/snapshot";
+import type { ServiceStores } from "./stores";
 
 export interface BackendHandle {
   backend: TrackerBackend;
@@ -42,4 +43,6 @@ export interface BackendFactory {
 export interface TrackerServiceDeps {
   backends: BackendFactory;
   now: () => number;
+  /** Storage seam; defaults to `chromeStores()`. */
+  stores?: ServiceStores;
 }

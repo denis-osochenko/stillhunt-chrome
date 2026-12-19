@@ -76,8 +76,7 @@ export async function clearAccess(): Promise<void> {
  */
 export async function demoteIfViewOnly(
   canEdit: () => Promise<boolean>,
-  target: string,
-  now: number,
+  storeReadOnly: () => Promise<void>,
 ): Promise<boolean> {
   try {
     if (await canEdit()) return false;
@@ -85,7 +84,7 @@ export async function demoteIfViewOnly(
     console.warn("Could not check the spreadsheet's access", e);
     return false;
   }
-  await writeAccess(target, "read-only", now);
+  await storeReadOnly();
   return true;
 }
 

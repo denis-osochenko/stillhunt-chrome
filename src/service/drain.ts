@@ -16,12 +16,14 @@ import {
 } from "./contract/outcomes";
 import type { QueueEntry, WriteQueue } from "./queue";
 import type { TrackerSnapshot } from "./contract/snapshot";
+import type { ServiceStores } from "./stores";
 import type { BackendHandle, TrackerServiceDeps } from "./types";
 
 /** What `runDrain` needs from the service. */
 export interface DrainContext {
   queue: WriteQueue;
   deps: TrackerServiceDeps;
+  stores: ServiceStores;
   handle(): Promise<BackendHandle | null>;
   access(): Promise<Access>;
   settle(id: string, outcome: WriteOutcome): void;
@@ -126,8 +128,8 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
         error.code === "Forbidden" &&
         (await demoteIfViewOnly(
           () => ctx.deps.backends.canEdit(config),
-          current ?? "",
-          ctx.deps.now(),
+          () =>
+            ctx.stores.access.write(current ?? "", "read-only", ctx.deps.now()),
         ))
       ) {
         readOnly = true;

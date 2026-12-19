@@ -30,3 +30,27 @@ export function staleSnapshot(
     ...counts,
   };
 }
+
+/** The stored snapshot when it can stand in for a fetch (fresh, error-free, same tracker, nothing queued); null otherwise. */
+export function freshSnapshot(
+  snap: TrackerSnapshot | null,
+  handle: BackendHandle,
+  maxAgeMs: number,
+  now: number,
+  queued: number,
+): TrackerSnapshot | null {
+  if (
+    snap === null ||
+    snap.stale ||
+    snap.error !== undefined ||
+    snap.loadedAt === null ||
+    snap.backend !== handle.kind ||
+    snap.source?.id !== handle.source?.id ||
+    snap.pendingWrites !== 0 ||
+    (snap.pending?.length ?? 0) !== 0 ||
+    queued !== 0
+  )
+    return null;
+  const age = now - snap.loadedAt;
+  return age >= 0 && age < maxAgeMs ? snap : null;
+}
