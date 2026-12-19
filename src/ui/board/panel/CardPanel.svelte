@@ -5,18 +5,13 @@
   import { rowUrl } from "@/ui/shared/sheet-url";
   import StatusSelect from "@/ui/kit/StatusSelect.svelte";
   import type { BoardController } from "../state/controller.svelte";
+  import PanelBand from "./PanelBand.svelte";
   import PanelField from "./PanelField.svelte";
   import type { CheckResult } from "./field-edit.svelte";
   import { createFocusReturn } from "./focus-return";
   import PanelHistory from "./PanelHistory.svelte";
   import UpdatedOn from "./UpdatedOn.svelte";
-  import {
-    COMPANY_REQUIRED,
-    CONFLICT_NOTE,
-    LIMITS,
-    NO_LONGER,
-    footerText,
-  } from "./panel-text";
+  import { CONFLICT_NOTE, LIMITS, NO_LONGER, footerText } from "./panel-text";
   import {
     isFormula,
     isTyped,
@@ -52,9 +47,6 @@
   );
   const footer = $derived(
     footerText(failure, saving > 0, ctl.selectedInfo?.pending ?? null),
-  );
-  const url = $derived(
-    snapshot && row ? rowUrl(snapshot, row.ref.rowNumber) : null,
   );
 
   const focusBack = createFocusReturn(() => root);
@@ -149,10 +141,6 @@
     const r = await edit("Updated on", s)(date, row.updatedOn ?? "");
     if ("conflict" in r && s === session) failure = CONFLICT_NOTE;
   }
-  const company = (text: string): CheckResult =>
-    text.trim() === ""
-      ? { error: COMPANY_REQUIRED }
-      : duplicateOf("company")(text);
   /** A drag is on: the overlay or full panel steps aside so the board shows; docked covers nothing and stays (PRD §7.3). */
   const away = $derived(ctl.drag !== null && size.mode !== "docked");
   const widthStyle = $derived(
@@ -183,61 +171,16 @@
       </div>
     {:else}
       {#each [session] as s (s)}
-        <div class="band">
-          <div class="top">
-            <span class="col">{ctl.selectedInfo?.column ?? ""}</span>
-            {#if url !== null}
-              <a href={url} target="_blank" rel="noreferrer">
-                Open row in sheet ↗
-              </a>
-            {/if}
-            <button
-              type="button"
-              class="x"
-              aria-label="Close"
-              title="Close"
-              onclick={close}
-            >
-              ✕
-            </button>
-          </div>
-          <div class="band-co">
-            <PanelField
-              band
-              required
-              label="Company"
-              value={row.company}
-              limit={LIMITS.Company}
-              readonly={readOnly}
-              formula={isFormula(row, "Company")}
-              check={company}
-              save={edit("Company", s)}
-              useMine={mine("Company", s)}
-            />
-          </div>
-          <PanelField
-            band
-            label="Title"
-            value={row.title}
-            limit={LIMITS.Title}
-            readonly={readOnly}
-            formula={isFormula(row, "Title")}
-            check={duplicateOf("title")}
-            save={edit("Title", s)}
-            useMine={mine("Title", s)}
-          />
-          <PanelField
-            band
-            link
-            label="Link"
-            value={row.link ?? ""}
-            limit={LIMITS.Link}
-            readonly={readOnly}
-            formula={isFormula(row, "Link")}
-            save={edit("Link", s)}
-            useMine={mine("Link", s)}
-          />
-        </div>
+        <PanelBand
+          column={ctl.selectedInfo?.column ?? ""}
+          url={snapshot ? rowUrl(snapshot, row.ref.rowNumber) : null}
+          {row}
+          {readOnly}
+          {duplicateOf}
+          save={(h) => edit(h, s)}
+          useMine={(h) => mine(h, s)}
+          onclose={close}
+        />
         <div class="body">
           <div class="pair">
             <div class="status">
@@ -343,41 +286,6 @@
     .panel.full {
       transition: none;
     }
-  }
-  .band {
-    flex: none;
-    background: var(--sh-bar);
-    color: var(--sh-bar-text);
-    padding: var(--sh-space-3) var(--sh-space-4) var(--sh-space-2);
-  }
-  .band :global(:focus-visible) {
-    outline-color: var(--sh-bar-text);
-  }
-  .top {
-    display: flex;
-    align-items: center;
-    gap: var(--sh-space-2);
-    font-size: var(--sh-text-xs);
-    color: var(--sh-bar-muted);
-    margin-bottom: var(--sh-space-1);
-  }
-  .top .col {
-    flex: 1;
-  }
-  .top a {
-    color: var(--sh-bar-text);
-  }
-  .x {
-    background: transparent;
-    border-color: transparent;
-    color: var(--sh-bar-text);
-    min-height: 32px; /* style-ok: icon button in the band */
-    width: 32px;
-    padding: 0;
-  }
-  .x:hover:not(:disabled) {
-    background: var(--sh-hover);
-    border-color: var(--sh-heading);
   }
   .body {
     flex: 1;
