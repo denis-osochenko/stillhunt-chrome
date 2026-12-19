@@ -1,4 +1,12 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  afterEach,
+} from "vitest";
 import { spawnSync } from "node:child_process";
 import {
   mkdtempSync,
@@ -7,6 +15,7 @@ import {
   writeFileSync,
   existsSync,
   mkdirSync,
+  cpSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -14,11 +23,14 @@ import { extensionIdFromKey } from "./extension-id";
 
 let dir: string;
 let envFile: string;
+let seedDir: string;
+let seedRun!: ReturnType<typeof run>;
 
 function run(
   extra: string[] = [],
   env: Record<string, string> = {},
   skipBuild = true,
+  base = dir,
 ) {
   return spawnSync(
     "bash",
@@ -33,8 +45,8 @@ function run(
       encoding: "utf8",
       env: {
         ...process.env,
-        STILLHUNT_DIR: path.join(dir, "keys"),
-        ENV_FILE: envFile,
+        STILLHUNT_DIR: path.join(base, "keys"),
+        ENV_FILE: path.join(base, ".env.local"),
         WXT_EXTENSION_KEY: "",
         ...env,
       },
@@ -45,6 +57,22 @@ function run(
 const read = () => readFileSync(envFile, "utf8");
 const get = (k: string) =>
   read().match(new RegExp(`^${k}=(.*)$`, "m"))?.[1] ?? "";
+const seedGet = (k: string) =>
+  readFileSync(path.join(seedDir, ".env.local"), "utf8").match(
+    new RegExp(`^${k}=(.*)$`, "m"),
+  )?.[1] ?? "";
+
+function seedKeys() {
+  cpSync(path.join(seedDir, "keys"), path.join(dir, "keys"), {
+    recursive: true,
+  });
+}
+
+beforeAll(() => {
+  seedDir = mkdtempSync(path.join(tmpdir(), "setup-seed-"));
+  seedRun = run([], {}, true, seedDir);
+});
+afterAll(() => rmSync(seedDir, { recursive: true, force: true }));
 
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), "setup-test-"));
@@ -54,18 +82,21 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("tools/setup.sh", () => {
   it("creates env file, key and a matching extension key", () => {
-    const r = run();
-    expect(r.status).toBe(0);
-    expect(existsSync(path.join(dir, "keys/key.pem"))).toBe(true);
-    const key = get("WXT_EXTENSION_KEY");
+    expect(seedRun.status).toBe(0);
+    expect(existsSync(path.join(seedDir, "keys/key.pem"))).toBe(true);
+    const key = seedGet("WXT_EXTENSION_KEY");
     expect(key.length).toBeGreaterThan(100);
-    expect(r.stdout).toContain(`Extension ID: ${extensionIdFromKey(key)}`);
+    expect(seedRun.stdout).toContain(
+      `Extension ID: ${extensionIdFromKey(key)}`,
+    );
   });
 
   it("is idempotent and keeps existing values", () => {
+    seedKeys();
     writeFileSync(envFile, "WXT_GOOGLE_CLIENT_ID=mine\n");
     expect(run().status).toBe(0);
     const key = get("WXT_EXTENSION_KEY");
+    expect(key).toBe(seedGet("WXT_EXTENSION_KEY"));
     expect(run().status).toBe(0);
     expect(get("WXT_EXTENSION_KEY")).toBe(key);
     expect(get("WXT_GOOGLE_CLIENT_ID")).toBe("mine");
@@ -83,6 +114,7 @@ describe("tools/setup.sh", () => {
   });
 
   it("builds even when WXT_PICKER_URL is unset", () => {
+    seedKeys();
     const r = run(
       [],
       { BUILD_CMD: "echo BUILD_RAN", WXT_PICKER_URL: "" },
