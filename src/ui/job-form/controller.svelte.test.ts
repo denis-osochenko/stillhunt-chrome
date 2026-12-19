@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Draft } from "../../service/drafts";
 import type { TrackerSnapshot } from "../../service/snapshot";
