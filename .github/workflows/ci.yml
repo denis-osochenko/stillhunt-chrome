@@ -9,7 +9,7 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  ci:
+  checks:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -24,6 +24,17 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run format:check
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
       - run: npm run build
         env:
           WXT_PICKER_URL: https://picker.invalid/
@@ -34,6 +45,20 @@ jobs:
         with:
           name: extension
           path: .output/chrome-mv3
+  ci:
+    needs: [checks, unit]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          if [ "$CHECKS" = success ] && [ "$UNIT" = success ]; then
+            exit 0
+          fi
+          echo "checks=$CHECKS unit=$UNIT"
+          exit 1
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          UNIT: ${{ needs.unit.result }}
   e2e:
     runs-on: ubuntu-latest
     steps:
