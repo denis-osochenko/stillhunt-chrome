@@ -10,8 +10,11 @@ import type {
   LocalDate,
   RowRef,
   StatusMode,
+  UndoRecord,
 } from "../../tracker/types";
 import { TrackerError } from "../../errors";
+import { withFormulas, withTyped } from "../formula-cells";
+import * as rowOps from "../row-ops";
 import * as ops from "../table-ops";
 import type {
   CellChanges,
@@ -84,9 +87,14 @@ export class SheetsBackend implements TrackerBackend {
   }
 
   async load(): Promise<LoadResult> {
-    const state = await this.session.read();
+    // Read-only loads (formatOnLoad: false) skip the formula read; updateCells asks strictly, undoStatus not at all (board HLD §8.3).
+    const state = await this.session.read(false, {
+      formulas: this.formatOnLoad,
+      typed: true,
+    });
     let refused = false; // only this load's refusals are reported (add-page HLD §4.2)
-    let parsed = ops.parseDocument(state.doc);
+    let doc = state.doc;
+    let parsed = ops.parseDocument(doc);
     const { schema } = parsed;
     const statusCol = schema.columns.Status;
     if (
@@ -103,7 +111,8 @@ export class SheetsBackend implements TrackerBackend {
       try {
         await format(this.session, state);
         // Blank Statuses/Categories tabs were just seeded: report the seeded model.
-        parsed = ops.parseDocument(ops.withSeedTabs(state.doc));
+        doc = ops.withSeedTabs(state.doc);
+        parsed = ops.parseDocument(doc);
       } catch (e) {
         // Formatting is cosmetic; the rows were read fine. The next load retries.
         console.warn("Could not update the tracker formatting", e);
@@ -112,7 +121,11 @@ export class SheetsBackend implements TrackerBackend {
     }
     if (this.sortOnLoad) {
       try {
-        parsed = (await sortRows(this.session, state)) ?? parsed;
+        const sorted = await sortRows(this.session, state);
+        if (sorted) {
+          doc = sorted;
+          parsed = ops.parseDocument(doc);
+        }
       } catch (e) {
         // Sorting is cosmetic too: show the rows as they are; the next load retries.
         console.warn("Could not sort the tracker rows", e);
@@ -121,8 +134,9 @@ export class SheetsBackend implements TrackerBackend {
     }
     return {
       schema: parsed.schema,
-      rows: parsed.rows,
+      rows: withTyped(doc, withFormulas(doc, parsed.rows)),
       unknownLabels: parsed.unknownLabels,
+      mainTabId: state.main.sheetId,
       ...(refused ? { cosmeticRefused: true as const } : {}),
     };
   }
@@ -209,7 +223,7 @@ export class SheetsBackend implements TrackerBackend {
     ref: RowRef,
     changes: CellChanges,
     expected: CellValues,
-  ): Promise<void> {
+  ): Promise<RowRef> {
     return this.session.retryStale(() =>
       this.updateCellsOnce(ref, changes, expected),
     );
@@ -219,19 +233,71 @@ export class SheetsBackend implements TrackerBackend {
     ref: RowRef,
     changes: CellChanges,
     expected: CellValues,
-  ): Promise<void> {
-    const state = await this.session.read();
-    // SchemaInvalid / RowNotFound / AmbiguousRow / Conflict
-    const { edits } = ops.updateCells(state.doc, ref, changes, expected);
+  ): Promise<RowRef> {
+    // board HLD §8.3: a write reads the typed marks only; the shown text is needed just to compare an `expected` cell that is not among the changes.
+    const compares = Object.keys(expected).some((k) => !(k in changes));
+    const state = await this.session.read(false, {
+      formulas: "strict",
+      typed: compares ? true : "marks",
+    });
+    // SchemaInvalid / RowNotFound / AmbiguousRow / FormulaCell / TypedCell / Conflict
+    // board HLD §8.3: the ref carries the new key after a Company/Title change; only a new Updated on re-sorts.
+    const {
+      doc: after,
+      edits,
+      ref: next,
+    } = rowOps.updateCells(state.doc, ref, changes, expected);
     const first = edits[0];
-    if (first === undefined) return;
-    await this.session.batchUpdate(
-      updateRowCellsRequests(
+    if (first === undefined) return ref;
+    const order = rowOps.resortsRows(changes) ? orderOf(after) : null;
+    await this.session.batchUpdate([
+      ...updateRowCellsRequests(
         state.main.sheetId,
         first.rowIndex,
         sheetWrites(edits),
       ),
+      ...(order ? moveRowsRequests(state.main.sheetId, order) : []),
+    ]);
+    return order
+      ? { ...next, rowNumber: finalRowNumber(next.rowNumber, order) }
+      : next;
+  }
+
+  undoStatus(
+    ref: RowRef,
+    undo: UndoRecord,
+    updatedOn: LocalDate | "",
+    expected: string[],
+  ): Promise<RowRef> {
+    return this.session.retryStale(() =>
+      this.undoStatusOnce(ref, undo, updatedOn, expected),
     );
+  }
+
+  /** board HLD §8.2: the cells and the re-sort moves in one batchUpdate, like setStatus. */
+  private async undoStatusOnce(
+    ref: RowRef,
+    undo: UndoRecord,
+    updatedOn: LocalDate | "",
+    expected: string[],
+  ): Promise<RowRef> {
+    const state = await this.session.read();
+    // SchemaInvalid / RowNotFound / AmbiguousRow / Conflict
+    const {
+      doc: after,
+      edits,
+      ref: row,
+    } = rowOps.undoStatus(state.doc, ref, undo, updatedOn, expected);
+    const order = orderOf(after);
+    await this.session.batchUpdate([
+      ...updateRowCellsRequests(
+        state.main.sheetId,
+        row.rowNumber - 1,
+        sheetWrites(edits),
+      ),
+      ...(order ? moveRowsRequests(state.main.sheetId, order) : []),
+    ]);
+    return { ...row, rowNumber: finalRowNumber(row.rowNumber, order) };
   }
 
   ensureSchema(): Promise<void> {

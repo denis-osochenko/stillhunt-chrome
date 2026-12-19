@@ -22,13 +22,11 @@
 {/if}
 {#if ctl.sheetUrl}
   <p>
-    <a href={ctl.sheetUrl} target="_blank" rel="noreferrer">
-      Open the spreadsheet
-    </a>
+    <a href={ctl.sheetUrl} target="_blank" rel="noreferrer"> Open sheet </a>
   </p>
 {/if}
 {#if ctl.canFinish}
   <div class="actions">
-    <button class="primary" onclick={ctl.finish}>Done</button>
+    <button class="primary" onclick={ctl.finish}>Open board</button>
   </div>
 {/if}

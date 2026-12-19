@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const base = readFileSync("src/ui/styles/base.css", "utf8");
-const form = readFileSync("src/ui/popup/PopupForm.svelte", "utf8");
+const form = readFileSync("src/ui/job-form/JobForm.svelte", "utf8");
 const header = readFileSync("src/ui/popup/PopupHeader.svelte", "utf8");
 
 /** The declarations of the first rule whose selector list starts with `selector`. */
@@ -57,7 +57,7 @@ describe("popup header", () => {
   it("builds on the brand bar with 40px icon buttons in the bar icon colour", () => {
     expect(header).toContain("<BrandBar");
     expect(header).toContain('size="popup"');
-    const icon = rule(header, "button.icon {");
+    const icon = rule(header, ".icon {");
     expect(icon).toContain("width: var(--sh-control)");
     expect(icon).toContain("color: var(--sh-bar-icon)");
   });

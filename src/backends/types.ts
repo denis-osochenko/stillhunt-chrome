@@ -3,16 +3,18 @@ import type { SettingKey } from "../tracker/settings";
 import type {
   CellValues,
   LabelDef,
+  LocalDate,
   RowRef,
   StatusMode,
   StandardColumn,
   StatusTransition,
   TrackerRow,
   TrackerSchema,
+  UndoRecord,
 } from "../tracker/types";
 
 export type { CellValues };
-/** Values keyed by standard column name; dates are LocalDate strings. */
+/** Values keyed by header text (standard names or user headers); dates are LocalDate strings (board HLD §8.3). */
 export type CellChanges = CellValues;
 
 export interface StatusResult {
@@ -26,6 +28,8 @@ export interface LoadResult {
   unknownLabels: string[];
   /** Formatting or sort got Forbidden: the service checks whether the sheet is view-only (add-page HLD §4.2). */
   cosmeticRefused?: true;
+  /** The Sheets sheetId of the main tab (board HLD §11); absent for the memory backend. */
+  mainTabId?: number;
 }
 
 /** What `tracker.inspect` tells the user about a file before it is connected. */
@@ -48,11 +52,19 @@ export interface TrackerBackend {
     label: string,
     expected: string[],
   ): Promise<StatusResult>;
+  /** board HLD §8.3: returns the row's ref after the change; a new key when Company or Title changed. */
   updateCells(
     ref: RowRef,
     changes: CellChanges,
     expected: CellValues,
-  ): Promise<void>;
+  ): Promise<RowRef>;
+  /** board HLD §8.2: undo a saved status move; Conflict unless the chain equals expected. */
+  undoStatus(
+    ref: RowRef,
+    undo: UndoRecord,
+    updatedOn: LocalDate | "",
+    expected: string[],
+  ): Promise<RowRef>;
   ensureSchema(): Promise<void>; // add missing columns/tabs; never removes or reorders
   ensureFormatting(): Promise<void>; // replace our validation + color rules only
   setStatusMode(mode: StatusMode): Promise<void>;
@@ -70,6 +82,13 @@ export type WriteOp =
       changes: CellChanges;
       expected: CellValues;
     }
+  | {
+      type: "undoStatus";
+      ref: RowRef;
+      undo: UndoRecord;
+      updatedOn: LocalDate | "";
+      expected: string[];
+    }
   | { type: "setStatusMode"; mode: StatusMode }
   | { type: "addLabels"; defs: LabelDef[] }
   | { type: "setSetting"; key: SettingKey; value: string };
@@ -82,6 +101,8 @@ export function runOp(backend: TrackerBackend, op: WriteOp): Promise<unknown> {
       return backend.setStatus(op.ref, op.label, op.expected);
     case "updateCells":
       return backend.updateCells(op.ref, op.changes, op.expected);
+    case "undoStatus":
+      return backend.undoStatus(op.ref, op.undo, op.updatedOn, op.expected);
     case "setStatusMode":
       return backend.setStatusMode(op.mode);
     case "addLabels":

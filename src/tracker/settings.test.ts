@@ -1,21 +1,36 @@
 import { describe, expect, it } from "vitest";
+import { SEED_CATEGORIES } from "./categories";
 import { parseTracker } from "./parse";
 import { findRow } from "./rows";
 import {
   DEFAULT_FRESH_HOURS,
+  DEFAULT_STALE_DAYS,
   isValidFreshHours,
+  formatList,
+  isValidStaleDays,
+  parseList,
+  resolveBoardColumns,
   resolveDefaultStatus,
   resolveFreshHours,
+  resolveStaleDays,
   SEED_SETTINGS,
   SETTING_KEYS,
+  STALE_CHOICES,
 } from "./settings";
 import { parseSettings, settingsTable } from "./tabs";
-import type { LabelDef } from "./types";
+import type { CategoryDef, LabelDef } from "./types";
 
 const labels: LabelDef[] = [
   { label: "Saved", category: "" },
   { label: "Tech interview", category: "" },
 ];
+
+const cat = (name: string): CategoryDef => ({ name, color: null, meaning: "" });
+// A custom Categories order: shows that where unlisted categories go is
+// driven by the Categories order, not by the seed list's order.
+const customOrder = ["Saved", "Applied", "In progress", "Offer", "Closed"].map(
+  cat,
+);
 
 describe("resolveDefaultStatus", () => {
   it("falls back to a Saved label when no default is stored", () => {
@@ -87,21 +102,154 @@ describe("resolveFreshHours", () => {
   });
 });
 
+describe("resolveBoardColumns", () => {
+  it("a missing row resolves the seed list", () => {
+    expect(
+      resolveBoardColumns({ categories: [...SEED_CATEGORIES], settings: {} }),
+    ).toEqual(["Saved", "Applied", "In progress", "Offer", "Closed"]);
+  });
+  it("lists a category with a comma first when quoted", () => {
+    expect(
+      resolveBoardColumns({
+        categories: [cat("Saved"), cat("Rejected, ghosted"), cat("Offer")],
+        settings: { boardColumns: '"Rejected, ghosted", Saved' },
+      }),
+    ).toEqual(["Rejected, ghosted", "Offer", "Saved"]);
+  });
+  it("an empty value gives Categories order", () => {
+    expect(
+      resolveBoardColumns({
+        categories: [...SEED_CATEGORIES],
+        settings: { boardColumns: "" },
+      }),
+    ).toEqual(SEED_CATEGORIES.map((c) => c.name));
+  });
+  it("unlisted categories follow the sheet's Categories order", () => {
+    expect(
+      resolveBoardColumns({
+        categories: [...SEED_CATEGORIES],
+        settings: { boardColumns: "closed, SAVED" },
+      }),
+    ).toEqual(["Closed", "Offer", "Applied", "In progress", "Saved"]);
+  });
+  it("a custom Categories order drives where unlisted ones go", () => {
+    expect(
+      resolveBoardColumns({
+        categories: customOrder,
+        settings: { boardColumns: "closed, SAVED" },
+      }),
+    ).toEqual(["Closed", "Applied", "In progress", "Offer", "Saved"]);
+  });
+  it("drops unknown and repeated names", () => {
+    expect(
+      resolveBoardColumns({
+        categories: [...SEED_CATEGORIES],
+        settings: { boardColumns: "Nope, saved, SAVED, closed" },
+      }),
+    ).toEqual(["Saved", "Offer", "Applied", "In progress", "Closed"]);
+  });
+  it("no listed category at all gives Categories order", () => {
+    expect(
+      resolveBoardColumns({
+        categories: [...SEED_CATEGORIES],
+        settings: { boardColumns: "Nope" },
+      }),
+    ).toEqual(SEED_CATEGORIES.map((c) => c.name));
+  });
+  it("seed names that are not categories drop like unknown names", () => {
+    expect(
+      resolveBoardColumns({
+        categories: [cat("Saved"), cat("Closed")],
+        settings: {},
+      }),
+    ).toEqual(["Saved", "Closed"]);
+  });
+});
+
+describe("resolveStaleDays", () => {
+  it("defaults to 14 when absent or empty", () => {
+    expect(resolveStaleDays({ settings: {} })).toEqual({ days: 14 });
+    expect(resolveStaleDays({ settings: { staleDays: "" } })).toEqual({
+      days: 14,
+    });
+    expect(resolveStaleDays(null)).toEqual({ days: 14 });
+  });
+  it("accepts whole numbers 1..365", () => {
+    for (const v of ["1", "10", "365"]) {
+      expect(resolveStaleDays({ settings: { staleDays: v } })).toEqual({
+        days: Number(v),
+      });
+    }
+  });
+  it("invalid values fall back to 14 and are reported", () => {
+    for (const v of ["0", "366", "1.5", "abc"]) {
+      expect(resolveStaleDays({ settings: { staleDays: v } })).toEqual({
+        days: 14,
+        invalid: v,
+      });
+    }
+  });
+});
+
+describe("parseList / formatList", () => {
+  it("takes a quoted part whole", () => {
+    expect(parseList('Applied, "Rejected, ghosted", Offer')).toEqual([
+      "Applied",
+      "Rejected, ghosted",
+      "Offer",
+    ]);
+  });
+  it("trims parts and drops empty ones", () => {
+    expect(parseList("a,, b ")).toEqual(["a", "b"]);
+    expect(parseList("")).toEqual([]);
+  });
+  it('reads "" inside quotes as a literal quote', () => {
+    expect(parseList('"Say ""hi"""')).toEqual(['Say "hi"']);
+  });
+  it("an unclosed quote takes the rest of the text", () => {
+    expect(parseList('a, "b, c')).toEqual(["a", "b, c"]);
+  });
+  it("round-trips names with commas, quotes and edge spaces", () => {
+    const names = ["A", "B, c", 'Say "hi"', " lead", "trail "];
+    expect(formatList(names)).toBe(
+      'A, "B, c", "Say ""hi""", " lead", "trail "',
+    );
+    expect(parseList(formatList(names))).toEqual(names);
+  });
+});
+
 describe("setting constants", () => {
+  it("seed board columns are seed categories; seed stale days is the default", () => {
+    const names = SEED_CATEGORIES.map((c) => c.name);
+    for (const n of parseList(SEED_SETTINGS.boardColumns))
+      expect(names).toContain(n);
+    expect(SEED_SETTINGS.staleDays).toBe(String(DEFAULT_STALE_DAYS));
+  });
   it("keys are the Settings tab row names", () => {
     expect(SETTING_KEYS).toEqual({
       defaultStatus: "Default status",
       freshHours: "Fresh posts window (hours)",
+      boardColumns: "Board columns",
+      staleDays: "Stale after (days)",
     });
   });
   it("seed and default", () => {
-    expect(SEED_SETTINGS).toEqual({ defaultStatus: "Saved", freshHours: "12" });
+    expect(SEED_SETTINGS).toEqual({
+      defaultStatus: "Saved",
+      freshHours: "12",
+      boardColumns: "Saved, Applied, In progress, Offer, Closed",
+      staleDays: "14",
+    });
     expect(DEFAULT_FRESH_HOURS).toBe(12);
+    expect(DEFAULT_STALE_DAYS).toBe(14);
+    expect(STALE_CHOICES).toEqual([7, 14, 21, 30, 60]);
     expect(settingsTable({ statusMode: "single", ...SEED_SETTINGS })).toEqual([
       ["Key", "Value"],
       ["Status mode", "Single"],
       ["Default status", "Saved"],
       ["Fresh posts window (hours)", "12"],
+      ["Board columns", "Saved, Applied, In progress, Offer, Closed"],
+      ["Stale after (days)", "14"],
     ]);
   });
   it("isValidFreshHours accepts 1..168 whole numbers only", () => {
@@ -113,6 +261,17 @@ describe("setting constants", () => {
     ]);
     expect(
       ["0", "169", "12.0", "abc", "-3", "", " 12"].map(isValidFreshHours),
+    ).toEqual([false, false, false, false, false, false, false]);
+  });
+  it("isValidStaleDays accepts 1..365 whole numbers only", () => {
+    expect(["1", "14", "365", "0014"].map(isValidStaleDays)).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(
+      ["0", "366", "1.5", "abc", "-3", "", " 12"].map(isValidStaleDays),
     ).toEqual([false, false, false, false, false, false, false]);
   });
 });
@@ -135,6 +294,19 @@ describe("parseSettings", () => {
       statusMode: "single",
       defaultStatus: "Saved",
       freshHours: "24",
+    });
+  });
+  it("reads the board rows as trimmed raw text", () => {
+    expect(
+      parseSettings([
+        ["Key", "Value"],
+        ["board   columns", " Saved, Closed "],
+        ["STALE AFTER (DAYS)", " 21 "],
+      ]),
+    ).toStrictEqual({
+      statusMode: "single",
+      boardColumns: "Saved, Closed",
+      staleDays: "21",
     });
   });
   it("omits keys whose rows are missing", () => {
@@ -167,6 +339,24 @@ describe("settingsTable", () => {
     expect(settingsTable({ statusMode: "history" })).toStrictEqual([
       ["Key", "Value"],
       ["Status mode", "History"],
+    ]);
+    expect(
+      settingsTable({
+        statusMode: "single",
+        defaultStatus: "Saved",
+        freshHours: "12",
+        boardColumns: "Saved, Closed",
+        staleDays: "21",
+        formattingVersion: "v1",
+      }),
+    ).toStrictEqual([
+      ["Key", "Value"],
+      ["Status mode", "Single"],
+      ["Default status", "Saved"],
+      ["Fresh posts window (hours)", "12"],
+      ["Board columns", "Saved, Closed"],
+      ["Stale after (days)", "21"],
+      ["Formatting version", "v1"],
     ]);
   });
 });

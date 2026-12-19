@@ -38,6 +38,7 @@ type Fakes = {
   getToken: ReturnType<typeof vi.fn>;
   spreadsheet: ReturnType<typeof vi.fn>;
   folder: ReturnType<typeof vi.fn>;
+  signOut: ReturnType<typeof vi.fn>;
 };
 
 function setup(
@@ -57,10 +58,11 @@ function setup(
     getToken: over.getToken ?? vi.fn(async () => "tok"),
     spreadsheet: over.spreadsheet ?? vi.fn(),
     folder: over.folder ?? vi.fn(),
+    signOut: over.signOut ?? vi.fn(async () => {}),
   };
   const services = {
     rpc: fakes.rpc,
-    auth: { getToken: fakes.getToken, signOut: vi.fn() },
+    auth: { getToken: fakes.getToken, signOut: fakes.signOut },
     pick: { spreadsheet: fakes.spreadsheet, folder: fakes.folder },
     snapshots: { read: vi.fn(), subscribe: vi.fn() },
   } as unknown as Services;
@@ -148,7 +150,7 @@ describe("onboarding controller", () => {
     const { ctl } = await toChoice();
     ctl.chooseNew();
     expect(ctl.step).toBe("statusMode");
-    expect(ctl.form.statusMode).toBe("single");
+    expect(ctl.form.statusMode).toBe("history");
     expect(ctl.form.folder).toBeNull();
     expect(ctl.form.name.trim()).not.toBe("");
     ctl.back();
@@ -716,5 +718,61 @@ describe("onboarding controller", () => {
     await a;
     await settle();
     expect(ctl.step).toBe("newOrExisting");
+  });
+
+  describe("switchAccount", () => {
+    it("signs out, tells the worker, and returns to the sign-in step", async () => {
+      const { ctl, rpc, signOut } = await toChoice();
+      await ctl.switchAccount();
+      expect(signOut).toHaveBeenCalledTimes(1);
+      expect(rpc).toHaveBeenLastCalledWith("auth.changed", { signedIn: false });
+      expect(ctl.step).toBe("signIn");
+      expect(ctl.switchingAccount).toBe(false);
+    });
+
+    it("works from the new tracker form too", async () => {
+      const { ctl } = await toChoice();
+      ctl.chooseNew();
+      await ctl.switchAccount();
+      expect(ctl.step).toBe("signIn");
+    });
+
+    it("is busy while signing out and ignores a second press", async () => {
+      let release!: () => void;
+      const signOut = vi.fn(() => new Promise<void>((r) => (release = r)));
+      const { ctl } = await toChoice({ signOut });
+      const first = ctl.switchAccount();
+      expect(ctl.switchingAccount).toBe(true);
+      await ctl.switchAccount();
+      expect(signOut).toHaveBeenCalledTimes(1);
+      release();
+      await first;
+      expect(ctl.switchingAccount).toBe(false);
+    });
+
+    it("still returns to sign-in when the worker cannot be told", async () => {
+      const rpc = vi.fn(async (method: string) => {
+        if (method === "auth.changed") throw new Error("worker asleep");
+        return snap();
+      });
+      const s = setup({ getToken: vi.fn(async () => "tok"), rpc });
+      await until(() => !s.ctl.checking);
+      await s.ctl.switchAccount();
+      expect(s.ctl.step).toBe("signIn");
+      expect(s.ctl.error).toBeNull();
+    });
+
+    it("shows the error and stays signed in when signing out fails; Back returns to the step", async () => {
+      const signOut = vi.fn(async () => {
+        throw new Error("storage broken");
+      });
+      const { ctl, rpc } = await toChoice({ signOut });
+      ctl.chooseNew();
+      await ctl.switchAccount();
+      expect(ctl.step).toBe("error");
+      expect(rpc).not.toHaveBeenCalledWith("auth.changed", { signedIn: false });
+      ctl.back();
+      expect(ctl.step).toBe("statusMode");
+    });
   });
 });

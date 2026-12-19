@@ -13,7 +13,7 @@ import {
 import AccountSection from "./AccountSection.svelte";
 import AboutFooter from "./AboutFooter.svelte";
 import LabelsSection from "./LabelsSection.svelte";
-import Options from "./Options.svelte";
+import App from "../app/App.svelte";
 import StatusModeSection from "./StatusModeSection.svelte";
 import StorageSection from "./StorageSection.svelte";
 
@@ -76,7 +76,7 @@ describe("Options loading", () => {
       read: () => new Promise((r) => (release = r)),
       rpc: vi.fn(async () => older),
     });
-    render(Options, { services, forceOnboarding: false } as never);
+    render(App, { services, forceOnboarding: false } as never);
     push(snap({ source: { name: "Pushed", id: "2" }, loadedAt: 5 }));
     release(older);
     expect(await screen.findByText("Pushed")).toBeTruthy();
@@ -89,7 +89,7 @@ describe("Options loading", () => {
       .mockRejectedValueOnce(new Error("worker asleep"))
       .mockResolvedValue(snap());
     const { services } = optionsServices({ rpc });
-    render(Options, { services, forceOnboarding: false } as never);
+    render(App, { services, forceOnboarding: false } as never);
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toMatch(/Something went wrong/);
     await click(/Try again/);
@@ -107,7 +107,7 @@ describe("Options loading", () => {
     services.auth.getToken = vi.fn(async () => {
       throw new Error("signed out");
     });
-    render(Options, { services, forceOnboarding: false } as never);
+    render(App, { services, forceOnboarding: false } as never);
     push(snap({ loadedAt: 5 }));
     release(notConfigured);
     expect(
@@ -125,7 +125,7 @@ describe("Options loading", () => {
       if (!interactive) throw new Error("signed out");
       return "tok";
     });
-    render(Options, { services, forceOnboarding: false } as never);
+    render(App, { services, forceOnboarding: false } as never);
     await fireEvent.click(
       await screen.findByRole("button", { name: /^Sign out and disconnect$/ }),
     );
@@ -138,7 +138,7 @@ describe("Options loading", () => {
 
   it("shows the footer on the settings page", async () => {
     const { services } = optionsServices({ rpc: vi.fn(async () => snap()) });
-    render(Options, { services, forceOnboarding: false } as never);
+    render(App, { services, forceOnboarding: false } as never);
     expect(await screen.findByText(/1\.2\.3/)).toBeTruthy();
   });
 });
@@ -248,7 +248,7 @@ describe("StorageSection", () => {
   it("Discard asks first, then calls tracker.discardPending", async () => {
     const rpc = vi.fn(async () => undefined);
     renderSection(StorageSection, {
-      snapshot: snap({ pendingWrites: 3 }),
+      snapshot: snap({ pendingWrites: 3, waitingWrites: 3 }),
       rpc,
       onSwitch: vi.fn(),
     });
@@ -259,10 +259,30 @@ describe("StorageSection", () => {
     expect(rpc).toHaveBeenCalledWith("tracker.discardPending", undefined);
   });
 
+  it("a write in its first try shows no waiting line and no Discard", () => {
+    renderSection(StorageSection, {
+      snapshot: snap({ pendingWrites: 1, waitingWrites: 0 }),
+      rpc: vi.fn(),
+      onSwitch: vi.fn(),
+    });
+    expect(screen.queryByText(/waiting to be saved/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Discard$/ })).toBeNull();
+  });
+
+  it("a waiting change shows the line and Discard", () => {
+    renderSection(StorageSection, {
+      snapshot: snap({ pendingWrites: 1, waitingWrites: 1 }),
+      rpc: vi.fn(),
+      onSwitch: vi.fn(),
+    });
+    expect(screen.getByText(/1 change waiting to be saved/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Discard$/ })).toBeTruthy();
+  });
+
   it("cancelling the discard sends nothing", async () => {
     const rpc = vi.fn();
     renderSection(StorageSection, {
-      snapshot: snap({ pendingWrites: 1 }),
+      snapshot: snap({ pendingWrites: 1, waitingWrites: 1 }),
       rpc,
       onSwitch: vi.fn(),
     });
@@ -365,7 +385,7 @@ describe("raw error text never reaches the page", () => {
 describe("Storage discard confirm", () => {
   it("goes away when the pending changes drop to zero", async () => {
     const { rerender } = renderSection(StorageSection, {
-      snapshot: snap({ pendingWrites: 2 }),
+      snapshot: snap({ pendingWrites: 2, waitingWrites: 2 }),
       onSwitch: vi.fn(),
     });
     await click(/^Discard$/);
@@ -373,11 +393,37 @@ describe("Storage discard confirm", () => {
       screen.getByRole("button", { name: /^Discard changes$/ }),
     ).toBeTruthy();
     await rerender({ snapshot: snap({ pendingWrites: 0 }) } as never);
-    await rerender({ snapshot: snap({ pendingWrites: 1 }) } as never);
+    await rerender({
+      snapshot: snap({ pendingWrites: 1, waitingWrites: 1 }),
+    } as never);
     expect(
       screen.queryByRole("button", { name: /^Discard changes$/ }),
     ).toBeNull();
     expect(screen.getByRole("button", { name: /^Discard$/ })).toBeTruthy();
+  });
+});
+
+describe("Storage discard confirm with nothing waiting", () => {
+  it("closes when the waiting count drops to zero while a write is pending", async () => {
+    const rpc = vi.fn(async () => undefined);
+    const { rerender } = renderSection(StorageSection, {
+      snapshot: snap({ pendingWrites: 1, waitingWrites: 1 }),
+      rpc,
+      onSwitch: vi.fn(),
+    });
+    await click(/^Discard$/);
+    expect(
+      screen.getByRole("button", { name: /^Discard changes$/ }),
+    ).toBeTruthy();
+    await rerender({
+      snapshot: snap({ pendingWrites: 1, waitingWrites: 0 }),
+    } as never);
+    expect(screen.queryByText(/Discard them\?/)).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /^Discard changes$/ }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Discard$/ })).toBeNull();
+    expect(rpc).not.toHaveBeenCalled();
   });
 });
 
@@ -545,7 +591,7 @@ describe("layout banner", () => {
       snapshots: { read: async () => snap(), subscribe: () => () => {} },
       health: h,
     });
-    render(Options, {
+    render(App, {
       services,
       forceOnboarding: false,
       now: () => NOW,

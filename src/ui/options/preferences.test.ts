@@ -80,6 +80,35 @@ describe("PreferencesSection", () => {
     expect(s.querySelector(':scope > option[value=""]')).not.toBeNull();
   });
 
+  it("a label with no or an unknown category is listed under In progress, like the add form", () => {
+    const base = snap({ defaultStatus: "" });
+    renderSection(PreferencesSection, {
+      snapshot: {
+        ...base,
+        schema: {
+          ...(base.schema as NonNullable<typeof base.schema>),
+          labels: [
+            ...SEED_LABELS,
+            { label: "Bare", category: "" },
+            { label: "Lost", category: "No such category" },
+          ],
+        },
+      },
+      rpc: vi.fn(),
+    });
+    const group = (name: string) =>
+      Array.from(sel(/Default status/).querySelectorAll("optgroup"))
+        .find((g) => g.getAttribute("label") === name)
+        ?.querySelectorAll("option");
+    const inProgress = Array.from(group("In progress") ?? []).map(
+      (o) => o.value,
+    );
+    expect(inProgress).toEqual(expect.arrayContaining(["Bare", "Lost"]));
+    expect(
+      sel(/Default status/).querySelector(':scope > option[value="Bare"]'),
+    ).toBeNull();
+  });
+
   it("the two fields stack in one column below 720px", () => {
     const css = readFileSync(
       "src/ui/options/PreferencesSection.svelte",
@@ -243,6 +272,22 @@ describe("PreferencesSection", () => {
         source: { name: "Other", id: "sheet2" },
       }),
     } as never);
+    expect(sel(/Fresh posts/).value).toBe("12");
+  });
+
+  it("a pick stays while the save is in flight", async () => {
+    let finish!: (v: unknown) => void;
+    const rpc = vi.fn(() => new Promise((r) => (finish = r)));
+    const r = renderSection(PreferencesSection, { snapshot: snap(), rpc });
+    fireEvent.change(sel(/Default status/), { target: { value: "Offer" } });
+    await r.rerender({ snapshot: snap() } as never);
+    expect(sel(/Default status/).value).toBe("Offer");
+    finish(done);
+    await waitFor(() => expect(sel(/Default status/).disabled).toBe(false));
+    await r.rerender({
+      snapshot: snap({ defaultStatus: "Offer" }, { loadedAt: 2 }),
+    } as never);
+    expect(sel(/Default status/).value).toBe("Offer");
     expect(sel(/Fresh posts/).value).toBe("12");
   });
 });

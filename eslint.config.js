@@ -79,6 +79,57 @@ export default tseslint.config(
               target: "./src/ui/popup",
               from: ["./src/ui/onboarding", "./src/ui/options"],
             },
+            // board HLD §12: the model is pure — no Svelte, no browser, no platform layer.
+            {
+              target: "./src/ui/board/model",
+              from: [
+                "./node_modules/svelte",
+                "./node_modules/wxt",
+                "./src/platform",
+                "./src/backends",
+                "./src/ui",
+              ],
+              except: ["./board/model"],
+            },
+            // board HLD §12: the board shares nothing with the other pages' UI.
+            {
+              target: "./src/ui/board",
+              from: [
+                "./src/ui/options",
+                "./src/ui/onboarding",
+                "./src/ui/popup",
+              ],
+            },
+            // board HLD §12: the popup never imports the board or the app shell.
+            {
+              target: "./src/ui/popup",
+              from: ["./src/ui/board", "./src/ui/app"],
+            },
+            // board HLD §12: only the options entry, the board and the options views
+            // import the app shell; everything else in src is blocked.
+            {
+              target: [
+                "./src/config.ts",
+                "./src/errors.ts",
+                "./src/core",
+                "./src/sites",
+                "./src/backends",
+                "./src/service",
+                "./src/tracker",
+                "./src/platform",
+                "./src/entrypoints/background.ts",
+                "./src/entrypoints/linkedin.content.ts",
+                "./src/entrypoints/popup",
+                "./src/ui/*.ts",
+                "./src/ui/*.svelte",
+                "./src/ui/job-form",
+                "./src/ui/onboarding",
+                "./src/ui/popup",
+              ],
+              from: "./src/ui/app",
+            },
+            // board HLD §12: kit imports nothing from the app shell.
+            { target: "./src/ui/kit", from: "./src/ui/app" },
             // picker/ is a standalone page: it imports nothing from the extension.
             // Only its Vite config may read tools/picker-origins.ts.
             { target: "./picker", from: "./src" },
@@ -138,6 +189,25 @@ export default tseslint.config(
             {
               group: ["vitest", "vitest/*", "@testing-library/*", "**/test/**"],
               message: "Test code belongs in *.test.ts or test/.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // board HLD §12: the model takes only types from the service.
+    files: ["src/ui/board/model/**/*.ts"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/service/*", "**/service/**"],
+              allowTypeImports: true,
+              message:
+                "The board model takes only types from src/service (board HLD §12).",
             },
           ],
         },

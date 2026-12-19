@@ -52,6 +52,15 @@ describe("StatusModeSection", () => {
     );
   });
 
+  it("lists Keep history first", () => {
+    renderSection(StatusModeSection, {
+      snapshot: withMode("single"),
+      rpc: vi.fn(),
+    });
+    const first = screen.getAllByRole("radio")[0] as HTMLInputElement;
+    expect(first.closest("label")?.textContent).toContain("Keep history");
+  });
+
   it("re-selecting History hides the Single warning", () => {
     const rpc = vi.fn();
     renderSection(StatusModeSection, {

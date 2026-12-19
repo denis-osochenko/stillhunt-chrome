@@ -17,6 +17,13 @@
 </div>
 
 <style>
+  /* Spaced by gap: the page's block reset zeroes margins on every p inside it. */
+  .progress {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sh-space-3);
+  }
+
   .segments {
     display: flex;
     gap: var(--sh-space-2);
@@ -34,7 +41,6 @@
   }
 
   .caption {
-    margin: var(--sh-space-2) 0 0;
     font-size: var(--sh-text-xs);
     color: var(--sh-muted);
   }

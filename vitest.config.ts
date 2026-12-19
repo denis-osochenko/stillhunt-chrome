@@ -1,8 +1,8 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { svelteTesting } from "@testing-library/svelte/vite";
 import { WxtVitest } from "wxt/testing/vitest-plugin";
-import { DEFAULT_INCLUDE } from "./vitest.include";
+import { DEFAULT_EXCLUDE, DEFAULT_INCLUDE } from "./vitest.include";
 
 process.env.TZ = "UTC";
 
@@ -15,6 +15,7 @@ export default defineConfig({
     // Node by default: happy-dom costs ~200ms per file. DOM tests opt in with a
     // `// @vitest-environment happy-dom` docblock on line 1.
     environment: "node",
+    setupFiles: ["./test/setup.ts"],
     // `?inline` CSS (the shadow-root stylesheet) must keep its text in tests.
     css: { include: [/src\/core\/ui\.css/] },
     // Reuse workers across files instead of spawning one per file (CI: ~2.5x
@@ -22,6 +23,8 @@ export default defineConfig({
     // or module-level state.
     isolate: false,
     include: [...DEFAULT_INCLUDE],
+    // Perf budget tests are timing-sensitive; they run via `npm run perf` only.
+    exclude: [...configDefaults.exclude, ...DEFAULT_EXCLUDE],
     coverage: {
       provider: "v8",
       include: [

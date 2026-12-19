@@ -34,14 +34,15 @@ export class PopupPage extends ExtensionPage {
   get statusLine(): Locator {
     return this.page.getByRole("status");
   }
-  get settingsButton(): Locator {
-    return this.page.getByRole("button", { name: "Settings" });
-  }
   /** The notice shown when Company and Title match a tracker row. */
   get duplicateNotice(): Locator {
     return this.page.locator(".sh-notice", {
       hasText: "Already in your tracker",
     });
+  }
+  /** The header icon that opens the board. */
+  get openBoardButton(): Locator {
+    return this.page.getByRole("button", { name: "Open board" });
   }
   get openSheetButton(): Locator {
     return this.page.getByRole("button", { name: "Open sheet" });

@@ -10,7 +10,6 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TrackerSnapshot } from "../../service/snapshot";
 import { PRODUCT_NAME } from "../../config";
-import { currentScheme, setScheme } from "../color-scheme";
 import { findStyleViolations } from "../../../tools/style-rules";
 import { must } from "../../../test/helpers/must";
 import { toneFromColour } from "../../tracker/tone";
@@ -18,15 +17,8 @@ import { DUPLICATE_HINT } from "./controller.svelte";
 import Popup from "./Popup.svelte";
 import type { PopupServices } from "./services";
 
-vi.mock("../color-scheme", () => ({
-  currentScheme: vi.fn(() => "light"),
-  setScheme: vi.fn(async () => {}),
-}));
-
 afterEach(() => {
   cleanup();
-  vi.mocked(currentScheme).mockReturnValue("light");
-  vi.mocked(setScheme).mockClear();
 });
 
 /** Visible text only: the hidden live region repeats every outcome. */
@@ -71,6 +63,7 @@ function mountPopup(
       drop: vi.fn(async () => {}),
     },
     openOptions: vi.fn(async () => {}),
+    openBoard: vi.fn(async () => {}),
     openSheet: vi.fn(async () => {}),
     close: vi.fn(),
     ...over,
@@ -265,25 +258,6 @@ describe("Popup", () => {
     finish({ status: "done", result: null });
   });
 
-  it("Settings link opens the settings page", async () => {
-    const s = mountPopup();
-    await screen.findByLabelText(/^Company/);
-    await fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-    expect(s.openOptions).toHaveBeenCalledWith(false);
-  });
-
-  it("draws Settings as a cog, unlike the sun of the theme toggle", async () => {
-    vi.mocked(currentScheme).mockReturnValue("dark");
-    mountPopup();
-    await screen.findByLabelText(/^Company/);
-    const settings = screen.getByRole("button", { name: "Settings" });
-    const theme = screen.getByRole("button", { name: "Use light theme" });
-    expect(settings.querySelector("path.cog")).not.toBeNull();
-    expect(settings.querySelector("svg")?.innerHTML).not.toBe(
-      theme.querySelector("svg")?.innerHTML,
-    );
-  });
-
   it("flushes the draft on pagehide", async () => {
     const s = mountPopup();
     const company = await screen.findByLabelText(/^Company/);
@@ -338,6 +312,8 @@ const tracked = (over: Partial<TrackerSnapshot> = {}) =>
       ],
       // Sheet colours: only In progress and Closed have one.
       categories: [
+        { name: "Saved", color: null, meaning: "" },
+        { name: "Applied", color: null, meaning: "" },
         { name: "In progress", color: "#B7791F", meaning: "" },
         { name: "Offer", color: null, meaning: "" },
         { name: "Closed", color: "#718096", meaning: "" },
@@ -377,27 +353,27 @@ describe("Popup header", () => {
     expect(inMain().queryByText(/Adding to/)).toBeNull();
   });
 
-  it("the theme toggle sets the opposite scheme and flips its label", async () => {
+  it("header has Open board and no theme toggle or settings", async () => {
     mountPopup();
     await screen.findByLabelText(/^Company/);
-    await fireEvent.click(
-      screen.getByRole("button", { name: "Use dark theme" }),
-    );
-    expect(setScheme).toHaveBeenCalledWith("dark");
-    await fireEvent.click(
-      screen.getByRole("button", { name: "Use light theme" }),
-    );
-    expect(setScheme).toHaveBeenLastCalledWith("light");
-    expect(screen.getByRole("button", { name: "Use dark theme" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open board" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /theme/i })).toBeNull();
   });
 
-  it("starts from the current scheme", async () => {
-    vi.mocked(currentScheme).mockReturnValue("dark");
+  it("the Open board icon has a tooltip", async () => {
     mountPopup();
-    await screen.findByLabelText(/^Company/);
     expect(
-      screen.getByRole("button", { name: "Use light theme" }),
-    ).toBeTruthy();
+      screen.getByRole("button", { name: "Open board" }).getAttribute("title"),
+    ).toBe("Open board");
+  });
+
+  it("Open board opens the board and closes the popup", async () => {
+    const s = mountPopup();
+    await screen.findByLabelText(/^Company/);
+    await fireEvent.click(screen.getByRole("button", { name: "Open board" }));
+    expect(s.openBoard).toHaveBeenCalled();
+    expect(s.close).toHaveBeenCalled();
   });
 });
 
@@ -470,7 +446,7 @@ describe("Popup form layout", () => {
   });
 
   it("the Company input is the headline size", () => {
-    const form = readFileSync("src/ui/popup/PopupForm.svelte", "utf8");
+    const form = readFileSync("src/ui/job-form/JobForm.svelte", "utf8");
     const rule = /input\.company\s*{([^}]*)}/.exec(form)?.[1] ?? "";
     expect(rule).toMatch(/font-size:\s*var\(--sh-text-headline\)/);
     expect(rule).toMatch(/font-weight:\s*var\(--sh-weight-bold\)/);
@@ -492,7 +468,7 @@ describe("Popup form layout", () => {
     expect(select.options[0]?.textContent?.trim()).toBe("No status");
     expect(select.options[0]?.value).toBe("");
     // Grouping and tint are StatusSelect props; the form must pass them.
-    const form = readFileSync("src/ui/popup/PopupForm.svelte", "utf8");
+    const form = readFileSync("src/ui/job-form/JobForm.svelte", "utf8");
     expect(form).toMatch(/group:\s*ctl\.statusGroup\(l\)/);
     expect(form).toMatch(/<StatusSelect[^>]*\btinted\b/);
   });
@@ -736,7 +712,7 @@ describe("Popup styles", () => {
   it.each([
     "Popup.svelte",
     "PopupHeader.svelte",
-    "PopupForm.svelte",
+    "../job-form/JobForm.svelte",
     "AddedView.svelte",
     "popup.css",
   ])("%s follows the design-system style rules", (file) => {
@@ -747,7 +723,7 @@ describe("Popup styles", () => {
 
 describe("popup control height", () => {
   const popupCss = readFileSync("src/ui/popup/popup.css", "utf8");
-  const form = readFileSync("src/ui/popup/PopupForm.svelte", "utf8");
+  const form = readFileSync("src/ui/job-form/JobForm.svelte", "utf8");
 
   it("sets one control height for the whole popup", () => {
     const app = /#app\s*{([^}]*)}/.exec(popupCss)?.[1] ?? "";
@@ -777,7 +753,7 @@ describe("popup footer", () => {
     expect(css).not.toMatch(/margin-left:\s*calc\(.*-1\)/);
   });
 
-  it.each(["PopupForm.svelte", "AddedView.svelte"])(
+  it.each(["../job-form/JobForm.svelte", "AddedView.svelte"])(
     "%s: the secondary action is an outlined button, not a quiet text button",
     (file) => {
       const src = readFileSync(`src/ui/popup/${file}`, "utf8");

@@ -1,9 +1,10 @@
 <!-- add-page HLD §5: the toolbar popup. Rendering only; the rules live in the controller. -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import { createPopup, DUPLICATE_HINT } from "./controller.svelte";
+  import { createPopup } from "./controller.svelte";
+  import { DUPLICATE_HINT } from "../job-form/types";
   import AddedView from "./AddedView.svelte";
-  import PopupForm from "./PopupForm.svelte";
+  import JobForm from "../job-form/JobForm.svelte";
   import PopupHeader from "./PopupHeader.svelte";
   import type { PopupServices } from "./services";
 
@@ -36,11 +37,11 @@
 <main>
   <PopupHeader
     tracker={showTracker ? ctl.sheetName : ""}
-    onsettings={() => void ctl.openSettings()}
+    onopenboard={() => void ctl.openBoard()}
   />
 
   {#if ctl.view === "form"}
-    <PopupForm {ctl} />
+    <JobForm ctl={ctl.jobForm} onOpenSheet={() => void ctl.openSheet()} />
   {:else if ctl.view === "added"}
     <AddedView {ctl} />
   {:else}

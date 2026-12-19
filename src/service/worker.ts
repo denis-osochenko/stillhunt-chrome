@@ -16,6 +16,8 @@ export interface WorkerDeps {
     | "inspect"
     | "disconnect"
     | "reconnect"
+    | "cancelPending"
+    | "ackFailed"
   >;
   /** Drops the cached backend (account switch). */
   invalidate?: () => void;
@@ -71,6 +73,12 @@ export function startWorker({
         service.write({ type: "setStatus", ref, label, expected }),
       "tracker.updateCells": ({ ref, changes, expected }) =>
         service.write({ type: "updateCells", ref, changes, expected }),
+      "tracker.undoStatus": ({ ref, undo, updatedOn, expected }) =>
+        service.write({ type: "undoStatus", ref, undo, updatedOn, expected }),
+      "tracker.cancelPending": (params) => service.cancelPending(params),
+      "tracker.ackFailed": async (params) => {
+        await service.ackFailed(params);
+      },
       "tracker.setStatusMode": ({ mode }) =>
         service.write({ type: "setStatusMode", mode }),
       "tracker.addLabels": ({ defs }) =>

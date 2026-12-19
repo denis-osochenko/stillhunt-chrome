@@ -2,6 +2,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import Mark from "../Mark.svelte";
+  import Ripples from "./Ripples.svelte";
 
   let {
     title,
@@ -22,10 +23,7 @@
 <header class="bar {size}" class:narrow>
   <div class="row">
     <div class="mark-wrap">
-      <!-- Ripples centred on the mark's dot: 14.6px, 20.3px of the 36px mark. -->
-      <span class="ripple r1" aria-hidden="true"></span>
-      <span class="ripple r2" aria-hidden="true"></span>
-      <span class="ripple r3" aria-hidden="true"></span>
+      <Ripples />
       <Mark />
     </div>
     <div class="text">
@@ -79,29 +77,6 @@
     width: 36px;
     height: 36px;
     flex: none;
-  }
-  .ripple {
-    position: absolute;
-    left: 40.6%;
-    top: 56.4%;
-    border-radius: 50%;
-    border: 1px solid var(--sh-bar-line);
-    transform: translate(-50%, -50%);
-  }
-  .r1 {
-    width: 81px;
-    height: 81px;
-    opacity: 0.37;
-  }
-  .r2 {
-    width: 149px;
-    height: 149px;
-    opacity: 0.23;
-  }
-  .r3 {
-    width: 237px;
-    height: 237px;
-    opacity: 0.14;
   }
   .text {
     display: flex;

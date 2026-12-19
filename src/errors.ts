@@ -23,6 +23,10 @@ export const TRACKER_ERROR_CODES = [
   "AmbiguousRow",
   "SchemaInvalid",
   "Duplicate",
+  /** The target cell holds a formula in the sheet (board HLD §8.3); never retried. */
+  "FormulaCell",
+  /** The target cell holds a number, date or boolean in the sheet (board HLD §8.3); never retried. */
+  "TypedCell",
   "NotConfigured",
   "NotFound",
   /** The spreadsheet is view-only for this account (add-page HLD §7); never retried. */

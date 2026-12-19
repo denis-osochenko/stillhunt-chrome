@@ -19,6 +19,36 @@ export function localDateToSerial(d: LocalDate): number {
   return Math.round((Date.UTC(y, m - 1, day) - EPOCH_UTC) / DAY_MS);
 }
 
+/** The short month names, January first. */
+export const MONTHS_SHORT = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+/**
+ * `2026-12-16` -> `16 Dec`, or `16 Dec 2026` with `{ year: true }`; anything
+ * that is not a `YYYY-MM-DD` date with a real month is returned unchanged.
+ * Built from the string parts, never via Date (which would parse as UTC).
+ */
+export function formatDay(d: LocalDate, opts?: { year?: boolean }): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+  if (m === null) return d;
+  const month = MONTHS_SHORT[Number(m[2]) - 1];
+  if (month === undefined) return d;
+  const year = opts?.year === true ? ` ${m[1]}` : "";
+  return `${Number(m[3])} ${month}${year}`;
+}
+
 export function toLocalDate(v: Cell): LocalDate | undefined {
   if (typeof v === "number")
     return Number.isFinite(v) ? serialToLocalDate(v) : undefined;

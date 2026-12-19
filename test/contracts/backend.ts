@@ -23,11 +23,8 @@ import { settingsTable, statusesTable } from "../../src/tracker/tabs";
 import type { LocalDate, RowRef } from "../../src/tracker/types";
 import { TrackerError, type TrackerErrorCode } from "../../src/errors";
 import type { TrackerBackend } from "../../src/backends/types";
-import {
-  setStatus,
-  updateCells,
-  type CellEdit,
-} from "../../src/backends/table-ops";
+import { updateCells } from "../../src/backends/row-ops";
+import { setStatus, type CellEdit } from "../../src/backends/table-ops";
 
 export interface ContractSeed {
   /** Initial stored tables; `statuses`/`settings` absent means empty or missing. */
@@ -41,6 +38,8 @@ export interface ContractSeed {
   ourRules?: string[];
   /** The backend's "today" must return this. */
   today: LocalDate;
+  /** "rowIndex:columnIndex" (0-based, header row 0) of main-tab cells that hold a formula in the sheet. */
+  formulas?: string[];
 }
 
 export interface ContractHarness {
@@ -196,11 +195,16 @@ const NEW_ROW: NewRow = {
 export function runBackendContract(name: string, make: ContractFactory): void {
   const setup = (
     tables: TrackerTables = baseTables(),
-    rules: { userRules?: string[]; ourRules?: string[] } = {},
+    rules: {
+      userRules?: string[];
+      ourRules?: string[];
+      formulas?: string[];
+    } = {},
   ): Promise<ContractHarness> =>
     make({
       tables,
       today: CONTRACT_TODAY,
+      ...(rules.formulas ? { formulas: rules.formulas } : {}),
       ...(rules.userRules ? { userRules: rules.userRules } : {}),
       ...(rules.ourRules ? { ourRules: rules.ourRules } : {}),
     });
@@ -266,7 +270,7 @@ export function runBackendContract(name: string, make: ContractFactory): void {
       it("both backends store exactly the edits updateCells returned", async () => {
         const h = await setup();
         const target = ref("Acme", "Engineer", 3);
-        const changes = { Notes: "edited", "Updated on": "2026-03-10" };
+        const changes = { Notes: "edited", Referral: "Cleo" };
         const { edits } = updateCells(
           docOf(await h.read()),
           target,
@@ -489,6 +493,25 @@ export function runBackendContract(name: string, make: ContractFactory): void {
           "S2",
           "A1",
         ]);
+      });
+
+      it("setting Updated on stores a date and moves the row to its place in the group", async () => {
+        const h = await setup(
+          sortTables([
+            ["S1", "T", "Saved", "", "2026-03-10", "", ""],
+            ["S2", "T", "Saved", "", "2026-03-01", "", ""],
+            ["A1", "T", "Applied", "", "2026-03-20", "", ""],
+          ]),
+        );
+        const r = await h.backend.updateCells(
+          ref("S2", "T", 3),
+          { "Updated on": "2026-03-15" },
+          { "Updated on": "2026-03-01" },
+        );
+        expect(r).toEqual(ref("S2", "T", 2));
+        const t = await h.read();
+        expect(companies(t)).toEqual(["S2", "S1", "A1"]);
+        expect(dateAt(t, 2, "Updated on")).toBe("2026-03-15");
       });
 
       it("a status change moves the row to its new category group", async () => {
@@ -718,37 +741,62 @@ export function runBackendContract(name: string, make: ContractFactory): void {
         expect(cellAt(t, 3, "Referral")).toBe("Bob");
       });
 
-      it("writes dates", async () => {
-        const h = await setup();
+      it("a row with a blank Company takes an edit to another cell", async () => {
+        const seed = baseTables();
+        seed.main.push(["", "Tester", "Saved", "", "2026-03-02", "", ""]);
+        const h = await setup(seed);
         await h.backend.updateCells(
-          ref("Globex", "Designer", 2),
-          { "Added on": "2026-03-10" },
-          { "Added on": "" },
+          ref("", "Tester", 5),
+          { Notes: "x" },
+          { Notes: "" },
         );
-        expect(dateAt(await h.read(), 2, "Added on")).toBe("2026-03-10");
-        expect(
-          (await h.backend.load()).rows.find((r) => r.company === "Globex")
-            ?.addedOn,
-        ).toBe("2026-03-10");
+        expect(cellAt(await h.read(), 5, "Notes")).toBe("x");
       });
 
-      it("ignores changes to columns the tracker does not have", async () => {
+      it("refuses a change to Added on, and an Updated on that is not a date", async () => {
         const h = await setup();
-        const before = normTables(await h.read());
-        await h.backend.updateCells(
-          ref("Acme", "Engineer", 3),
-          { Salary: "100k" },
-          {},
+        await expectRefused(
+          h,
+          () =>
+            h.backend.updateCells(
+              ref("Globex", "Designer", 2),
+              { "Added on": "2026-03-10" },
+              { "Added on": "" },
+            ),
+          "SchemaInvalid",
         );
-        expect(normTables(await h.read())).toEqual(before);
+        await expectRefused(
+          h,
+          () =>
+            h.backend.updateCells(
+              ref("Globex", "Designer", 2),
+              { "Updated on": "tomorrow" },
+              {},
+            ),
+          "SchemaInvalid",
+        );
       });
 
-      it("compares expected with the trimmed cell; a missing column counts as empty", async () => {
+      it("refuses a change to a column the tracker does not have", async () => {
+        const h = await setup();
+        await expectRefused(
+          h,
+          () =>
+            h.backend.updateCells(
+              ref("Acme", "Engineer", 3),
+              { Salary: "100k" },
+              {},
+            ),
+          "SchemaInvalid",
+        );
+      });
+
+      it("compares expected with the trimmed cell", async () => {
         const h = await setup();
         await h.backend.updateCells(
           ref("Acme", "Engineer", 3),
           { Notes: "ok" },
-          { Notes: " n1 ", Salary: "" },
+          { Notes: " n1 ", Referral: " Bob " },
         );
         expect(cellAt(await h.read(), 3, "Notes")).toBe("ok");
       });
@@ -761,11 +809,11 @@ export function runBackendContract(name: string, make: ContractFactory): void {
             h.backend.updateCells(
               ref("Acme", "Engineer", 3),
               { Notes: "x" },
-              { Notes: "other", Salary: "" },
+              { Notes: "other", Referral: "Ann" },
             ),
           "Conflict",
         );
-        expect(err.current).toEqual({ Notes: "n1", Salary: "" });
+        expect(err.current).toEqual({ Notes: "n1", Referral: "Bob" });
       });
 
       it("refuses a change to Status with SchemaInvalid", async () => {
@@ -810,6 +858,246 @@ export function runBackendContract(name: string, make: ContractFactory): void {
               {},
             ),
           "AmbiguousRow",
+        );
+      });
+
+      it("refuses a rename onto another row with Duplicate, leaving the row alone", async () => {
+        const h = await setup();
+        await expectRefused(
+          h,
+          () =>
+            h.backend.updateCells(
+              ref("Globex", "Designer", 2),
+              { Company: "Acme", Title: "Engineer" },
+              {},
+            ),
+          "Duplicate",
+        );
+        const t = await h.read();
+        expect(cellAt(t, 2, "Company")).toBe("Globex");
+        expect(cellAt(t, 2, "Title")).toBe("Designer");
+      });
+
+      it("reports a user column's header and value in Conflict current", async () => {
+        const t = baseTables();
+        t.main = t.main.map((r, i) => [...r, i === 0 ? "Recruiter" : "Cara"]);
+        const h = await setup(t);
+        const err = await expectRefused(
+          h,
+          () =>
+            h.backend.updateCells(
+              ref("Acme", "Engineer", 3),
+              { Recruiter: "Zed" },
+              { Recruiter: "old" },
+            ),
+          "Conflict",
+        );
+        expect(err.current).toEqual({ Recruiter: "Cara" });
+      });
+
+      it("a Conflict on the second of two 'Foo' columns reports Foo (2)", async () => {
+        const t = baseTables();
+        t.main = t.main.map((r, i) =>
+          i === 0 ? [...r, "Foo", "Foo"] : [...r, "one", "two"],
+        );
+        const h = await setup(t);
+        const err = await expectRefused(
+          h,
+          () =>
+            h.backend.updateCells(
+              ref("Acme", "Engineer", 3),
+              { "Foo (2)": "new" },
+              { "Foo (2)": "stale" },
+            ),
+          "Conflict",
+        );
+        expect(err.current).toEqual({ "Foo (2)": "two" });
+      });
+    });
+
+    describe("header-keyed edits and undoStatus (board HLD §8.2, §8.3)", () => {
+      it("edits a user column and returns the ref under a new key after a rename", async () => {
+        const h = await setup();
+        const next = await h.backend.updateCells(
+          ref("Initech", "Analyst", 4),
+          { Referral: "Zed", Title: "Lead" },
+          { Referral: "Ann" },
+        );
+        expect(next).toEqual(ref("Initech", "Lead", 4));
+        const t = await h.read();
+        expect(cellAt(t, 4, "Referral")).toBe("Zed");
+        expect(cellAt(t, 4, "Title")).toBe("Lead");
+        expect(cellAt(t, 4, "Company")).toBe("Initech");
+      });
+
+      it("refuses a formula cell with FormulaCell and leaves the sheet alone", async () => {
+        const h = await setup(baseTables(), { formulas: ["2:5"] });
+        await expectRefused(
+          h,
+          () =>
+            h.backend.updateCells(
+              ref("Acme", "Engineer", 3),
+              { Notes: "x", Referral: "Y" },
+              {},
+            ),
+          "FormulaCell",
+        );
+        await h.backend.updateCells(
+          ref("Acme", "Engineer", 3),
+          { Referral: "Y" },
+          { Referral: "Bob" },
+        );
+        expect(cellAt(await h.read(), 3, "Referral")).toBe("Y");
+      });
+
+      it("refuses a number cell in a user column with TypedCell and marks it typed on load", async () => {
+        const t = baseTables();
+        t.main = t.main.map((r, i) =>
+          i === 2 ? [...r.slice(0, 6), 46372] : r,
+        );
+        const h = await setup(t);
+        const row = (await h.backend.load()).rows.find(
+          (r) => r.company === "Acme",
+        );
+        expect(row?.typed).toEqual(["Referral"]);
+        expect(row?.extra.Referral).toBe("46372");
+        const other = (await h.backend.load()).rows.find(
+          (r) => r.company === "Initech",
+        );
+        expect(other?.typed).toBeUndefined();
+        const err = await expectRefused(
+          h,
+          () =>
+            h.backend.updateCells(
+              ref("Acme", "Engineer", 3),
+              { Notes: "x", Referral: "Y" },
+              {},
+            ),
+          "TypedCell",
+        );
+        expect(err.message).toBe(
+          "This cell holds a number or a date in the sheet. Edit it there.",
+        );
+        await h.backend.updateCells(
+          ref("Acme", "Engineer", 3),
+          { Notes: "x" },
+          { Referral: "46372" },
+        );
+        expect(cellAt(await h.read(), 3, "Notes")).toBe("x");
+      });
+
+      it("refuses a typed cell with TypedCell, not Conflict, when expected is stale", async () => {
+        const t = baseTables();
+        t.main = t.main.map((r, i) =>
+          i === 2 ? [...r.slice(0, 6), 46372] : r,
+        );
+        const h = await setup(t);
+        await expectRefused(
+          h,
+          () =>
+            h.backend.updateCells(
+              ref("Acme", "Engineer", 3),
+              { Referral: "Y" },
+              { Referral: "stale" },
+            ),
+          "TypedCell",
+        );
+      });
+
+      it("refuses a formula cell with FormulaCell, not Conflict, when expected is stale", async () => {
+        const h = await setup(baseTables(), { formulas: ["2:5"] });
+        await expectRefused(
+          h,
+          () =>
+            h.backend.updateCells(
+              ref("Acme", "Engineer", 3),
+              { Notes: "x" },
+              { Notes: "stale" },
+            ),
+          "FormulaCell",
+        );
+      });
+
+      it("undoStatus restore puts back the cell and date, and re-sorts", async () => {
+        const h = await setup();
+        const moved = await h.backend.setStatus(
+          ref("Globex", "Designer", 2),
+          "Tech interview",
+          ["Saved"],
+        );
+        expect(moved.ref.rowNumber).toBe(3);
+        const back = await h.backend.undoStatus(
+          moved.ref,
+          moved.transition.undo,
+          "2026-03-02",
+          ["Tech interview"],
+        );
+        expect(back).toEqual(ref("Globex", "Designer", 2));
+        const t = await h.read();
+        expect(cellAt(t, 2, "Company")).toBe("Globex");
+        expect(cellAt(t, 2, "Status")).toBe("Saved");
+        expect(dateAt(t, 2, "Updated on")).toBe("2026-03-02");
+        expect(cellAt(t, 3, "Company")).toBe("Acme");
+        expect(cellAt(t, 4, "Company")).toBe("Initech");
+      });
+
+      it("undoStatus removeLast drops the last label in history mode", async () => {
+        const h = await setup(historyTables());
+        const moved = await h.backend.setStatus(
+          ref("Acme", "Engineer", 3),
+          "Offer",
+          ["Applied"],
+        );
+        expect(moved.ref.rowNumber).toBe(2); // Offer sorts first
+        const back = await h.backend.undoStatus(
+          moved.ref,
+          moved.transition.undo,
+          "2026-03-01",
+          ["Applied", "Offer"],
+        );
+        expect(back).toEqual(ref("Acme", "Engineer", 3));
+        const t = await h.read();
+        expect(cellAt(t, 3, "Status")).toBe("Applied");
+        expect(dateAt(t, 3, "Updated on")).toBe("2026-03-01");
+        expect(cellAt(t, 2, "Company")).toBe("Globex");
+      });
+
+      it("undoStatus refuses with Conflict when the status moved on", async () => {
+        const h = await setup();
+        await expectRefused(
+          h,
+          () =>
+            h.backend.undoStatus(
+              ref("Acme", "Engineer", 3),
+              { kind: "restore", previousCell: "Saved" },
+              "",
+              ["Offer"],
+            ),
+          "Conflict",
+        );
+      });
+
+      it("setSetting stores boardColumns (canonical names) and staleDays", async () => {
+        const h = await setup();
+        await h.backend.setSetting("boardColumns", "applied, saved");
+        await h.backend.setSetting("staleDays", "30");
+        const t = await h.read();
+        expect(settingAt(t, "Board columns")).toBe("Applied, Saved");
+        expect(settingAt(t, "Stale after (days)")).toBe("30");
+        const s = (await h.backend.load()).schema.settings;
+        expect(s?.boardColumns).toBe("Applied, Saved");
+        expect(s?.staleDays).toBe("30");
+        await h.backend.setSetting("boardColumns", '"offer", "Saved"');
+        expect(settingAt(await h.read(), "Board columns")).toBe("Offer, Saved");
+        await expectRefused(
+          h,
+          () => h.backend.setSetting("boardColumns", "Nope"),
+          "SchemaInvalid",
+        );
+        await expectRefused(
+          h,
+          () => h.backend.setSetting("staleDays", "0"),
+          "SchemaInvalid",
         );
       });
     });

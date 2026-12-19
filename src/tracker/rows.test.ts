@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseTracker } from "./parse";
-import { resolveRow, rowToCells } from "./rows";
+import { FIELD_LIMITS, resolveRow, rowToCells } from "./rows";
 
 const rows = parseTracker({
   main: [
@@ -28,6 +28,17 @@ describe("resolveRow", () => {
       ok: false,
       code: "RowNotFound",
     });
+  });
+});
+
+it("FIELD_LIMITS holds the field limits", () => {
+  expect(FIELD_LIMITS).toEqual({
+    company: 200,
+    title: 200,
+    link: 2000,
+    salary: 200,
+    notes: 5000,
+    extra: 5000,
   });
 });
 

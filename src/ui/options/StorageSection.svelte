@@ -3,7 +3,7 @@
   import { trackingSummary } from "./tracker-stats";
   import Notice from "../kit/Notice.svelte";
   import Section from "../kit/Section.svelte";
-  import { sheetUrl as sheetLink } from "./sheet-url";
+  import { sheetUrl as sheetLink } from "../sheet-url";
   import { canWrite } from "../access";
   import { describeError } from "../errors";
   import { getServices } from "../services";
@@ -15,8 +15,15 @@
     onSwitch: () => void;
     /** True while Refresh, Reconnect, Discard or Sign in runs; lets the page hold back Sign out. */
     working?: boolean;
+    /** Leaves Settings for the board; drawn as the X at the section's top-right. */
+    onClose?: () => void;
   };
-  let { snapshot, onSwitch, working = $bindable(false) }: Props = $props();
+  let {
+    snapshot,
+    onSwitch,
+    working = $bindable(false),
+    onClose,
+  }: Props = $props();
   const { rpc, auth } = getServices();
 
   const authExpired = $derived(
@@ -25,6 +32,7 @@
   );
 
   const sheetUrl = $derived(sheetLink(snapshot));
+  const waiting = $derived(snapshot.waitingWrites ?? 0);
 
   let busy = $state(false);
   let refreshing = $state(false);
@@ -43,9 +51,10 @@
   let confirmingDiscard = $state(false);
   // Errors of the buttons below; the snapshot's own error is shown when this is empty.
   let problem = $state("");
-  // Nothing left to discard: the confirm goes away.
+  // Nothing waiting to discard: the confirm goes away (a first-try write is not offered for discard).
   $effect(() => {
-    if (snapshot.pendingWrites === 0) confirmingDiscard = false;
+    if (snapshot.pendingWrites === 0 || waiting === 0)
+      confirmingDiscard = false;
   });
   const alertText = $derived(
     problem ||
@@ -126,6 +135,20 @@
   description="The Google Sheet your jobs are kept in."
   id="section-storage"
 >
+  {#snippet aside()}
+    {#if onClose}
+      <button
+        class="close"
+        aria-label="Close settings"
+        title="Close settings"
+        onclick={onClose}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 6l12 12M18 6L6 18" />
+        </svg>
+      </button>
+    {/if}
+  {/snippet}
   <div class="stack">
     {#if viewOnly}
       <Notice title="Can't edit this tracker" role="alert">
@@ -154,10 +177,10 @@
         {/if}
       </div>
     </div>
-    {#if snapshot.pendingWrites > 0}
+    {#if waiting > 0}
       <p class="muted">
-        {snapshot.pendingWrites}
-        {snapshot.pendingWrites === 1 ? "change" : "changes"} waiting to be saved.
+        {waiting}
+        {waiting === 1 ? "change" : "changes"} waiting to be saved.
         {#if !confirmingDiscard}
           <button
             class="quiet"
@@ -168,17 +191,17 @@
           </button>
         {/if}
       </p>
-      {#if confirmingDiscard}
-        <p>Discard them? They are lost for good.</p>
-        <div class="actions">
-          <button class="primary" disabled={busy} onclick={discard}>
-            Discard changes
-          </button>
-          <button disabled={busy} onclick={() => (confirmingDiscard = false)}>
-            Cancel
-          </button>
-        </div>
-      {/if}
+    {/if}
+    {#if confirmingDiscard}
+      <p>Discard them? They are lost for good.</p>
+      <div class="actions">
+        <button class="primary" disabled={busy} onclick={discard}>
+          Discard changes
+        </button>
+        <button disabled={busy} onclick={() => (confirmingDiscard = false)}>
+          Cancel
+        </button>
+      </div>
     {/if}
     {#if (snapshot.droppedWrites ?? 0) > 0}
       <p class="muted">
@@ -211,6 +234,25 @@
 </Section>
 
 <style>
+  /* A round X: big enough to find at a glance, quiet until hovered. */
+  button.close {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: var(--sh-control);
+    height: var(--sh-control);
+    padding: 0;
+    border-radius: var(--sh-radius-pill);
+    color: var(--sh-heading);
+  }
+  .close svg {
+    width: 20px; /* style-ok: icon glyph size */
+    height: 20px; /* style-ok: icon glyph size */
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+  }
   /* Space sits above each filled child, so the empty live regions leave no gap. */
   .stack > :global(:not(:first-child, :empty)) {
     margin-top: var(--sh-space-4);

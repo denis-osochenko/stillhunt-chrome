@@ -18,8 +18,8 @@ export type StandardColumn =
   | "Updated on"
   | "Salary"
   | "Notes";
-/** Values keyed by standard column name; dates are LocalDate strings. */
-export type CellValues = Partial<Record<StandardColumn, string>>;
+/** Values keyed by header text (standard names or user headers); dates are LocalDate strings (board HLD §8.3). */
+export type CellValues = Record<string, string>;
 export interface RowRef {
   key: string;
   rowNumber: number; // 1-based sheet row, header = 1
@@ -30,8 +30,13 @@ export interface TrackerSchema {
   statusMode: StatusMode;
   labels: LabelDef[];
   categories: CategoryDef[];
-  /** Raw trimmed Settings-tab values; a key is absent when its row is missing. */
-  settings?: { defaultStatus?: string; freshHours?: string };
+  /** Raw trimmed Settings-tab values; a key is absent when its row is missing (board HLD §9.1). */
+  settings?: {
+    defaultStatus?: string;
+    freshHours?: string;
+    boardColumns?: string;
+    staleDays?: string;
+  };
 }
 export interface TrackerRow {
   ref: RowRef;
@@ -44,6 +49,10 @@ export interface TrackerRow {
   salary?: string;
   notes?: string;
   extra: Record<string, string>;
+  /** Header names of the cells holding a formula (board HLD §8.3); absent when none. */
+  formulas?: string[];
+  /** Header names of user cells holding a number, date or boolean in the sheet; `extra` has their display text (board HLD §8.3); absent when none. */
+  typed?: string[];
 }
 export type UndoRecord =
   | { kind: "restore"; previousCell: string }

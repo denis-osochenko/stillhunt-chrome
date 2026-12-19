@@ -65,18 +65,8 @@ strong {
   color: var(--sh-heading);
 }
 
-/* Settings sections: separated by space and a hairline, not boxed. */
-main > section {
-  padding: var(--sh-space-5) 0;
-  border-top: 1px solid var(--sh-line);
-}
-
-main > section > :last-child {
-  margin-bottom: 0;
-}
-
-/* Buttons: secondary by default; `.primary` for the one main action of a view. */
-button {
+/* Buttons: secondary by default; `.primary` for the one main action of a view. Zero specificity (:where): any class rule restyles a button, hover included, without an element-qualified selector. */
+:where(button) {
   font-family: inherit;
   font-size: var(--sh-text-sm);
   font-weight: var(--sh-weight-semibold);
@@ -93,20 +83,15 @@ button {
     border-color 120ms ease;
 }
 
-button:hover:not(:disabled) {
+:where(button:hover:not(:disabled)) {
   border-color: var(--sh-heading);
   background: var(--sh-hover);
 }
 
 /* Disabled keeps the button's own shape and colours, faded: it reads as "not now", never as a different control. */
-button:disabled {
+:where(button:disabled) {
   opacity: var(--sh-disabled-opacity);
   cursor: default;
-}
-
-/* Gap between buttons placed side by side. */
-button + button {
-  margin-left: var(--sh-space-2);
 }
 
 /* Form controls */

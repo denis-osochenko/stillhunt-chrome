@@ -1,4 +1,5 @@
 import { SheetsClient } from "../backends/google-sheets/client";
+import { openAppPage } from "../platform/app-page";
 import { dropToken, getToken } from "../platform/auth";
 import { onInstalled } from "../platform/install";
 import { registerDraftCleanup } from "../service/draft-cleanup";
@@ -19,7 +20,7 @@ export default defineBackground(() => {
     tabRemoved: browser.tabs.onRemoved,
     startup: browser.runtime.onStartup,
   });
-  const openOptions = () => browser.runtime.openOptionsPage();
+  const openOptions = () => openAppPage("settings");
   startWorker({
     invalidate: backends.invalidate,
     service: new TrackerService({ backends, now: Date.now }),

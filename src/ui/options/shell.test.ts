@@ -15,7 +15,7 @@ import { SEED_CATEGORIES } from "../../tracker/categories";
 import { SEED_LABELS } from "../../tracker/labels";
 import { findStyleViolations } from "../../../tools/style-rules";
 import { fakeServices } from "../../../test/helpers/services";
-import Options from "./Options.svelte";
+import App from "../app/App.svelte";
 
 afterEach(cleanup);
 
@@ -43,29 +43,27 @@ function page(first: TrackerSnapshot | null, forceOnboarding = false) {
     rpc: vi.fn(async () => first) as never,
     snapshots: { read: async () => first, subscribe: () => () => {} },
   });
-  render(Options, { services, forceOnboarding } as never);
+  render(App, { services, forceOnboarding } as never);
 }
 
 describe("Options shell", () => {
   it("shows the settings title and an Open sheet link in the bar", async () => {
     page(snap());
-    const bar = await screen.findByRole("banner");
-    expect(
-      within(bar).getByRole("heading", {
-        level: 1,
-        name: `${PRODUCT_NAME} settings`,
-      }),
-    ).toBeTruthy();
     const link = (await screen.findByRole("link", {
       name: "Open sheet",
     })) as HTMLAnchorElement;
+    const bar = screen.getByRole("banner");
+    expect(
+      within(bar).getByRole("heading", { level: 1, name: PRODUCT_NAME }),
+    ).toBeTruthy();
+    expect(bar.textContent).toContain("Settings");
     expect(bar.contains(link)).toBe(true);
     expect(link.getAttribute("href")).toBe(
       "https://docs.google.com/spreadsheets/d/sheet1/edit",
     );
   });
 
-  it("shows exactly the sections Tracker, Statuses, Status history, Adding jobs, Account, in order", async () => {
+  it("shows exactly the sections Tracker, Appearance, Statuses, Status history, Adding jobs, Board, Account, in order", async () => {
     page(snap());
     await screen.findByRole("heading", { name: "Tracker" });
     const names = screen
@@ -73,9 +71,11 @@ describe("Options shell", () => {
       .map((h) => h.textContent);
     expect(names).toEqual([
       "Tracker",
+      "Appearance",
       "Statuses",
       "Status history",
       "Adding jobs",
+      "Board",
       "Account",
     ]);
   });
@@ -100,7 +100,7 @@ describe("Options shell", () => {
       ) as never,
       snapshots: { read: async () => view, subscribe: () => () => {} },
     });
-    render(Options, { services, forceOnboarding: false } as never);
+    render(App, { services, forceOnboarding: false } as never);
     const out = (await screen.findByRole("button", {
       name: /^Sign out and disconnect$/,
     })) as HTMLButtonElement;
@@ -125,7 +125,7 @@ describe("Options shell", () => {
 });
 
 describe("Statuses rows", () => {
-  it("shows tone pills with counts and 'N jobs' per category, and no counts without jobs", async () => {
+  it("shows tone pills without counts", async () => {
     const row = (n: number) =>
       ({
         ref: { key: `k${n}` },
@@ -136,16 +136,14 @@ describe("Statuses rows", () => {
       }) as never;
     page(snap({ rows: [row(1), row(2)] }));
     const applied = await screen.findByText("Applied", { selector: "h3" });
-    expect(applied.closest(".group")?.textContent).toContain("2 jobs");
+    const section = applied.closest("section");
+    expect(section?.textContent).not.toMatch(/\d jobs/);
+    expect(section?.querySelector(".count")).toBeNull();
     expect(
       screen
         .getAllByText("Applied")
         .some((e) => e.classList.contains("sh-pill")),
     ).toBe(true);
-    cleanup();
-    page(snap());
-    await screen.findByText("Applied", { selector: "h3" });
-    expect(document.body.textContent).not.toMatch(/\d jobs/);
   });
 });
 

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { DEV_PICKER_URL, resolvePickerUrl } from "./picker-url";
+import {
+  DEV_PICKER_URL,
+  PROD_PICKER_URL,
+  resolvePickerUrl,
+} from "./picker-url";
 
 describe("resolvePickerUrl", () => {
   it("keeps the localhost default for dev", () => {
@@ -19,10 +23,10 @@ describe("resolvePickerUrl", () => {
     );
   });
 
-  it("rejects an unset URL in a production build", () => {
-    expect(() => resolvePickerUrl(undefined, "build")).toThrow(
-      "WXT_PICKER_URL is not set",
-    );
+  it("defaults to the published page in a build when unset or blank", () => {
+    expect(resolvePickerUrl(undefined, "build")).toBe(PROD_PICKER_URL);
+    expect(resolvePickerUrl("  ", "build")).toBe(PROD_PICKER_URL);
+    expect(PROD_PICKER_URL).toMatch(/^https:\/\//);
   });
 
   it("rejects http and non-URLs in a production build", () => {

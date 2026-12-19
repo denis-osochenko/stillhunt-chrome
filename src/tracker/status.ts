@@ -7,11 +7,21 @@ import type {
   StatusTransition,
 } from "./types";
 
+const SEPARATOR = /\r\n|[,;\n\r]/;
+
 export function splitStatus(cell: string): string[] {
   return cell
-    .split(/\r\n|[,;\n\r]/)
+    .split(SEPARATOR)
     .map((s) => s.trim())
     .filter((s) => s !== "");
+}
+
+/** The cell without its last label and the separator before it; never a trailing separator (board HLD §8.2). */
+export function dropLastLabel(cell: string): string {
+  const t = cell.replace(/[\s,;]+$/, "");
+  let at = -1;
+  for (const m of t.matchAll(new RegExp(SEPARATOR, "g"))) at = m.index;
+  return at < 0 ? "" : t.slice(0, at).replace(/[\s,;]+$/, "");
 }
 
 export function chainSeparator(cell: string): ", " | "; " | "\n" {
@@ -51,6 +61,13 @@ export function formatChain(
   sep: ", " | "; " | "\n" = ", ",
 ): string {
   return chain.join(sep);
+}
+
+/** Whether two status chains hold the same labels in order, ignoring case and surrounding space. */
+export function sameChain(a: readonly string[], b: readonly string[]): boolean {
+  return (
+    a.length === b.length && a.every((x, i) => fold(x) === fold(b[i] ?? ""))
+  );
 }
 
 export function currentLabel(chain: string[]): string | undefined {

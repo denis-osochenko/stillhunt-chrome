@@ -11,6 +11,7 @@ import type { TrackerSnapshot } from "../../service/snapshot";
 import { trackerTitle } from "../../tracker/title";
 import type { StatusMode } from "../../tracker/types";
 import { describeError, type ErrorCopy } from "../errors";
+import { sheetUrlOf } from "../sheet-url";
 import type { Services } from "../services";
 
 export type Step =
@@ -52,12 +53,13 @@ export function createOnboarding(
   let picking = $state(false);
   let pickingFolder = $state(false);
   let signingIn = $state(false);
+  let switchingAccount = $state(false);
   const form = $state<{
     statusMode: StatusMode;
     name: string;
     folder: Folder | null;
   }>({
-    statusMode: "single",
+    statusMode: "history",
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a one-off timestamp
     name: trackerTitle(new Date()),
     folder: null,
@@ -177,6 +179,27 @@ export function createOnboarding(
     } finally {
       signingIn = false;
     }
+  }
+
+  /** Wrong account picked: sign out of Google and start again from the sign-in step. */
+  async function switchAccount(): Promise<void> {
+    if (switchingAccount) return;
+    const from = step;
+    switchingAccount = true;
+    try {
+      await auth.signOut();
+    } catch (e) {
+      await fail(e, switchAccount, from);
+      return;
+    } finally {
+      switchingAccount = false;
+    }
+    try {
+      await rpc("auth.changed", { signedIn: false });
+    } catch {
+      /* best effort: the worker finds the token gone on its next call */
+    }
+    go("signIn");
   }
 
   async function changeFolder(): Promise<void> {
@@ -322,6 +345,9 @@ export function createOnboarding(
     get signingIn() {
       return signingIn;
     },
+    get switchingAccount() {
+      return switchingAccount;
+    },
     form,
     get nameOk() {
       return form.name.trim() !== "";
@@ -350,7 +376,7 @@ export function createOnboarding(
     get sheetUrl() {
       const s = result?.snapshot;
       return s?.backend === "google-sheets" && s.source
-        ? `https://docs.google.com/spreadsheets/d/${s.source.id}/edit`
+        ? sheetUrlOf(s.source.id)
         : null;
     },
     get canCancel() {
@@ -360,6 +386,7 @@ export function createOnboarding(
       return opts.onFinished !== undefined;
     },
     signIn,
+    switchAccount,
     chooseNew() {
       go("statusMode");
     },

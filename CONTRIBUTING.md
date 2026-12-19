@@ -9,7 +9,7 @@ One command does the whole local setup (install, extension key, `.env.local`, ex
 ```bash
 npm install
 npm run dev          # WXT dev server (loads the extension in a fresh Chrome profile)
-npm run build        # output in .output/chrome-mv3; needs WXT_PICKER_URL=https://… (see below)
+npm run build        # output in .output/chrome-mv3; Picker URL defaults to the published page (see below)
 npm test             # Vitest (build first: the manifest test reads .output)
 npm run coverage     # Vitest with v8 coverage and thresholds
 npm run check:bundle # content script size budget
@@ -25,14 +25,14 @@ npm run site:serve # serve the website on http://localhost:5175/
 npm run site:build # bundle the website into site/dist/
 ```
 
-The full gate before a pull request: `npm run typecheck && npm run lint && npm run format:check && WXT_PICKER_URL=https://picker.invalid/ npm run build && npm test && npm run check:bundle`.
+The full gate before a pull request: `npm run typecheck && npm run lint && npm run format:check && npm run build && npm test && npm run check:bundle`.
 
 ## Layout
 
 - `src/entrypoints/`: WXT entrypoints (background, LinkedIn content script, options page).
 - `src/tracker/`: pure tracker format logic. `src/backends/`: storage backends (Google Sheets and in-memory). `src/service/`: the worker's tracker service and write queue. `src/platform/`: sign-in, storage, RPC and Picker client.
 - `src/core/`: site-independent page logic (classification, freshness, sorting, decoration, observer, wiring). `src/sites/`: site adapters (`linkedin/` holds all LinkedIn-specific markup and strings).
-- `src/ui/`: the options page (Svelte).
+- `src/ui/`: the Svelte UI. `app/`: the options app shell — set-up, board and settings views, hash routing. `board/`: the kanban board. `job-form/`: the add-job form the popup and the add dialog share. `kit/`: shared components (BrandBar, StatusSelect, Notice, Section). `onboarding/`: the tracker set-up flow. `options/`: the settings page and its sections. `popup/`: the toolbar popup. `styles/`: design tokens and shared CSS. Top-level files: `services.ts` (the injected `Services` object), `color-scheme.ts` (the theme), `app-view.ts` (view names and hashes), `access.ts` (the write-permission test), `errors.ts` (user-facing error copy), `sheet-url.ts` (the sheet link), `status-examples.ts` (status mode examples), `Mark.svelte` (the product icon).
 - `picker/`: the Google Picker page (TypeScript, bundled by Vite). `site/`: the public homepage and privacy policy (bundled by Vite; shares the extension's design tokens and font).
 - `e2e/`: Playwright smoke test. `test/`: test-only code (shared contract suites, fakes, helpers, fixtures, live tests and cross-cutting tests). Unit tests sit next to the code as `*.test.ts`.
 - `tools/`: dev scripts. `docs/`: [requirements](docs/prds/2026-12-16-initial.md), [high-level design](docs/hlds/2026-12-16-initial.md), [low-level design](docs/llds/2026-12-16-initial.md) (read its section 1 before changing code).
@@ -47,7 +47,7 @@ Saved pages can contain private data (for example messages). Save them as `test-
 
 ## End-to-end and live tests
 
-- `npm run e2e` loads `.output/chrome-mv3` in Chromium and checks the content script, the install flow and the toolbar action on the stored LinkedIn fixture. Build first (`WXT_PICKER_URL=https://picker.invalid/ npm run build`) and install the browser once: `npx playwright install chromium`. `EXTENSION_DIR` points the run at another extension directory. CI runs it in its own job.
+- `npm run e2e` loads `.output/chrome-mv3` in Chromium and checks the content script, the install flow and the toolbar action on the stored LinkedIn fixture. Build first (`npm run build`) and install the browser once: `npx playwright install chromium`. `EXTENSION_DIR` points the run at another extension directory. CI runs it in its own job.
 - `npm run test:live` runs the Sheets code against the real API. It needs `SH_LIVE_TOKEN`, a `drive.file` access token from the extension's service-worker console. Without it every test is skipped. It is never part of CI. See `test/live/README.md`. Run it before a release and after any change to formula or request generation.
 
 Everything builds and tests without Google credentials; a fake OAuth client ID is used. You only need the setup below to sign in to Google.
@@ -83,7 +83,7 @@ npm run extension-id
 5. Credentials > Create credentials > **API key**. Restrict it: Application restrictions = Websites, referrer `http://localhost:5174/*`; API restrictions = Google Picker API only. Copy it into `.env.local` as `WXT_PICKER_API_KEY`.
 6. Project settings (dashboard) > **Project number**: copy it into `.env.local` as `WXT_PICKER_APP_ID`.
 
-Every build needs `WXT_PICKER_URL=https://…`, set in `.env.local` or the environment: `npm run build` and `wxt build --mode development` both fail without an https URL. Only `npm run dev` keeps the `http://localhost:5174/` default.
+`WXT_PICKER_URL` is optional. Unset, `npm run dev` uses `http://localhost:5174/` and every build (`npm run build`, `wxt build --mode development`, `npm run zip`) uses the published page, `https://denis-osochenko.github.io/stillhunt-chrome/picker/`. Set it in `.env.local` or the environment to use another page; a build then fails unless it is an https URL.
 
 The Picker page only accepts messages from your extension. It trusts the origins in `PICKER_ALLOWED_ORIGINS` (comma-separated, each `chrome-extension://<id>`) and the origin derived from `WXT_EXTENSION_KEY`. They are injected when the page is built, so no tracked file changes. `npm run picker:build` needs at least one of them (set it in `.env.local` or the environment) and writes the bundled page (`index.html` plus hashed assets) to `picker/dist/`. `npm run picker:serve` serves the page on `http://localhost:5174/` and falls back to the origin of a committed test key when neither is set.
 

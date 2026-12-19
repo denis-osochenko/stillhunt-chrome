@@ -31,6 +31,22 @@ export class ExtensionWorker {
     );
   }
 
+  /** URLs of the active tabs, one per window. */
+  async activeTabUrls(): Promise<string[]> {
+    return this.worker.evaluate(async () => {
+      const tabs = (
+        globalThis as unknown as {
+          chrome: {
+            tabs: {
+              query(q: { active: boolean }): Promise<{ url?: string }[]>;
+            };
+          };
+        }
+      ).chrome.tabs;
+      return (await tabs.query({ active: true })).map((t) => t.url ?? "");
+    });
+  }
+
   /** Writes one key to a storage area; the value must survive the JSON round trip. */
   async set(area: Area, key: string, value: unknown): Promise<void> {
     await this.worker.evaluate(

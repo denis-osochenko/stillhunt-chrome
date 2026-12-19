@@ -2,7 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { STORAGE_KEYS } from "../platform/storage";
-import { currentScheme, initScheme, setScheme } from "./color-scheme";
+import {
+  currentScheme,
+  initScheme,
+  setScheme,
+  storedScheme,
+} from "./color-scheme";
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 const KEY = STORAGE_KEYS.theme; // "sh:theme"
@@ -111,6 +116,17 @@ describe("storage.sync is the source of truth", () => {
     expect(localStorage.getItem(KEY)).toBe("light");
   });
 
+  it("another page's removal switches this page back to the OS", async () => {
+    localStorage.setItem(KEY, "dark"); // this page chose dark before
+    // storage.sync holds no sh:theme: another page or device removed the choice.
+    stubMatchMedia(false); // OS is light
+    initScheme();
+    expect(painted()).toBe("dark"); // the mirror paints first
+    await flush();
+    expect(painted()).toBe("light"); // no stored choice: the OS wins
+    expect(localStorage.getItem(KEY)).toBeNull(); // the stale mirror is gone
+  });
+
   it("keeps what is applied when reading storage fails", async () => {
     stubMatchMedia(true);
     vi.spyOn(fakeBrowser.storage.sync, "get").mockRejectedValueOnce(
@@ -131,6 +147,26 @@ describe("setScheme", () => {
     expect(localStorage.getItem(KEY)).toBe("dark");
     const stored = await fakeBrowser.storage.sync.get(KEY);
     expect(stored[KEY]).toBe("dark");
+  });
+
+  it("null removes the stored theme and follows the OS", async () => {
+    stubMatchMedia(false); // OS is light
+    await setScheme("dark");
+    await setScheme(null);
+    expect(painted()).toBe("light"); // System: the OS paints again
+    expect(localStorage.getItem(KEY)).toBeNull();
+    const stored = await fakeBrowser.storage.sync.get(KEY);
+    expect(stored[KEY]).toBeUndefined();
+  });
+});
+
+describe("storedScheme", () => {
+  it("reads the stored choice, or null when there is none", async () => {
+    expect(await storedScheme()).toBeNull();
+    await setScheme("dark");
+    expect(await storedScheme()).toBe("dark");
+    await setScheme(null);
+    expect(await storedScheme()).toBeNull();
   });
 });
 

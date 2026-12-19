@@ -149,11 +149,19 @@ describe("labelColour", () => {
     expect(labelColour(LABELS, CATEGORIES, "applied")).toBe("#FFF2CC");
     expect(labelColour(LABELS, CATEGORIES, "  PHONE  SCREEN ")).toBe("#FFF2CC");
   });
-  it("returns null for empty, unknown, uncategorised or uncoloured labels", () => {
+  it("returns null for empty labels and uncoloured categories", () => {
     expect(labelColour(LABELS, CATEGORIES, "")).toBeNull();
-    expect(labelColour(LABELS, CATEGORIES, "Ghost")).toBeNull();
-    expect(labelColour(LABELS, CATEGORIES, "Offer")).toBeNull();
     expect(labelColour(LABELS, CATEGORIES, "Rejected")).toBeNull();
+  });
+  it("colours unknown, uncategorised and bad-category labels as In progress", () => {
+    const labels = [...LABELS, { label: "Odd", category: "Nowhere" }];
+    expect(labelColour(labels, CATEGORIES, "Ghost")).toBe("#FFF2CC");
+    expect(labelColour(labels, CATEGORIES, "Offer")).toBe("#FFF2CC");
+    expect(labelColour(labels, CATEGORIES, "Odd")).toBe("#FFF2CC");
+  });
+  it("has no fallback colour without an In progress category", () => {
+    const cats = CATEGORIES.filter((c) => c.name !== "In Progress");
+    expect(labelColour(LABELS, cats, "Ghost")).toBeNull();
   });
 });
 

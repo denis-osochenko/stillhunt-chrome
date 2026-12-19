@@ -40,6 +40,8 @@ function fakeService() {
     }),
     disconnect: vi.fn(async () => snap),
     reconnect: vi.fn(async () => snap),
+    cancelPending: vi.fn(async () => "cancelled" as const),
+    ackFailed: vi.fn(async () => {}),
   };
 }
 
@@ -116,6 +118,9 @@ describe("startWorker", () => {
       "tracker.disconnect",
       "tracker.setSetting",
       "tracker.reconnect",
+      "tracker.undoStatus",
+      "tracker.cancelPending",
+      "tracker.ackFailed",
       "auth.changed",
     ])
       expect(await sendAs(CONTENT_SENDER, { rpc, params: {} })).toMatchObject({
@@ -266,6 +271,31 @@ describe("startWorker", () => {
         },
       ],
     ]);
+  });
+
+  it("tracker.undoStatus runs the undoStatus op", async () => {
+    const service = fakeService();
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    const params = {
+      ref,
+      undo: { kind: "restore" as const, previousCell: "Saved" },
+      updatedOn: "",
+      expected: ["Applied"],
+    };
+    expect(await callRpc("tracker.undoStatus", params)).toEqual(done);
+    expect(service.write.mock.calls).toEqual([
+      [{ type: "undoStatus", ...params }],
+    ]);
+  });
+
+  it("tracker.cancelPending and tracker.ackFailed route to the service", async () => {
+    const service = fakeService();
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    const id = "123e4567-e89b-42d3-a456-426614174000";
+    expect(await callRpc("tracker.cancelPending", { id })).toBe("cancelled");
+    expect(service.cancelPending).toHaveBeenCalledWith({ id });
+    expect(await callRpc("tracker.ackFailed", { ids: [id] })).toBeUndefined();
+    expect(service.ackFailed).toHaveBeenCalledWith({ ids: [id] });
   });
 
   it("ui.openOptions opens the options page", async () => {

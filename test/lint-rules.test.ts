@@ -30,6 +30,18 @@ async function testImportErrors(
     .length;
 }
 
+async function serviceImportErrors(
+  filePath: string,
+  code: string,
+): Promise<number> {
+  const [res] = await eslint.lintText(code, {
+    filePath: path.join(cwd, filePath),
+  });
+  return must(res).messages.filter(
+    (m) => m.ruleId === "@typescript-eslint/no-restricted-imports",
+  ).length;
+}
+
 // Import targets must exist for the resolver, so create temporary stub modules.
 const stubs = [
   "src/core/mod.ts",
@@ -222,6 +234,120 @@ describe("import zones", () => {
     ).toBe(0);
   });
 
+  it("the board model imports only tracker, service and itself", async () => {
+    expect(
+      await zoneErrors("src/ui/board/model/a.ts", "import './types';"),
+    ).toBe(0);
+    expect(
+      await zoneErrors(
+        "src/ui/board/model/a.ts",
+        "import '../../../tracker/b';",
+      ),
+    ).toBe(0);
+    expect(
+      await zoneErrors(
+        "src/ui/board/model/a.ts",
+        "import '../../../service/mod';",
+      ),
+    ).toBe(0);
+    expect(
+      await zoneErrors("src/ui/board/model/a.ts", "import 'svelte';"),
+    ).toBe(1);
+    expect(
+      await zoneErrors("src/ui/board/model/a.ts", "import 'wxt/browser';"),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/ui/board/model/a.ts",
+        "import '../../../platform/mod';",
+      ),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/ui/board/model/a.ts",
+        "import '../../../backends/mod';",
+      ),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/ui/board/model/a.ts",
+        "import '../../kit/tone-style';",
+      ),
+    ).toBe(1);
+  });
+
+  it("the board UI may not import the options, onboarding or popup UI", async () => {
+    for (const mod of ["options/outcome", "onboarding/focus", "popup/services"])
+      expect(await zoneErrors("src/ui/board/a.ts", `import '../${mod}';`)).toBe(
+        1,
+      );
+    expect(
+      await zoneErrors("src/ui/board/a.ts", "import '../kit/tone-style';"),
+    ).toBe(0);
+    expect(
+      await zoneErrors(
+        "src/ui/board/a.ts",
+        "import '../job-form/controller.svelte';",
+      ),
+    ).toBe(0);
+  });
+
+  it("the popup may not import the board or the app UI", async () => {
+    expect(
+      await zoneErrors(
+        "src/ui/popup/controller.svelte.ts",
+        "import '../board/model/search';",
+      ),
+    ).toBe(1);
+    // Flagged by both the popup zone and the app zone (board HLD §12).
+    expect(
+      await zoneErrors(
+        "src/ui/popup/controller.svelte.ts",
+        "import '../app/router';",
+      ),
+    ).toBe(2);
+  });
+
+  it("only the options entry, the board and the options views may import src/ui/app", async () => {
+    expect(
+      await zoneErrors(
+        "src/entrypoints/options/a.ts",
+        "import '../../ui/app/App.svelte';",
+      ),
+    ).toBe(0);
+    expect(
+      await zoneErrors(
+        "src/ui/board/a.ts",
+        "import '../app/AppHeader.svelte';",
+      ),
+    ).toBe(0);
+    expect(
+      await zoneErrors("src/ui/options/a.ts", "import '../app/App.svelte';"),
+    ).toBe(0);
+    expect(await zoneErrors("src/ui/app/a.ts", "import './router';")).toBe(0);
+    expect(
+      await zoneErrors("src/ui/onboarding/a.ts", "import '../app/router';"),
+    ).toBe(1);
+    expect(
+      await zoneErrors("src/service/a.ts", "import '../ui/app/router';"),
+    ).toBe(1);
+  });
+
+  it("kit may not import anything from src/ui/app", async () => {
+    expect(
+      await zoneErrors("src/ui/app/a.ts", "import '../kit/Ripples.svelte';"),
+    ).toBe(0);
+    expect(await zoneErrors("src/ui/kit/a.ts", "import '../app/router';")).toBe(
+      1,
+    );
+    expect(
+      await zoneErrors("src/ui/kit/a.ts", "import '../app/App.svelte';"),
+    ).toBe(1);
+    expect(
+      await zoneErrors("src/ui/kit/a.ts", "import '../app/AppHeader.svelte';"),
+    ).toBe(1);
+  });
+
   it("linkedin content script may not import the UI", async () => {
     expect(
       await zoneErrors(
@@ -383,6 +509,26 @@ async function ruleIds(code: string): Promise<string[]> {
   });
   return results.flatMap((r) => r.messages.map((m) => m.ruleId ?? ""));
 }
+
+describe("the board model takes only types from the service", () => {
+  it("a value import from src/service is an error", async () => {
+    expect(
+      await serviceImportErrors(
+        "src/ui/board/model/x.ts",
+        'import { failedStore } from "../../../service/published";\nexport const store = failedStore;\n',
+      ),
+    ).toBe(1);
+  });
+
+  it("a type-only import from src/service is allowed", async () => {
+    expect(
+      await serviceImportErrors(
+        "src/ui/board/model/x.ts",
+        'import type { TrackerSnapshot } from "../../../service/snapshot";\nexport type Snap = TrackerSnapshot;\n',
+      ),
+    ).toBe(0);
+  });
+});
 
 describe("typescript-eslint strict preset", () => {
   it.each([

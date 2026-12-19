@@ -29,6 +29,9 @@ describe("platform storage", () => {
       version: "sh:version",
       account: "sh:account",
       theme: "sh:theme",
+      board: "sh:board",
+      boardDraft: "sh:board-draft",
+      failed: "sh:failed",
     });
   });
 

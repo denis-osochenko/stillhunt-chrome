@@ -126,6 +126,23 @@ describe("Section", () => {
     });
     expect(screen.getByText("What we store")).toBeTruthy();
   });
+
+  it("renders the aside inside the section only when given", () => {
+    render(Section, {
+      props: { title: "Tracker", children: snippet("<span></span>") },
+    });
+    expect(document.querySelector(".aside")).toBeNull();
+    cleanup();
+    render(Section, {
+      props: {
+        title: "Tracker",
+        aside: snippet("<button>X</button>"),
+        children: snippet("<span></span>"),
+      },
+    });
+    const aside = must(document.querySelector("section.section > .aside"));
+    expect(aside.textContent).toBe("X");
+  });
 });
 
 describe("StatusPill", () => {
@@ -313,6 +330,48 @@ describe("StatusSelect", () => {
     expect(
       (screen.getByLabelText("Status") as HTMLSelectElement).disabled,
     ).toBe(true);
+  });
+
+  describe("Esc", () => {
+    const outer = vi.fn();
+    function setup() {
+      outer.mockClear();
+      document.body.addEventListener("keydown", outer);
+      render(StatusSelect, {
+        props: { id: "s", value: "", options, onchange: () => {} },
+      });
+      const select = must(document.querySelector("select"));
+      return { select, outer };
+    }
+    afterEach(() => {
+      document.body.removeEventListener("keydown", outer);
+      vi.restoreAllMocks();
+    });
+
+    it("stays inside the select while its picker is open", async () => {
+      const { select, outer } = setup();
+      vi.spyOn(select, "matches").mockImplementation((q) => q === ":open");
+      await fireEvent.keyDown(select, { key: "Escape" });
+      expect(outer).not.toHaveBeenCalled();
+    });
+
+    it("bubbles when the picker is closed, or when the DOM cannot tell (the selector throws)", async () => {
+      const { select, outer } = setup();
+      await fireEvent.keyDown(select, { key: "Escape" });
+      expect(outer).toHaveBeenCalledTimes(1);
+      vi.spyOn(select, "matches").mockImplementation(() => {
+        throw new SyntaxError(":open");
+      });
+      await fireEvent.keyDown(select, { key: "Escape" });
+      expect(outer).toHaveBeenCalledTimes(2);
+    });
+
+    it("lets other keys through while the picker is open", async () => {
+      const { select, outer } = setup();
+      vi.spyOn(select, "matches").mockImplementation((q) => q === ":open");
+      await fireEvent.keyDown(select, { key: "ArrowDown" });
+      expect(outer).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
+import { DEFAULT_EXCLUDE, PERF_INCLUDE } from "../vitest.include";
 
 const readJson = (file: string): unknown =>
   JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", file), "utf8"));
@@ -53,5 +54,37 @@ describe("package scripts", () => {
     expect(
       fs.existsSync(path.resolve(__dirname, "..", "tools", "migrate-v1")),
     ).toBe(false);
+  });
+});
+
+describe("perf run", () => {
+  // The perf budget fails by a few ms on a busy machine, so it runs on purpose
+  // (`npm run perf`), never in the default run or coverage. Assert on the
+  // exported lists: importing vitest.config.ts from a test breaks CI teardown
+  // (see the comment in vitest.include.ts).
+  it("has its own script and config", () => {
+    expect(pkg.scripts.perf).toBe("vitest run --config vitest.perf.config.ts");
+    expect(
+      fs.existsSync(path.resolve(__dirname, "..", "vitest.perf.config.ts")),
+    ).toBe(true);
+  });
+
+  it("covers the board perf test and excludes it from the default run", () => {
+    expect(PERF_INCLUDE).toEqual(["src/**/perf.test.ts"]);
+    // The glob matches the perf test's path: `**` spans directories, `*` one.
+    const globToRegExp = (glob: string): RegExp =>
+      new RegExp(
+        `^${glob
+          .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+          .replace(/\*\*/g, "\u0000")
+          .replace(/\*/g, "[^/]*")
+          .replace(/\u0000/g, ".*")}$`,
+      );
+    expect(
+      PERF_INCLUDE.some((g) =>
+        globToRegExp(g).test("src/ui/board/perf.test.ts"),
+      ),
+    ).toBe(true);
+    expect(DEFAULT_EXCLUDE).toContain("src/**/perf.test.ts");
   });
 });

@@ -32,6 +32,10 @@ interface FakeSheet {
   /** Row-1 style per column (bold, fill `#RRGGBB`, bottom border style). */
   header: Array<{ bold: boolean; fill?: string; border?: string }>;
   frozenRows: number;
+  /** Formula text by "row0:col0"; `values` keeps the computed value (the FORMULA render swaps it in). */
+  formulas: Record<string, string>;
+  /** Text the sheet shows by "row0:col0" (a date or number format); the FORMATTED_VALUE render uses it, else the value as text. */
+  shown: Record<string, string>;
 }
 
 interface FakeSpreadsheet {
@@ -148,6 +152,10 @@ export interface FakeSheetsApi {
     id?: string,
   ): void;
   sheetId(title: string, id?: string): number;
+  /** Marks a main-sheet cell as a formula (zero-based); its stored value stays the computed one. */
+  setFormula(row0: number, col0: number, formula: string, id?: string): void;
+  /** Sets the text a main-sheet cell shows in the FORMATTED_VALUE render (zero-based); its stored value stays raw. */
+  setShown(row0: number, col0: number, shown: string, id?: string): void;
   calls: FakeCall[];
 }
 
@@ -264,6 +272,8 @@ function newSheet(
     validation: {},
     header: [],
     frozenRows: 0,
+    formulas: {},
+    shown: {},
   };
 }
 
@@ -667,6 +677,46 @@ function getSpreadsheet(
   };
 }
 
+/** The text a FORMATTED_VALUE read falls back to with no display text: booleans upper case, as the real API shows them. */
+const formattedText = (c: Cell | undefined): string =>
+  typeof c === "boolean" ? (c ? "TRUE" : "FALSE") : String(c ?? "");
+
+/** `values.get` of one tab (no A1 part), UNFORMATTED_VALUE or FORMULA render. */
+function valuesGet(
+  ss: FakeSpreadsheet,
+  range: string,
+  query: Record<string, string[]>,
+): Json {
+  for (const k of Object.keys(query))
+    if (!["valueRenderOption", "dateTimeRenderOption"].includes(k))
+      unsupported(`query ${k}`);
+  const render = query.valueRenderOption?.[0];
+  if (
+    !["FORMULA", "UNFORMATTED_VALUE", "FORMATTED_VALUE"].includes(render ?? "")
+  )
+    unsupported(`values.get with valueRenderOption=${render ?? ""}`);
+  if (parseRange(range).a1 !== undefined)
+    unsupported(`values.get of a partial range ${range}`);
+  const sheet = sheetByTitle(ss, range);
+  const values = sheet.values.map((row, r) => {
+    const out = row.map((c, c0) =>
+      render === "FORMULA"
+        ? (sheet.formulas[`${r}:${c0}`] ?? c ?? "")
+        : render === "FORMATTED_VALUE"
+          ? (sheet.shown[`${r}:${c0}`] ?? formattedText(c))
+          : (c ?? ""),
+    );
+    while (out.length > 0 && text(out[out.length - 1]) === "") out.pop();
+    return out;
+  });
+  while (values.length > 0 && (values[values.length - 1] ?? []).length === 0)
+    values.pop();
+  const a1 = `${quoteIfNeeded(sheet.title)}!A1:${letters(sheet.columnCount - 1)}${sheet.rowCount}`;
+  return values.length > 0
+    ? { range: a1, majorDimension: "ROWS", values }
+    : { range: a1, majorDimension: "ROWS" };
+}
+
 function batchGet(ss: FakeSpreadsheet, query: Record<string, string[]>): Json {
   for (const k of Object.keys(query))
     if (!["ranges", "valueRenderOption", "dateTimeRenderOption"].includes(k))
@@ -837,6 +887,15 @@ export function createFakeSheetsApi(
       (m = /^spreadsheets\/([^/:]+)\/values:batchGet$/.exec(path))
     )
       return batchGet(existing(m[1] as string), query);
+    if (
+      method === "GET" &&
+      (m = /^spreadsheets\/([^/:]+)\/values\/(.+)$/.exec(path))
+    )
+      return valuesGet(
+        existing(m[1] as string),
+        decodeURIComponent(m[2] as string),
+        query,
+      );
     if (
       method === "POST" &&
       (m = /^spreadsheets\/([^/:]+):batchUpdate$/.exec(path))
@@ -1036,6 +1095,12 @@ export function createFakeSheetsApi(
       const sheet = mainOf(get(id));
       while (sheet.formats.length <= row0) sheet.formats.push([]);
       (sheet.formats[row0] as Array<object | undefined>)[col0] = format;
+    },
+    setFormula(row0, col0, formula, id) {
+      mainOf(get(id)).formulas[`${row0}:${col0}`] = formula;
+    },
+    setShown(row0, col0, shown, id) {
+      mainOf(get(id)).shown[`${row0}:${col0}`] = shown;
     },
     sheetId(title, id) {
       const s = get(id).sheets.find((x) => x.title === title);

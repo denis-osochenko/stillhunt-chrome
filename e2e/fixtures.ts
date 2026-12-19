@@ -3,13 +3,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   chromium,
+  expect as baseExpect,
   test as base,
   type BrowserContext,
   type Worker,
 } from "@playwright/test";
 import { ExtensionWorker } from "./pages/extension-worker";
+import { AppTabs } from "./pages/app-tabs";
+import { BoardPage } from "./pages/board.page";
 import { LinkedInJobsPage, SEARCH_URL } from "./pages/linkedin-jobs.page";
-import { OnboardingPage } from "./pages/onboarding.page";
+import { ONBOARDING_PATH, OnboardingPage } from "./pages/onboarding.page";
 import { OptionsPage } from "./pages/options.page";
 import { PopupPage } from "./pages/popup.page";
 
@@ -30,6 +33,10 @@ interface Fixtures {
   linkedin: LinkedInJobsPage;
   /** The onboarding view, on a fresh page (not opened yet). */
   onboarding: OnboardingPage;
+  /** The extension's app tabs: count, close, await a new one. */
+  appTabs: AppTabs;
+  /** The board view, on a fresh page (not opened yet). */
+  board: BoardPage;
   /** The options page, on a fresh page (not opened yet). */
   options: OptionsPage;
   /** The toolbar popup, on a fresh page (not opened yet). */
@@ -60,6 +67,16 @@ export const test = base.extend<Fixtures>({
         return route.abort();
       },
     );
+    // Install opens the onboarding tab in the one window, as the active tab. Wait for it, so every page a
+    // test opens comes later and takes the front; a background tab gets throttled frames (rAF at 1 Hz).
+    await baseExpect
+      .poll(
+        () => context.pages().some((p) => p.url().endsWith(ONBOARDING_PATH)),
+        {
+          timeout: 10_000,
+        },
+      )
+      .toBe(true);
     await use(context);
     await context.close();
     rmSync(userDataDir, { recursive: true, force: true });
@@ -88,6 +105,12 @@ export const test = base.extend<Fixtures>({
   },
   onboarding: async ({ context, extensionId }, use) => {
     await use(new OnboardingPage(await context.newPage(), extensionId));
+  },
+  appTabs: async ({ context, extensionId }, use) => {
+    await use(new AppTabs(context, extensionId));
+  },
+  board: async ({ context, extensionId }, use) => {
+    await use(new BoardPage(await context.newPage(), extensionId));
   },
   options: async ({ context, extensionId }, use) => {
     await use(new OptionsPage(await context.newPage(), extensionId));

@@ -3,8 +3,10 @@ import { SEED_LABELS as P } from "./labels";
 import {
   chainSeparator,
   currentLabel,
+  dropLastLabel,
   formatChain,
   parseStatus,
+  sameChain,
   setStatusTransition,
   splitStatus,
 } from "./status";
@@ -165,5 +167,33 @@ describe("setStatusTransition", () => {
       "undo",
       "updatedOn",
     ]);
+  });
+});
+
+describe("dropLastLabel", () => {
+  it.each([", ", "; ", "\n", ",", ";\r\n", "\r\n"])(
+    "drops the last label and its separator (%j)",
+    (sep) => {
+      expect(dropLastLabel(`Saved${sep}Applied`)).toBe("Saved");
+      expect(dropLastLabel(`A${sep}B${sep}C${sep}`)).toBe(
+        `A${sep}B`.replace(/[\s,;]+$/, ""),
+      );
+    },
+  );
+  it("returns empty for a single label or blank cell", () => {
+    expect(dropLastLabel("Applied")).toBe("");
+    expect(dropLastLabel("")).toBe("");
+  });
+});
+
+describe("sameChain", () => {
+  it("folds case and trims", () => {
+    expect(
+      sameChain(["Applied", " HR screening "], ["applied", "hr screening"]),
+    ).toBe(true);
+  });
+  it("differs on length or element", () => {
+    expect(sameChain(["Applied"], ["Applied", "Offer"])).toBe(false);
+    expect(sameChain(["Applied"], ["Offer"])).toBe(false);
   });
 });

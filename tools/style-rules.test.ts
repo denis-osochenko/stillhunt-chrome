@@ -112,6 +112,23 @@ describe("radius rule", () => {
   });
 });
 
+describe("z-index rule", () => {
+  it("flags raw stacking values", () => {
+    expect(css("  z-index: 20;")).toEqual([
+      { line: 2, rule: "z-index", text: "z-index: 20" },
+    ]);
+    expect(css("  z-index: auto;")).toHaveLength(1);
+  });
+
+  it("accepts z-layer tokens only", () => {
+    expect(
+      css(
+        "  z-index: var(--sh-z-panel);\n  z-index: var(--sh-z-top);\n  position: relative;",
+      ),
+    ).toEqual([]);
+  });
+});
+
 describe("font shorthand", () => {
   it("flags lengths and bare weights outside var()", () => {
     expect(

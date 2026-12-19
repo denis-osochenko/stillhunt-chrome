@@ -199,7 +199,7 @@ describe("options theme", () => {
   it("no component restyles .sr-only or draws its own status dot", () => {
     for (const path of [
       "src/ui/popup/Popup.svelte",
-      "src/ui/popup/PopupForm.svelte",
+      "src/ui/job-form/JobForm.svelte",
       "src/ui/options/StatusModeSection.svelte",
       "src/ui/options/LabelsSection.svelte",
     ]) {

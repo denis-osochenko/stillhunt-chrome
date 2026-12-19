@@ -7,7 +7,13 @@ import type {
 import { createRpc, type Caller } from "../platform/rpc";
 import type { NewRow } from "../tracker/rows";
 import type { SettingKey } from "../tracker/settings";
-import type { LabelDef, RowRef, StatusMode } from "../tracker/types";
+import type {
+  LabelDef,
+  LocalDate,
+  RowRef,
+  StatusMode,
+  UndoRecord,
+} from "../tracker/types";
 import type { PageHealth, PageSnapshot } from "./page-snapshot";
 import type { TrackerSnapshot } from "./snapshot";
 import type {
@@ -29,6 +35,23 @@ export interface RpcMap {
     params: { ref: RowRef; changes: CellChanges; expected: CellValues };
     result: WriteOutcome;
   };
+  /** board HLD §11: undoes a saved status move. */
+  "tracker.undoStatus": {
+    params: {
+      ref: RowRef;
+      undo: UndoRecord;
+      updatedOn: LocalDate | "";
+      expected: string[];
+    };
+    result: WriteOutcome;
+  };
+  /** board HLD §11: removes a waiting write by its queue entry id. */
+  "tracker.cancelPending": {
+    params: { id: string };
+    result: "cancelled" | "notFound";
+  };
+  /** board HLD §11: the board has shown these failed writes. */
+  "tracker.ackFailed": { params: { ids: string[] }; result: undefined };
   "tracker.setStatusMode": {
     params: { mode: StatusMode };
     result: WriteOutcome;
@@ -70,6 +93,9 @@ export const RPC_CALLERS: Record<keyof RpcMap, readonly Caller[]> = {
   "tracker.insertRow": PAGE_ONLY,
   "tracker.setStatus": PAGE_ONLY,
   "tracker.updateCells": PAGE_ONLY,
+  "tracker.undoStatus": PAGE_ONLY,
+  "tracker.cancelPending": PAGE_ONLY,
+  "tracker.ackFailed": PAGE_ONLY,
   "tracker.setStatusMode": PAGE_ONLY,
   "tracker.addLabels": PAGE_ONLY,
   "tracker.create": PAGE_ONLY,

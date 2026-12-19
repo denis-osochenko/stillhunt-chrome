@@ -1,16 +1,26 @@
-<!-- add-page HLD §5: the add form: job band, body (scrolls) and a fixed footer. -->
+<!-- add-page HLD §5, board HLD §8.5, §10: the add form: job band, body (scrolls) and a fixed footer. -->
 <script lang="ts">
   import { tick } from "svelte";
   import Notice from "../kit/Notice.svelte";
   import StatusPill from "../kit/StatusPill.svelte";
   import StatusSelect from "../kit/StatusSelect.svelte";
-  import {
-    DUPLICATE_HINT,
-    type Field,
-    type createPopup,
-  } from "./controller.svelte";
+  import type { WriteOutcome } from "../../service/outcomes";
+  import { FIELD_LIMITS } from "../../tracker/rows";
+  import type { RowRef } from "../../tracker/types";
+  import { rowRefOf } from "./controller.svelte";
+  import { DUPLICATE_HINT, type Field, type JobFormController } from "./types";
 
-  let { ctl }: { ctl: ReturnType<typeof createPopup> } = $props();
+  let {
+    ctl,
+    onDone,
+    onOpenSheet,
+  }: {
+    ctl: JobFormController;
+    /** Called after a row was written or queued. */
+    onDone?: (outcome: WriteOutcome, ref: RowRef | null) => void;
+    /** Shows "Open sheet" in the duplicate notice. */
+    onOpenSheet?: () => void;
+  } = $props();
   let company = $state<HTMLInputElement>();
   let notes = $state<HTMLTextAreaElement>();
 
@@ -19,10 +29,14 @@
 
   const input = (name: Field) => (e: Event) =>
     ctl.setField(name, (e.currentTarget as HTMLInputElement).value);
+  const submit = async () => {
+    const r = await ctl.submit();
+    if (r) onDone?.(r.outcome, rowRefOf(r.outcome));
+  };
   const onEnter = (e: KeyboardEvent) => {
     if (e.key === "Enter" && !e.isComposing) {
       e.preventDefault();
-      void ctl.submit();
+      void submit();
     }
   };
   const openNotes = async () => {
@@ -47,7 +61,7 @@
 <form
   onsubmit={(e) => {
     e.preventDefault();
-    void ctl.submit();
+    void submit();
   }}
 >
   <!-- The job is the headline: three lines in the brand band, under the header. -->
@@ -64,7 +78,7 @@
         onkeydown={onEnter}
         required
         aria-required="true"
-        maxlength="200"
+        maxlength={FIELD_LIMITS.company}
       />
       <span class="caption" aria-hidden="true">Required</span>
     </div>
@@ -77,7 +91,7 @@
         value={ctl.form.title}
         oninput={input("title")}
         onkeydown={onEnter}
-        maxlength="200"
+        maxlength={FIELD_LIMITS.title}
       />
     </div>
     <div class="line link-line">
@@ -92,7 +106,7 @@
         value={ctl.form.link}
         oninput={input("link")}
         onkeydown={onEnter}
-        maxlength="2000"
+        maxlength={FIELD_LIMITS.link}
       />
     </div>
   </div>
@@ -113,13 +127,11 @@
             </div>
           {/if}
           <p class="dup-hint">{DUPLICATE_HINT}</p>
-          <button
-            type="button"
-            class="link"
-            onclick={() => void ctl.openSheet()}
-          >
-            Open sheet
-          </button>
+          {#if onOpenSheet}
+            <button type="button" class="link" onclick={() => onOpenSheet()}>
+              Open sheet
+            </button>
+          {/if}
         </div>
       </Notice>
     {/if}
@@ -143,7 +155,7 @@
           value={ctl.form.salary}
           oninput={input("salary")}
           onkeydown={onEnter}
-          maxlength="200"
+          maxlength={FIELD_LIMITS.salary}
         />
       </div>
     </div>
@@ -157,7 +169,7 @@
           rows="3"
           value={ctl.form.notes}
           oninput={input("notes")}
-          maxlength="5000"></textarea>
+          maxlength={FIELD_LIMITS.notes}></textarea>
       </div>
     {:else}
       <button type="button" class="quiet add-note" onclick={openNotes}>
@@ -173,7 +185,7 @@
   {#if ctl.status.kind === "failed"}
     <div class="fail">
       <p>{ctl.status.text}</p>
-      <button type="button" class="link" onclick={() => void ctl.submit()}>
+      <button type="button" class="link" onclick={() => void submit()}>
         Try again
       </button>
     </div>

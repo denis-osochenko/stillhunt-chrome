@@ -2,6 +2,7 @@
   import { MAX_NAME_LENGTH } from "../../../config";
   import { STATUS_EXAMPLES } from "../../status-examples";
   import { focusOnMount } from "../focus";
+  import AccountButton from "./AccountButton.svelte";
   import type { Onboarding } from "../controller.svelte";
 
   let { ctl }: { ctl: Onboarding } = $props();
@@ -20,12 +21,12 @@
       <input
         type="radio"
         name="status-mode"
-        value="single"
+        value="history"
         bind:group={ctl.form.statusMode}
       />
       <span class="option">
-        <span>One status per job</span><span class="muted">
-          {STATUS_EXAMPLES.single}
+        <span>Status history (several labels)</span><span class="muted">
+          {STATUS_EXAMPLES.history}
         </span>
       </span>
     </label>
@@ -33,12 +34,12 @@
       <input
         type="radio"
         name="status-mode"
-        value="history"
+        value="single"
         bind:group={ctl.form.statusMode}
       />
       <span class="option">
-        <span>Status history (several labels)</span><span class="muted">
-          {STATUS_EXAMPLES.history}
+        <span>One status per job</span><span class="muted">
+          {STATUS_EXAMPLES.single}
         </span>
       </span>
     </label>
@@ -73,6 +74,7 @@
       Create tracker
     </button>
     <button type="button" onclick={ctl.back}>Back</button>
+    <AccountButton {ctl} disabled={ctl.pickingFolder} />
   </div>
 </form>
 

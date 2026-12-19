@@ -6,11 +6,14 @@
     title,
     description,
     id,
+    aside,
     children,
   }: {
     title: string;
     description?: string;
     id?: string;
+    /** A control pinned to the section's top-right corner, level with the heading. */
+    aside?: Snippet;
     children: Snippet;
   } = $props();
 
@@ -30,10 +33,14 @@
     {/if}
   </div>
   <div class="body">{@render children()}</div>
+  {#if aside}
+    <div class="aside">{@render aside()}</div>
+  {/if}
 </section>
 
 <style>
   .section {
+    position: relative;
     display: grid;
     grid-template-columns: 260px minmax(0, 1fr);
     gap: var(--sh-space-7);
@@ -48,6 +55,11 @@
       grid-template-columns: minmax(0, 1fr);
       gap: var(--sh-space-4);
     }
+  }
+  .aside {
+    position: absolute;
+    top: var(--sh-space-5);
+    right: 0;
   }
   h2 {
     margin: 0;

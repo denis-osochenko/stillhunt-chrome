@@ -1,20 +1,26 @@
 /** Runtime checks for RPC params: nothing malformed reaches the write queue or the backend. */
 import { MAX_NAME_LENGTH } from "../config";
 import { TrackerError } from "../errors";
-import { STANDARD_COLUMNS } from "../tracker/columns";
-import type { NewRow } from "../tracker/rows";
+import { FIELD_LIMITS, type NewRow } from "../tracker/rows";
 import { SETTING_KEYS, type SettingKey } from "../tracker/settings";
 import type {
   CellValues,
   LabelDef,
   RowRef,
-  StandardColumn,
   StatusMode,
+  UndoRecord,
 } from "../tracker/types";
 import { PAGE_HEALTH_STATES, type PageHealth } from "../sites/types";
+import { FAILED_CAP } from "./published";
 import type { RpcMap } from "./rpc";
 
 const ID = /^[\w-]{10,200}$/;
+const QUEUE_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A cell edit may be as long as the longest field allows. */
+const CELL_MAX = Math.max(...Object.values(FIELD_LIMITS));
+/** The whole prior Status cell (a label chain), not a job field. */
+const STATUS_CELL_MAX = 5000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function bad(what: string): never {
@@ -41,6 +47,12 @@ function optStr(
 
 function id(v: unknown, what: string): string {
   if (typeof v !== "string" || !ID.test(v)) bad(what);
+  return v;
+}
+
+/** The queue's entry id: a `crypto.randomUUID()` (board HLD §11). */
+function queueId(v: unknown, what: string): string {
+  if (typeof v !== "string" || !QUEUE_ID.test(v)) bad(what);
   return v;
 }
 
@@ -71,23 +83,38 @@ function strings(v: unknown, what: string): string[] {
 function ref(v: unknown): RowRef {
   const o = obj(v, "ref");
   const rowNumber = o["rowNumber"];
+  // 0 is a card still waiting to be inserted (board HLD §11); rows resolve by key.
   if (
     typeof rowNumber !== "number" ||
     !Number.isInteger(rowNumber) ||
-    rowNumber < 1
+    rowNumber < 0
   )
     bad("ref");
   return { key: str(o["key"], "ref", 500, 1), rowNumber };
 }
 
+/** Header-keyed cells (board HLD §8.3). A null-prototype object keeps `__proto__` an ordinary key. */
 function cells(v: unknown, what: string): CellValues {
-  const o = obj(v, what);
-  const out: CellValues = {};
-  for (const [k, val] of Object.entries(o)) {
-    if (!STANDARD_COLUMNS.includes(k as StandardColumn)) bad(what);
-    out[k as StandardColumn] = str(val, what, 5000);
+  const entries = Object.entries(obj(v, what));
+  if (entries.length > 20) bad(what);
+  const out: CellValues = Object.create(null) as CellValues;
+  for (const [k, val] of entries) {
+    if (k.length < 1 || k.length > 200) bad(what);
+    out[k] = str(val, what, CELL_MAX);
   }
   return out;
+}
+
+function undoRecord(v: unknown): UndoRecord {
+  const o = obj(v, "undo");
+  if (o["kind"] === "restore")
+    return {
+      kind: "restore",
+      previousCell: str(o["previousCell"], "undo", STATUS_CELL_MAX),
+    };
+  if (o["kind"] === "removeLast")
+    return { kind: "removeLast", label: str(o["label"], "undo", 100) };
+  return bad("undo");
 }
 
 function discriminator(o: Record<string, unknown>): "google-sheets" {
@@ -102,16 +129,16 @@ function none(): undefined {
 function newRow(v: unknown): NewRow {
   const o = obj(v, "row");
   const row: NewRow = {
-    company: str(o["company"], "company", 200),
-    title: str(o["title"], "title", 200),
+    company: str(o["company"], "company", FIELD_LIMITS.company),
+    title: str(o["title"], "title", FIELD_LIMITS.title),
   };
-  const link = optStr(o, "link", 2000);
+  const link = optStr(o, "link", FIELD_LIMITS.link);
   if (link !== undefined) row.link = link;
   const status = optStr(o, "status", 100);
   if (status !== undefined) row.status = status;
-  const salary = optStr(o, "salary", 200);
+  const salary = optStr(o, "salary", FIELD_LIMITS.salary);
   if (salary !== undefined) row.salary = salary;
-  const notes = optStr(o, "notes", 5000);
+  const notes = optStr(o, "notes", FIELD_LIMITS.notes);
   if (notes !== undefined) row.notes = notes;
   if (o["addedOn"] !== undefined) row.addedOn = date(o["addedOn"], "addedOn");
   if (o["updatedOn"] !== undefined)
@@ -155,6 +182,25 @@ export const VALIDATORS: Validators = {
       expected: cells(o["expected"], "expected"),
     };
   },
+  "tracker.undoStatus": (p) => {
+    const o = obj(p, "params");
+    const updatedOn =
+      o["updatedOn"] === "" ? "" : date(o["updatedOn"], "updatedOn");
+    return {
+      ref: ref(o["ref"]),
+      undo: undoRecord(o["undo"]),
+      updatedOn,
+      expected: strings(o["expected"], "expected"),
+    };
+  },
+  "tracker.cancelPending": (p) => ({
+    id: queueId(obj(p, "params")["id"], "id"),
+  }),
+  "tracker.ackFailed": (p) => {
+    const ids = obj(p, "params")["ids"];
+    if (!Array.isArray(ids) || ids.length > FAILED_CAP) bad("ids");
+    return { ids: ids.map((x) => queueId(x, "ids")) };
+  },
   "tracker.setStatusMode": (p) => ({
     mode: statusMode(obj(p, "params")["mode"]),
   }),
@@ -189,7 +235,8 @@ export const VALIDATORS: Validators = {
     const key = o["key"];
     if (typeof key !== "string" || !Object.hasOwn(SETTING_KEYS, key))
       bad("key");
-    return { key: key as SettingKey, value: str(o["value"], "value", 100) };
+    const max = key === "boardColumns" ? 1000 : 100;
+    return { key: key as SettingKey, value: str(o["value"], "value", max) };
   },
   "tracker.reconnect": none,
   "tracker.inspect": (p) => ({

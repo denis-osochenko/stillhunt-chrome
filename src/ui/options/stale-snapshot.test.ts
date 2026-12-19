@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { render, screen } from "@testing-library/svelte";
 import { expect, it, vi } from "vitest";
-import Options from "./Options.svelte";
+import App from "../app/App.svelte";
 
 it("a stored snapshot of a tracker that is no longer connected lands on sign-in when the worker says NotConfigured", async () => {
   const stored = {
@@ -43,7 +43,7 @@ it("a stored snapshot of a tracker that is no longer connected lands on sign-in 
       subscribe: vi.fn(() => () => {}),
     },
   };
-  render(Options, { services, forceOnboarding: false } as never);
+  render(App, { services, forceOnboarding: false } as never);
   expect(
     await screen.findByRole("button", { name: /Sign in with Google/ }),
   ).toBeTruthy();

@@ -72,8 +72,8 @@
 
 <style>
   main {
-    width: var(--sh-narrow-w);
-    max-width: 100%;
+    /* 520px column; on narrow windows it keeps a side margin instead of touching the edges. */
+    width: min(var(--sh-narrow-w), calc(100% - 2 * var(--sh-space-4)));
     margin: 0 auto;
     padding-top: var(--sh-space-7);
     display: flex;

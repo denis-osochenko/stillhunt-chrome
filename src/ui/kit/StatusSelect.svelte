@@ -32,6 +32,20 @@
     onchange: (value: string) => void;
   } = $props();
 
+  /** `:open` is unknown to happy-dom (the selector throws there): a select it cannot test counts as closed. */
+  function isOpen(el: HTMLSelectElement): boolean {
+    try {
+      return el.matches(":open");
+    } catch {
+      return false;
+    }
+  }
+
+  /** Esc closes the picker only: the dialog or panel around it keeps the key for the next press (board HLD §7). No preventDefault, so Chrome still closes the picker. */
+  function onkeydown(e: KeyboardEvent & { currentTarget: HTMLSelectElement }) {
+    if (e.key === "Escape" && isOpen(e.currentTarget)) e.stopPropagation();
+  }
+
   const chosen = $derived(options.find((o) => o.value === value));
   // The empty choice (None, No category) has no dot; any other shows one, neutral without a tone.
   const dotted = $derived(value !== "" && chosen !== undefined);
@@ -63,6 +77,7 @@
     {disabled}
     aria-describedby={describedby}
     class:dotted
+    {onkeydown}
     onchange={(e) => onchange(e.currentTarget.value)}
   >
     <!-- Customizable select: the button and selectedcontent draw the closed field from the chosen option. -->

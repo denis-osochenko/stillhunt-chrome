@@ -6,6 +6,7 @@ import {
   parseStatuses,
   settingsTable,
   statusesTable,
+  type ParsedSettings,
 } from "./tabs";
 import type { CategoryDef } from "./types";
 
@@ -145,6 +146,52 @@ describe("tabs", () => {
       ["Key", "Value"],
       ["Status mode", "Single"],
       ["Formatting version", "v"],
+    ]);
+  });
+  it("settings keys match ignoring case and extra spaces", () => {
+    expect(
+      parseSettings([
+        ["Key", "Value"],
+        ["  board  COLUMNS ", "Saved, Offer"],
+        ["STALE AFTER (DAYS)", "21"],
+      ]),
+    ).toEqual({
+      statusMode: "single",
+      boardColumns: "Saved, Offer",
+      staleDays: "21",
+    });
+  });
+  it("the same settings key twice keeps the last row, existing keys included", () => {
+    expect(
+      parseSettings([
+        ["Key", "Value"],
+        ["Default status", "Saved"],
+        ["default  status", "Applied"],
+        ["Board columns", "Saved"],
+        ["board columns", "Offer"],
+      ]),
+    ).toEqual({
+      statusMode: "single",
+      defaultStatus: "Applied",
+      boardColumns: "Offer",
+    });
+  });
+  it("settings round trip with the board rows", () => {
+    const s: ParsedSettings = {
+      statusMode: "single",
+      defaultStatus: "Saved",
+      freshHours: "12",
+      boardColumns: "Saved, Applied, In progress, Offer, Closed",
+      staleDays: "14",
+    };
+    expect(parseSettings(settingsTable(s))).toStrictEqual(s);
+    expect(settingsTable(s).map((r) => r[0])).toEqual([
+      "Key",
+      "Status mode",
+      "Default status",
+      "Fresh posts window (hours)",
+      "Board columns",
+      "Stale after (days)",
     ]);
   });
 });

@@ -11,8 +11,7 @@ import {
   type RuleSpec,
 } from "../tracker/colors";
 import { mapHeader, STANDARD_COLUMNS } from "../tracker/columns";
-import { toLocalDate } from "../tracker/dates";
-import { fold, rowKey } from "../tracker/keys";
+import { rowKey } from "../tracker/keys";
 import { SEED_LABELS, findLabel, validateLabel } from "../tracker/labels";
 import {
   parseTracker,
@@ -23,7 +22,7 @@ import {
 import { resolveRow, rowToCells, type NewRow } from "../tracker/rows";
 import { SETTING_KEYS, type SettingKey } from "../tracker/settings";
 import { sortOrder } from "../tracker/sort";
-import { setStatusTransition } from "../tracker/status";
+import { sameChain, setStatusTransition } from "../tracker/status";
 import { statusesTable } from "../tracker/tabs";
 import type {
   LabelDef,
@@ -40,7 +39,7 @@ import {
   seededSettings,
   upsertSetting,
 } from "./settings-ops";
-import type { CellChanges, CellValues, StatusResult } from "./types";
+import type { StatusResult } from "./types";
 
 /** One cell write, 0-based with the header at row 0. A date's value is a LocalDate string. */
 export interface CellEdit {
@@ -54,6 +53,10 @@ export interface TrackerDocument {
   tables: Required<TrackerTables>;
   /** Conditional-format rules in order; a string is a user rule's formula or description. */
   rules: { ours: boolean; spec: RuleSpec | string }[];
+  /** "rowIndex:columnIndex" of the formula cells, 0-based, header row 0, main tab only (board HLD §8.3). */
+  formulas?: ReadonlySet<string>;
+  /** "rowIndex:columnIndex" (as `formulas`) of user-column cells whose unformatted value is a number or boolean, mapped to the text the sheet shows (board HLD §8.3). */
+  typed?: ReadonlyMap<string, string>;
 }
 
 const text = (c: Cell | undefined): string => String(c ?? "").trim();
@@ -104,21 +107,6 @@ export function applyEdits(
   return next;
 }
 
-/** Current cell value as compared against `expected`; date columns compare as LocalDate. */
-function currentValue(
-  doc: TrackerDocument,
-  row: TrackerRow,
-  columns: Partial<Record<StandardColumn, number>>,
-  col: StandardColumn,
-): string {
-  const i = columns[col];
-  if (i === undefined) return "";
-  const cell = doc.tables.main[row.ref.rowNumber - 1]?.[i];
-  if (DATE_COLUMNS.includes(col))
-    return toLocalDate(cell ?? null) ?? text(cell);
-  return text(cell);
-}
-
 export function insertRow(
   doc: TrackerDocument,
   fields: NewRow,
@@ -167,10 +155,7 @@ export function setStatus(
   const row = resolveRef(rows, ref);
   const rawCell = doc.tables.main[row.ref.rowNumber - 1]?.[statusCol];
   const cell = text(rawCell);
-  const same =
-    expected.length === row.status.length &&
-    expected.every((e, i) => fold(e) === fold(row.status[i] ?? ""));
-  if (!same)
+  if (!sameChain(expected, row.status))
     throw new TrackerError(
       "Conflict",
       "The status changed since it was read.",
@@ -206,47 +191,6 @@ export function setStatus(
       isDate: true,
     });
   return { doc: applyEdits(doc, edits), result, edits };
-}
-
-export function updateCells(
-  doc: TrackerDocument,
-  ref: RowRef,
-  changes: CellChanges,
-  expected: CellValues,
-): { doc: TrackerDocument; edits: CellEdit[] } {
-  if (changes.Status !== undefined)
-    throw new TrackerError("SchemaInvalid", "Use setStatus to change Status.");
-  const { schema, rows } = parseDocument(doc);
-  const row = resolveRef(rows, ref);
-  const current: CellValues = {};
-  let conflict = false;
-  for (const col of Object.keys(expected) as StandardColumn[]) {
-    const want = expected[col];
-    if (want === undefined) continue;
-    const have = currentValue(doc, row, schema.columns, col);
-    current[col] = have;
-    if (have !== want.trim()) conflict = true;
-  }
-  if (conflict)
-    throw new TrackerError(
-      "Conflict",
-      "The row changed since it was read.",
-      current,
-    );
-
-  const edits: CellEdit[] = [];
-  for (const col of Object.keys(changes) as StandardColumn[]) {
-    const v = changes[col];
-    const i = schema.columns[col];
-    if (v !== undefined && i !== undefined)
-      edits.push({
-        rowIndex: row.ref.rowNumber - 1,
-        columnIndex: i,
-        value: v,
-        isDate: DATE_COLUMNS.includes(col),
-      });
-  }
-  return { doc: applyEdits(doc, edits), edits };
 }
 
 /** Width up to the last non-blank cell of a row. */
@@ -343,19 +287,22 @@ export function setStatusMode(
   return next;
 }
 
-/** add-page HLD §6: one validated Settings row (value trimmed). */
+/** add-page HLD §6, board HLD §9.1: one validated Settings row (value trimmed). */
 export function setSetting(
   doc: TrackerDocument,
   key: SettingKey,
   value: string,
 ): TrackerDocument {
-  const labels =
-    key === "defaultStatus" ? parseDocument(doc).schema.labels : [];
+  // Only the keys that match against sheet content need the parsed schema.
+  const schema =
+    key === "defaultStatus" || key === "boardColumns"
+      ? parseDocument(doc).schema
+      : { labels: [], categories: [] };
   const next = structuredClone(doc);
   next.tables.settings = upsertSetting(
     next.tables.settings,
     SETTING_KEYS[key],
-    normalizeSetting(key, value, labels),
+    normalizeSetting(key, value, schema),
   );
   return next;
 }

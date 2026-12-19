@@ -23,7 +23,7 @@
   const mode = $derived(snapshot.schema?.statusMode ?? null);
   const chains = $derived(countChains(snapshot.rows));
   // What the radios show; follows the snapshot, and is put back when a change is not made.
-  let selected = $derived<StatusMode>(mode ?? "single");
+  let selected = $derived<StatusMode>(mode ?? "history");
   let confirming = $state(false);
   const warning = $derived(
     !confirming
@@ -48,7 +48,7 @@
       message = describeError(e).message;
     } finally {
       busy = false;
-      if (!kept) selected = mode ?? "single";
+      if (!kept) selected = mode ?? "history";
     }
   }
 
@@ -56,7 +56,7 @@
     if (busy) return;
     if (next === mode) {
       confirming = false;
-      selected = mode ?? "single";
+      selected = mode ?? "history";
       return;
     }
     selected = next;
@@ -74,7 +74,7 @@
 
   function cancel() {
     confirming = false;
-    selected = mode ?? "single";
+    selected = mode ?? "history";
   }
 </script>
 
@@ -85,22 +85,6 @@
   {#if writable}
     <fieldset>
       <legend class="sr-only">Status history</legend>
-      <label class="choice" class:selected={selected === "single"}>
-        <input
-          type="radio"
-          name="status-mode"
-          disabled={mode === null || busy}
-          checked={selected === "single"}
-          onchange={() => choose("single")}
-        />
-        <span class="option">
-          <span class="name">Replace: one status per job</span><span
-            class="muted"
-          >
-            {EXAMPLES.single}
-          </span>
-        </span>
-      </label>
       <label class="choice" class:selected={selected === "history"}>
         <input
           type="radio"
@@ -114,6 +98,22 @@
             class="muted"
           >
             {EXAMPLES.history}
+          </span>
+        </span>
+      </label>
+      <label class="choice" class:selected={selected === "single"}>
+        <input
+          type="radio"
+          name="status-mode"
+          disabled={mode === null || busy}
+          checked={selected === "single"}
+          onchange={() => choose("single")}
+        />
+        <span class="option">
+          <span class="name">Replace: one status per job</span><span
+            class="muted"
+          >
+            {EXAMPLES.single}
           </span>
         </span>
       </label>
@@ -163,10 +163,6 @@
     margin-top: var(--sh-space-1);
     width: 18px;
     height: 18px;
-  }
-  .option {
-    display: grid;
-    gap: var(--sh-space-1);
   }
   .name {
     font-size: var(--sh-text-md);

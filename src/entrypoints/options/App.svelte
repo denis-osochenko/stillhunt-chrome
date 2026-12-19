@@ -6,7 +6,7 @@
   import { callRpc } from "../../service/rpc";
   import { onSiteHealth, readSiteHealth } from "../../service/site-health";
   import { onSnapshot, readSnapshot } from "../../service/snapshot";
-  import Options from "../../ui/options/Options.svelte";
+  import AppShell from "../../ui/app/App.svelte";
   import { clearOnboardingFlag } from "../../ui/onboarding/flag";
   import type { Services } from "../../ui/services";
 
@@ -26,7 +26,7 @@
   const clearFlag = () => clearOnboardingFlag(location, history);
 </script>
 
-<Options
+<AppShell
   {services}
   forceOnboarding={new URLSearchParams(location.search).get("onboarding") ===
     "1"}

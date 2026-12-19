@@ -1,8 +1,16 @@
 import { todayLocal } from "../tracker/dates";
 import type { NewRow } from "../tracker/rows";
-import type { LabelDef, LocalDate, RowRef, StatusMode } from "../tracker/types";
+import type {
+  LabelDef,
+  LocalDate,
+  RowRef,
+  StatusMode,
+  UndoRecord,
+} from "../tracker/types";
 import type { SettingKey } from "../tracker/settings";
 import { TrackerError, type TrackerErrorCode } from "../errors";
+import { typedCells, withFormulas, withTyped } from "./formula-cells";
+import * as rowOps from "./row-ops";
 import * as ops from "./table-ops";
 import type { TrackerDocument } from "./table-ops";
 import type {
@@ -24,8 +32,13 @@ export class MemoryBackend implements TrackerBackend {
   private readonly today: () => LocalDate;
   private pendingFailure: TrackerErrorCode | undefined;
 
-  constructor(doc?: TrackerDocument, opts?: { today?: () => LocalDate }) {
+  constructor(
+    doc?: TrackerDocument,
+    opts?: { today?: () => LocalDate; formulas?: string[] },
+  ) {
     this.doc = doc ?? emptyDocument();
+    if (opts?.formulas)
+      this.doc = { ...this.doc, formulas: new Set(opts.formulas) };
     this.today = opts?.today ?? (() => todayLocal(new Date()));
   }
 
@@ -41,6 +54,11 @@ export class MemoryBackend implements TrackerBackend {
     throw new TrackerError(code, `Simulated ${code}`);
   }
 
+  /** The document with `typed` derived from its cells (a number or boolean in a user column), so it follows the rows; never stored (board HLD §8.3). */
+  private marked(): TrackerDocument {
+    return { ...this.doc, typed: typedCells(this.doc.tables.main) };
+  }
+
   /** `ref` with the row number the row has now (rows are found by key). */
   private finalRef(ref: RowRef): RowRef {
     const row = ops
@@ -53,7 +71,11 @@ export class MemoryBackend implements TrackerBackend {
     this.check();
     this.doc = ops.sortDocument(this.doc).doc;
     const { schema, rows, unknownLabels } = ops.parseDocument(this.doc);
-    return { schema, rows, unknownLabels };
+    return {
+      schema,
+      rows: withTyped(this.marked(), withFormulas(this.doc, rows)),
+      unknownLabels,
+    };
   }
 
   async insertRow(fields: NewRow): Promise<RowRef> {
@@ -84,13 +106,46 @@ export class MemoryBackend implements TrackerBackend {
     return { ...result, ref: this.finalRef(result.ref) };
   }
 
+  /** board HLD §8.3: the op returns the ref under the new key; only a new Updated on re-sorts. */
   async updateCells(
     ref: RowRef,
     changes: CellChanges,
     expected: CellValues,
-  ): Promise<void> {
+  ): Promise<RowRef> {
     this.check();
-    this.doc = ops.updateCells(this.doc, ref, changes, expected).doc;
+    const { doc: edited, ref: next } = rowOps.updateCells(
+      this.marked(),
+      ref,
+      changes,
+      expected,
+    );
+    const doc: TrackerDocument = { ...edited };
+    delete doc.typed;
+    if (!rowOps.resortsRows(changes)) {
+      this.doc = doc;
+      return next;
+    }
+    this.doc = ops.sortDocument(doc).doc;
+    return this.finalRef(next);
+  }
+
+  /** board HLD §8.2: undo a saved move, then re-sort like setStatus. */
+  async undoStatus(
+    ref: RowRef,
+    undo: UndoRecord,
+    updatedOn: LocalDate | "",
+    expected: string[],
+  ): Promise<RowRef> {
+    this.check();
+    const { doc, ref: row } = rowOps.undoStatus(
+      this.doc,
+      ref,
+      undo,
+      updatedOn,
+      expected,
+    );
+    this.doc = ops.sortDocument(doc).doc;
+    return this.finalRef(row);
   }
 
   async ensureSchema(): Promise<void> {

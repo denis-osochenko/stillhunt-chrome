@@ -82,29 +82,15 @@ describe("tools/setup.sh", () => {
     expect(get("WXT_EXTENSION_KEY")).toBe("");
   });
 
-  it.each(['"https://picker.example/"', "'https://picker.example/'"])(
-    "a quoted WXT_PICKER_URL (%s) still triggers the build step",
-    (quoted) => {
-      writeFileSync(envFile, `WXT_PICKER_URL=${quoted}\n`);
-      const r = run(
-        [],
-        { BUILD_CMD: "echo BUILD_RAN", WXT_PICKER_URL: "" },
-        false,
-      );
-      expect(r.status).toBe(0);
-      expect(r.stdout).toContain("BUILD_RAN");
-      expect(r.stdout).not.toContain("Skipped: set WXT_PICKER_URL");
-    },
-  );
-
-  it("an unset WXT_PICKER_URL skips the build", () => {
+  it("builds even when WXT_PICKER_URL is unset", () => {
     const r = run(
       [],
       { BUILD_CMD: "echo BUILD_RAN", WXT_PICKER_URL: "" },
       false,
     );
-    expect(r.stdout).not.toContain("BUILD_RAN");
-    expect(r.stdout).toContain("Skipped: set WXT_PICKER_URL");
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("BUILD_RAN");
+    expect(r.stdout).not.toContain("Skipped");
   });
 
   it("rejects unknown options", () => {
