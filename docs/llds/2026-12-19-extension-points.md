@@ -95,4 +95,3 @@ For a view `<view>`:
 - Backend contract: `test/contracts/backend/harness.ts` holds the shared types and set-up; one file per operation group (`load`, `insert-row`, `set-status`, `update-cells`, `header-edits`, `schema`, `settings`); `suite.ts` exports `runBackendContract(name, make)`.
 - Fake Sheets API: `test/fakes/sheets/model.ts`, `apply-request.ts`, `api.ts`.
 - `connection.test.ts` runs against plain in-memory stores, without `fakeBrowser`.
-- `npm run test:shuffle` runs the suite with files and tests shuffled; run it when a test touches shared module state.

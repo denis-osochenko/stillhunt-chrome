@@ -38,7 +38,6 @@
     "release:preview": "git-cliff --unreleased --bump --strip all",
     "coverage": "vitest run --coverage",
     "e2e": "playwright test",
-    "test:shuffle": "vitest run --config vitest.shuffle.config.ts",
     "test:live": "vitest run --config vitest.live.config.ts",
     "perf": "vitest run --config vitest.perf.config.ts"
   },

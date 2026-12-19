@@ -176,5 +176,5 @@ No directive holds a bare `https:`. A host is added only when the Picker, run wi
 - The adapter contract runs over every saved page of a site; the backend contract runs per provider (`test/contracts/backend/`, one file per operation group); the fake Sheets API lives in `test/fakes/sheets/` (`model.ts`, `apply-request.ts`, `api.ts`).
 - The RPC table test lists every method with its expected callers, so a changed permission fails.
 - Workflow guards read the parsed YAML (`test/helpers/workflow.ts`), not the file text.
-- `.github/workflows/scheduled.yml` runs weekly (Mon 05:00 UTC) and on demand, read-only: `npm run test:shuffle` (files and tests shuffled, seed in the log) and, when the `LIVE_GOOGLE_*` secrets are set, `npm run test:live` with a token minted by `tools/live-token.ts` and masked before anything prints it.
+- `npm run test:live` checks the Sheets code against the real API; it is run by hand before a release, never in CI.
 - `.ts` files under `test/`, `e2e/`, `tools/` and `picker/src/` are capped at 800 lines.
