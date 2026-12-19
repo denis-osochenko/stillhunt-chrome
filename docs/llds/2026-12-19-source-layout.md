@@ -10,6 +10,9 @@ Folders:
 2. A folder holds at most 12 non-test files under `src/ui` and 20 elsewhere in `src`. A folder over the cap is split by part, never by kind.
 3. A file used by one part lives in that part. Used by two or more parts of a feature: the feature's `shared/`. Used by two or more features: `ui/shared/` (logic) or `ui/kit/` (components).
 4. Parts of a feature do not import each other. They import the feature's `state/`, `model/` and `shared/`. The feature root imports the parts it mounts; no part imports the root. `state/` imports no part and not the root. A test file is exempt: a test in a part may mount the feature root.
+5. Nothing is nested deeper than `src/ui/<feature>/<part>/file`.
+6. A part gets its own folder only when it holds three or more files; fewer stay in the feature root or its `shared/`. No folder of one or two files is made for symmetry.
+7. No new barrel `index.ts`: `ui/board/model/index.ts` (it builds the board, so it is a module, not a barrel) is the only `index.ts`.
 
 Names:
 
