@@ -1,8 +1,6 @@
 import type { TrackerErrorInfo } from "@/errors";
-import type { TrackerSnapshot } from "./contract/snapshot";
+import type { Counts, TrackerSnapshot } from "./contract/snapshot";
 import type { BackendHandle } from "./types";
-
-type Counts = { pendingWrites: number; droppedWrites: number };
 
 /** A failed load: keeps the last good copy, but only if it is of the same tracker. */
 export function staleSnapshot(

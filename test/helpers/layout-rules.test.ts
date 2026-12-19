@@ -2,10 +2,25 @@ import { describe, expect, it } from "vitest";
 import {
   folderCap,
   leavesUnit,
+  lineCount,
   misnamedTests,
   oversizedFolders,
   unitOf,
 } from "./layout-rules";
+
+describe("lineCount", () => {
+  it("counts 800 lines with a trailing newline as 800", () => {
+    expect(lineCount("x\n".repeat(800))).toBe(800);
+  });
+
+  it("counts 800 lines without a trailing newline as 800", () => {
+    expect(lineCount(Array(800).fill("x").join("\n"))).toBe(800);
+  });
+
+  it("counts the empty string as 0", () => {
+    expect(lineCount("")).toBe(0);
+  });
+});
 
 describe("oversizedFolders", () => {
   it("counts only non-test files and keeps folders over the cap", () => {

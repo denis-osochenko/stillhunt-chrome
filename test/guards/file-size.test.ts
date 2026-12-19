@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { trackedFiles } from "../helpers/source-files";
+import { lineCount } from "../helpers/layout-rules";
 
 const root = path.resolve(__dirname, "../..");
 const MAX_LINES = 450;
@@ -16,7 +17,7 @@ describe("source file size", () => {
       .filter((f) => !isTest(f))
       .map((f) => ({
         f: path.relative(path.join(root, "src"), f),
-        n: fs.readFileSync(f, "utf8").split("\n").length,
+        n: lineCount(fs.readFileSync(f, "utf8")),
       }))
       .filter((x) => x.n > MAX_LINES);
     expect(long).toEqual([]);
@@ -27,7 +28,7 @@ describe("source file size", () => {
       .filter((f) => /\.(css|html)$/.test(f))
       .map((f) => ({
         f,
-        n: fs.readFileSync(path.join(root, f), "utf8").split("\n").length,
+        n: lineCount(fs.readFileSync(path.join(root, f), "utf8")),
       }))
       .filter((x) => x.n > MAX_LINES);
     expect(long).toEqual([]);
@@ -39,7 +40,7 @@ describe("source file size", () => {
       .filter(isTest)
       .map((f) => ({
         f,
-        n: fs.readFileSync(path.join(root, f), "utf8").split("\n").length,
+        n: lineCount(fs.readFileSync(path.join(root, f), "utf8")),
       }))
       .filter((x) => x.n > MAX_TEST_LINES);
     expect(long).toEqual([]);

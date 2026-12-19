@@ -80,6 +80,12 @@ export function unitOf(file: string): string {
   return parts.length === 2 ? file : `src/${second}`;
 }
 
+/** Number of lines in `text`; a trailing newline does not add one. */
+export function lineCount(text: string): number {
+  if (text === "") return 0;
+  return text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
+}
+
 /** True when a relative specifier's resolved target is in another unit than its importer. */
 export function leavesUnit(importer: string, target: string): boolean {
   return unitOf(importer) !== unitOf(target);

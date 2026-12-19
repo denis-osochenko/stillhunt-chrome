@@ -121,7 +121,7 @@ export function onSnapshot(cb: (s: TrackerSnapshot) => void): () => void {
   });
 }
 
-type Counts = { pendingWrites: number; droppedWrites: number };
+export type Counts = { pendingWrites: number; droppedWrites: number };
 
 /** The snapshot of no tracker (or one that cannot be read at all). */
 export function emptySnapshot(
