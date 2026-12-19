@@ -84,7 +84,7 @@ afterAll(() => {
 });
 
 describe("import zones", () => {
-  it("core may not import sites, backends or service", async () => {
+  it("content may not import sites, backends or service", async () => {
     expect(
       await zoneErrors(
         "src/content/a.ts",
@@ -102,7 +102,7 @@ describe("import zones", () => {
     ).toBe(1);
   });
 
-  it("core may import only the sites types module", async () => {
+  it("content may import only the sites types module", async () => {
     expect(
       await zoneErrors("src/content/a.ts", "import '../sites/types';"),
     ).toBe(0);
@@ -176,7 +176,7 @@ describe("import zones", () => {
     ).toBe(1);
   });
 
-  it("backends may import tracker and config but not core, sites or service", async () => {
+  it("backends may import tracker and config but not content, sites or service", async () => {
     expect(
       await zoneErrors(
         "src/backends/a.ts",
@@ -225,7 +225,11 @@ describe("import zones", () => {
   });
 
   it("the popup may not import the onboarding or settings UI", async () => {
-    for (const mod of ["onboarding/focus", "settings/sections/outcome"])
+    for (const mod of [
+      "onboarding/focus",
+      "settings/sections/outcome",
+      "settings/Settings.svelte",
+    ])
       expect(
         await zoneErrors(
           "src/ui/popup/controller.svelte.ts",
@@ -285,6 +289,7 @@ describe("import zones", () => {
   it("the board UI may not import the settings, onboarding or popup UI", async () => {
     for (const mod of [
       "settings/sections/outcome",
+      "settings/Settings.svelte",
       "onboarding/focus",
       "popup/services",
     ])
@@ -318,7 +323,7 @@ describe("import zones", () => {
     ).toBe(2);
   });
 
-  it("only the options entry, the board and the options views may import src/ui/app", async () => {
+  it("only the options entry, the board and the settings view may import src/ui/app", async () => {
     expect(
       await zoneErrors(
         "src/entrypoints/options/a.ts",
@@ -344,20 +349,8 @@ describe("import zones", () => {
     expect(
       await zoneErrors("src/ui/shared/a.ts", "import '../app/router';"),
     ).toBe(1);
-  });
-
-  it("popup and board may not import the settings view", async () => {
     expect(
-      await zoneErrors(
-        "src/ui/popup/a.ts",
-        "import '../settings/Settings.svelte';",
-      ),
-    ).toBe(1);
-    expect(
-      await zoneErrors(
-        "src/ui/board/a.ts",
-        "import '../settings/Settings.svelte';",
-      ),
+      await zoneErrors("src/ui/styles/a.ts", "import '../app/router';"),
     ).toBe(1);
   });
 

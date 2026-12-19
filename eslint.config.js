@@ -66,7 +66,7 @@ const baseZones = [
     target: "./src/ui/popup",
     from: ["./src/ui/board", "./src/ui/app"],
   },
-  // board HLD §12: only the options entry, the board and the options views
+  // board HLD §12: only the options entry, the board and the settings view
   // import the app shell; everything else in src is blocked.
   {
     target: [
@@ -85,6 +85,7 @@ const baseZones = [
       "./src/ui/job-form",
       "./src/ui/onboarding",
       "./src/ui/popup",
+      "./src/ui/styles",
     ],
     from: "./src/ui/app",
   },

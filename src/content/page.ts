@@ -9,7 +9,7 @@ import { createButton, setButton, type ButtonState } from "./ui";
 const DEBOUNCE_MS = 300;
 const MAX_WAIT_MS = 1000;
 
-/** The part of the service's TrackerSnapshot the page reads (core may not import the service). */
+/** The part of the service's TrackerSnapshot the page reads (content may not import the service). */
 export interface PageSnapshot {
   rows: PageRow[];
   loadedAt: number | null;
