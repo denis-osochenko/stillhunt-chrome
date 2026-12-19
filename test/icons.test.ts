@@ -69,6 +69,17 @@ describe("extension icons", () => {
     expect(tokens).toContain(`--sh-dawn: ${dawn};`);
   });
 
+  it("draws the toolbar icon centred with a moss rim, so it reads on Chrome's dark toolbar", () => {
+    const svg = readFileSync("brand/icon-16.svg", "utf8").toLowerCase();
+    const moss = hex("brand-moss")?.toLowerCase();
+    expect(svg).toMatch(new RegExp(`<rect[^>]*stroke="${moss}"`));
+    for (const circle of svg.match(/<circle[^>]*>/g) ?? []) {
+      expect(circle).toContain('cx="8"');
+      expect(circle).toContain('cy="8"');
+      expect(circle).not.toContain("opacity");
+    }
+  });
+
   it("drops the outer ripple at 16 px", () => {
     const count = (f: string) =>
       readFileSync(f, "utf8").match(/<circle[^>]*stroke=/g)?.length ?? 0;
