@@ -25,7 +25,7 @@ import {
   type CreateResult,
   type OpenParams,
   type WriteOutcome,
-} from "./outcomes";
+} from "./contract/outcomes";
 
 export type { CreateParams, CreateResult, OpenParams, WriteOutcome };
 import { formatQuietly, runDrain, type DrainContext } from "./drain";
@@ -35,10 +35,10 @@ import type { BackendHandle, TrackerServiceDeps } from "./types";
 import {
   emptySnapshot,
   readSnapshot,
-  staleSnapshot,
   writeSnapshot,
   type TrackerSnapshot,
-} from "./snapshot";
+} from "./contract/snapshot";
+import { staleSnapshot } from "./stale-snapshot";
 
 /**
  * HLD §7. The one owner of tracker state, living in the worker. Loads and queue

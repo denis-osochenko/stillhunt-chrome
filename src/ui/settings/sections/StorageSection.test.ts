@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "@/config";
 import { TrackerError } from "@/errors";
-import type { TrackerSnapshot } from "@/service/snapshot";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { renderSection } from "@@/test/helpers/services";
 import { clickButton, settingsSnap } from "@@/test/helpers/settings";
 import { until } from "@@/test/helpers/until";

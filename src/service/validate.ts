@@ -12,7 +12,7 @@ import type {
 } from "@/tracker/types";
 import { PAGE_HEALTH_STATES, type PageHealth } from "@/sites/types";
 import { FAILED_CAP } from "./published";
-import type { RpcMap } from "./rpc";
+import type { RpcMap } from "./contract/tracker-rpc";
 
 const ID = /^[\w-]{10,200}$/;
 const QUEUE_ID =

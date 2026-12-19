@@ -1,8 +1,11 @@
 import "@/core/style.css";
 import { PRODUCT_NAME } from "@/config";
 import { isContextInvalidated, startPage, type PageHandle } from "@/core/page";
-import { callRpc } from "@/service/rpc";
-import { onPageSnapshot, readPageSnapshot } from "@/service/page-snapshot";
+import { callRpc } from "@/service/contract/tracker-rpc";
+import {
+  onPageSnapshot,
+  readPageSnapshot,
+} from "@/service/contract/page-snapshot";
 import { adapterFor } from "@/sites/registry";
 
 export default defineContentScript({

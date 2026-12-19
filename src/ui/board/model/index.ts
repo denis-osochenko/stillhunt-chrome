@@ -1,4 +1,7 @@
-import type { PendingWrite, TrackerSnapshot } from "@/service/snapshot";
+import type {
+  PendingWrite,
+  TrackerSnapshot,
+} from "@/service/contract/snapshot";
 import { fold } from "@/tracker/keys";
 import { resolveStaleDays } from "@/tracker/settings";
 import type { LocalDate, TrackerRow, TrackerSchema } from "@/tracker/types";

@@ -7,7 +7,7 @@ import {
 } from "@/config";
 import { MAX_NAME_LENGTH } from "@/config";
 import type { TrackerPreview } from "@/backends/types";
-import type { TrackerSnapshot } from "@/service/snapshot";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { trackerTitle } from "@/tracker/title";
 import type { StatusMode } from "@/tracker/types";
 import { describeError, type ErrorCopy } from "@/ui/shared/error-text";

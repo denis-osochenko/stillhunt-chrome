@@ -3,7 +3,7 @@ import { registerDraftCleanup } from "./draft-cleanup";
 
 const drop = vi.hoisted(() => vi.fn(async () => {}));
 const clear = vi.hoisted(() => vi.fn(async () => {}));
-vi.mock("./drafts", () => ({ dropDraft: drop, clearDrafts: clear }));
+vi.mock("./contract/drafts", () => ({ dropDraft: drop, clearDrafts: clear }));
 
 beforeEach(() => {
   drop.mockClear();

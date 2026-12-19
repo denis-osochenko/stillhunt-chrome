@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { TrackerSnapshot } from "@/service/snapshot";
+  import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import { resolveDefaultStatus, resolveFreshHours } from "@/tracker/settings";
   import { labelCategory, labelColour, toneFromColour } from "@/tracker/tone";
   import { canWrite } from "@/ui/shared/can-write";

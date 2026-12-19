@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { reduceMotion } from "@@/test/helpers/motion";
 import { fakeServices, renderSection } from "@@/test/helpers/services";
-import type { TrackerSnapshot } from "@/service/snapshot";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { SEED_CATEGORIES } from "@/tracker/categories";
 import { fold, rowKey } from "@/tracker/keys";
 import { SEED_LABELS } from "@/tracker/labels";

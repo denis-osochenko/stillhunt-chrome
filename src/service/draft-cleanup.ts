@@ -1,4 +1,4 @@
-import { clearDrafts, dropDraft } from "./drafts";
+import { clearDrafts, dropDraft } from "./contract/drafts";
 
 /** The two browser events that end a draft's life. */
 export interface DraftCleanupEvents {

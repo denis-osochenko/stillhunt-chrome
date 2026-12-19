@@ -12,7 +12,7 @@ import { row, snap } from "@@/test/helpers/board";
 import { renderSection } from "@@/test/helpers/services";
 import { until } from "@@/test/helpers/until";
 import { STORAGE_KEYS } from "@/platform/storage";
-import type { TrackerSnapshot } from "@/service/snapshot";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { rowKey } from "@/tracker/keys";
 import type { TrackerRow } from "@/tracker/types";
 import Board from "./Board.svelte";

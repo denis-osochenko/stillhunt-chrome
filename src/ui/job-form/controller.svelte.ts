@@ -1,7 +1,7 @@
 /** add-page HLD §5, board HLD §8.5, §10: the add form's state, validation, duplicate check, draft and submit. */
-import type { callRpc } from "@/service/rpc";
-import type { TrackerSnapshot } from "@/service/snapshot";
-import type { WriteOutcome } from "@/service/outcomes";
+import type { callRpc } from "@/service/contract/tracker-rpc";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import type { WriteOutcome } from "@/service/contract/outcomes";
 import { resolveDefaultStatus } from "@/tracker/settings";
 import { findRow, type NewRow } from "@/tracker/rows";
 import { currentLabel } from "@/tracker/status";

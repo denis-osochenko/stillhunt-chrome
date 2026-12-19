@@ -2,8 +2,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { PRODUCT_NAME } from "@/config";
-  import type { SiteHealth } from "@/service/site-health";
-  import type { TrackerSnapshot } from "@/service/snapshot";
+  import type { SiteHealth } from "@/service/contract/site-health";
+  import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import Board from "@/ui/board/Board.svelte";
   import { describeError } from "@/ui/shared/error-text";
   import BrandBar from "@/ui/kit/BrandBar.svelte";

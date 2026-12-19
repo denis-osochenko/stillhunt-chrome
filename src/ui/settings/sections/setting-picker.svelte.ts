@@ -1,6 +1,6 @@
 // add-page HLD §8, board HLD §9.2: a select that saves a tracker setting.
 // A pick shows while its save is in flight and until the next load shows the sheet's value.
-import type { TrackerSnapshot } from "@/service/snapshot";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { SettingKey } from "@/tracker/settings";
 import { describeError } from "@/ui/shared/error-text";
 import type { Services } from "@/ui/shared/services";

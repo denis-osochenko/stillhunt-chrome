@@ -56,7 +56,7 @@ export default tseslint.config(
                 "./src/platform",
               ],
             },
-            // Platform is low-level: the tracker's RPC map lives in src/service/rpc.ts.
+            // Platform is low-level: the tracker's RPC map lives in src/service/contract/tracker-rpc.ts.
             { target: "./src/platform", from: "./src/service" },
             // Sites may not import each other (shared types are fine; the registry is not). Add one line per site folder.
             {
@@ -164,7 +164,10 @@ export default tseslint.config(
             // The content script sees sh:page only, never the full snapshot or the queue.
             {
               target: "./src/entrypoints/linkedin.content.ts",
-              from: ["./src/service/snapshot.ts", "./src/service/queue.ts"],
+              from: [
+                "./src/service/contract/snapshot.ts",
+                "./src/service/queue.ts",
+              ],
             },
             // picker-client is for the options page; the content script must not pull it in.
             {

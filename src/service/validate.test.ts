@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
-import type { RpcMap } from "./rpc";
+import type { RpcMap } from "./contract/tracker-rpc";
 import { PAGE_HEALTH_STATES } from "@/sites/types";
 import { FIELD_LIMITS } from "@/tracker/rows";
 import { FAILED_CAP } from "./published";
-import { parseSiteHealth } from "./site-health";
+import { parseSiteHealth } from "./contract/site-health";
 import { VALIDATORS } from "./validate";
 
 const FILE = "1AbCdEfGhIjKlMnOp";

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { TrackerSnapshot } from "@/service/snapshot";
+  import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import type { StatusMode } from "@/tracker/types";
   import { canWrite } from "@/ui/shared/can-write";
   import { describeError } from "@/ui/shared/error-text";

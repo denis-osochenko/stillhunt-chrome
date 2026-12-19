@@ -1,5 +1,5 @@
 import { describeError } from "@/ui/shared/error-text";
-import type { WriteOutcome } from "@/service/tracker-service";
+import type { WriteOutcome } from "@/service/contract/outcomes";
 
 /**
  * The message to show for a write's outcome, or null when it was saved.

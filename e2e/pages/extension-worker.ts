@@ -1,5 +1,5 @@
 import { expect, type Worker } from "@playwright/test";
-import type { TrackerSnapshot } from "../../src/service/snapshot";
+import type { TrackerSnapshot } from "../../src/service/contract/snapshot";
 
 type Area = "local" | "sync" | "session";
 

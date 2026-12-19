@@ -9,7 +9,7 @@ import {
   toFailedWrite,
   toPendingWrite,
 } from "./published";
-import type { FailedWrite, TrackerSnapshot } from "./snapshot";
+import type { FailedWrite, TrackerSnapshot } from "./contract/snapshot";
 
 const entry = (op: QueueEntry["op"]): QueueEntry => ({
   id: "e1",

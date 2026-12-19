@@ -3,9 +3,9 @@
   import { REPO_URL, SITE_URL } from "@/config";
   import { getToken, signOut } from "@/platform/auth";
   import { pickFolder, pickSpreadsheet } from "@/platform/picker-client";
-  import { callRpc } from "@/service/rpc";
-  import { onSiteHealth, readSiteHealth } from "@/service/site-health";
-  import { onSnapshot, readSnapshot } from "@/service/snapshot";
+  import { callRpc } from "@/service/contract/tracker-rpc";
+  import { onSiteHealth, readSiteHealth } from "@/service/contract/site-health";
+  import { onSnapshot, readSnapshot } from "@/service/contract/snapshot";
   import AppShell from "@/ui/app/App.svelte";
   import { clearOnboardingFlag } from "@/ui/onboarding/flag";
   import type { Services } from "@/ui/shared/services";

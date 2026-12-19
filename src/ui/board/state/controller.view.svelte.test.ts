@@ -17,7 +17,7 @@ import {
   transition,
 } from "@@/test/helpers/board";
 import { STORAGE_KEYS } from "@/platform/storage";
-import type { FailedWrite } from "@/service/snapshot";
+import type { FailedWrite } from "@/service/contract/snapshot";
 import { rowKey } from "@/tracker/keys";
 
 const { setup, destroyAll } = createControllerSetup();

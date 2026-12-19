@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { fireEvent, screen, waitFor } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
-import type { TrackerSnapshot } from "@/service/snapshot";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { SEED_CATEGORIES } from "@/tracker/categories";
 import { toneFromColour } from "@/tracker/tone";
 import { SEED_LABELS } from "@/tracker/labels";

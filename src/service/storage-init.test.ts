@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { toPageSnapshot } from "./page-snapshot";
-import type { TrackerSnapshot } from "./snapshot";
+import { toPageSnapshot } from "./contract/page-snapshot";
+import type { TrackerSnapshot } from "./contract/snapshot";
 import { createStorageInit } from "./storage-init";
 
 const snap: TrackerSnapshot = {

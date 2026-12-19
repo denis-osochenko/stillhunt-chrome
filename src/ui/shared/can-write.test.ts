@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TrackerSnapshot } from "@/service/snapshot";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { canWrite } from "./can-write";
 
 const snap = (over: Partial<TrackerSnapshot>): TrackerSnapshot => ({
