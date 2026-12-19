@@ -25,8 +25,6 @@
   let record = $state<SitesRecord>({});
   let busy = $state<string | null>(null);
   let message = $state("");
-  // Bumped when a refused request must put the switch back off.
-  let rev = $state(0);
 
   async function refreshGrants(): Promise<void> {
     const next: Record<string, boolean> = {};
@@ -70,10 +68,7 @@
     busy = id;
     message = "";
     try {
-      if (next && !ok) {
-        rev++;
-        return;
-      }
+      if (next && !ok) return;
       if (next) granted = { ...granted, [id]: true };
       const out = await sites.choose(id, next);
       message = describeOutcome(out) ?? "";
@@ -95,61 +90,59 @@
   title="Job sites"
   description="Saved in your sheet; Chrome asks for access in each browser."
 >
-  {#key rev}
-    <SiteList variant="switch" noteOpen={true} on={granted} {busy} {onToggle}>
-      {#snippet extra(site)}
-        {@const view = viewOf(site)}
-        {@const setting = resolveSiteSetting(snapshot.schema, site.setting)}
-        {#if view.line === "notAllowed"}
+  <SiteList variant="switch" noteOpen={true} on={granted} {busy} {onToggle}>
+    {#snippet extra(site)}
+      {@const view = viewOf(site)}
+      {@const setting = resolveSiteSetting(snapshot.schema, site.setting)}
+      {#if view.line === "notAllowed"}
+        <p class="line">
+          On in your tracker, not allowed in this browser.
+          <button type="button" onclick={() => void allow(site.id)}>
+            Allow
+          </button>
+        </p>
+      {:else if view.line === "viewOnly"}
+        <p class="line">
+          View-only spreadsheet: your choice applies to this browser only.
+        </p>
+      {/if}
+      {#if setting.invalid !== undefined}
+        <p class="line">
+          "{setting.invalid}" in the Settings tab is not On or Off; using Off.
+        </p>
+      {/if}
+      {#if site.id === "linkedin" && granted[site.id]}
+        {#if writable}
+          <div class="field">
+            <label for="fresh-hours">Fresh posts</label>
+            <select
+              id="fresh-hours"
+              aria-describedby="fresh-hours-hint"
+              disabled={picker.busy}
+              value={freshValue}
+              onchange={(e) =>
+                void picker.save("freshHours", e.currentTarget.value)}
+            >
+              {#each freshOptions as n (n)}
+                <option value={String(n)}>{hoursText(n)}</option>
+              {/each}
+            </select>
+            <span id="fresh-hours-hint" class="muted">
+              Posts newer than this stand out on LinkedIn.
+            </span>
+          </div>
+        {:else}
+          <p class="line">Fresh posts: {hoursText(fresh.hours)}</p>
+        {/if}
+        {#if fresh.invalid !== undefined}
           <p class="line">
-            On in your tracker, not allowed in this browser.
-            <button type="button" onclick={() => void allow(site.id)}>
-              Allow
-            </button>
-          </p>
-        {:else if view.line === "viewOnly"}
-          <p class="line">
-            View-only spreadsheet: your choice applies to this browser only.
+            "{fresh.invalid}" in the Settings tab is not a number of hours from
+            1 to 168; using 12.
           </p>
         {/if}
-        {#if setting.invalid !== undefined}
-          <p class="line">
-            "{setting.invalid}" in the Settings tab is not On or Off; using Off.
-          </p>
-        {/if}
-        {#if site.id === "linkedin" && granted[site.id]}
-          {#if writable}
-            <div class="field">
-              <label for="fresh-hours">Fresh posts</label>
-              <select
-                id="fresh-hours"
-                aria-describedby="fresh-hours-hint"
-                disabled={picker.busy}
-                value={freshValue}
-                onchange={(e) =>
-                  void picker.save("freshHours", e.currentTarget.value)}
-              >
-                {#each freshOptions as n (n)}
-                  <option value={String(n)}>{hoursText(n)}</option>
-                {/each}
-              </select>
-              <span id="fresh-hours-hint" class="muted">
-                Posts newer than this stand out on LinkedIn.
-              </span>
-            </div>
-          {:else}
-            <p class="line">Fresh posts: {hoursText(fresh.hours)}</p>
-          {/if}
-          {#if fresh.invalid !== undefined}
-            <p class="line">
-              "{fresh.invalid}" in the Settings tab is not a number of hours
-              from 1 to 168; using 12.
-            </p>
-          {/if}
-        {/if}
-      {/snippet}
-    </SiteList>
-  {/key}
+      {/if}
+    {/snippet}
+  </SiteList>
   <p role="status">{status}</p>
 </Section>
 

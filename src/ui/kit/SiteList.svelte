@@ -35,7 +35,12 @@
             role={variant === "switch" ? "switch" : undefined}
             checked={on[site.id] ?? false}
             disabled={disabled || busy === site.id}
-            onchange={(e) => onToggle(site.id, e.currentTarget.checked)}
+            onchange={(e) => {
+              const next = e.currentTarget.checked;
+              // Controlled: the box shows `on` until the caller changes it (a refused grant stays off).
+              e.currentTarget.checked = on[site.id] ?? false;
+              onToggle(site.id, next);
+            }}
           />
           <span class="name">{site.name}</span>
         </label>

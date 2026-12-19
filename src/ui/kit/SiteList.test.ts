@@ -37,6 +37,15 @@ describe("SiteList", () => {
     expect(el.checked).toBe(true);
   });
 
+  it("the box shows `on`, not the click, until the caller changes it", async () => {
+    const onToggle = vi.fn();
+    render(SiteList, { props: { ...base, variant: "checkbox", onToggle } });
+    const box = screen.getByRole("checkbox") as HTMLInputElement;
+    await fireEvent.click(box);
+    expect(onToggle).toHaveBeenCalledWith("linkedin", true);
+    expect(box.checked).toBe(false);
+  });
+
   it("calls onToggle with the next value", async () => {
     const onToggle = vi.fn();
     render(SiteList, { props: { ...base, variant: "checkbox", onToggle } });
