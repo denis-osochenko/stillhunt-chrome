@@ -170,4 +170,4 @@ Concept: **a still pond seen from above**, drawn as a rounded square in `brand-i
 - The README footer and store listing include: *"Stillhunt is not affiliated with, endorsed by, or sponsored by LinkedIn Corporation. LinkedIn is a trademark of LinkedIn Corporation."*
 - Screenshots of LinkedIn in store assets and the README use a demo profile and blur other people's names and photos.
 - Code identifiers move from `ljf` to `sh`: CSS classes `sh-…`, storage keys `sh:…`, and the global namespace `Stillhunt`. This happens as part of M0 in the PRD.
-- Design values live in `src/ui/styles/tokens.css`; components use token roles only (enforced by `test/style-guard.test.ts`).
+- Design values live in `src/ui/styles/tokens.css`; components use token roles only (enforced by `test/guards/style-guard.test.ts`).
