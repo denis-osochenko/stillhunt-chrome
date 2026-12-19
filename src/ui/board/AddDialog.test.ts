@@ -31,7 +31,7 @@ function mountAdd(
   }),
   extra: Partial<TrackerSnapshot> = {},
 ) {
-  let current: TrackerSnapshot = { ...snap(rows), ...extra };
+  let current: TrackerSnapshot = { ...addSnap(rows), ...extra };
   const rpc = vi.fn(async (method: string) => {
     if (method === "tracker.insertRow") {
       const out = insert();
