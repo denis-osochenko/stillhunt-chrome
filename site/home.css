@@ -80,9 +80,9 @@
     0,
     0,
     0.72
-  ); /* style-ok: chip-fg in src/core/ui.css */
-  --demo-chip-line: #d6d3cc; /* style-ok: chip-line in src/core/ui.css */
-  --demo-fresh: #e3f6e8; /* style-ok: fresh ground in src/core/style.css */
+  ); /* style-ok: chip-fg in src/content/ui.css */
+  --demo-chip-line: #d6d3cc; /* style-ok: chip-line in src/content/ui.css */
+  --demo-fresh: #e3f6e8; /* style-ok: fresh ground in src/content/style.css */
   --demo-ip-bg: #e4f0e0; /* style-ok: toneFromColour("#D9EAD3") light */
   --demo-ip-ink: #3b612e; /* style-ok: toneFromColour("#D9EAD3") light */
   --demo-ip-dot: #599145; /* style-ok: toneFromColour("#D9EAD3") light */
@@ -109,9 +109,9 @@
       255,
       255,
       0.75
-    ); /* style-ok: chip-fg in src/core/ui.css */
-    --demo-chip-line: #3d444b; /* style-ok: chip-line in src/core/ui.css */
-    --demo-fresh: #1e3b29; /* style-ok: fresh ground in src/core/style.css */
+    ); /* style-ok: chip-fg in src/content/ui.css */
+    --demo-chip-line: #3d444b; /* style-ok: chip-line in src/content/ui.css */
+    --demo-fresh: #1e3b29; /* style-ok: fresh ground in src/content/style.css */
     --demo-ip-bg: #28411f; /* style-ok: toneFromColour("#D9EAD3") dark */
     --demo-ip-ink: #d5e8cf; /* style-ok: toneFromColour("#D9EAD3") dark */
     --demo-ip-dot: #8ec07c; /* style-ok: toneFromColour("#D9EAD3") dark */
@@ -188,7 +188,7 @@
 
 /* The chip never wraps: one line, the status stays whole, the details fade out when clipped. */
 .chip-row {
-  margin: 8px 0 2px; /* style-ok: as .sh-reason in src/core/style.css */
+  margin: 8px 0 2px; /* style-ok: as .sh-reason in src/content/style.css */
 }
 
 .chip {
@@ -197,8 +197,8 @@
   white-space: nowrap;
   border-radius: var(--sh-radius-pill);
   overflow: hidden;
-  font-size: 12px; /* style-ok: chip type size in src/core/ui.css */
-  line-height: 1.4; /* style-ok: chip leading in src/core/ui.css */
+  font-size: 12px; /* style-ok: chip type size in src/content/ui.css */
+  line-height: 1.4; /* style-ok: chip leading in src/content/ui.css */
   box-shadow: inset 0 0 0 1px var(--chip-bg);
   --chip-bg: var(--demo-ip-bg);
   --chip-ink: var(--demo-ip-ink);
@@ -219,15 +219,15 @@
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 6px; /* style-ok: chip dot gap in src/core/ui.css */
-  padding: 2px 10px 2px 8px; /* style-ok: chip padding in src/core/ui.css */
+  gap: 6px; /* style-ok: chip dot gap in src/content/ui.css */
+  padding: 2px 10px 2px 8px; /* style-ok: chip padding in src/content/ui.css */
   background: var(--chip-bg);
   color: var(--chip-ink);
   font-weight: var(--sh-weight-semibold);
 }
 
 .chip.quiet .chip-status {
-  padding-left: 10px; /* style-ok: chip padding in src/core/ui.css */
+  padding-left: 10px; /* style-ok: chip padding in src/content/ui.css */
   background: transparent;
   color: var(--demo-chip-fg);
   font-weight: var(--sh-weight-regular);
@@ -243,7 +243,7 @@
 .chip-details {
   min-width: 0;
   overflow: hidden;
-  padding: 2px 10px; /* style-ok: chip padding in src/core/ui.css */
+  padding: 2px 10px; /* style-ok: chip padding in src/content/ui.css */
   color: var(--demo-chip-fg);
   -webkit-mask-image: linear-gradient(
     to right,

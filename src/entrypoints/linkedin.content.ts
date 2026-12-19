@@ -1,6 +1,10 @@
-import "@/core/style.css";
+import "@/content/style.css";
 import { PRODUCT_NAME } from "@/config";
-import { isContextInvalidated, startPage, type PageHandle } from "@/core/page";
+import {
+  isContextInvalidated,
+  startPage,
+  type PageHandle,
+} from "@/content/page";
 import { callRpc } from "@/service/contract/tracker-rpc";
 import {
   onPageSnapshot,

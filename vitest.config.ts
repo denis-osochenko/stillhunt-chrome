@@ -17,7 +17,7 @@ export default defineConfig({
     environment: "node",
     setupFiles: ["./test/setup.ts"],
     // `?inline` CSS (the shadow-root stylesheet) must keep its text in tests.
-    css: { include: [/src\/core\/ui\.css/] },
+    css: { include: [/src\/content\/ui\.css/] },
     // Reuse workers across files instead of spawning one per file (CI: ~2.5x
     // faster). Files share module state: tests must not leak globals, timers
     // or module-level state.
