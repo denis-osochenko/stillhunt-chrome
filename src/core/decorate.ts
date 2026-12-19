@@ -42,7 +42,10 @@ interface Read {
   card: JobCard;
   border: Element;
   reasonAfter: Element;
+  /** Grows with time once the site stops showing it: drives freshness. */
   ageMinutes: number | null;
+  /** The age the site last showed, never grown: the sort key, so a click does not move a card. */
+  sortMinutes: number | null;
 }
 
 const memoryKey = (c: JobCard): string =>
@@ -129,11 +132,13 @@ export function decorate(
     if (!card || !mount) continue;
     const key = memoryKey(card);
     let ageMinutes = card.postedMinutesAgo;
-    if (!marks) ageMinutes = null;
+    let sortMinutes = ageMinutes;
+    if (!marks) ageMinutes = sortMinutes = null;
     else if (ageMinutes !== null) remember(memory, key, ageMinutes, now);
     else {
       const seen = memory.ages.get(key);
       ageMinutes = seen ? seen.minutes + (now - seen.seenAt) / 60000 : null;
+      sortMinutes = seen ? seen.minutes : null;
     }
     reads.push({
       el,
@@ -141,6 +146,7 @@ export function decorate(
       border: mount.border,
       reasonAfter: mount.reasonAfter,
       ageMinutes,
+      sortMinutes,
     });
   }
   stats.cards = reads.length;
@@ -185,7 +191,9 @@ export function decorate(
   else if (adapter.reorder)
     adapter.reorder(
       list,
-      sortCards(reads).flatMap((i) => reads[i]?.el ?? []),
+      sortCards(reads.map((r) => ({ ageMinutes: r.sortMinutes }))).flatMap(
+        (i) => reads[i]?.el ?? [],
+      ),
     );
   return stats;
 }
