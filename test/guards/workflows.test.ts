@@ -98,21 +98,31 @@ describe("ci workflow", () => {
     expect(on).toContain("workflow_dispatch:");
   });
 
-  it("checks lints every workflow with a pinned, checksum-verified actionlint, after the format check", () => {
+  it("checks lints workflows and scripts through one script, after the format check", () => {
     const checks = job(wf("ci.yml"), "checks");
     expect(checks).not.toContain("docker://");
-    expect(checks).toContain(
+    expect(checks).toContain("run: .github/scripts/lint-workflows.sh\n");
+    expect(checks).not.toMatch(/run: [|>]/);
+    expect(checks.indexOf("lint-workflows.sh")).toBeGreaterThan(
+      checks.indexOf("run: npm run format:check"),
+    );
+  });
+
+  it("lint-workflows.sh pins actionlint by checksum, then runs it and shellcheck", () => {
+    const sh = fs.readFileSync(
+      path.join(root, ".github", "scripts", "lint-workflows.sh"),
+      "utf8",
+    );
+    expect(sh).toContain(
       "releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz",
     );
-    expect(checks).toMatch(
-      /echo "[0-9a-f]{64} {2}actionlint\.tar\.gz" \| sha256sum -c/,
-    );
-    expect(checks).toContain("./actionlint -color");
-    expect(checks.indexOf("sha256sum -c")).toBeLessThan(
-      checks.indexOf("./actionlint -color"),
-    );
-    expect(checks.indexOf("./actionlint -color")).toBeGreaterThan(
-      checks.indexOf("run: npm run format:check"),
+    expect(sh).toMatch(/echo "[0-9a-f]{64} {2}\S*actionlint\.tar\.gz" \|/);
+    expect(sh).not.toContain("docker://");
+    const at = (s: string) => sh.indexOf(s);
+    expect(at("sha256sum -c")).toBeGreaterThan(0);
+    expect(at("sha256sum -c")).toBeLessThan(at('actionlint" -color'));
+    expect(at('actionlint" -color')).toBeLessThan(
+      at("shellcheck .github/scripts/*.sh"),
     );
   });
 

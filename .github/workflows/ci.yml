@@ -25,13 +25,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run format:check
-      # Pinned release, checksum-verified: the Actions policy allows GitHub-owned actions only.
-      - name: Lint workflows
-        run: |
-          curl -sSfLo actionlint.tar.gz https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
-          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz" | sha256sum -c
-          tar xzf actionlint.tar.gz actionlint
-          ./actionlint -color
+      - name: Lint workflows and scripts
+        run: .github/scripts/lint-workflows.sh
   unit:
     runs-on: ubuntu-latest
     steps:

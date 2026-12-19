@@ -1,68 +1,20 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import {
+  GIT_ENV,
+  REPO_ROOT,
+  cleanupTemp,
+  repo,
+  type Commit,
+} from "./helpers/git-repo";
 
 // Release version and notes: release HLD §3, §4. The tests build throwaway
 // repos and run the real git-cliff binary against the repo's cliff.toml.
 
-// The developer's global git config signs commits; the tests must not inherit
-// it (and must not write to the developer's config either).
-const GIT_ENV: NodeJS.ProcessEnv = {
-  ...process.env,
-  GIT_CONFIG_GLOBAL: "/dev/null",
-  GIT_CONFIG_NOSYSTEM: "1",
-};
-
-const REPO_ROOT = path.resolve(__dirname, "..");
 const GIT_CLIFF = path.join(REPO_ROOT, "node_modules", ".bin", "git-cliff");
 
-const tempDirs: string[] = [];
-
-afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-const git = (cwd: string, args: string[]): void => {
-  execFileSync("git", args, { cwd, env: GIT_ENV, stdio: "pipe" });
-};
-
-type Commit = string | [subject: string, body: string];
-
-// A throwaway repo: `feat: init` tagged `opts.tag`, then `commits` on top.
-// With `tagAfter`, the tag lands after that many of the given commits.
-const repo = (
-  commits: Commit[],
-  opts: { tag: string; tagAfter?: number },
-): string => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stillhunt-cliff-"));
-  tempDirs.push(dir);
-  git(dir, ["init", "--quiet"]);
-  git(dir, ["config", "user.name", "Stillhunt Tests"]);
-  git(dir, ["config", "user.email", "tests@stillhunt.example"]);
-  git(dir, ["config", "commit.gpgsign", "false"]);
-  git(dir, ["config", "tag.gpgsign", "false"]);
-  git(dir, ["commit", "--allow-empty", "-m", "feat: init"]);
-  if (opts.tagAfter === undefined) {
-    git(dir, ["tag", opts.tag]);
-  }
-  commits.forEach((commit, i) => {
-    if (opts.tagAfter !== undefined && i === opts.tagAfter) {
-      git(dir, ["tag", opts.tag]);
-    }
-    const [subject, body] =
-      typeof commit === "string" ? [commit, undefined] : commit;
-    const args = ["commit", "--allow-empty", "-m", subject];
-    if (body !== undefined) {
-      args.push("-m", body);
-    }
-    git(dir, args);
-  });
-  return dir;
-};
+afterEach(cleanupTemp);
 
 const cliff = (args: string[], cwd: string): string =>
   execFileSync(

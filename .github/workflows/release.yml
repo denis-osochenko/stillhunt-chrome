@@ -30,11 +30,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - name: Refuse refs other than main
-        run: |
-          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
-            echo "::error::Release runs only from main, not $GITHUB_REF"
-            exit 1
-          fi
+        run: test "$GITHUB_REF" = refs/heads/main || { echo "::error::Release runs only from main, not $GITHUB_REF"; exit 1; }
       - uses: actions/checkout@v7
         with:
           # Full history and tags for git-cliff and the last-tag lookup.
@@ -47,34 +43,13 @@ jobs:
       # release HLD §3: explicit or computed version, stamped in the runner only.
       - name: Version
         id: version
-        run: |
-          LAST="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' || true)"
-          if [ -n "$INPUT_VERSION" ]; then
-            VERSION="$INPUT_VERSION"
-          else
-            VERSION="$(npx git-cliff --bumped-version)"
-            VERSION="${VERSION#v}"
-            if [ "$VERSION" = "${LAST#v}" ]; then
-              echo "::error::Nothing to release since $LAST"
-              exit 1
-            fi
-          fi
-          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::Version '$VERSION' is not X.Y.Z"
-            exit 1
-          fi
-          if [ -n "$LAST" ] && [ -z "$(npx semver -r ">${LAST#v}" "$VERSION")" ]; then
-            echo "::error::Version $VERSION is not greater than $LAST"
-            exit 1
-          fi
-          if git rev-parse -q --verify "refs/tags/v$VERSION" > /dev/null; then
-            echo "::error::Tag v$VERSION already exists"
-            exit 1
-          fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          npm version "$VERSION" --no-git-tag-version --allow-same-version
+        run: .github/scripts/release-version.sh
         env:
           INPUT_VERSION: ${{ inputs.version }}
+      - name: Stamp the version
+        run: npm version "$VERSION" --no-git-tag-version --allow-same-version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm run lint
@@ -93,14 +68,7 @@ jobs:
       # release HLD §4: notes from commit subjects, written after the build
       # because the build rewrites .output/.
       - name: Release notes
-        run: |
-          mkdir -p .output
-          npx git-cliff --unreleased --tag "v$VERSION" --strip all > .output/notes.md
-          {
-            echo "## v$VERSION"
-            echo
-            cat .output/notes.md
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: mkdir -p .output && .github/scripts/release-notes.sh "$VERSION" .output/notes.md
         env:
           VERSION: ${{ steps.version.outputs.version }}
       - uses: actions/upload-artifact@v7
@@ -181,11 +149,7 @@ jobs:
           ref: main
           persist-credentials: false
       - name: Set version fields
-        run: |
-          jq --arg v "$VERSION" '.version = $v' package.json > package.json.tmp
-          mv package.json.tmp package.json
-          jq --arg v "$VERSION" '.version = $v | .packages[""].version = $v' package-lock.json > package-lock.json.tmp
-          mv package-lock.json.tmp package-lock.json
+        run: .github/scripts/bump-version.sh "$VERSION"
         env:
           VERSION: ${{ needs.build.outputs.version }}
       - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4

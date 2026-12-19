@@ -89,7 +89,7 @@ describe("release workflow: build", () => {
 
   it("refuses refs other than main, first", () => {
     const first = build.match(
-      /steps:\n {6}- (?:name:.*\n {8})?run: [|>]?\n?([\s\S]*?)\n {6}- /,
+      /steps:\n {6}- (?:name:.*\n {8})?run: (.*)\n {6}- /,
     );
     expect(first?.[1]).toContain("GITHUB_REF");
     expect(first?.[1]).toContain("refs/heads/main");
@@ -105,24 +105,29 @@ describe("release workflow: build", () => {
     expect(text).not.toMatch(/cache:/);
   });
 
-  it("computes, validates and stamps the version", () => {
+  it("computes the version and notes through scripts, then stamps in the runner", () => {
     for (const s of [
-      "git-cliff --bumped-version",
-      "git-cliff --unreleased --tag",
-      "^[0-9]+\\.[0-9]+\\.[0-9]+$",
-      "semver -r",
-      "Nothing to release",
-      "refs/tags/v$VERSION",
-      'npm version "$VERSION" --no-git-tag-version --allow-same-version',
-      "GITHUB_STEP_SUMMARY",
+      "run: .github/scripts/release-version.sh\n",
+      "INPUT_VERSION: ${{ inputs.version }}",
+      'run: npm version "$VERSION" --no-git-tag-version --allow-same-version\n',
+      "VERSION: ${{ steps.version.outputs.version }}",
+      'run: mkdir -p .output && .github/scripts/release-notes.sh "$VERSION" .output/notes.md\n',
     ]) {
       expect(build).toContain(s);
     }
+    expect(at(build, "release-version.sh")).toBeLessThan(
+      at(build, "npm version"),
+    );
+  });
+
+  it("keeps no multi-line script in the workflow", () => {
+    expect(text).not.toMatch(/run: [|>]/);
+    for (const body of runBodies(text)) expect(body).not.toContain("\n");
   });
 
   it("runs version < gate < zip < upload in order", () => {
     const order = [
-      "git-cliff --bumped-version",
+      "release-version.sh",
       "npm audit --omit=dev --audit-level=high",
       "npm run typecheck",
       "npm run lint",
@@ -131,12 +136,11 @@ describe("release workflow: build", () => {
       "npm run coverage",
       "npm run check:bundle",
       "npm run zip",
+      "release-notes.sh",
       "actions/upload-artifact@",
     ].map((s) => at(build, s));
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(at(build, "npm ci")).toBeLessThan(
-      at(build, "git-cliff --bumped-version"),
-    );
+    expect(at(build, "npm ci")).toBeLessThan(at(build, "release-version.sh"));
     expect(at(build, "npm version")).toBeLessThan(at(build, "npm run build"));
   });
 
@@ -246,10 +250,9 @@ describe("release workflow: bump-pr", () => {
       /actions\/checkout@v\d+\n\s+with:\n(?:\s+(?:ref: main|persist-credentials: false)\n){2}/,
     );
     for (const s of [
-      ".version",
+      'run: .github/scripts/bump-version.sh "$VERSION"\n',
       "package.json",
       "package-lock.json",
-      '.packages[""].version',
       "peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4",
       "sign-commits: true",
       "branch: release/v",
@@ -261,7 +264,7 @@ describe("release workflow: bump-pr", () => {
     ]) {
       expect(bump).toContain(s);
     }
-    expect(bump).toContain("jq");
+    expect(bump).not.toMatch(/\bjq\b/);
   });
 });
 
