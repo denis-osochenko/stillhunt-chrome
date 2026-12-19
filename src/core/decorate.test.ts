@@ -103,6 +103,27 @@ it("a card that turns Viewed keeps its remembered time position", () => {
   expect(alten.classList.contains("sh-dim-strong")).toBe(true);
 });
 
+it("clicking a card later does not move it past cards of the same shown age", () => {
+  const c = list();
+  const memory = createMemory();
+  decorate(adapter, c, buildIndex([]), memory, 0);
+  const twoHours = adapter
+    .findCards(c.ownerDocument)
+    .filter((x) => x.textContent?.includes("Posted 2 hours ago"));
+  expect(twoHours).toHaveLength(2);
+  const [first, second] = [must(twoHours[0]), must(twoHours[1])];
+  const before: [number, number] = [orderOf(first), orderOf(second)];
+  expect(before[0]).toBeLessThan(before[1]);
+  const timeP = must(
+    [...first.querySelectorAll("p")].find((p) =>
+      must(p.textContent).includes("Posted"),
+    ),
+  );
+  timeP.textContent = "Viewed";
+  decorate(adapter, c, buildIndex([]), memory, 5 * 60000); // clicked 5 minutes later
+  expect([orderOf(first), orderOf(second)]).toEqual(before);
+});
+
 it("reports unrecognized when the list has children but no card is read", () => {
   const doc = parseHTML('<div id="l"><div>a</div></div>');
   const el = must(doc.getElementById("l"));
