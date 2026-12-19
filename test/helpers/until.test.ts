@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { until } from "./until";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("until", () => {
   it("resolves with the callback's value once it stops throwing", async () => {
@@ -15,29 +19,17 @@ describe("until", () => {
   });
 
   it("polls every millisecond, not every 50 ms", async () => {
-    let calls = 0;
-    const cb = () => {
-      calls += 1;
-      if (calls < 3) throw new Error("not yet");
-      return "ok";
-    };
-    const start = performance.now();
+    const waitFor = vi.spyOn(vi, "waitFor");
+    const cb = () => "ok";
     await until(cb);
-    const elapsed = performance.now() - start;
-    expect(elapsed).toBeLessThan(40);
+    expect(waitFor).toHaveBeenCalledWith(cb, { interval: 1 });
   });
 
-  it("takes the caller's interval", async () => {
-    let calls = 0;
-    const cb = () => {
-      calls += 1;
-      if (calls < 2) throw new Error("not yet");
-      return "ok";
-    };
-    const start = performance.now();
-    await until(cb, { interval: 30 });
-    const elapsed = performance.now() - start;
-    expect(elapsed).toBeGreaterThanOrEqual(25);
+  it("takes the caller's interval and timeout", async () => {
+    const waitFor = vi.spyOn(vi, "waitFor");
+    const cb = () => "ok";
+    await until(cb, { interval: 30, timeout: 200 });
+    expect(waitFor).toHaveBeenCalledWith(cb, { interval: 30, timeout: 200 });
   });
 
   it("rejects with the last error after the timeout", async () => {

@@ -1,6 +1,13 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import type { TransitionConfig } from "svelte/transition";
-import { motionMs, growX, slideInX, panelMotion } from "./motion";
+import {
+  motionMs,
+  growX,
+  slideInX,
+  panelMotion,
+  MOTION_MS,
+  DRAG_MOTION_MS,
+} from "./motion";
 
 function cssOf(t: TransitionConfig, progress: number): string {
   if (!t.css) throw new Error("expected css transition");
@@ -25,6 +32,13 @@ describe("motionMs", () => {
       matches: q.includes("reduce"),
     }));
     expect(motionMs(180)).toBe(0);
+  });
+});
+
+describe("durations (board HLD: 180 ms ease-out, 120 ms when a drag swaps the strip)", () => {
+  it("are 180 ms and 120 ms", () => {
+    expect(MOTION_MS).toBe(180);
+    expect(DRAG_MOTION_MS).toBe(120);
   });
 });
 
