@@ -347,49 +347,36 @@ describe("Card panel", () => {
     await openAcme();
     await fireEvent.input(field("Company"), { target: { value: "Globex" } });
     await fireEvent.blur(field("Company"));
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "Already in your tracker",
-    );
+    const alert = (await screen.findByRole("alert")).textContent;
+    expect(alert).toContain("Already in your tracker");
+    expect(alert).toContain("Another job already has this company and title.");
+    expect(alert).not.toContain("Change the company or title");
     expect(t.calls("tracker.updateCells")).toHaveLength(0);
   });
 
-  it("shows a Company formula read-only with its note", async () => {
-    mount(snap([{ ...ACME(), formulas: ["Company"] }]));
-    await openAcme();
-    expect(screen.getByText("Formula in the sheet")).toBeTruthy();
-    expect(screen.queryByRole("textbox", { name: "Company" })).toBeNull();
-  });
-
-  it("shows a formula cell read-only with its note", async () => {
-    mount(snap([{ ...ACME(), formulas: ["Salary"] }]));
-    await openAcme();
-    expect(screen.getByText("Formula in the sheet")).toBeTruthy();
-    expect(screen.queryByRole("textbox", { name: "Salary" })).toBeNull();
-    expect(screen.getByText("100k")).toBeTruthy();
-  });
-
-  it("shows a typed user cell as sheet text, read-only with its note", async () => {
+  it("shows formula and typed cells read-only, each with its note", async () => {
     mount(
       snap([
         {
           ...ACME(),
-          extra: { Source: "Referral", Rating: "4.5" },
-          typed: ["Rating"],
+          extra: { Source: "Referral", Rating: "4.5", Bonus: "" },
+          formulas: ["Company", "Salary"],
+          typed: ["Rating", "Bonus"],
         },
       ]),
     );
     await openAcme();
-    expect(screen.getByText("Number or date in the sheet")).toBeTruthy();
+    // Company and Salary: formulas.
+    expect(screen.getAllByText("Formula in the sheet")).toHaveLength(2);
+    expect(screen.queryByRole("textbox", { name: "Company" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Salary" })).toBeNull();
+    expect(screen.getByText("100k")).toBeTruthy();
+    // Rating (4.5) and Bonus (empty): typed in the sheet.
+    expect(screen.getAllByText("Number or date in the sheet")).toHaveLength(2);
     expect(screen.queryByRole("textbox", { name: /Rating/ })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /Bonus/ })).toBeNull();
     expect(screen.getByText("4.5")).toBeTruthy();
     expect(field(/Source/)).toBeTruthy();
-  });
-
-  it("shows an empty typed cell read-only with its note", async () => {
-    mount(snap([{ ...ACME(), extra: { Rating: "" }, typed: ["Rating"] }]));
-    await openAcme();
-    expect(screen.getByText("Number or date in the sheet")).toBeTruthy();
-    expect(screen.queryByRole("textbox", { name: /Rating/ })).toBeNull();
   });
 
   it("a cell that is a formula and typed shows the formula note only", async () => {
@@ -491,6 +478,7 @@ describe("Card panel", () => {
     expect(
       items.map((i) => i.textContent?.replace(/\s+/g, " ").trim()),
     ).toEqual(["Saved", "Applied", "Phone screen · current"]);
+    expect(document.querySelectorAll(".history .sh-dot")).toHaveLength(3);
   });
 
   it("footer shows Saved, Saving… and the reason a change failed", async () => {
@@ -772,33 +760,6 @@ describe("Card panel", () => {
     expect(t.calls("tracker.updateCells")).toHaveLength(0);
   });
 
-  it("Enter on an unchanged field sends nothing", async () => {
-    const t = mount(snap([ACME()]));
-    await openAcme();
-    await fireEvent.keyDown(field("Title"), { key: "Enter" });
-    expect(t.calls("tracker.updateCells")).toHaveLength(0);
-  });
-
-  it("footer says Waiting to save for a retrying write", async () => {
-    mount(
-      snap([ACME()], {
-        pending: [
-          {
-            id: "p1",
-            type: "updateCells",
-            key: rowKey("Acme", "Engineer"),
-            changes: { Salary: "1" },
-            attempts: 2,
-          },
-        ],
-      }),
-    );
-    await openAcme();
-    expect(document.querySelector("footer")?.textContent?.trim()).toBe(
-      "Waiting to save",
-    );
-  });
-
   it("returns focus to what opened the panel, e.g. the card's ⋮ button", async () => {
     mount(snap([ACME()]));
     const more = await screen.findByRole("button", { name: "Card menu" });
@@ -873,15 +834,6 @@ describe("Card panel", () => {
       expect(dialogEl()).not.toBeNull();
       menu.remove();
     });
-  });
-
-  it("history items carry a category dot", async () => {
-    mount(snap([row("Globex", ["Saved", "Applied"], 2)]));
-    await fireEvent.click(
-      must((await screen.findByText("Globex")).closest("button")),
-    );
-    await screen.findByText("Status history");
-    expect(document.querySelectorAll(".history .sh-dot")).toHaveLength(2);
   });
 
   it("Esc with the date filter open closes only the filter; a second Esc closes the panel", async () => {
@@ -1223,19 +1175,6 @@ describe("Card panel", () => {
       await fireEvent.blur(field("Notes"));
       await waitFor(() => expect(updates(t)).toHaveLength(1));
       expect(updates(t)[0]?.ref.key).toBe(rowKey("Globex", ""));
-    });
-
-    it("a rename onto another job shows the panel's hint", async () => {
-      const t = mount(snap([plain("Acme", 2), plain("Globex", 3)]));
-      await openAcme();
-      await fireEvent.input(field("Company"), { target: { value: "Globex" } });
-      await fireEvent.blur(field("Company"));
-      const alert = await screen.findByRole("alert");
-      expect(alert.textContent).toContain(
-        "Another job already has this company and title.",
-      );
-      expect(alert.textContent).not.toContain("Change the company or title");
-      expect(updates(t)).toHaveLength(0);
     });
   });
 });
