@@ -67,6 +67,7 @@ describe("board view state (board HLD §9.3)", () => {
     const got = await readViewState();
     expect(got.date).toEqual({ kind: "any" });
     expect(got.lastExpanded).toBe(false);
+    expect(got.statuses).toEqual([]);
   });
 
   it("keeps a valid part when the other is malformed", async () => {

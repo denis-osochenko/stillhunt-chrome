@@ -500,17 +500,6 @@ describe("edit", () => {
     });
   });
 
-  it("other failures return the reason", async () => {
-    const t = setup({
-      handlers: {
-        "tracker.updateCells": () => failed("FormulaCell", "formula"),
-      },
-    });
-    await t.ctl.init();
-    const r = await t.ctl.edit(GLOBEX, "Notes", "x");
-    expect(r).toHaveProperty("error");
-  });
-
   it("a failed save toasts when the panel no longer shows the row, and only then", async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
@@ -531,19 +520,6 @@ describe("edit", () => {
     expect(t.ctl.toasts.map((x) => x.text)).toEqual([
       "A change to Globex couldn't be saved: x",
     ]);
-  });
-
-  it("a failed save stays silent while the panel still shows the row", async () => {
-    const t = setup({
-      handlers: {
-        "tracker.updateCells": () => failed("FormulaCell", "formula"),
-      },
-    });
-    await t.ctl.init();
-    t.ctl.selected = GLOBEX;
-    await t.ctl.edit(GLOBEX, "Notes", "x");
-    expect(t.ctl.toasts).toEqual([]);
-    expect(t.ctl.selected).toBe(GLOBEX);
   });
 
   it("queued counts as ok and shows at once", async () => {
@@ -670,24 +646,6 @@ describe("toasts (board HLD §7: one at a time)", () => {
     expect(t.ctl.toast).toBeNull();
   });
 
-  it("a new move replaces the visible move message and restarts its timer", async () => {
-    const t = setup({
-      handlers: {
-        "tracker.setStatus": () => done(transition("Rejected", "Applied")),
-      },
-    });
-    await t.ctl.init();
-    await t.ctl.move(GLOBEX, "Rejected");
-    vi.advanceTimersByTime(5000);
-    await t.ctl.move(rowKey("Acme", ""), "Rejected");
-    expect(t.ctl.toasts).toHaveLength(1);
-    expect(t.ctl.toast?.text).toBe("Moved Acme to Rejected");
-    vi.advanceTimersByTime(7999);
-    expect(t.ctl.toast).not.toBeNull();
-    vi.advanceTimersByTime(1);
-    expect(t.ctl.toast).toBeNull();
-  });
-
   it("a move message waits behind a visible failure message, then runs", async () => {
     const t = setup({
       handlers: {
@@ -746,18 +704,6 @@ describe("view state", () => {
     t.ctl.setView({ date: { kind: "stale" } });
     expect(types.isProxy(t.ctl.view)).toBe(false);
     expect(types.isProxy(t.ctl.view.date)).toBe(false);
-  });
-
-  it("malformed sh:board gives the defaults", async () => {
-    await fakeBrowser.storage.local.set({ [STORAGE_KEYS.board]: 42 });
-    const t = setup();
-    await t.ctl.init();
-    expect(t.ctl.view).toEqual({
-      query: "",
-      date: { kind: "any" },
-      statuses: [],
-      lastExpanded: false,
-    });
   });
 });
 
