@@ -9,7 +9,7 @@ import {
 } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "@/config";
-import type { TrackerSnapshot } from "@/service/snapshot";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { fakeServices } from "@@/test/helpers/services";
 import { settingsSnap } from "@@/test/helpers/settings";
 import App from "./App.svelte";

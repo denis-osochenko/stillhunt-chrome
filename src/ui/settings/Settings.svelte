@@ -1,7 +1,7 @@
 <!-- The Settings view body (board HLD §5.1); the page shell in src/ui/app/App.svelte owns loading and routing. -->
 <script lang="ts">
   import { PRODUCT_NAME } from "@/config";
-  import type { TrackerSnapshot } from "@/service/snapshot";
+  import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import AppHeader from "@/ui/app/AppHeader.svelte";
   import Notice from "@/ui/kit/Notice.svelte";
   import { getServices } from "@/ui/shared/services";

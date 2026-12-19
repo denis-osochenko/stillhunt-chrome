@@ -2,7 +2,7 @@ import { fakeBrowser } from "wxt/testing/fake-browser";
 import { MemoryBackend } from "@/backends/memory";
 import type { TrackerBackend } from "@/backends/types";
 import { TrackerService } from "@/service/tracker-service";
-import type { TrackerSnapshot } from "@/service/snapshot";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { fixedFactory } from "./fixed-factory";
 
 export function deferred() {

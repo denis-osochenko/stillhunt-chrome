@@ -1,7 +1,7 @@
 /** board HLD §8.3: panel edits through `tracker.updateCells`, with conflicts kept for "use mine". */
 import type { TrackerErrorInfo } from "@/errors";
-import type { WriteOutcome } from "@/service/outcomes";
-import type { PendingWrite } from "@/service/snapshot";
+import type { WriteOutcome } from "@/service/contract/outcomes";
+import type { PendingWrite } from "@/service/contract/snapshot";
 import { fold, rowKey } from "@/tracker/keys";
 import type { TrackerRow } from "@/tracker/types";
 import { describeError } from "@/ui/shared/error-text";

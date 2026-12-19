@@ -1,7 +1,7 @@
 /** board HLD §7, §8.1–8.2, §8.4: the board's state, its writes and its freshness. The components only render it. */
 import type { TrackerErrorInfo } from "@/errors";
-import type { WriteOutcome } from "@/service/outcomes";
-import type { TrackerSnapshot } from "@/service/snapshot";
+import type { WriteOutcome } from "@/service/contract/outcomes";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { todayLocal } from "@/tracker/dates";
 import { currentLabel, formatChain, splitStatus } from "@/tracker/status";
 import type {

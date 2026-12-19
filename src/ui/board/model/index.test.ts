@@ -7,7 +7,10 @@ import {
   type MockedFunction,
 } from "vitest";
 import type { TrackerErrorInfo } from "@/errors";
-import type { PendingWrite, TrackerSnapshot } from "@/service/snapshot";
+import type {
+  PendingWrite,
+  TrackerSnapshot,
+} from "@/service/contract/snapshot";
 import { SEED_CATEGORIES } from "@/tracker/categories";
 import { rowKey } from "@/tracker/keys";
 import { SEED_LABELS } from "@/tracker/labels";

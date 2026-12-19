@@ -1,6 +1,6 @@
 import { STORAGE_KEYS, writeKey } from "@/platform/storage";
-import { toPageSnapshot } from "./page-snapshot";
-import { RPC_CALLERS, registerRpc } from "./rpc";
+import { toPageSnapshot } from "./contract/page-snapshot";
+import { RPC_CALLERS, registerRpc } from "./contract/tracker-rpc";
 import { VALIDATORS } from "./validate";
 import type { TrackerService } from "./tracker-service";
 

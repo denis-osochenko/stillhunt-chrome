@@ -2,9 +2,9 @@
 import { getContext, setContext } from "svelte";
 import type { getToken } from "@/platform/auth";
 import type { pickFolder, pickSpreadsheet } from "@/platform/picker-client";
-import type { callRpc } from "@/service/rpc";
-import type { SiteHealth } from "@/service/site-health";
-import type { TrackerSnapshot } from "@/service/snapshot";
+import type { callRpc } from "@/service/contract/tracker-rpc";
+import type { SiteHealth } from "@/service/contract/site-health";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
 
 export interface Services {
   rpc: typeof callRpc;

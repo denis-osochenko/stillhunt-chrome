@@ -7,7 +7,6 @@ import {
   writeKey,
 } from "@/platform/storage";
 import { toPageSnapshot } from "./page-snapshot";
-import type { BackendHandle } from "./types";
 import type { NewRow } from "@/tracker/rows";
 import type { LocalDate, TrackerRow, TrackerSchema } from "@/tracker/types";
 
@@ -138,35 +137,6 @@ export function emptySnapshot(
     readOnly: false,
     loadedAt: null,
     stale: false,
-    error,
-    ...counts,
-  };
-}
-
-/** A failed load: keeps the last good copy, but only if it is of the same tracker. */
-export function staleSnapshot(
-  handle: BackendHandle,
-  prev: TrackerSnapshot | null,
-  readOnly: boolean,
-  error: TrackerErrorInfo,
-  counts: Counts,
-): TrackerSnapshot {
-  const keep =
-    prev !== null &&
-    prev.backend === handle.kind &&
-    prev.source?.id === handle.source?.id;
-  return {
-    backend: handle.kind,
-    source: keep ? prev.source : handle.source,
-    schema: keep ? prev.schema : null,
-    ...(keep && prev.mainTabId !== undefined
-      ? { mainTabId: prev.mainTabId }
-      : {}),
-    rows: keep ? prev.rows : [],
-    unknownLabels: keep ? prev.unknownLabels : [],
-    readOnly,
-    loadedAt: keep ? prev.loadedAt : null,
-    stale: true,
     error,
     ...counts,
   };

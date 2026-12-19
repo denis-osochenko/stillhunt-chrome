@@ -461,7 +461,7 @@ describe("import zones", () => {
   });
 
   it("the content script cannot import the full snapshot or the queue", async () => {
-    for (const mod of ["snapshot", "queue"])
+    for (const mod of ["contract/snapshot", "queue"])
       expect(
         await zoneErrors(
           "src/entrypoints/linkedin.content.ts",
@@ -471,13 +471,13 @@ describe("import zones", () => {
     expect(
       await zoneErrors(
         "src/entrypoints/linkedin.content.ts",
-        "import '../service/page-snapshot';",
+        "import '../service/contract/page-snapshot';",
       ),
     ).toBe(0);
     expect(
       await zoneErrors(
         "src/entrypoints/options/main.ts",
-        "import '../../service/snapshot';",
+        "import '../../service/contract/snapshot';",
       ),
     ).toBe(0);
   });
@@ -546,7 +546,7 @@ describe("the board model takes only types from the service", () => {
     expect(
       await serviceImportErrors(
         "src/ui/board/model/x.ts",
-        'import type { TrackerSnapshot } from "../../../service/snapshot";\nexport type Snap = TrackerSnapshot;\n',
+        'import type { TrackerSnapshot } from "../../../service/contract/snapshot";\nexport type Snap = TrackerSnapshot;\n',
       ),
     ).toBe(0);
   });
@@ -575,7 +575,7 @@ describe("the @/ and @@/ aliases", () => {
     expect(
       await serviceImportErrors(
         "src/ui/board/model/a.ts",
-        "import { readSnapshot } from '@/service/snapshot';",
+        "import { readSnapshot } from '@/service/contract/snapshot';",
       ),
     ).toBe(1);
   });

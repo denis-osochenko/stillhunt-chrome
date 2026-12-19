@@ -8,7 +8,7 @@ import {
   within,
 } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { TrackerSnapshot } from "@/service/snapshot";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { PRODUCT_NAME } from "@/config";
 import { must } from "@@/test/helpers/must";
 import { toneFromColour } from "@/tracker/tone";

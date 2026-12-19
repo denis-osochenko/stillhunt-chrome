@@ -4,7 +4,7 @@ import {
   readKey,
   restrictStorage,
 } from "@/platform/storage";
-import { readSnapshot, writePageSnapshot } from "./snapshot";
+import { readSnapshot, writePageSnapshot } from "./contract/snapshot";
 
 /**
  * Returns the worker's storage setup: lock down storage, migrate, rebuild a

@@ -1,5 +1,5 @@
 import { fireEvent, screen } from "@testing-library/svelte";
-import type { TrackerSnapshot } from "@/service/snapshot";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { SEED_CATEGORIES } from "@/tracker/categories";
 import { SEED_LABELS } from "@/tracker/labels";
 

@@ -1,4 +1,4 @@
-import type { TrackerSnapshot } from "@/service/snapshot";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
 
 /**
  * add-page HLD §4.3: the one test the popup and the settings sections use to

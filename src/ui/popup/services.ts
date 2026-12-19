@@ -1,7 +1,7 @@
 /** add-page HLD §5: the side-effecting dependencies of the toolbar popup. */
-import type { Draft } from "@/service/drafts";
-import type { callRpc } from "@/service/rpc";
-import type { TrackerSnapshot } from "@/service/snapshot";
+import type { Draft } from "@/service/contract/drafts";
+import type { callRpc } from "@/service/contract/tracker-rpc";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
 
 export interface PopupServices {
   rpc: typeof callRpc;

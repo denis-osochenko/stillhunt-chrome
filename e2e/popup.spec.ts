@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures";
 import { E2E_SHEET_ID, E2E_SHEET_NAME } from "./pages/extension-worker";
-import type { TrackerSnapshot } from "../src/service/snapshot";
+import type { TrackerSnapshot } from "../src/service/contract/snapshot";
 
 /** A configured tracker with one row, for the seeded-popup tests. */
 const SEED: TrackerSnapshot = {

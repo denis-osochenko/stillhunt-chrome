@@ -13,9 +13,9 @@ import {
   NOT_CONFIGURED,
   SWITCHED,
   type WriteOutcome,
-} from "./outcomes";
+} from "./contract/outcomes";
 import type { QueueEntry, WriteQueue } from "./queue";
-import type { TrackerSnapshot } from "./snapshot";
+import type { TrackerSnapshot } from "./contract/snapshot";
 import type { BackendHandle, TrackerServiceDeps } from "./types";
 
 /** What `runDrain` needs from the service. */

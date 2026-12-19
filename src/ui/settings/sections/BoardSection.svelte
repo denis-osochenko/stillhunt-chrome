@@ -1,7 +1,7 @@
 <script lang="ts">
   // board HLD §9.2: the column order list and the stale threshold; both are
   // written to the sheet's Settings tab with the whole value at once.
-  import type { TrackerSnapshot } from "@/service/snapshot";
+  import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import { fold } from "@/tracker/keys";
   import {
     formatList,

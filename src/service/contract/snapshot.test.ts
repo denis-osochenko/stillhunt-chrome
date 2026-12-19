@@ -3,7 +3,6 @@ import { fakeBrowser } from "wxt/testing/fake-browser";
 import {
   onSnapshot,
   readSnapshot,
-  staleSnapshot,
   writeSnapshot,
   type TrackerSnapshot,
 } from "./snapshot";
@@ -53,26 +52,5 @@ describe("snapshot store", () => {
     expect(await readSnapshot()).toBeNull();
     await fakeBrowser.storage.local.set({ "sh:snapshot": "text" });
     expect(await readSnapshot()).toBeNull();
-  });
-});
-
-describe("staleSnapshot", () => {
-  const handle = (id: string) =>
-    ({ kind: "memory", source: { name: "Mem", id } }) as never;
-  const err = { code: "Offline", message: "x" } as never;
-  const counts = { pendingWrites: 0, droppedWrites: 0 };
-
-  it("keeps the row link of a copy of the same tracker", () => {
-    const prev = { ...snap(5), mainTabId: 7 };
-    const out = staleSnapshot(handle("m"), prev, false, err, counts);
-    expect(out.mainTabId).toBe(7);
-    expect(out.loadedAt).toBe(5);
-  });
-
-  it("drops it for another tracker", () => {
-    const prev = { ...snap(5), mainTabId: 7 };
-    const out = staleSnapshot(handle("other"), prev, false, err, counts);
-    expect(out.mainTabId).toBeUndefined();
-    expect("mainTabId" in out).toBe(false);
   });
 });
