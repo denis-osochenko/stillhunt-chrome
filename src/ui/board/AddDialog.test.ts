@@ -8,50 +8,22 @@ import {
 } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
+import { row, snap } from "@@/test/helpers/board";
 import { renderSection } from "@@/test/helpers/services";
 import { until } from "@@/test/helpers/until";
 import { STORAGE_KEYS } from "@/platform/storage";
 import type { TrackerSnapshot } from "@/service/snapshot";
-import { SEED_CATEGORIES } from "@/tracker/categories";
 import { rowKey } from "@/tracker/keys";
-import { SEED_LABELS } from "@/tracker/labels";
-import { SEED_SETTINGS } from "@/tracker/settings";
 import type { TrackerRow } from "@/tracker/types";
 import Board from "./Board.svelte";
 
-const row = (company: string, n: number): TrackerRow => ({
-  ref: { key: rowKey(company, ""), rowNumber: n },
-  company,
-  title: "",
-  status: ["Applied"],
-  updatedOn: "2026-12-17",
-  extra: {},
-});
+const addRow = (company: string, n: number) => row(company, ["Applied"], n);
 
-function snap(rows: TrackerRow[]): TrackerSnapshot {
-  return {
-    backend: "google-sheets",
-    source: { name: "My jobs", id: "s1" },
-    schema: {
-      columns: {},
-      extraHeaders: [],
-      statusMode: "single",
-      labels: [...SEED_LABELS],
-      categories: [...SEED_CATEGORIES],
-      settings: { ...SEED_SETTINGS },
-    },
-    rows,
-    unknownLabels: [],
-    readOnly: false,
-    loadedAt: Date.now(),
-    stale: false,
-    pendingWrites: 0,
-  };
-}
+const addSnap = (rows: TrackerRow[]) => snap(rows, { loadedAt: Date.now() });
 
 type Out = { status: string; [k: string]: unknown };
 
-function mount(
+function mountAdd(
   rows: TrackerRow[],
   insert: () => Out = () => ({
     status: "done",
@@ -64,7 +36,7 @@ function mount(
     if (method === "tracker.insertRow") {
       const out = insert();
       if (out.status === "done")
-        current = snap([...current.rows, row("Newco", 9)]);
+        current = addSnap([...current.rows, addRow("Newco", 9)]);
       else if (out.status === "queued")
         current = {
           ...current,
@@ -123,7 +95,7 @@ afterEach(() => {
 
 describe("AddDialog", () => {
   it("opens modal with Link empty and Status at the default status", async () => {
-    mount([row("Acme", 2)]);
+    mountAdd([addRow("Acme", 2)]);
     const { dialog } = await openDialog();
     expect(dialog.hasAttribute("open")).toBe(true);
     const link = await within(dialog).findByLabelText("Link");
@@ -135,7 +107,7 @@ describe("AddDialog", () => {
   });
 
   it("keeps the draft on close and restores it", async () => {
-    mount([row("Acme", 2)]);
+    mountAdd([addRow("Acme", 2)]);
     const { dialog } = await openDialog();
     const company = await within(dialog).findByLabelText("Company");
     await fireEvent.input(company, { target: { value: "Initech" } });
@@ -155,7 +127,7 @@ describe("AddDialog", () => {
   });
 
   it("Esc closes and focus returns to the Add job button", async () => {
-    mount([row("Acme", 2)]);
+    mountAdd([addRow("Acme", 2)]);
     const { add, dialog } = await openDialog();
     await within(dialog).findByLabelText("Company");
     await fireEvent(dialog, new Event("cancel", { cancelable: true }));
@@ -164,7 +136,7 @@ describe("AddDialog", () => {
   });
 
   it("Clear drops the draft", async () => {
-    mount([row("Acme", 2)]);
+    mountAdd([addRow("Acme", 2)]);
     const { dialog } = await openDialog();
     const company = await within(dialog).findByLabelText("Company");
     await fireEvent.input(company, { target: { value: "Initech" } });
@@ -189,7 +161,7 @@ describe("AddDialog", () => {
   });
 
   it("a saved add closes the dialog and highlights the new card for 2 s", async () => {
-    const rpc = mount([row("Acme", 2)]);
+    const rpc = mountAdd([addRow("Acme", 2)]);
     const { dialog } = await openDialog();
     const company = await within(dialog).findByLabelText("Company");
     await fireEvent.input(company, { target: { value: "Newco" } });
@@ -221,7 +193,7 @@ describe("AddDialog", () => {
   });
 
   it("a queued add closes the dialog, scrolls to and highlights its waiting card", async () => {
-    mount([row("Acme", 2)], () => ({
+    mountAdd([addRow("Acme", 2)], () => ({
       status: "queued",
       id: "q1",
       error: { code: "Offline", message: "offline" },
@@ -243,7 +215,7 @@ describe("AddDialog", () => {
   });
 
   it("shows the duplicate notice and disables Add to tracker", async () => {
-    mount([row("Acme", 2)]);
+    mountAdd([addRow("Acme", 2)]);
     const { dialog } = await openDialog();
     const company = await within(dialog).findByLabelText("Company");
     await fireEvent.input(company, { target: { value: "Acme" } });
@@ -269,7 +241,7 @@ describe("AddDialog", () => {
   });
 
   it("treats a job still waiting to be saved as already in the tracker", async () => {
-    mount([row("Initech", 1)], undefined, {
+    mountAdd([addRow("Initech", 1)], undefined, {
       pending: [
         {
           id: "q1",

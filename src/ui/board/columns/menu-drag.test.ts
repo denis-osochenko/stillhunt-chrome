@@ -8,7 +8,7 @@ import {
 } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { mount, NOW, row, tabSnap as snap } from "@@/test/helpers/board";
+import { mount, NOW, row, tabSnap } from "@@/test/helpers/board";
 import { reduceMotion } from "@@/test/helpers/motion";
 import { rowKey } from "@/tracker/keys";
 import { allowDrop, beginDrag } from "./drag";
@@ -67,7 +67,7 @@ afterEach(() => {
 
 describe("card menu", () => {
   it("lists the most used labels with counts, without the card's own", async () => {
-    mount(snap(base()));
+    mount(tabSnap(base()));
     const { menu } = await openMenu("Globex");
     const items = within(menu)
       .getAllByRole("menuitem")
@@ -78,7 +78,7 @@ describe("card menu", () => {
   });
 
   it("moves to a most used label", async () => {
-    const rpc = mount(snap(base()));
+    const rpc = mount(tabSnap(base()));
     const { menu } = await openMenu("Globex");
     await fireEvent.click(within(menu).getByText("Rejected"));
     await waitFor(() =>
@@ -90,7 +90,7 @@ describe("card menu", () => {
   });
 
   it("All statuses opens every label by category and marks the current one", async () => {
-    mount(snap(base()));
+    mount(tabSnap(base()));
     const { menu } = await openMenu("Globex");
     await fireEvent.click(
       within(menu).getByRole("menuitem", { name: /All statuses/ }),
@@ -110,7 +110,7 @@ describe("card menu", () => {
   });
 
   it("opens the link only for http(s) and the row in the sheet via rowUrl", async () => {
-    mount(snap(base()));
+    mount(tabSnap(base()));
     const a = await openMenu("Acme");
     expect(
       within(a.menu).getByRole("menuitem", { name: "Open link ↗" }),
@@ -128,7 +128,7 @@ describe("card menu", () => {
   });
 
   it("Open details selects the card", async () => {
-    mount(snap(base()));
+    mount(tabSnap(base()));
     const { menu } = await openMenu("Acme");
     await fireEvent.click(
       within(menu).getByRole("menuitem", { name: "Open details" }),
@@ -138,7 +138,7 @@ describe("card menu", () => {
   });
 
   it("view-only: only the Open items", async () => {
-    mount(snap(base(), { readOnly: true }));
+    mount(tabSnap(base(), { readOnly: true }));
     const { menu } = await openMenu("Acme");
     expect(
       within(menu)
@@ -148,7 +148,7 @@ describe("card menu", () => {
   });
 
   it("arrow keys move inside the menu, wrapping; right/left open and close the submenu", async () => {
-    mount(snap(base()));
+    mount(tabSnap(base()));
     const { menu } = await openMenu("Globex");
     const list = within(menu).getAllByRole("menuitem");
     await waitFor(() => expect(document.activeElement).toBe(list[0]));
@@ -173,7 +173,7 @@ describe("card menu", () => {
   });
 
   it("Esc closes the menu and returns focus to the ⋮ button", async () => {
-    mount(snap(base()));
+    mount(tabSnap(base()));
     const { more, menu } = await openMenu("Globex");
     await fireEvent.keyDown(menu, { key: "Escape" });
     expect(within(card("Globex")).queryByRole("menu")).toBeNull();
@@ -181,7 +181,7 @@ describe("card menu", () => {
   });
 
   it("a click outside closes the menu", async () => {
-    mount(snap(base()));
+    mount(tabSnap(base()));
     await openMenu("Globex");
     await fireEvent.pointerDown(card("Acme"));
     expect(within(card("Globex")).queryByRole("menu")).toBeNull();
@@ -198,7 +198,7 @@ describe("drag to a status", () => {
   }
 
   it("dragstart turns every target column, the collapsed one too, into zones", async () => {
-    mount(snap(base()));
+    mount(tabSnap(base()));
     await screen.findByText("Globex");
     expect(screen.queryByRole("region", { name: "Closed" })).toBeNull();
     const source = await start("Globex");
@@ -215,7 +215,7 @@ describe("drag to a status", () => {
   });
 
   it("drop on a zone moves to exactly that label", async () => {
-    const rpc = mount(snap(base()));
+    const rpc = mount(tabSnap(base()));
     await start("Globex");
     const z = zone("Closed", "Withdrawn");
     await fireEvent.dragOver(z, { dataTransfer: dt() });
@@ -231,7 +231,7 @@ describe("drag to a status", () => {
   });
 
   it("drop on the current label changes nothing", async () => {
-    const rpc = mount(snap(base()));
+    const rpc = mount(tabSnap(base()));
     await start("Globex");
     await fireEvent.drop(zone("Applied", "Applied"), { dataTransfer: dt() });
     expect(rpc).not.toHaveBeenCalledWith(
@@ -242,7 +242,7 @@ describe("drag to a status", () => {
   });
 
   it("Esc ends the drag without a move", async () => {
-    const rpc = mount(snap(base()));
+    const rpc = mount(tabSnap(base()));
     await start("Globex");
     await fireEvent.keyDown(document.body, { key: "Escape" });
     noZones();
@@ -253,7 +253,7 @@ describe("drag to a status", () => {
   });
 
   it("dragend, and a drop outside any zone, end the drag", async () => {
-    const rpc = mount(snap(base()));
+    const rpc = mount(tabSnap(base()));
     const source = await start("Globex");
     await fireEvent.dragEnd(source);
     noZones();
@@ -267,13 +267,13 @@ describe("drag to a status", () => {
   });
 
   it("a view-only card is not draggable", async () => {
-    mount(snap(base(), { readOnly: true }));
+    mount(tabSnap(base(), { readOnly: true }));
     await screen.findByText("Globex");
     expect(card("Globex").getAttribute("draggable")).toBeNull();
   });
 
   it("dragover near the board's edge scrolls it sideways, only during a drag", async () => {
-    mount(snap(base()));
+    mount(tabSnap(base()));
     await screen.findByText("Globex");
     const board = screen.getByRole("main", { name: "Board" });
     board.getBoundingClientRect = () =>
@@ -331,7 +331,7 @@ describe("card menu layer and fly-out", () => {
 
   it("is position fixed, placed from the ⋮ button, and the card stops clipping", async () => {
     rects({});
-    mount(snap(base()));
+    mount(tabSnap(base()));
     const { menu } = await openMenu("Globex");
     expect(card("Globex").classList.contains("open")).toBe(true);
     expect(menu.style.left).toBe("500px");
@@ -345,14 +345,14 @@ describe("card menu layer and fly-out", () => {
     window.innerWidth = 600;
     window.innerHeight = 260;
     rects({});
-    mount(snap(base()));
+    mount(tabSnap(base()));
     const { menu } = await openMenu("Globex");
     expect(menu.style.left).toBe("352px"); // 600 - 240 - 8
     expect(menu.style.top).toBe("52px"); // above does not fit: clamped to 260-200-8
   });
 
   it("closes when the board scrolls, the window resizes or the user clicks outside, without taking focus", async () => {
-    mount(snap(base()));
+    mount(tabSnap(base()));
     for (const act of [
       () => window.dispatchEvent(new Event("scroll")),
       () => window.dispatchEvent(new Event("resize")),
@@ -368,7 +368,7 @@ describe("card menu layer and fly-out", () => {
   });
 
   it("All statuses is a fly-out next to the main menu, no Back row", async () => {
-    mount(snap(base()));
+    mount(tabSnap(base()));
     const { menu } = await openMenu("Globex");
     const all = within(menu).getByRole("menuitem", { name: /All statuses/ });
     expect(all.getAttribute("aria-expanded")).toBe("false");
@@ -393,7 +393,7 @@ describe("card menu layer and fly-out", () => {
     window.innerWidth = 700;
     window.innerHeight = 900;
     rects({});
-    mount(snap(base()));
+    mount(tabSnap(base()));
     const { menu } = await openMenu("Globex");
     const all = within(menu).getByRole("menuitem", { name: /All statuses/ });
     await fireEvent.pointerEnter(all);
@@ -405,7 +405,7 @@ describe("card menu layer and fly-out", () => {
   });
 
   it("click keeps a fly-out opened by hover; hovering another item closes it", async () => {
-    mount(snap(base()));
+    mount(tabSnap(base()));
     const { menu } = await openMenu("Globex");
     const all = within(menu).getByRole("menuitem", { name: /All statuses/ });
     await fireEvent.pointerEnter(all);
@@ -423,7 +423,7 @@ describe("card menu layer and fly-out", () => {
   });
 
   it("Esc closes the fly-out first, then the menu", async () => {
-    mount(snap(base()));
+    mount(tabSnap(base()));
     const { menu } = await openMenu("Globex");
     const all = within(menu).getByRole("menuitem", { name: /All statuses/ });
     await fireEvent.click(all);
@@ -439,7 +439,7 @@ describe("card menu layer and fly-out", () => {
 
   it("Open link follows a waiting Link edit", async () => {
     mount(
-      snap(base(), {
+      tabSnap(base(), {
         pending: [
           {
             id: "p1",
