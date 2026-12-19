@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { EditResult } from "./edits";
+import type { EditResult } from "../state/edits";
 import {
   createFieldEdit,
   type CheckResult,

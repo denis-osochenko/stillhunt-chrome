@@ -17,8 +17,8 @@ import { SEED_LABELS } from "@/tracker/labels";
 import { SEED_SETTINGS } from "@/tracker/settings";
 import type { TrackerRow } from "@/tracker/types";
 import Board from "./Board.svelte";
-import Column from "./Column.svelte";
-import { createBoard } from "./controller.svelte";
+import Column from "./columns/Column.svelte";
+import { createBoard } from "./state/controller.svelte";
 import { matches, searchText } from "./model/search";
 
 const NOW = new Date(2026, 11, 18, 14, 5).getTime();

@@ -19,7 +19,7 @@ import { SEED_LABELS } from "@/tracker/labels";
 import { SEED_SETTINGS } from "@/tracker/settings";
 import type { TrackerRow } from "@/tracker/types";
 import Board from "./Board.svelte";
-import type { BoardController } from "./controller.svelte";
+import type { BoardController } from "./state/controller.svelte";
 import NoticeLine from "./NoticeLine.svelte";
 
 const NOW = new Date(2026, 11, 18, 14, 5).getTime();

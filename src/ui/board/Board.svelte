@@ -5,12 +5,12 @@
   import { getServices } from "@/ui/services";
   import AddDialog from "./AddDialog.svelte";
   import AppHeader from "@/ui/app/AppHeader.svelte";
-  import BoardActions from "./BoardActions.svelte";
-  import CardPanel from "./CardPanel.svelte";
+  import BoardActions from "./toolbar/BoardActions.svelte";
+  import CardPanel from "./panel/CardPanel.svelte";
   import { edgeScroll } from "./edge-scroll";
-  import CollapsedColumn from "./CollapsedColumn.svelte";
-  import Column from "./Column.svelte";
-  import { createBoard } from "./controller.svelte";
+  import CollapsedColumn from "./columns/CollapsedColumn.svelte";
+  import Column from "./columns/Column.svelte";
+  import { createBoard } from "./state/controller.svelte";
   import NoticeLine from "./NoticeLine.svelte";
   import Toasts from "./Toasts.svelte";
 

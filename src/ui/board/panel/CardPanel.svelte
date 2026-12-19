@@ -4,7 +4,7 @@
   import { currentLabel } from "@/tracker/status";
   import { rowUrl } from "@/ui/sheet-url";
   import StatusSelect from "@/ui/kit/StatusSelect.svelte";
-  import type { BoardController } from "./controller.svelte";
+  import type { BoardController } from "../state/controller.svelte";
   import PanelField from "./PanelField.svelte";
   import type { CheckResult } from "./field-edit.svelte";
   import { createFocusReturn } from "./focus-return";
@@ -23,10 +23,10 @@
     makesDuplicate,
     statusOptions,
   } from "./cell-rules";
-  import { claimEscape, escapeClaimed } from "./escape";
+  import { claimEscape, escapeClaimed } from "../shared/escape";
   import { pressCloses, trapTab } from "./focus-trap";
-  import { cardEl } from "./card-el";
-  import { MOTION_MS, motionMs } from "./motion";
+  import { cardEl } from "../shared/card-el";
+  import { MOTION_MS, motionMs } from "../shared/motion";
   import { panelMotion } from "./panel-motion";
   import { createPanelSize } from "./panel-size.svelte";
 

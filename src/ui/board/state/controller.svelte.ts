@@ -14,7 +14,7 @@ import { describeError } from "@/ui/errors";
 import type { Services } from "@/ui/services";
 import { createEdits, failedSaveText, send } from "./edits";
 import { fold } from "@/tracker/keys";
-import { buildBoard, cardPlace, type Board, type BoardView } from "./model";
+import { buildBoard, cardPlace, type Board, type BoardView } from "../model";
 import { msToNextMidnight } from "./midnight";
 import { noticeOf } from "./notice";
 import { createOverlay } from "./overlay.svelte";

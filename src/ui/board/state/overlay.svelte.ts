@@ -1,7 +1,7 @@
 /** board HLD §4, §8.1: writes the board shows before the stored snapshot has them, and those Undo cancelled. */
 import type { PendingWrite, TrackerSnapshot } from "@/service/snapshot";
 import type { LocalDate, TrackerRow } from "@/tracker/types";
-import { applyPending } from "./model";
+import { applyPending } from "../model";
 import type { Tracked } from "./edits";
 
 export function createOverlay(

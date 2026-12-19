@@ -10,9 +10,9 @@
   import { getServices } from "@/ui/services";
   import { sheetUrl } from "@/ui/sheet-url";
   import { boardDraft } from "./board-draft";
-  import type { BoardController } from "./controller.svelte";
-  import { cardEl } from "./card-el";
-  import { claimEscape } from "./escape";
+  import type { BoardController } from "./state/controller.svelte";
+  import { cardEl } from "./shared/card-el";
+  import { claimEscape } from "./shared/escape";
 
   interface Props {
     ctl: BoardController;

@@ -1,10 +1,10 @@
 <!-- board HLD §7, PRD §5.3: a column with its header, scrolling list and, while dragging, its drop zones. -->
 <script lang="ts">
   import Card from "./Card.svelte";
-  import type { BoardController } from "./controller.svelte";
+  import type { BoardController } from "../state/controller.svelte";
   import DropZones from "./DropZones.svelte";
-  import { labelTone, type Column } from "./model";
-  import { DRAG_MOTION_MS, growX, MOTION_MS, motionMs } from "./motion";
+  import { labelTone, type Column } from "../model";
+  import { DRAG_MOTION_MS, growX, MOTION_MS, motionMs } from "../shared/motion";
 
   let {
     column,

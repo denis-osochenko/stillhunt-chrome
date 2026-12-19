@@ -1,10 +1,10 @@
 <!-- board HLD §7 Panel: one editable cell. Saves on blur and Enter (one-line) when changed; shows the formula, conflict and error states (PRD §7.3). -->
 <script lang="ts">
   import { untrack } from "svelte";
-  import type { EditResult } from "./edits";
+  import type { EditResult } from "../state/edits";
   import { createFieldEdit, type CheckResult } from "./field-edit.svelte";
   import { CONFLICT_NOTE, FORMULA_NOTE, TYPED_NOTE } from "./panel-text";
-  import { isHttp } from "./http-link";
+  import { isHttp } from "../shared/http-link";
   import Notice from "@/ui/kit/Notice.svelte";
 
   let {
