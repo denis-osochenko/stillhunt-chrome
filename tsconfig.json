@@ -4,5 +4,14 @@
     "strict": true,
     "noEmit": true
   },
-  "include": ["src", "e2e", "test", "tools", "picker", "*.ts", ".wxt/wxt.d.ts"]
+  "include": [
+    "src",
+    "e2e",
+    "test",
+    "tools",
+    "picker",
+    "site",
+    "*.ts",
+    ".wxt/wxt.d.ts"
+  ]
 }

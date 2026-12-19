@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { GOOGLE_SCOPES, PRODUCT_NAME, SITE_URL } from "@/config";
 
-const file = path.resolve(__dirname, "../.output/chrome-mv3/manifest.json");
+const file = path.resolve(__dirname, "../../.output/chrome-mv3/manifest.json");
 const built = fs.existsSync(file);
 if (!built)
   console.warn(

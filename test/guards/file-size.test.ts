@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { trackedFiles } from "./helpers/source-files";
+import { trackedFiles } from "../helpers/source-files";
 
-const root = path.resolve(__dirname, "..");
+const root = path.resolve(__dirname, "../..");
 const MAX_LINES = 450;
 
 const isTest = (f: string): boolean => /\.test\.[cm]?[jt]sx?$/.test(f);

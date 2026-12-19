@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { trackedFiles } from "./helpers/source-files";
+import { trackedFiles } from "../helpers/source-files";
 
-const root = path.resolve(__dirname, "..");
+const root = path.resolve(__dirname, "../..");
 const read = (f: string) => fs.readFileSync(path.join(root, f), "utf8");
 
 /** Rune modules (`*.svelte.ts`) a test imports for their code, not only for types. */

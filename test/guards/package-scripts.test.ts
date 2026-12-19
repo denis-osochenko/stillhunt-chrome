@@ -4,7 +4,9 @@ import path from "node:path";
 import { DEFAULT_EXCLUDE, PERF_INCLUDE } from "@@/vitest.include";
 
 const readJson = (file: string): unknown =>
-  JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", file), "utf8"));
+  JSON.parse(
+    fs.readFileSync(path.resolve(__dirname, "..", "..", file), "utf8"),
+  );
 
 const pkg = readJson("package.json") as {
   name: string;
@@ -52,7 +54,7 @@ describe("package scripts", () => {
       Object.keys(pkg.scripts).filter((s) => s.startsWith("migrate")),
     ).toEqual([]);
     expect(
-      fs.existsSync(path.resolve(__dirname, "..", "tools", "migrate-v1")),
+      fs.existsSync(path.resolve(__dirname, "..", "..", "tools", "migrate-v1")),
     ).toBe(false);
   });
 });
@@ -65,7 +67,9 @@ describe("perf run", () => {
   it("has its own script and config", () => {
     expect(pkg.scripts.perf).toBe("vitest run --config vitest.perf.config.ts");
     expect(
-      fs.existsSync(path.resolve(__dirname, "..", "vitest.perf.config.ts")),
+      fs.existsSync(
+        path.resolve(__dirname, "..", "..", "vitest.perf.config.ts"),
+      ),
     ).toBe(true);
   });
 

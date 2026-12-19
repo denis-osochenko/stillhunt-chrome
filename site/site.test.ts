@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { TERMS_NOTE } from "./helpers/terms-note";
-import { STORE_URL } from "./helpers/store-url";
+import { TERMS_NOTE } from "../test/helpers/terms-note";
+import { STORE_URL } from "../test/helpers/store-url";
 
 const root = path.resolve(__dirname, "..");
 

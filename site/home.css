@@ -67,7 +67,7 @@
   pointer-events: none;
 }
 
-/* Product colours, exactly what the extension renders; test/site-demo.test.ts checks them. */
+/* Product colours, exactly what the extension renders; site/site-demo.test.ts checks them. */
 .demo {
   --demo-card: #ffffff; /* style-ok: LinkedIn card ground, illustration only */
   --demo-fg: rgba(0, 0, 0, 0.9); /* style-ok: LinkedIn card text */

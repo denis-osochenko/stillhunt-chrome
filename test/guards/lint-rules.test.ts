@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ESLint } from "eslint";
-import { must } from "./helpers/must";
+import { must } from "../helpers/must";
 import fs from "node:fs";
 import path from "node:path";
 
-const cwd = path.resolve(__dirname, "..");
+const cwd = path.resolve(__dirname, "../..");
 const eslint = new ESLint({
   cwd,
   overrideConfigFile: path.join(cwd, "eslint.config.js"),

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { trackedFiles } from "./helpers/source-files";
+import { trackedFiles } from "../helpers/source-files";
 
-const root = path.resolve(__dirname, "..");
+const root = path.resolve(__dirname, "../..");
 
 describe("source text", () => {
   it("no tracked source file holds a NUL byte (git would treat it as binary)", () => {

@@ -6,6 +6,7 @@ export const DEFAULT_INCLUDE: readonly string[] = [
   "test/**/*.test.ts",
   "tools/**/*.test.ts",
   "picker/**/*.test.ts",
+  "site/**/*.test.ts",
 ];
 
 export const LIVE_INCLUDE: readonly string[] = ["test/live/**/*.live.ts"];

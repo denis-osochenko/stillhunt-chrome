@@ -1,17 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { trackedFiles } from "./helpers/source-files";
+import { trackedFiles } from "../helpers/source-files";
 
-const root = path.resolve(__dirname, "..");
+const root = path.resolve(__dirname, "../..");
 // The helper wraps vi.waitFor; its own test and this guard name it.
 const ALLOWED = new Set([
   "test/helpers/until.ts",
   "test/helpers/until.test.ts",
-  "test/polling.test.ts",
+  "test/guards/polling.test.ts",
 ]);
 
-const files = ["src", "test", "tools", "picker"]
+const files = ["src", "test", "tools", "picker", "site"]
   .flatMap((dir) => trackedFiles(dir))
   .filter((f) => /\.ts$/.test(f) && !ALLOWED.has(f));
 
