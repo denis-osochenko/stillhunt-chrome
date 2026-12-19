@@ -136,7 +136,7 @@ export class SheetsBackend implements TrackerBackend {
       rows: withTyped(doc, withFormulas(doc, parsed.rows)),
       unknownLabels: parsed.unknownLabels,
       mainTabId: state.main.sheetId,
-      ...(refused ? { cosmeticRefused: true as const } : {}),
+      ...(refused ? { writeRefused: true as const } : {}),
     };
   }
 

@@ -6,6 +6,7 @@ import { createFakeSheetsApi } from "@@/test/fakes/sheets/api";
 import { must } from "@@/test/helpers/must";
 import { until } from "@@/test/helpers/until";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
+import { googleSheetsProvider } from "@/backends/google-sheets/provider";
 import { createBackendFactory } from "./backend-factory";
 import { fixedFactory } from "@@/test/helpers/fixed-factory";
 import { WriteQueue } from "./queue";
@@ -32,7 +33,9 @@ describe("TrackerService create/open (Sheets)", () => {
       fetch: api.fetch,
     });
     return new TrackerService({
-      backends: createBackendFactory({ client }),
+      backends: createBackendFactory({
+        providers: [googleSheetsProvider(client)],
+      }),
       now,
     });
   }
@@ -97,7 +100,9 @@ describe("TrackerService create/open (Sheets)", () => {
           : api.fetch(input, init),
     });
     return new TrackerService({
-      backends: createBackendFactory({ client }),
+      backends: createBackendFactory({
+        providers: [googleSheetsProvider(client)],
+      }),
       now: () => 1000,
     });
   }

@@ -38,7 +38,7 @@ export interface LoadResult {
   rows: TrackerRow[];
   unknownLabels: string[];
   /** Formatting or sort got Forbidden: the service checks whether the sheet is view-only (add-page HLD §4.2). */
-  cosmeticRefused?: true;
+  writeRefused?: true;
   /** The Sheets sheetId of the main tab (board HLD §11); absent for the memory backend. */
   mainTabId?: number;
 }
@@ -52,6 +52,21 @@ export interface TrackerPreview {
   dataRows: number;
   /** Whether the signed-in user may edit the file (Drive capabilities). */
   canEdit: boolean;
+}
+
+/** What the service needs from one kind of storage; the factory picks the provider by `BackendConfig.type`. */
+export interface BackendProvider {
+  readonly type: BackendType;
+  build(config: BackendConfig, opts?: { readOnly?: boolean }): TrackerBackend;
+  create(opts: {
+    title: string;
+    statusMode: StatusMode;
+  }): Promise<BackendConfig>;
+  inspect(id: string): Promise<TrackerPreview>;
+  /** Absent: every tracker is editable. */
+  canEdit?(id: string): Promise<boolean>;
+  /** Absent: the backend has no folders. */
+  moveToFolder?(id: string, folderId: string): Promise<void>;
 }
 
 /** HLD §6. Every method fails with a TrackerError. */

@@ -1,5 +1,9 @@
 import { STORAGE_KEYS, readKey, removeKey, writeKey } from "@/platform/storage";
-import { BACKEND_TYPES, type BackendConfig } from "@/backends/types";
+import {
+  BACKEND_TYPES,
+  DEFAULT_BACKEND,
+  type BackendConfig,
+} from "@/backends/types";
 
 export type { BackendConfig };
 
@@ -45,4 +49,16 @@ export async function writeBackendConfig(
 ): Promise<void> {
   if (c === null) await removeKey("sync", STORAGE_KEYS.backend);
   else await writeKey("sync", STORAGE_KEYS.backend, encode(c));
+}
+
+/** The config to ask the backend about the loaded source: the stored one, or the default type when none is stored. */
+export function sourceConfig(
+  stored: BackendConfig | null,
+  source: { id: string; name: string } | null,
+): BackendConfig {
+  return {
+    type: stored?.type ?? DEFAULT_BACKEND,
+    id: source?.id ?? "",
+    name: source?.name,
+  };
 }

@@ -1,11 +1,16 @@
 import { TrackerError, toErrorInfo, type TrackerErrorInfo } from "@/errors";
-import type { TrackerPreview, WriteOp } from "@/backends/types";
+import {
+  DEFAULT_BACKEND,
+  type TrackerPreview,
+  type WriteOp,
+} from "@/backends/types";
 import { trackerTitle } from "@/tracker/title";
 import {
   configKey,
   readBackendConfig,
   writeBackendConfig,
   type BackendConfig,
+  sourceConfig,
 } from "./backend-config";
 import {
   READ_ONLY_ERROR,
@@ -125,7 +130,7 @@ export class TrackerService {
 
   /** What opening the file as a tracker would add; reads only. */
   inspect(params: { fileId: string }): Promise<TrackerPreview> {
-    return this.deps.backends.inspect(params.fileId);
+    return this.deps.backends.inspect(DEFAULT_BACKEND, params.fileId);
   }
 
   /** Forgets the tracker: empties the queue, removes the config, stores the empty snapshot. */
@@ -176,7 +181,7 @@ export class TrackerService {
     this.inflight = undefined; // later loads must see this change
     return this.serial(async () => {
       const discard = await this.guardPending(params.discardPending);
-      const config = await this.deps.backends.create({
+      const config = await this.deps.backends.create(DEFAULT_BACKEND, {
         title: params.title ?? trackerTitle(new Date(this.deps.now())),
         statusMode: params.statusMode,
       });
@@ -216,7 +221,7 @@ export class TrackerService {
       };
       const discard = await this.guardPending(params.discardPending);
       const target = configKey(config) ?? "";
-      const editable = await this.deps.backends.canEdit(params.fileId);
+      const editable = await this.deps.backends.canEdit(config);
       const handle = this.deps.backends.forConfig(
         config,
         editable ? undefined : { readOnly: true },
@@ -246,7 +251,7 @@ export class TrackerService {
       const config = await readBackendConfig();
       if (config === null)
         throw new TrackerError(NOT_CONFIGURED.code, NOT_CONFIGURED.message);
-      const editable = await this.deps.backends.canEdit(config.id);
+      const editable = await this.deps.backends.canEdit(config);
       await writeAccess(
         configKey(config) ?? "",
         editable ? "edit" : "read-only",
@@ -393,17 +398,18 @@ export class TrackerService {
       snapshot = emptySnapshot(NOT_CONFIGURED, counts);
     } else {
       try {
-        const { schema, rows, unknownLabels, cosmeticRefused, mainTabId } =
+        const config = await readBackendConfig();
+        const { schema, rows, unknownLabels, writeRefused, mainTabId } =
           await handle.backend.load();
         // add-page HLD §4.2: a refused cosmetic write may mean view-only.
         const flipped =
-          cosmeticRefused === true &&
+          writeRefused === true &&
           access === "edit" &&
           handle.source !== null &&
           (await demoteIfViewOnly(
-            (id) => this.deps.backends.canEdit(id),
-            configKey(await readBackendConfig()) ?? "",
-            handle.source.id,
+            () =>
+              this.deps.backends.canEdit(sourceConfig(config, handle.source)),
+            configKey(config) ?? "",
             this.deps.now(),
           ));
         if (flipped) {

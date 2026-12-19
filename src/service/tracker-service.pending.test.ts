@@ -9,6 +9,7 @@ import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { MemoryBackend } from "@/backends/memory";
 import type { TrackerBackend } from "@/backends/types";
 import { rowKey } from "@/tracker/keys";
+import { googleSheetsProvider } from "@/backends/google-sheets/provider";
 import { createBackendFactory } from "./backend-factory";
 import { writeBackendConfig } from "./backend-config";
 import { WriteQueue } from "./queue";
@@ -513,7 +514,9 @@ describe("pending and failed writes", () => {
         fetch: api.fetch,
       });
       const svc = new TrackerService({
-        backends: createBackendFactory({ client }),
+        backends: createBackendFactory({
+          providers: [googleSheetsProvider(client)],
+        }),
         now: () => 1000,
       });
       await seed();

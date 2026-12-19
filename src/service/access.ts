@@ -75,13 +75,12 @@ export async function clearAccess(): Promise<void> {
  * leaves the access unchanged.
  */
 export async function demoteIfViewOnly(
-  canEdit: (sheetId: string) => Promise<boolean>,
+  canEdit: () => Promise<boolean>,
   target: string,
-  sheetId: string,
   now: number,
 ): Promise<boolean> {
   try {
-    if (await canEdit(sheetId)) return false;
+    if (await canEdit()) return false;
   } catch (e) {
     console.warn("Could not check the spreadsheet's access", e);
     return false;

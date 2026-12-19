@@ -1,3 +1,4 @@
+import { googleSheetsProvider } from "@/backends/google-sheets/provider";
 import { SheetsClient } from "@/backends/google-sheets/client";
 import { openAppPage } from "@/platform/app-page";
 import { dropToken, getToken } from "@/platform/auth";
@@ -18,7 +19,9 @@ function defaultSheetsClient(): SheetsClient {
 
 export default defineBackground(() => {
   const ready = createStorageInit();
-  const backends = createBackendFactory({ client: defaultSheetsClient() });
+  const backends = createBackendFactory({
+    providers: [googleSheetsProvider(defaultSheetsClient())],
+  });
   const service = new TrackerService({ backends, now: Date.now });
   const grants = browserSiteGrants();
   const siteAccess = createSiteAccess({

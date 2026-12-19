@@ -56,17 +56,17 @@ describe("demoteIfViewOnly", () => {
   beforeEach(() => fakeBrowser.reset());
 
   it("stores read-only when Drive says the file is not editable", async () => {
-    expect(await demoteIfViewOnly(async () => false, T, "abc", 9)).toBe(true);
+    expect(await demoteIfViewOnly(async () => false, T, 9)).toBe(true);
     expect(await readAccess(T)).toBe("read-only");
   });
 
   it("leaves access alone when editable or when the check fails", async () => {
-    expect(await demoteIfViewOnly(async () => true, T, "abc", 9)).toBe(false);
+    expect(await demoteIfViewOnly(async () => true, T, 9)).toBe(false);
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const boom = async (): Promise<boolean> => {
       throw new Error("offline");
     };
-    expect(await demoteIfViewOnly(boom, T, "abc", 9)).toBe(false);
+    expect(await demoteIfViewOnly(boom, T, 9)).toBe(false);
     expect(await readAccess(T)).toBe("edit");
   });
 });
