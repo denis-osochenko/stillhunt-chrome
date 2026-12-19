@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
+import { job, jobNames, permissionsBlock, wf } from "./helpers/workflow-text";
 
 const root = path.resolve(__dirname, "../..");
 
@@ -12,14 +13,6 @@ function jobText(text: string, name: string): string {
   const m = text.match(new RegExp(`^  ${name}:\\n((?:(?: {4,}.*)?\\n)*)`, "m"));
   expect(m, `job ${name} exists`).not.toBeNull();
   return m?.[1] ?? "";
-}
-
-// The top-level `permissions:` block runs from its key to the next
-// top-level key (unindented line) or end of file.
-function permissionsBlock(text: string): string {
-  const match = text.match(/^permissions:\n((?:[ \t]+.*\n?)*)/m);
-  expect(match, "top-level permissions block exists").not.toBeNull();
-  return match?.[1] ?? "";
 }
 
 describe("pages workflow", () => {
@@ -74,18 +67,6 @@ describe("pages workflow", () => {
     expect(deploy).not.toMatch(/\bnpm\b|actions\/checkout/);
   });
 });
-
-const wf = (name: string) =>
-  fs.readFileSync(path.join(root, ".github", "workflows", name), "utf8");
-
-// Text of a top-level job: from `  <name>:` to the next 2-space key.
-function job(text: string, name: string): string {
-  const match = text.match(
-    new RegExp(`^  ${name}:\\n((?:(?: {4,}.*)?\\n)*)`, "m"),
-  );
-  expect(match, `job ${name} exists`).not.toBeNull();
-  return match?.[1] ?? "";
-}
 
 describe("ci workflow", () => {
   it("ci grants read-only contents", () => {
@@ -166,106 +147,5 @@ describe("ci workflow", () => {
     expect(e2e).toContain("run: npm run e2e");
     expect(e2e).toMatch(/if: failure\(\)/);
     expect(e2e).toContain("path: playwright-report");
-  });
-});
-
-function jobNames(text: string): string[] {
-  const rest = text.slice(text.indexOf("\njobs:"));
-  return (rest.match(/^ {2}[a-z][\w-]*:$/gm) ?? []).map((n) =>
-    n.trim().replace(":", ""),
-  );
-}
-
-describe("release workflow", () => {
-  const release = () => wf("release.yml");
-
-  it("release builds with npm run zip and checks the tag against the version", () => {
-    const text = release();
-    expect(text).toMatch(/tags:\n\s+- "v\*\.\*\.\*"/);
-    expect(text).toMatch(/GITHUB_REF_NAME/);
-    expect(text).toMatch(/package\.json/);
-    expect(text).toContain("npm run zip");
-    expect(text).toContain("npm run coverage");
-    expect(text).toContain("npm run check:bundle");
-    const zip = text.match(/- run: npm run zip\n((?:[ \t]+.*\n?)*)/);
-    expect(zip, "zip step has env").not.toBeNull();
-    for (const k of [
-      "WXT_GOOGLE_CLIENT_ID",
-      "WXT_PICKER_API_KEY",
-      "WXT_PICKER_APP_ID",
-    ]) {
-      expect(zip?.[1]).toContain(`${k}: \${{ secrets.${k} }}`);
-    }
-    expect(zip?.[1]).toContain("WXT_PICKER_URL: ${{ vars.WXT_PICKER_URL }}");
-    expect(text).toContain("--generate-notes");
-    expect(text).not.toMatch(/chrome-web-store|chromewebstore/i);
-  });
-
-  it("never interpolates secrets inside run scripts", () => {
-    const lines = release().split("\n");
-    lines.forEach((line, i) => {
-      if (/secrets\./.test(line)) {
-        expect(line, `line ${i + 1} is an env mapping`).toMatch(
-          /^\s+WXT_[A-Z_]+: \$\{\{ secrets\.WXT_[A-Z_]+ \}\}$/,
-        );
-      }
-    });
-  });
-
-  it("only the release job can write", () => {
-    const rel = release();
-    expect(permissionsBlock(rel).trim()).toBe("contents: read");
-    const writers = jobNames(rel).filter((n) =>
-      /contents: write/.test(job(rel, n)),
-    );
-    expect(writers).toEqual(["release"]);
-    expect(job(rel, "release")).toContain("gh release create");
-    expect(job(rel, "build")).toMatch(/contents: read/);
-    // No other workflow file grants contents: write.
-    expect(wf("ci.yml")).not.toMatch(/write/);
-    expect(wf("pages.yml")).not.toMatch(/contents: write/);
-  });
-
-  it("the job that writes never runs npm", () => {
-    const body = job(release(), "release");
-    expect(body).not.toMatch(/\bnpm\b|\bnpx\b|actions\/checkout|setup-node/);
-    expect(body).toMatch(/actions\/download-artifact@v\d+/);
-    expect(body).toContain('--repo "$GITHUB_REPOSITORY"');
-    expect(body).toContain("--verify-tag");
-    expect(body).toContain("--generate-notes");
-    expect(job(release(), "build")).toMatch(/actions\/upload-artifact@v\d+/);
-    // Both must be on the v4+ artifact format; their majors may differ (upload v7 pairs with download v8).
-    const major = (text: string, name: string) =>
-      new RegExp(`actions/${name}@v(\\d+)`).exec(text)?.[1];
-    for (const [text, name] of [
-      [job(release(), "build"), "upload-artifact"],
-      [body, "download-artifact"],
-    ] as const) {
-      expect(Number(major(text, name))).toBeGreaterThanOrEqual(4);
-    }
-  });
-
-  it("uploads the zip from the hidden .output/ folder", () => {
-    // upload-artifact skips hidden files and folders unless told otherwise; WXT writes the zip to .output/.
-    const upload = /actions\/upload-artifact@v\d+\n((?:\s{8,}.*\n?)*)/.exec(
-      job(release(), "build"),
-    )?.[1];
-    expect(upload).toMatch(/path: \.output\/\*-chrome\.zip/);
-    expect(upload).toMatch(/include-hidden-files: true/);
-  });
-
-  it("release builds without persisted credentials or a shared npm cache", () => {
-    const text = release();
-    expect(text).toMatch(
-      /actions\/checkout@v\d+\n\s+with:\n\s+persist-credentials: false/,
-    );
-    expect(text).not.toMatch(/cache:/);
-    const ci = wf("ci.yml");
-    const checkouts = ci.match(/actions\/checkout@v\d+/g) ?? [];
-    const safe =
-      ci.match(
-        /actions\/checkout@v\d+\n\s+with:\n\s+persist-credentials: false/g,
-      ) ?? [];
-    expect(safe).toHaveLength(checkouts.length);
   });
 });
