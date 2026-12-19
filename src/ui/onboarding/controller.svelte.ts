@@ -7,36 +7,22 @@ import {
 } from "@/config";
 import { MAX_NAME_LENGTH } from "@/config";
 import type { TrackerPreview } from "@/backends/types";
-import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { trackerTitle } from "@/tracker/title";
 import type { StatusMode } from "@/tracker/types";
 import { describeError, type ErrorCopy } from "@/ui/shared/error-text";
 import { sheetUrlOf } from "@/ui/shared/sheet-url";
 import type { Services } from "@/ui/shared/services";
+import type {
+  Action,
+  Folder,
+  OnboardingOptions,
+  PickedFile,
+  Result,
+  Step,
+} from "./types";
+import { createSitesStep } from "./sites-step.svelte";
 
-export type Step =
-  | "signIn"
-  | "newOrExisting"
-  | "statusMode"
-  | "working"
-  | "confirmOpen"
-  | "readOnlyConfirm"
-  | "readOnlyRefused"
-  | "discard"
-  | "done"
-  | "error";
-
-export interface OnboardingOptions {
-  onFinished?: () => void;
-  onCancel?: () => void;
-  setTitle?: (title: string) => void;
-}
-
-type Folder = { folderId: string; name: string };
-type PickedFile = { fileId: string; name: string };
-type Result = { snapshot: TrackerSnapshot; folderMoveFailed: boolean };
-/** Re-runs a failed action; `discard` is true after the user agreed to drop pending writes. */
-type Action = (discard: boolean) => Promise<void>;
+export type { Step, OnboardingOptions };
 
 const isCode = (e: unknown, code: string) =>
   (e as { code?: string } | null)?.code === code;
@@ -45,7 +31,7 @@ export function createOnboarding(
   services: Services,
   opts: OnboardingOptions = {},
 ) {
-  const { rpc, auth, pick } = services;
+  const { rpc, auth, pick, sites } = services;
 
   // Starts on a silent sign-in check; `checking` hides every step until it settles.
   let checking = $state(true);
@@ -73,6 +59,7 @@ export function createOnboarding(
     null,
   );
   let result = $state<Result | null>(null);
+  const siteStep = createSitesStep(sites);
   // Non-reactive: the action behind Try again, and the one behind "Discard and continue".
   let retryAction: (() => Promise<void>) | null = null;
   let discardAction: (() => Promise<void>) | null = null;
@@ -101,6 +88,8 @@ export function createOnboarding(
         return discard?.count == null
           ? "Discard pending writes?"
           : `Discard ${discard.count} pending writes?`;
+      case "sites":
+        return "Show your tracker on job sites";
       case "done":
         return loadProblem() ? "Connected, but not loaded" : "All set";
       case "error":
@@ -240,7 +229,8 @@ export function createOnboarding(
         ),
       );
       result = { snapshot: r.snapshot, folderMoveFailed: r.folderMoveFailed };
-      go("done");
+      go("sites");
+      void siteStep.load();
     } catch (e) {
       await fail(e, create);
     }
@@ -261,7 +251,8 @@ export function createOnboarding(
         ),
       );
       result = { snapshot, folderMoveFailed: false };
-      go("done");
+      go("sites");
+      void siteStep.load();
     } catch (e) {
       await fail(e, (again) => openSheet(file, again));
     }
@@ -366,6 +357,10 @@ export function createOnboarding(
     },
     get result() {
       return result;
+    },
+    sites: siteStep,
+    continueFromSites() {
+      go("done");
     },
     get heading() {
       return headingFor(step);

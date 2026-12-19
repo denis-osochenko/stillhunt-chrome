@@ -170,6 +170,9 @@ describe("App shell", () => {
       await screen.findByRole("button", { name: /Create tracker/ }),
     );
     await fireEvent.click(
+      await screen.findByRole("button", { name: "Continue" }),
+    );
+    await fireEvent.click(
       await screen.findByRole("button", { name: "Open board" }),
     );
     expect(location.hash).toBe("#board");

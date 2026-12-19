@@ -8,6 +8,7 @@ import {
   setup,
   snap,
   TRACKER_PREVIEW,
+  skipSites,
 } from "@@/test/helpers/onboarding";
 
 afterEach(() => {
@@ -46,7 +47,7 @@ describe("Onboarding", () => {
         fileId: "f1",
         name: "Mine",
       });
-      expect(await screen.findByText("All set")).toBeTruthy();
+      await skipSites();
     });
 
     it("Pick another on the confirm step goes back to the choice", async () => {

@@ -159,6 +159,7 @@ describe("Options page", () => {
     await clickButton(/Open an existing tracker/);
     await screen.findByRole("button", { name: /Discard and continue/ });
     await clickButton(/Discard and continue/);
+    await clickButton("Continue");
     await screen.findByText("All set");
     await clickButton(/Open board/);
     expect(await screen.findByRole("main", { name: "Board" })).toBeTruthy();

@@ -13,6 +13,7 @@ describe("progressStep", () => {
     ["readOnlyRefused", 2],
     ["discard", 2],
     ["error", 2],
+    ["sites", 3],
     ["done", 3],
   ];
   for (const [step, n] of cases) {

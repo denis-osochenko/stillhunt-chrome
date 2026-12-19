@@ -11,6 +11,7 @@ import {
   signedOut,
   snap,
   TRACKER_PREVIEW,
+  skipSites,
 } from "@@/test/helpers/onboarding";
 
 afterEach(() => {
@@ -128,6 +129,7 @@ describe("Onboarding", () => {
       statusMode: "history",
       title: defaultTitle,
     });
+    await click("Continue");
     const link = (await screen.findByRole("link", {
       name: "Open sheet",
     })) as HTMLAnchorElement;
@@ -259,7 +261,7 @@ describe("Onboarding", () => {
       expect.objectContaining({ token: "tok" }),
     );
     finish({ fileId: "f1", name: "Mine" });
-    await screen.findByText("All set");
+    await skipSites();
     expect(rpc).toHaveBeenCalledWith("tracker.open", {
       type: "google-sheets",
       fileId: "f1",
@@ -277,7 +279,7 @@ describe("Onboarding", () => {
     await click(/Open an existing tracker/);
     expect(await screen.findByText(PICKER_COPY)).toBeTruthy();
     await click(/Try again/);
-    expect(await screen.findByText("All set")).toBeTruthy();
+    await skipSites();
     expect(spreadsheet).toHaveBeenCalledTimes(2);
   });
 
@@ -346,6 +348,7 @@ describe("Onboarding", () => {
     await click(/Sign in/);
     await click(/Create a new tracker/);
     await click(/Create tracker/);
+    await click("Continue");
     expect(await screen.findByText(/No connection to Google/)).toBeTruthy();
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(screen.queryByText("All set")).toBeNull();
@@ -360,7 +363,7 @@ describe("Onboarding", () => {
     await click(/Sign in/);
     await click(/Create a new tracker/);
     await click(/Create tracker/);
-    await screen.findByText("All set");
+    await skipSites();
     await click(/Open board/);
     expect(onFinished).toHaveBeenCalledTimes(1);
   });
@@ -382,7 +385,7 @@ describe("Onboarding", () => {
     await click(/Open an existing tracker/);
     expect(await screen.findByText("Discard 3 pending writes?")).toBeTruthy();
     await click(/Discard and continue/);
-    expect(await screen.findByText("All set")).toBeTruthy();
+    await skipSites();
     expect(rpc).toHaveBeenLastCalledWith("tracker.open", {
       type: "google-sheets",
       fileId: "f1",
@@ -447,7 +450,7 @@ describe("Onboarding", () => {
       expect(form).not.toBeNull();
       await fireEvent.input(name, { target: { value: "Search" } });
       await fireEvent.submit(form);
-      await screen.findByText("All set");
+      await skipSites();
       expect(rpc).toHaveBeenCalledWith(
         "tracker.create",
         expect.objectContaining({ title: "Search" }),
