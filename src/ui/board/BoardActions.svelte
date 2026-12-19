@@ -5,7 +5,7 @@
   import { goTo } from "@/ui/app-view";
   import DateFilter from "./DateFilter.svelte";
   import StatusFilter from "./StatusFilter.svelte";
-  import { countText } from "./format";
+  import { countText } from "./count-text";
 
   let {
     ctl,

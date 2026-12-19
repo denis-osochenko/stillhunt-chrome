@@ -16,17 +16,18 @@
     LIMITS,
     NO_LONGER,
     footerText,
+  } from "./panel-text";
+  import {
     isFormula,
     isTyped,
-    claimEscape,
-    escapeClaimed,
     makesDuplicate,
-    pressCloses,
     statusOptions,
-    trapTab,
-    cardEl,
-  } from "./panel-logic";
-  import { MOTION_MS, motionMs, panelMotion } from "./motion";
+  } from "./cell-rules";
+  import { claimEscape, escapeClaimed } from "./escape";
+  import { pressCloses, trapTab } from "./focus-trap";
+  import { cardEl } from "./card-el";
+  import { MOTION_MS, motionMs } from "./motion";
+  import { panelMotion } from "./panel-motion";
   import { createPanelSize } from "./panel-size.svelte";
 
   let { ctl }: { ctl: BoardController } = $props();

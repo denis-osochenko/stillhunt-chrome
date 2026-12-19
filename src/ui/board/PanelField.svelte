@@ -3,12 +3,8 @@
   import { untrack } from "svelte";
   import type { EditResult } from "./edits";
   import { createFieldEdit, type CheckResult } from "./field-edit.svelte";
-  import {
-    CONFLICT_NOTE,
-    FORMULA_NOTE,
-    isHttp,
-    TYPED_NOTE,
-  } from "./panel-logic";
+  import { CONFLICT_NOTE, FORMULA_NOTE, TYPED_NOTE } from "./panel-text";
+  import { isHttp } from "./http-link";
   import Notice from "@/ui/kit/Notice.svelte";
 
   let {

@@ -11,7 +11,8 @@
   import { sheetUrl } from "@/ui/sheet-url";
   import { boardDraft } from "./board-draft";
   import type { BoardController } from "./controller.svelte";
-  import { cardEl, claimEscape } from "./panel-logic";
+  import { cardEl } from "./card-el";
+  import { claimEscape } from "./escape";
 
   interface Props {
     ctl: BoardController;

@@ -1,7 +1,6 @@
 /** board HLD §7: transitions for the last column and the card panel. */
 import { cubicOut } from "svelte/easing";
 import type { TransitionConfig } from "svelte/transition";
-import type { PanelMode } from "./panel-size.svelte";
 
 export const MOTION_MS = 180;
 export const DRAG_MOTION_MS = 120;
@@ -34,11 +33,4 @@ export function slideInX(
     easing: cubicOut,
     css: (t) => `transform: translateX(${(1 - t) * w}px);`,
   };
-}
-
-export function panelMotion(
-  node: Element,
-  p: { mode: PanelMode; duration: number },
-): TransitionConfig {
-  return p.mode === "docked" ? growX(node, p) : slideInX(node, p);
 }

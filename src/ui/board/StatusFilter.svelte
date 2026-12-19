@@ -4,7 +4,7 @@
   import { toneFromColour } from "@/tracker/tone";
   import { toneStyle } from "@/ui/kit/tone-style";
   import type { BoardController } from "./controller.svelte";
-  import { claimEscape } from "./panel-logic";
+  import { claimEscape } from "./escape";
   import { statusFilterLabel, statusOptions } from "./model";
 
   let { ctl }: { ctl: BoardController } = $props();

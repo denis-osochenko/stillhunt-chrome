@@ -4,13 +4,9 @@
   import { todayLocal } from "@/tracker/dates";
   import type { TrackerSnapshot } from "@/service/snapshot";
   import type { LocalDate, TrackerRow } from "@/tracker/types";
-  import {
-    MIN_UPDATED,
-    claimEscape,
-    canSetUpdated,
-    dateText,
-    pickedDate,
-  } from "./panel-logic";
+  import { MIN_UPDATED, canSetUpdated, pickedDate } from "./cell-rules";
+  import { claimEscape } from "./escape";
+  import { dateText } from "./panel-text";
 
   let {
     row,

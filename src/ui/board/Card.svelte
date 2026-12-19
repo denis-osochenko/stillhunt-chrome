@@ -4,7 +4,7 @@
   import CardMenu from "./CardMenu.svelte";
   import type { BoardController } from "./controller.svelte";
   import { beginDrag } from "./drag";
-  import { cardAge } from "./format";
+  import { cardAge } from "./card-text";
   import type { Card } from "./model";
 
   let { card, ctl }: { card: Card; ctl: BoardController } = $props();
