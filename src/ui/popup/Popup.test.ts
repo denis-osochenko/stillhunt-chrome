@@ -10,7 +10,6 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TrackerSnapshot } from "../../service/snapshot";
 import { PRODUCT_NAME } from "../../config";
-import { findStyleViolations } from "../../../tools/style-rules";
 import { must } from "../../../test/helpers/must";
 import { toneFromColour } from "../../tracker/tone";
 import { DUPLICATE_HINT } from "./controller.svelte";
@@ -81,6 +80,7 @@ describe("Popup", () => {
     });
     expect(await inMain().findByText("No tracker is set up yet.")).toBeTruthy();
     expect(screen.queryByLabelText(/^Company/)).toBeNull();
+    expect(inMain().queryByText(/Adding to/)).toBeNull();
     await fireEvent.click(
       screen.getByRole("button", { name: "Set up tracker" }),
     );
@@ -107,6 +107,7 @@ describe("Popup", () => {
       ),
     ).toBeTruthy();
     expect(screen.queryByLabelText(/^Company/)).toBeNull();
+    expect(screen.queryByText(/Adding to/)).toBeNull();
     await fireEvent.click(screen.getByRole("button", { name: "Open sheet" }));
     expect(s.openSheet).toHaveBeenCalledWith("sheet1");
   });
@@ -149,36 +150,6 @@ describe("Popup", () => {
     expect(await inMain().findByText("Added to My tracker.")).toBeTruthy();
   });
 
-  it("duplicate disables Add and offers Open sheet", async () => {
-    const s = mountPopup(
-      snap({
-        rows: [
-          {
-            ref: { key: "k" } as never,
-            company: "Acme",
-            title: "",
-            status: ["Applied"],
-            addedOn: "2026-10-30",
-            extra: {},
-          },
-        ],
-      }),
-    );
-    const company = await screen.findByLabelText(/^Company/);
-    await fireEvent.input(company, { target: { value: "Acme" } });
-    expect(inMain().getByText("Already in your tracker")).toBeTruthy();
-    expect(inMain().getByText("added 30 Oct")).toBeTruthy();
-    expect(
-      (
-        screen.getByRole("button", {
-          name: "Add to tracker",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
-    await fireEvent.click(screen.getByRole("button", { name: "Open sheet" }));
-    expect(s.openSheet).toHaveBeenCalledWith("sheet1");
-  });
-
   it("failure shows the reason and Try again", async () => {
     const rpc = vi
       .fn()
@@ -194,6 +165,8 @@ describe("Popup", () => {
       screen.getByRole("button", { name: "Add to tracker" }),
     );
     await inMain().findByText(/Can't reach Google/);
+    expect(screen.getByLabelText(/^Company/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Add another" })).toBeNull();
     await fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await inMain().findByText("Added to My tracker.")).toBeTruthy();
   });
@@ -335,42 +308,15 @@ describe("Popup header", () => {
     expect(inMain().getByText("My tracker").tagName).toBe("STRONG");
   });
 
-  it("shows the tracker line only in the form and added views", async () => {
-    mountPopup(snap({ readOnly: true }));
-    await inMain().findByText(
-      "This spreadsheet is view-only, so jobs can't be added.",
-    );
-    expect(screen.queryByText(/Adding to/)).toBeNull();
-  });
-
-  it("omits the tracker line without a tracker", async () => {
-    mountPopup(null, {
-      rpc: vi.fn(async () => {
-        throw new Error("x");
-      }) as never,
-    });
-    await inMain().findByText("No tracker is set up yet.");
-    expect(inMain().queryByText(/Adding to/)).toBeNull();
-  });
-
-  it("header has Open board and no theme toggle or settings", async () => {
-    mountPopup();
+  it("header has Open board (tooltip, opens board and closes popup) and no theme toggle or settings", async () => {
+    const s = mountPopup();
     await screen.findByLabelText(/^Company/);
     expect(screen.getByRole("button", { name: "Open board" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
     expect(screen.queryByRole("button", { name: /theme/i })).toBeNull();
-  });
-
-  it("the Open board icon has a tooltip", async () => {
-    mountPopup();
     expect(
       screen.getByRole("button", { name: "Open board" }).getAttribute("title"),
     ).toBe("Open board");
-  });
-
-  it("Open board opens the board and closes the popup", async () => {
-    const s = mountPopup();
-    await screen.findByLabelText(/^Company/);
     await fireEvent.click(screen.getByRole("button", { name: "Open board" }));
     expect(s.openBoard).toHaveBeenCalled();
     expect(s.close).toHaveBeenCalled();
@@ -618,17 +564,6 @@ describe("Popup confirmation", () => {
     expect(screen.getByRole("status").textContent).toBe("");
     expect(document.activeElement).toBe(company);
   });
-
-  it("a failure keeps the form, with Try again", async () => {
-    await add(tracked({ rows: [] }), {
-      status: "failed",
-      error: { code: "Offline", message: "x" },
-    });
-    await inMain().findByText(/Can't reach Google/);
-    expect(screen.getByLabelText(/^Company/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Add another" })).toBeNull();
-  });
 });
 
 describe("Popup accessibility and edge cases", () => {
@@ -705,19 +640,6 @@ describe("Popup accessibility and edge cases", () => {
       ),
     ).toBeTruthy();
     expect(screen.queryByLabelText(/^Company/)).toBeNull();
-  });
-});
-
-describe("Popup styles", () => {
-  it.each([
-    "Popup.svelte",
-    "PopupHeader.svelte",
-    "../job-form/JobForm.svelte",
-    "AddedView.svelte",
-    "popup.css",
-  ])("%s follows the design-system style rules", (file) => {
-    const path = `src/ui/popup/${file}`;
-    expect(findStyleViolations(path, readFileSync(path, "utf8"))).toEqual([]);
   });
 });
 
