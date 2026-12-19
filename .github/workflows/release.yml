@@ -68,7 +68,7 @@ jobs:
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          npm version "$VERSION" --no-git-tag-version
+          npm version "$VERSION" --no-git-tag-version --allow-same-version
         env:
           INPUT_VERSION: ${{ inputs.version }}
       - run: npm audit --omit=dev --audit-level=high
@@ -140,7 +140,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: npm ci
+      # No install scripts: this job holds an OIDC token (release HLD §7).
+      - run: npm ci --ignore-scripts
       - uses: actions/download-artifact@v8
         with:
           name: release

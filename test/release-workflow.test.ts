@@ -112,7 +112,7 @@ describe("release workflow: build", () => {
       "^[0-9]+\\.[0-9]+\\.[0-9]+$",
       "semver -r",
       "Nothing to release",
-      'npm version "$VERSION" --no-git-tag-version',
+      'npm version "$VERSION" --no-git-tag-version --allow-same-version',
       "GITHUB_STEP_SUMMARY",
     ]) {
       expect(build).toContain(s);
@@ -197,6 +197,11 @@ describe("release workflow: store", () => {
     expect(store).toMatch(/^ {4}if: .*inputs\.store/m);
     expect(store).toMatch(/^ {4}if: .*!inputs\.dry_run/m);
     expect(store).toMatch(/needs: (?:release|\[.*release.*\])/);
+  });
+
+  it("installs dependencies without scripts", () => {
+    expect(store).toContain("run: npm ci --ignore-scripts\n");
+    expect(store).not.toMatch(/run: npm ci\n/);
   });
 
   it("signs in keylessly and submits a staged publish", () => {
