@@ -9,7 +9,7 @@ Folders:
 1. A folder is one nameable thing: a layer (`tracker`), a feature (`ui/board`), or a part of a feature (`ui/board/panel`).
 2. A folder holds at most 12 non-test files under `src/ui` and 20 elsewhere in `src`. A folder over the cap is split by part, never by kind.
 3. A file used by one part lives in that part. Used by two or more parts of a feature: the feature's `shared/`. Used by two or more features: `ui/shared/` (logic) or `ui/kit/` (components).
-4. Parts of a feature do not import each other. They import the feature's `state/`, `model/` and `shared/`. The feature root imports the parts it mounts; no part imports the root. `state/` imports no part. A test file is exempt: a test in a part may mount the feature root.
+4. Parts of a feature do not import each other. They import the feature's `state/`, `model/` and `shared/`. The feature root imports the parts it mounts; no part imports the root. `state/` imports no part and not the root. A test file is exempt: a test in a part may mount the feature root.
 
 Names:
 
@@ -42,9 +42,10 @@ Guard tests under `test/guards/`:
 
 Lint zones in `eslint.config.js`, proved by `test/guards/lint-rules.test.ts`:
 
-- `src/ui`, `src/content` and the page entrypoints read `src/service` through `src/service/contract/` only; test files and the background entrypoint are exempt.
-- `src/service/contract/` imports nothing from the worker files beside it.
-- Parts of `src/ui/board` do not import each other or the board root; test files are exempt.
+- `src/content` imports nothing from `src/service`.
+- `src/ui` and the page entrypoints (options, popup, linkedin content script) read `src/service` through `src/service/contract/` only; test files and the background entrypoint are exempt.
+- `src/service/contract/` imports nothing from the worker files beside it; test files are exempt.
+- Parts of `src/ui/board` do not import each other or the board root, and `state/` imports no part or the root; test files are exempt.
 
 ## 4. The tree
 

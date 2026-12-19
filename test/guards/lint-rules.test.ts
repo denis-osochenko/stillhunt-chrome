@@ -403,6 +403,15 @@ describe("import zones", () => {
         "import '@/service/published';",
       ),
     ).toBe(0);
+    expect(
+      await zoneErrors("src/ui/board/a.ts", "import '../../service/queue';"),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/ui/board/a.ts",
+        "import '../../service/contract/snapshot';",
+      ),
+    ).toBe(0);
   });
 
   it("the contract imports nothing from the worker files", async () => {
@@ -453,6 +462,12 @@ describe("import zones", () => {
     ).toBe(0);
     expect(
       await zoneErrors("src/ui/board/a.ts", "import './panel/cell-rules';"),
+    ).toBe(0);
+    expect(
+      await zoneErrors(
+        "src/ui/board/panel/a.ts",
+        "import '@/ui/board/shared/escape';",
+      ),
     ).toBe(0);
   });
 

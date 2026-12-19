@@ -136,7 +136,7 @@ const baseZones = [
 ];
 
 const productionZones = [
-  // Pages read the service through service/contract/ only. The worker entrypoint src/entrypoints/background.ts is not a target.
+  // Pages read the service through service/contract/ only. The worker entrypoint src/entrypoints/background.ts is not a target. Add one line per new page entrypoint.
   {
     target: [
       "./src/ui",
@@ -153,7 +153,7 @@ const productionZones = [
     from: "./src/service",
     except: ["./contract"],
   },
-  // Parts of the board do not import each other or the board root; they share state/, model/ and shared/. state/ imports no part.
+  // Parts of the board do not import each other or the board root; they share state/, model/ and shared/. state/ imports no part. Add one name to the parts list per new board part.
   ...["columns", "panel", "toolbar"].map((part) => ({
     target: `./src/ui/board/${part}`,
     from: "./src/ui/board",
