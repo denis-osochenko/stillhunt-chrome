@@ -28,7 +28,7 @@ export const STORAGE_VERSION = 1;
 
 /**
  * HLD §10: tracker data is for extension pages and the worker only. Content
- * scripts (LinkedIn pages) may read just storage.session, which holds sh:page.
+ * scripts (job-site pages) may read just storage.session, which holds sh:page.
  */
 export async function restrictStorage(): Promise<void> {
   await Promise.all([

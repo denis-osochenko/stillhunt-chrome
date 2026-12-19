@@ -1,6 +1,7 @@
 <!-- add-page HLD §5: the confirmation after an add (done or queued), with the row just written. -->
 <script lang="ts">
   import { onMount } from "svelte";
+  import { siteNames } from "@/sites/catalog";
   import StatusPill from "@/ui/kit/StatusPill.svelte";
   import type { createPopup } from "./controller.svelte";
 
@@ -36,7 +37,9 @@
     </div>
 
     {#if ctl.status.kind === "added"}
-      <p class="hint">LinkedIn cards for this company now show its status.</p>
+      <p class="hint">
+        Cards for this company on {siteNames()} now show its status.
+      </p>
     {/if}
   </div>
 

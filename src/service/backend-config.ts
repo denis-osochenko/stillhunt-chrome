@@ -1,19 +1,33 @@
 import { STORAGE_KEYS, readKey, removeKey, writeKey } from "@/platform/storage";
+import { BACKEND_TYPES, type BackendConfig } from "@/backends/types";
 
-/** HLD §10: stored in storage.sync under sh:backend. */
-export interface BackendConfig {
-  type: "google-sheets";
-  sheetId?: string;
+export type { BackendConfig };
+
+/** HLD §10: stored in storage.sync under sh:backend, in the Sheets key names. */
+interface StoredConfig {
+  type: BackendConfig["type"];
+  sheetId: string;
   sheetName?: string;
 }
 
-export async function readBackendConfig(): Promise<BackendConfig | null> {
-  const v = await readKey<unknown>("sync", STORAGE_KEYS.backend);
+function decode(v: unknown): BackendConfig | null {
   if (typeof v !== "object" || v === null) return null;
-  const type = (v as { type?: unknown }).type;
-  if (type !== "google-sheets") return null;
-  if (typeof (v as { sheetId?: unknown }).sheetId !== "string") return null;
-  return v as BackendConfig;
+  const r = v as Record<string, unknown>;
+  const type = BACKEND_TYPES.find((t) => t === r.type);
+  if (type === undefined || typeof r.sheetId !== "string") return null;
+  const config: BackendConfig = { type, id: r.sheetId };
+  if (typeof r.sheetName === "string") config.name = r.sheetName;
+  return config;
+}
+
+function encode(c: BackendConfig): StoredConfig {
+  const stored: StoredConfig = { type: c.type, sheetId: c.id };
+  if (c.name !== undefined) stored.sheetName = c.name;
+  return stored;
+}
+
+export async function readBackendConfig(): Promise<BackendConfig | null> {
+  return decode(await readKey<unknown>("sync", STORAGE_KEYS.backend));
 }
 
 /**
@@ -22,7 +36,7 @@ export async function readBackendConfig(): Promise<BackendConfig | null> {
  */
 export function configKey(c: BackendConfig | null): string | undefined {
   if (c === null) return undefined;
-  return `${c.type}:${c.sheetId ?? ""}`;
+  return `${c.type}:${c.id}`;
 }
 
 /** Stores the config in storage.sync; null removes it. */
@@ -30,5 +44,5 @@ export async function writeBackendConfig(
   c: BackendConfig | null,
 ): Promise<void> {
   if (c === null) await removeKey("sync", STORAGE_KEYS.backend);
-  else await writeKey("sync", STORAGE_KEYS.backend, c);
+  else await writeKey("sync", STORAGE_KEYS.backend, encode(c));
 }

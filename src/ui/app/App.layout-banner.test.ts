@@ -10,7 +10,7 @@ describe("layout banner", () => {
   const NOW = Date.UTC(2026, 11, 16, 12);
   const DAY = 86_400_000;
   const health = (state: string, at: number) => ({
-    read: async () => ({ siteId: "linkedin", state, at }) as never,
+    read: async () => [{ siteId: "linkedin", state, at }] as never,
     subscribe: () => () => {},
   });
   async function show(h: ReturnType<typeof health>) {
@@ -56,14 +56,31 @@ describe("layout banner", () => {
   it("a pushed report shows the banner", async () => {
     let push: (h: unknown) => void = () => {};
     await show({
-      read: async () => null,
+      read: async () => [],
       subscribe: (cb: (h: never) => void) => {
         push = cb as never;
         return () => {};
       },
     } as never);
     expect(banner()).toBeNull();
-    push({ siteId: "linkedin", state: "layout-changed", at: NOW });
+    push([{ siteId: "linkedin", state: "layout-changed", at: NOW }]);
     expect(await screen.findByText(/changed its page layout on/)).toBeTruthy();
+  });
+
+  it("one notice per site with a recent layout-changed report, titled by name", async () => {
+    await show({
+      read: async () =>
+        [
+          { siteId: "linkedin", state: "layout-changed", at: NOW - DAY },
+          { siteId: "linkedin2", state: "layout-changed", at: NOW - DAY },
+          { siteId: "gone", state: "ok", at: NOW },
+        ] as never,
+      subscribe: () => () => {},
+    } as never);
+    expect(
+      await screen.findAllByText(/changed its page layout on/),
+    ).toHaveLength(2);
+    expect(screen.getByText("LinkedIn page layout changed")).toBeTruthy();
+    expect(screen.getByText("linkedin2 page layout changed")).toBeTruthy();
   });
 });

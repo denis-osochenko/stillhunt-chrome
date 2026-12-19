@@ -19,12 +19,12 @@
 
   type Props = {
     snapshot: TrackerSnapshot;
-    /** Formatted date of a recent "layout changed" health report, or null. */
-    layoutChangedOn: string | null;
+    /** Sites with a recent "layout changed" health report: name and formatted date. */
+    layoutChanged: { site: string; on: string }[];
     onSwitch: () => void;
     onDisconnected: (s: TrackerSnapshot) => void;
   };
-  let { snapshot, layoutChangedOn, onSwitch, onDisconnected }: Props = $props();
+  let { snapshot, layoutChanged, onSwitch, onDisconnected }: Props = $props();
   const { about } = getServices();
 
   // Reconnect, Refresh, Discard or Sign in is running in the Tracker section.
@@ -53,19 +53,19 @@
   </AppHeader>
 </div>
 <main class="column">
-  {#if layoutChangedOn}
+  {#each layoutChanged as { site, on } (site)}
     <div class="banner">
-      <Notice title="LinkedIn page layout changed">
+      <Notice title="{site} page layout changed">
         <p>
-          LinkedIn changed its page layout on {layoutChangedOn}. Dimming may not
-          work until {PRODUCT_NAME} is updated.
+          {site} changed its page layout on {on}. Dimming may not work until {PRODUCT_NAME}
+          is updated.
           <a href={about.issuesUrl} target="_blank" rel="noreferrer">
             Report a problem
           </a>
         </p>
       </Notice>
     </div>
-  {/if}
+  {/each}
   <StorageSection
     {snapshot}
     {onSwitch}

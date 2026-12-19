@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderSection } from "@@/test/helpers/services";
 import { clickButton, settingsSnap } from "@@/test/helpers/settings";
 import { until } from "@@/test/helpers/until";
+import type { BackendType } from "@/backends/types";
 import AccountSection from "./AccountSection.svelte";
 
 function account(over: Record<string, unknown> = {}) {
@@ -39,7 +40,9 @@ describe("AccountSection", () => {
   });
 
   it("another backend: no Google wording", () => {
-    account({ snapshot: settingsSnap({ backend: "memory" }) });
+    // Only Google Sheets ships; a forged type stands in for a future backend.
+    const other = "other-backend" as BackendType;
+    account({ snapshot: settingsSnap({ backend: other }) });
     expect(screen.queryByText(/Google\.$/)).toBeNull();
     expect(screen.getByText("Connected to a tracker.")).toBeTruthy();
   });

@@ -8,9 +8,9 @@ import type { CreateResponse } from "./api-types";
 import { findSheet, pickMainSheet, STATUSES_TITLE } from "./mapping";
 import {
   categoryValidationRequest,
-  createSpreadsheetBody,
   statusValidationRequest,
-} from "./requests";
+} from "./format-requests";
+import { createSpreadsheetBody } from "./requests";
 
 export const DRIVE_FILES = "https://www.googleapis.com/drive/v3/files/";
 

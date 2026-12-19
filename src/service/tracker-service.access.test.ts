@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { SheetsClient } from "@/backends/google-sheets/client";
 import { MemoryBackend } from "@/backends/memory";
-import { createFakeSheetsApi } from "@@/test/fakes/fake-sheets-api";
+import { createFakeSheetsApi } from "@@/test/fakes/sheets/api";
 import { fixedFactory } from "@@/test/helpers/fixed-factory";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { readAccess, writeAccess } from "./access";
+import { googleSheetsProvider } from "@/backends/google-sheets/provider";
 import { createBackendFactory } from "./backend-factory";
 import { WriteQueue } from "./queue";
 import { TrackerService } from "./tracker-service";
@@ -33,7 +34,12 @@ async function memService(
     "sh:backend": { type: "google-sheets", sheetId: "m1", sheetName: "Mem" },
   });
   const backends = fixedFactory(
-    { backend, kind: "memory", source: { name: "Mem", id: "m1" } },
+    {
+      backend,
+      kind: "google-sheets",
+      config: { type: "google-sheets", id: "m1" },
+      source: { name: "Mem", id: "m1" },
+    },
     { canEdit },
   );
   const service = new TrackerService({ backends, now: () => 1000 });
@@ -130,7 +136,7 @@ describe("TrackerService access (add-page HLD §4)", () => {
     it("a load whose cosmetic passes were refused checks canEdit and flips", async () => {
       const { backend, service } = await memService(false);
       const load = backend.load.bind(backend);
-      backend.load = async () => ({ ...(await load()), cosmeticRefused: true });
+      backend.load = async () => ({ ...(await load()), writeRefused: true });
       const snap = await service.load();
       expect(snap.readOnly).toBe(true);
       expect(await readAccess(TARGET)).toBe("read-only");
@@ -140,7 +146,7 @@ describe("TrackerService access (add-page HLD §4)", () => {
       const { backend, service } = await memService(false);
       await new WriteQueue({ now: () => 1 }).push(insert("Old"), TARGET);
       const load = backend.load.bind(backend);
-      backend.load = async () => ({ ...(await load()), cosmeticRefused: true });
+      backend.load = async () => ({ ...(await load()), writeRefused: true });
       const snap = await service.load();
       expect(snap.readOnly).toBe(true);
       expect(snap.pendingWrites).toBe(0);
@@ -161,7 +167,7 @@ describe("TrackerService access (add-page HLD §4)", () => {
       let refuse = true;
       backend.load = async () => ({
         ...(await load()),
-        ...(refuse ? { cosmeticRefused: true as const } : {}),
+        ...(refuse ? { writeRefused: true as const } : {}),
       });
       await service.load();
       refuse = false;
@@ -178,10 +184,10 @@ describe("TrackerService access (add-page HLD §4)", () => {
       expect(spy).toHaveBeenCalledWith({ readOnly: true });
     });
 
-    it("cosmeticRefused with canEdit true leaves the access", async () => {
+    it("writeRefused with canEdit true leaves the access", async () => {
       const { backend, service } = await memService(true);
       const load = backend.load.bind(backend);
-      backend.load = async () => ({ ...(await load()), cosmeticRefused: true });
+      backend.load = async () => ({ ...(await load()), writeRefused: true });
       expect((await service.load()).readOnly).toBe(false);
       expect(await readAccess(TARGET)).toBe("edit");
     });
@@ -195,7 +201,9 @@ describe("TrackerService access (add-page HLD §4)", () => {
         fetch: api.fetch,
       });
       return new TrackerService({
-        backends: createBackendFactory({ client }),
+        backends: createBackendFactory({
+          providers: [googleSheetsProvider(client)],
+        }),
         now: () => 1000,
       });
     }

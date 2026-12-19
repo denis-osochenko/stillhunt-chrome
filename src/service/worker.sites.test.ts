@@ -141,7 +141,7 @@ describe("startWorker site access", () => {
 
   it("sync runs after ready; handlers wait for it too", async () => {
     let release: () => void = () => {};
-    const gate = new Promise<void>((r) => (release = r));
+    const gate = new Promise<boolean>((r) => (release = () => r(true)));
     const { access, grants } = start({ ready: () => gate });
     grants.grant(["https://a/*"]);
     await flush();
@@ -151,6 +151,14 @@ describe("startWorker site access", () => {
     await flush();
     expect(access.sync).toHaveBeenCalled();
     expect(access.onGranted).toHaveBeenCalled();
+  });
+
+  it("sync and grant events do not run while ready() is false", async () => {
+    const { access, grants } = start({ ready: async () => false });
+    grants.grant(["https://a/*"]);
+    await flush();
+    expect(access.sync).not.toHaveBeenCalled();
+    expect(access.onGranted).not.toHaveBeenCalled();
   });
 
   it("a failing sync is logged, not thrown", async () => {

@@ -1,12 +1,12 @@
 import { expect, vi } from "vitest";
-import { createFakeSheetsApi } from "../fakes/fake-sheets-api";
+import { createFakeSheetsApi } from "../fakes/sheets/api";
 import { must } from "./must";
 import { SheetsBackend } from "@/backends/google-sheets/backend";
 import { SheetsClient } from "@/backends/google-sheets/client";
 import {
   CATEGORY_VALIDATION_RANGE,
   STATUS_VALIDATION_RANGE,
-} from "@/backends/google-sheets/requests";
+} from "@/backends/google-sheets/format-requests";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { TrackerError } from "@/errors";
 import { SEED_LABELS } from "@/tracker/labels";

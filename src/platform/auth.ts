@@ -49,10 +49,13 @@ interface TokenCheck {
 /** Unusable only when Google says the token is invalid (400/401); throttling, 5xx, timeouts and network errors do not block sign-in. */
 async function checkToken(token: string): Promise<TokenCheck> {
   try {
-    const res = await fetch(
-      `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(token)}`,
-      { signal: AbortSignal.timeout(5000) },
-    );
+    // POST: the token stays out of the URL (logs, proxies, history).
+    const res = await fetch("https://oauth2.googleapis.com/tokeninfo", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: `access_token=${encodeURIComponent(token)}`,
+      signal: AbortSignal.timeout(5000),
+    });
     if (res.status === 400 || res.status === 401) return { usable: false };
     if (!res.ok) return { usable: true };
     const body: unknown = await res.json();

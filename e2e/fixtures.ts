@@ -16,7 +16,7 @@ import { ONBOARDING_PATH, OnboardingPage } from "./pages/onboarding.page";
 import { OptionsPage } from "./pages/options.page";
 import { PopupPage } from "./pages/popup.page";
 
-const FIXTURE = path.resolve("test/fixtures/linkedin.html");
+const FIXTURE = path.resolve("test/fixtures/linkedin/default.html");
 
 /** Built extension directory; EXTENSION_DIR points a run at another one (red check: an empty dir). */
 const EXTENSION_DIR = path.resolve(

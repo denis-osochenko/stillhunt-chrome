@@ -21,7 +21,12 @@ function switchable(b: TrackerBackend) {
   const factory = fixedFactory(null);
   factory.current = async () =>
     on
-      ? { backend: b, kind: "memory", source: { id: "m1", name: "Mem" } }
+      ? {
+          backend: b,
+          kind: "google-sheets",
+          config: { type: "google-sheets", id: "m1" },
+          source: { id: "m1", name: "Mem" },
+        }
       : null;
   factory.invalidate = () => {
     on = false;
@@ -248,7 +253,8 @@ describe("TrackerService robustness (T19)", () => {
     });
     const factory = fixedFactory({
       backend: b,
-      kind: "memory",
+      kind: "google-sheets",
+      config: { type: "google-sheets", id: "m1" },
       source: { id: "s1", name: "S" },
     });
     const invalidate = vi.spyOn(factory, "invalidate");

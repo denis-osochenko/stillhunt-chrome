@@ -1,10 +1,15 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { SheetsBackend } from "@/backends/google-sheets/backend";
 import { SheetsClient } from "@/backends/google-sheets/client";
-import { createFakeSheetsApi } from "@@/test/fakes/fake-sheets-api";
+import { createFakeSheetsApi } from "@@/test/fakes/sheets/api";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { writeBackendConfig } from "./backend-config";
+import { googleSheetsProvider } from "@/backends/google-sheets/provider";
+import type { BackendProvider } from "@/backends/types";
+import type { CreateParams } from "./contract/outcomes";
+import { TrackerService } from "./tracker-service";
 import { createBackendFactory } from "./backend-factory";
 
 function setup(main: string[][] = []) {
@@ -14,17 +19,27 @@ function setup(main: string[][] = []) {
     dropToken: async () => {},
     fetch: api.fetch,
   });
-  return { api, factory: createBackendFactory({ client }) };
+  return {
+    api,
+    factory: createBackendFactory({
+      providers: [googleSheetsProvider(client)],
+    }),
+  };
 }
 
 describe("createBackendFactory", () => {
   beforeEach(() => {
     fakeBrowser.reset();
   });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
   it("inspect previews a file through the Sheets client", async () => {
     const { factory } = setup();
-    await expect(factory.inspect("fake-sheet-0")).resolves.toMatchObject({
+    await expect(
+      factory.inspect("google-sheets", "fake-sheet-0"),
+    ).resolves.toMatchObject({
       tab: "Tracker",
       isTracker: false,
     });
@@ -33,8 +48,8 @@ describe("createBackendFactory", () => {
   it("forConfig builds a SheetsBackend handle", () => {
     const h = setup().factory.forConfig({
       type: "google-sheets",
-      sheetId: "abc",
-      sheetName: "Jobs",
+      id: "abc",
+      name: "Jobs",
     });
     expect(h.backend).toBeInstanceOf(SheetsBackend);
     expect(h.kind).toBe("google-sheets");
@@ -42,30 +57,32 @@ describe("createBackendFactory", () => {
   });
 
   it("forConfig throws NotConfigured without a sheet id", () => {
-    expect(() => setup().factory.forConfig({ type: "google-sheets" })).toThrow(
-      expect.objectContaining({ code: "NotConfigured" }) as Error,
-    );
+    expect(() =>
+      setup().factory.forConfig({ type: "google-sheets", id: "" }),
+    ).toThrow(expect.objectContaining({ code: "NotConfigured" }) as Error);
   });
 
   it("current is null without a stored config or with an incomplete one", async () => {
     const { factory } = setup();
     expect(await factory.current()).toBeNull();
-    await writeBackendConfig({ type: "google-sheets" });
+    await fakeBrowser.storage.sync.set({
+      "sh:backend": { type: "google-sheets" },
+    });
     expect(await factory.current()).toBeNull();
   });
 
   it("current reuses one backend per config and rebuilds on change", async () => {
     const { factory } = setup();
-    await writeBackendConfig({ type: "google-sheets", sheetId: "a" });
+    await writeBackendConfig({ type: "google-sheets", id: "a" });
     const a1 = await factory.current();
     expect((await factory.current())?.backend).toBe(a1?.backend);
-    await writeBackendConfig({ type: "google-sheets", sheetId: "b" });
+    await writeBackendConfig({ type: "google-sheets", id: "b" });
     expect((await factory.current())?.backend).not.toBe(a1?.backend);
   });
 
   it("invalidate makes the next current rebuild the backend for the same config", async () => {
     const { factory } = setup();
-    await writeBackendConfig({ type: "google-sheets", sheetId: "a" });
+    await writeBackendConfig({ type: "google-sheets", id: "a" });
     const a1 = await factory.current();
     factory.invalidate();
     const a2 = await factory.current();
@@ -75,14 +92,14 @@ describe("createBackendFactory", () => {
 
   it("create makes a spreadsheet and returns its config", async () => {
     const { api, factory } = setup();
-    const config = await factory.create({
+    const config = await factory.create("google-sheets", {
       title: "My jobs",
       statusMode: "single",
     });
     expect(config).toEqual({
       type: "google-sheets",
-      sheetId: expect.any(String) as string,
-      sheetName: "My jobs",
+      id: expect.any(String) as string,
+      name: "My jobs",
     });
     expect(
       api.calls.some((c) => c.method === "POST" && c.path === "spreadsheets"),
@@ -99,27 +116,33 @@ describe("createBackendFactory", () => {
         return new Response("{}");
       }) as typeof fetch,
     });
-    const factory = createBackendFactory({ client });
-    await factory.moveToFolder({ type: "google-sheets", sheetId: "s1" }, "f1");
+    const factory = createBackendFactory({
+      providers: [googleSheetsProvider(client)],
+    });
+    await factory.moveToFolder({ type: "google-sheets", id: "s1" }, "f1");
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatch(/^PATCH .*\/s1\?.*addParents=f1/);
     await expect(
-      factory.moveToFolder({ type: "google-sheets" }, "f1"),
+      factory.moveToFolder({ type: "google-sheets", id: "" }, "f1"),
     ).rejects.toMatchObject({ code: "NotConfigured" });
   });
 
   it("canEdit reads the Drive capability", async () => {
     const { api, factory } = setup();
-    expect(await factory.canEdit(api.spreadsheetId)).toBe(true);
+    expect(
+      await factory.canEdit({ type: "google-sheets", id: api.spreadsheetId }),
+    ).toBe(true);
     api.setCanEdit(api.spreadsheetId, false);
-    expect(await factory.canEdit(api.spreadsheetId)).toBe(false);
+    expect(
+      await factory.canEdit({ type: "google-sheets", id: api.spreadsheetId }),
+    ).toBe(false);
   });
 
   it("current({ readOnly }) is a separate handle that does not format on load", async () => {
     const { api, factory } = setup([[...STANDARD_COLUMNS]]);
     await writeBackendConfig({
       type: "google-sheets",
-      sheetId: api.spreadsheetId,
+      id: api.spreadsheetId,
     });
     const rw = await factory.current();
     const ro = await factory.current({ readOnly: true });
@@ -137,10 +160,103 @@ describe("createBackendFactory", () => {
   it("forConfig({ readOnly }) does not format on load", async () => {
     const { api, factory } = setup([[...STANDARD_COLUMNS]]);
     const h = factory.forConfig(
-      { type: "google-sheets", sheetId: api.spreadsheetId },
+      { type: "google-sheets", id: api.spreadsheetId },
       { readOnly: true },
     );
     await h.backend.load();
     expect(api.calls.filter((c) => c.method === "POST")).toHaveLength(0);
+  });
+
+  describe("providers", () => {
+    function fakeProvider(type: string, extra: Partial<BackendProvider> = {}) {
+      const built: unknown[] = [];
+      const provider = {
+        type,
+        build: (config: unknown) => {
+          const b = { tag: `${type}:${(config as { id: string }).id}` };
+          built.push(b);
+          return b;
+        },
+        create: async () => ({ type, id: "new" }),
+        inspect: async () => ({ tab: type }),
+        ...extra,
+      } as unknown as BackendProvider;
+      return { provider, built };
+    }
+
+    it("builds each config with its own provider and caches per config", async () => {
+      const a = fakeProvider("google-sheets");
+      const b = fakeProvider("other");
+      const factory = createBackendFactory({
+        providers: [a.provider, b.provider],
+      });
+      const ha = factory.forConfig({ type: "google-sheets", id: "1" });
+      const hb = factory.forConfig({ type: "other" as never, id: "2" });
+      expect(ha.backend).toEqual({ tag: "google-sheets:1" });
+      expect(hb.backend).toEqual({ tag: "other:2" });
+      expect(hb.kind).toBe("other");
+      await writeBackendConfig({ type: "google-sheets", id: "1" });
+      expect((await factory.current())?.backend).toBe(
+        (await factory.current())?.backend,
+      );
+      expect(a.built).toHaveLength(2);
+      expect(b.built).toHaveLength(1);
+    });
+
+    it("current is null when no provider serves the stored type", async () => {
+      const factory = createBackendFactory({ providers: [] });
+      await writeBackendConfig({ type: "google-sheets", id: "1" });
+      expect(await factory.current()).toBeNull();
+    });
+
+    it("create and inspect reject for an unknown type", async () => {
+      const factory = createBackendFactory({ providers: [] });
+      await expect(
+        factory.create("google-sheets", { title: "t", statusMode: "single" }),
+      ).rejects.toMatchObject({ code: "NotConfigured" });
+      await expect(factory.inspect("google-sheets", "x")).rejects.toMatchObject(
+        {
+          code: "NotConfigured",
+        },
+      );
+    });
+
+    it("canEdit is true for a provider without canEdit", async () => {
+      const factory = createBackendFactory({
+        providers: [fakeProvider("google-sheets").provider],
+      });
+      expect(await factory.canEdit({ type: "google-sheets", id: "1" })).toBe(
+        true,
+      );
+    });
+
+    it("moveToFolder is BadRequest without provider support; create reports folderMoveFailed", async () => {
+      const factory = createBackendFactory({
+        providers: [fakeProvider("google-sheets").provider],
+      });
+      await expect(
+        factory.moveToFolder({ type: "google-sheets", id: "1" }, "f"),
+      ).rejects.toMatchObject({ code: "BadRequest" });
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const service = new TrackerService({
+        backends: factory,
+        now: () => 1000,
+      });
+      const params: CreateParams = {
+        type: "google-sheets",
+        statusMode: "single",
+        folderId: "f",
+      };
+      const res = await service.create(params);
+      expect(res.folderMoveFailed).toBe(true);
+    });
+
+    it("imports nothing from the Sheets backend", () => {
+      const src = readFileSync(
+        new URL("./backend-factory.ts", import.meta.url),
+        "utf8",
+      );
+      expect(src).not.toMatch(/google-sheets/);
+    });
   });
 });

@@ -79,11 +79,11 @@
 .chip[data-kind="company"] .status {
   background: transparent;
 }
-/* LinkedIn's own flags only: quiet, so the tracked jobs are the only filled chips. */
-.chip[data-kind="linkedin"] {
+/* The site's own flags only: quiet, so the tracked jobs are the only filled chips. */
+.chip[data-kind="site"] {
   box-shadow: inset 0 0 0 1px var(--chip-line);
 }
-.chip[data-kind="linkedin"] .status {
+.chip[data-kind="site"] .status {
   padding-left: 10px;
   background: transparent;
   color: var(--chip-fg);

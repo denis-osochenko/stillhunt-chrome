@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import {
@@ -8,11 +8,12 @@ import {
   repo,
   type Commit,
 } from "../helpers/git-repo";
+import { GIT_CLIFF, requireGitCliff } from "../helpers/git-cliff";
 
 // Release version and notes: release HLD §3, §4. The tests build throwaway
 // repos and run the real git-cliff binary against the repo's cliff.toml.
 
-const GIT_CLIFF = path.join(REPO_ROOT, "node_modules", ".bin", "git-cliff");
+beforeAll(requireGitCliff);
 
 afterEach(cleanupTemp);
 

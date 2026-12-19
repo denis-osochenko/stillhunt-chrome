@@ -1,128 +1,153 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 import {
-  job,
-  jobNames,
-  permissionsBlock,
-  permissionsOf,
-  wf,
-} from "../helpers/workflow-text";
+  stepIndex,
+  workflow,
+  workflowFiles,
+  type Job,
+  type Step,
+} from "../helpers/workflow";
 
-const text = wf("release.yml");
-const build = job(text, "build");
-const release = job(text, "release");
-const store = job(text, "store");
-const bump = job(text, "bump-pr");
+const wf = workflow("release.yml");
+const file = path.resolve(__dirname, "../../.github/workflows/release.yml");
+const source = fs.readFileSync(file, "utf8");
+// Whole document, for keys the helper's types do not carry (concurrency, env).
+const workflowRaw = () => parse(source) as Record<string, unknown>;
 
-// Bodies of every `run:` (single-line or block) in a workflow text.
-function runBodies(src: string): string[] {
-  const lines = src.split("\n");
-  const out: string[] = [];
-  lines.forEach((line, i) => {
-    const m = line.match(/^(\s*)(?:- )?run:\s*(.*)$/);
-    if (!m) return;
-    if (/^[|>]/.test(m[2] ?? "")) {
-      const indent = (m[1] ?? "").length;
-      const body: string[] = [];
-      for (let j = i + 1; j < lines.length; j++) {
-        const l = lines[j] ?? "";
-        if (l.trim() !== "" && l.search(/\S/) <= indent) break;
-        body.push(l);
-      }
-      out.push(body.join("\n"));
-    } else out.push(m[2] ?? "");
-  });
-  return out;
+const jobOf = (name: string): Job => {
+  const job = wf.jobs[name];
+  if (!job) throw new Error(`missing job ${name}`);
+  return job;
+};
+const build = jobOf("build");
+const release = jobOf("release");
+const store = jobOf("store");
+const bump = jobOf("bump-pr");
+
+const allSteps = Object.values(wf.jobs).flatMap((j) => j.steps);
+const runs = allSteps.flatMap((s) => (s.run === undefined ? [] : [s.run]));
+
+// Index of the step whose `run` or `uses` contains the text.
+const at = (job: Job, text: string) =>
+  stepIndex(
+    job,
+    (s) => (s.run ?? "").includes(text) || (s.uses ?? "").includes(text),
+  );
+const stepOf = (job: Job, text: string): Step => {
+  const s = job.steps[at(job, text)];
+  if (!s) throw new Error(`no step ${text}`);
+  return s;
+};
+const allRuns = (job: Job) => job.steps.map((s) => s.run ?? "").join("\n");
+
+// Every string in a parsed value, with the key path leading to it.
+function strings(v: unknown, path: string[] = []): [string[], string][] {
+  if (typeof v === "string") return [[path, v]];
+  if (Array.isArray(v))
+    return v.flatMap((x, i) => strings(x, [...path, `${i}`]));
+  if (v && typeof v === "object")
+    return Object.entries(v).flatMap(([k, x]) => strings(x, [...path, k]));
+  return [];
 }
 
-const at = (src: string, s: string) => {
-  const i = src.indexOf(s);
-  expect(i, `${s} present`).toBeGreaterThanOrEqual(0);
-  return i;
-};
+const input = (name: string) =>
+  (wf.on.workflow_dispatch as { inputs: Record<string, unknown> }).inputs[name];
 
 describe("release workflow: shape", () => {
   it("is only workflow_dispatch with version, dry_run and store inputs", () => {
-    const on = text.match(/^on:\n((?:[ \t]+.*\n?)*)/m)?.[1] ?? "";
-    expect(on).toMatch(/^ {2}workflow_dispatch:$/m);
-    expect(on.match(/^ {2}\S.*$/gm)).toHaveLength(1);
-    expect(on).toMatch(/version:\n(?:.*\n)*? {8}type: string\n {8}default: ""/);
-    expect(on).toMatch(
-      /dry_run:\n(?:.*\n)*? {8}type: boolean\n {8}default: false/,
-    );
-    expect(on).toMatch(
-      /store:\n(?:.*\n)*? {8}type: boolean\n {8}default: true/,
-    );
-    expect(text).not.toMatch(/^\s+(push|tags):/m);
+    expect(Object.keys(wf.on)).toEqual(["workflow_dispatch"]);
+    const inputs = (wf.on.workflow_dispatch as { inputs: object }).inputs;
+    expect(Object.keys(inputs).sort()).toEqual(["dry_run", "store", "version"]);
+    expect(input("version")).toMatchObject({ type: "string", default: "" });
+    expect(input("dry_run")).toMatchObject({ type: "boolean", default: false });
+    expect(input("store")).toMatchObject({ type: "boolean", default: true });
   });
 
   it("has jobs build, release, store, bump-pr", () => {
-    expect(jobNames(text)).toEqual(["build", "release", "store", "bump-pr"]);
+    expect(Object.keys(wf.jobs)).toEqual([
+      "build",
+      "release",
+      "store",
+      "bump-pr",
+    ]);
   });
 
   it("grants contents: read at workflow level and serialises runs", () => {
-    expect(permissionsBlock(text).trim()).toBe("contents: read");
-    expect(text).toMatch(
-      /^concurrency:\n {2}group: release\n {2}cancel-in-progress: false/m,
-    );
+    expect(wf.permissions).toEqual({ contents: "read" });
+    expect(workflowRaw().concurrency).toEqual({
+      group: "release",
+      "cancel-in-progress": false,
+    });
   });
 
   it("never uses ${{ }} inside run scripts", () => {
-    for (const body of runBodies(text)) expect(body).not.toContain("${{");
+    expect(runs.length).toBeGreaterThan(0);
+    for (const body of runs) expect(body).not.toContain("${{");
   });
 
   it("never interpolates secrets outside env mappings", () => {
-    text.split("\n").forEach((line, i) => {
-      if (/secrets\./.test(line)) {
-        expect(line, `line ${i + 1}`).toMatch(
-          /^\s+WXT_[A-Z_]+: \$\{\{ secrets\.WXT_[A-Z_]+ \}\}$/,
-        );
-      }
-    });
+    const hits = strings(workflowRaw()).filter(([, v]) =>
+      v.includes("secrets."),
+    );
+    expect(hits.length).toBeGreaterThan(0);
+    for (const [path, value] of hits) {
+      const key = path[path.length - 1] ?? "";
+      expect(path[path.length - 2], path.join(".")).toBe("env");
+      expect(key, path.join(".")).toMatch(/^WXT_[A-Z_]+$/);
+      expect(value, path.join(".")).toBe(`\${{ secrets.${key} }}`);
+    }
   });
 });
 
 describe("release workflow: build", () => {
   it("is read-only and exports the version", () => {
-    expect(permissionsOf(build)).toEqual({ contents: "read" });
-    expect(build).toMatch(/^ {4}outputs:\n {6}version:/m);
+    expect(build.permissions).toEqual({ contents: "read" });
+    const outputs = build.raw.outputs as Record<string, string>;
+    expect(Object.keys(outputs)).toContain("version");
   });
 
   it("refuses refs other than main, first", () => {
-    const first = build.match(
-      /steps:\n {6}- (?:name:.*\n {8})?run: (.*)\n {6}- /,
-    );
-    expect(first?.[1]).toContain("GITHUB_REF");
-    expect(first?.[1]).toContain("refs/heads/main");
-    expect(first?.[1]).toContain("exit 1");
+    const first = build.steps[0]?.run ?? "";
+    expect(first).toContain("GITHUB_REF");
+    expect(first).toContain("refs/heads/main");
+    expect(first).toContain("exit 1");
   });
 
   it("checks out full history without credentials or cache", () => {
-    expect(build).toMatch(
-      /actions\/checkout@v\d+\n\s+with:\n(?:\s+#.*\n)?(?:\s+(?:fetch-depth: 0|persist-credentials: false)\n){2}/,
-    );
-    expect(build).toContain("fetch-depth: 0");
-    expect(build).toContain("persist-credentials: false");
-    expect(text).not.toMatch(/cache:/);
+    const checkout = stepOf(build, "actions/checkout@");
+    expect(checkout.uses).toMatch(/^actions\/checkout@v\d+$/);
+    expect(checkout.with).toEqual({
+      "fetch-depth": 0,
+      "persist-credentials": false,
+    });
+    for (const j of Object.values(wf.jobs))
+      for (const s of j.steps) expect(s.with ?? {}).not.toHaveProperty("cache");
   });
 
   it("computes the version and notes through scripts, then stamps in the runner", () => {
-    for (const s of [
-      "run: .github/scripts/release-version.sh\n",
-      "INPUT_VERSION: ${{ inputs.version }}",
-      'run: npm version "$VERSION" --no-git-tag-version --allow-same-version\n',
-      "VERSION: ${{ steps.version.outputs.version }}",
-      'run: mkdir -p .output && .github/scripts/release-notes.sh "$VERSION" .output/notes.md\n',
-    ]) {
-      expect(build).toContain(s);
-    }
+    const version = stepOf(build, "release-version.sh");
+    expect(version.run).toBe(".github/scripts/release-version.sh");
+    expect(version.env).toEqual({ INPUT_VERSION: "${{ inputs.version }}" });
+    const stamp = stepOf(build, "npm version");
+    expect(stamp.run).toBe(
+      'npm version "$VERSION" --no-git-tag-version --allow-same-version',
+    );
+    expect(stamp.env).toEqual({
+      VERSION: "${{ steps.version.outputs.version }}",
+    });
+    const notes = stepOf(build, "release-notes.sh");
+    expect(notes.run).toBe(
+      'mkdir -p .output && .github/scripts/release-notes.sh "$VERSION" .output/notes.md',
+    );
     expect(at(build, "release-version.sh")).toBeLessThan(
       at(build, "npm version"),
     );
   });
 
   it("keeps no multi-line script in the workflow", () => {
-    expect(text).not.toMatch(/run: [|>]/);
-    for (const body of runBodies(text)) expect(body).not.toContain("\n");
+    for (const body of runs) expect(body.trim()).not.toContain("\n");
   });
 
   it("runs version < gate < zip < upload in order", () => {
@@ -145,40 +170,42 @@ describe("release workflow: build", () => {
   });
 
   it("passes the WXT secrets to the zip step through env", () => {
-    const zip =
-      build.match(/- run: npm run zip\n((?:[ \t]+.*\n?)*)/)?.[1] ?? "";
+    const zip = stepOf(build, "npm run zip");
     for (const k of [
       "WXT_GOOGLE_CLIENT_ID",
       "WXT_PICKER_API_KEY",
       "WXT_PICKER_APP_ID",
     ]) {
-      expect(zip).toContain(`${k}: \${{ secrets.${k} }}`);
+      expect(zip.env?.[k]).toBe(`\${{ secrets.${k} }}`);
     }
-    expect(zip).toContain("WXT_PICKER_URL: ${{ vars.WXT_PICKER_URL }}");
+    expect(zip.env?.WXT_PICKER_URL).toBe("${{ vars.WXT_PICKER_URL }}");
   });
 
   it("uploads zip and notes as artifact 'release' including hidden files", () => {
-    const upload =
-      build.match(/actions\/upload-artifact@v\d+\n((?:\s{8,}.*\n?)*)/)?.[1] ??
-      "";
-    expect(build).toContain("actions/upload-artifact@v7");
-    expect(upload).toContain("name: release");
-    expect(upload).toContain(".output/*-chrome.zip");
-    expect(upload).toContain(".output/notes.md");
-    expect(upload).toContain("include-hidden-files: true");
-    expect(upload).toContain("if-no-files-found: error");
+    const upload = stepOf(build, "actions/upload-artifact@");
+    expect(upload.uses).toBe("actions/upload-artifact@v7");
+    expect(upload.with?.name).toBe("release");
+    const paths = String(upload.with?.path).split("\n").filter(Boolean);
+    expect(paths).toEqual([".output/*-chrome.zip", ".output/notes.md"]);
+    expect(upload.with?.["include-hidden-files"]).toBe(true);
+    expect(upload.with?.["if-no-files-found"]).toBe("error");
   });
 });
 
 describe("release workflow: release", () => {
   it("writes contents, skips dry runs, runs no npm or checkout", () => {
-    expect(permissionsOf(release)).toEqual({ contents: "write" });
-    expect(release).toMatch(/^ {4}if: .*!inputs\.dry_run/m);
-    expect(release).not.toMatch(/\bnpm\b|\bnpx\b|actions\/checkout|setup-node/);
+    expect(release.permissions).toEqual({ contents: "write" });
+    expect(release.if).toContain("!inputs.dry_run");
+    for (const s of release.steps) {
+      expect(s.run ?? "").not.toMatch(/\bnpm\b|\bnpx\b/);
+      expect(s.uses ?? "").not.toMatch(/actions\/checkout|setup-node/);
+    }
   });
 
   it("downloads the artifact and creates the release from notes.md", () => {
-    expect(release).toMatch(/actions\/download-artifact@v(?:[4-9]|\d{2})/);
+    const dl = stepOf(release, "actions/download-artifact@");
+    expect(dl.uses).toMatch(/^actions\/download-artifact@v(?:[4-9]|\d{2})$/);
+    const create = stepOf(release, "gh release create");
     for (const s of [
       'gh release create "v$VERSION"',
       '--target "$GITHUB_SHA"',
@@ -186,118 +213,167 @@ describe("release workflow: release", () => {
       '--title "v$VERSION"',
       '--repo "$GITHUB_REPOSITORY"',
     ]) {
-      expect(release).toContain(s);
+      expect(create.run).toContain(s);
     }
-    expect(release).not.toContain("--generate-notes");
-    expect(release).toContain("VERSION: ${{ needs.build.outputs.version }}");
+    expect(allRuns(release)).not.toContain("--generate-notes");
+    expect(create.env?.VERSION).toBe("${{ needs.build.outputs.version }}");
+    expect(at(release, "download-artifact@")).toBeLessThan(
+      at(release, "gh release create"),
+    );
   });
 });
 
 describe("release workflow: store", () => {
   it("has id-token only, after release, unless skipped", () => {
-    expect(permissionsOf(store)).toEqual({
+    expect(store.permissions).toEqual({
       contents: "read",
       "id-token": "write",
     });
-    expect(store).toMatch(/^ {4}if: .*inputs\.store/m);
-    expect(store).toMatch(/^ {4}if: .*!inputs\.dry_run/m);
-    expect(store).toMatch(/needs: (?:release|\[.*release.*\])/);
+    expect(store.if).toContain("inputs.store");
+    expect(store.if).toContain("!inputs.dry_run");
+    expect(store.needs).toContain("release");
   });
 
   it("does not run the wxt toolchain while holding tokens", () => {
-    expect(store).not.toContain("wxt submit");
+    expect(allRuns(store)).not.toContain("wxt submit");
   });
 
   it("installs dependencies without scripts", () => {
-    expect(store).toContain("run: npm ci --ignore-scripts\n");
-    expect(store).not.toMatch(/run: npm ci\n/);
+    const installs = store.steps
+      .map((s) => s.run ?? "")
+      .filter((r) => /^npm ci\b/.test(r));
+    expect(installs).toEqual(["npm ci --ignore-scripts"]);
   });
 
   it("signs in keylessly and submits a staged publish", () => {
-    for (const s of [
-      "google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0",
-      "workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}",
-      "service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}",
-      "token_format: access_token",
-      "access_token_scopes: https://www.googleapis.com/auth/chromewebstore",
-      "create_credentials_file: false",
-      "npx publish-extension --chrome-zip",
-      "CHROME_API_VERSION: v2",
-      "CHROME_PUBLISH_TYPE: STAGED_PUBLISH",
-      "CHROME_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID }}",
-      "CHROME_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}",
-      "CHROME_SERVICE_ACCOUNT_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}",
-    ]) {
-      expect(store).toContain(s);
-    }
+    const auth = stepOf(store, "google-github-actions/auth@");
+    expect(auth.uses).toBe(
+      "google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77",
+    );
+    expect(auth.with).toEqual({
+      workload_identity_provider: "${{ vars.GCP_WIF_PROVIDER }}",
+      service_account: "${{ vars.GCP_SERVICE_ACCOUNT }}",
+      token_format: "access_token",
+      access_token_scopes: "https://www.googleapis.com/auth/chromewebstore",
+      create_credentials_file: false,
+    });
+    const submit = stepOf(store, "npx publish-extension --chrome-zip");
+    expect(submit.env).toEqual({
+      CHROME_API_VERSION: "v2",
+      CHROME_PUBLISH_TYPE: "STAGED_PUBLISH",
+      CHROME_EXTENSION_ID: "${{ vars.CWS_EXTENSION_ID }}",
+      CHROME_PUBLISHER_ID: "${{ vars.CWS_PUBLISHER_ID }}",
+      CHROME_SERVICE_ACCOUNT_ACCESS_TOKEN:
+        "${{ steps.auth.outputs.access_token }}",
+    });
+    expect(at(store, "google-github-actions/auth@")).toBeLessThan(
+      at(store, "npx publish-extension"),
+    );
   });
 });
 
 describe("release workflow: bump-pr", () => {
   it("writes via API only, after release, runs no npm", () => {
-    expect(permissionsOf(bump)).toEqual({
+    expect(bump.permissions).toEqual({
       contents: "write",
       "pull-requests": "write",
       actions: "write",
     });
-    expect(bump).toMatch(/^ {4}if: .*!inputs\.dry_run/m);
-    expect(bump).toMatch(/needs: (?:release|\[.*release.*\])/);
-    expect(bump).not.toMatch(/\bnpm\b|\bnpx\b|setup-node|download-artifact/);
+    expect(bump.if).toContain("!inputs.dry_run");
+    expect(bump.needs).toContain("release");
+    for (const s of bump.steps) {
+      expect(s.run ?? "").not.toMatch(/\bnpm\b|\bnpx\b/);
+      expect(s.uses ?? "").not.toMatch(/setup-node|download-artifact/);
+    }
   });
 
   it("bumps main with jq and opens a signed PR, then dispatches ci", () => {
-    expect(bump).toMatch(
-      /actions\/checkout@v\d+\n\s+with:\n(?:\s+(?:ref: main|persist-credentials: false)\n){2}/,
+    const checkout = stepOf(bump, "actions/checkout@");
+    expect(checkout.with).toEqual({
+      ref: "main",
+      "persist-credentials": false,
+    });
+    const set = stepOf(bump, "bump-version.sh");
+    expect(set.run).toBe('.github/scripts/bump-version.sh "$VERSION"');
+    const cpr = stepOf(bump, "peter-evans/create-pull-request@");
+    expect(cpr.uses).toBe(
+      "peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03",
     );
-    for (const s of [
-      'run: .github/scripts/bump-version.sh "$VERSION"\n',
+    const w = cpr.with ?? {};
+    expect(w["sign-commits"]).toBe(true);
+    expect(String(w.branch)).toMatch(/^release\/v/);
+    expect(String(w.title)).toMatch(/^chore\(release\): v/);
+    expect(String(w["commit-message"])).toMatch(/^chore\(release\): v/);
+    expect(w["delete-branch"]).toBe(true);
+    expect(String(w["add-paths"]).split("\n").filter(Boolean)).toEqual([
       "package.json",
       "package-lock.json",
-      "peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4",
-      "sign-commits: true",
-      "branch: release/v",
-      'title: "chore(release): v',
-      'commit-message: "chore(release): v',
-      "delete-branch: true",
+    ]);
+    const ci = stepOf(bump, "gh workflow run");
+    expect(ci.run).toBe(
       'gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "release/v$VERSION"',
-      "steps.cpr.outputs.pull-request-head-sha != ''",
-    ]) {
-      expect(bump).toContain(s);
-    }
-    expect(bump).not.toMatch(/\bjq\b/);
+    );
+    expect(ci.if).toContain("steps.cpr.outputs.pull-request-head-sha != ''");
+    expect(allRuns(bump)).not.toMatch(/\bjq\b/);
+    expect(at(bump, "bump-version.sh")).toBeLessThan(
+      at(bump, "create-pull-request@"),
+    );
+    expect(at(bump, "create-pull-request@")).toBeLessThan(
+      at(bump, "gh workflow run"),
+    );
   });
 });
 
 describe("workflow actions policy", () => {
   it("pins every non-actions/ action by 40-hex SHA with a version comment", () => {
-    const uses = text
-      .split("\n")
-      .map((l) => l.match(/^\s+(?:- )?uses: (\S+)(.*)$/))
-      .filter((m): m is RegExpMatchArray => m !== null);
+    const uses = allSteps.flatMap((s) => (s.uses ? [s.uses] : []));
     expect(uses.length).toBeGreaterThan(0);
-    const external = uses.filter((m) => !(m[1] ?? "").startsWith("actions/"));
-    expect(external.map((m) => (m[1] ?? "").split("@")[0])).toEqual([
+    const external = uses.filter((u) => !u.startsWith("actions/"));
+    expect(external.map((u) => u.split("@")[0])).toEqual([
       "google-github-actions/auth",
       "peter-evans/create-pull-request",
     ]);
-    for (const m of external) {
-      expect(m[1]).toMatch(/@[0-9a-f]{40}$/);
-      expect(m[2]).toMatch(/^ # v\d+\.\d+\.\d+$/);
-    }
+    for (const u of external) expect(u).toMatch(/@[0-9a-f]{40}$/);
+    // Comments are not in the parsed tree: check the version comment in the source.
+    const lines = source
+      .split("\n")
+      .filter((l) => /uses: /.test(l) && !/uses: actions\//.test(l));
+    expect(lines).toHaveLength(2);
+    for (const l of lines) expect(l).toMatch(/@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
   });
 });
 
 describe("workflow permissions across files", () => {
   it("only release and bump-pr write; id-token only in store", () => {
-    const writers = jobNames(text).filter((n) =>
-      /(?:contents|pull-requests|actions): write/.test(job(text, n)),
-    );
+    const perms = (j: Job) => Object.entries(j.permissions ?? {});
+    const writers = Object.entries(wf.jobs)
+      .filter(([, j]) =>
+        perms(j).some(
+          ([k, v]) =>
+            ["contents", "pull-requests", "actions"].includes(k) &&
+            v === "write",
+        ),
+      )
+      .map(([n]) => n);
     expect(writers).toEqual(["release", "bump-pr"]);
-    const idTokens = jobNames(text).filter((n) =>
-      /id-token: write/.test(job(text, n)),
-    );
+    const idTokens = Object.entries(wf.jobs)
+      .filter(([, j]) => j.permissions?.["id-token"] === "write")
+      .map(([n]) => n);
     expect(idTokens).toEqual(["store"]);
-    expect(wf("ci.yml")).not.toMatch(/write/);
-    expect(wf("pages.yml")).not.toMatch(/contents: write/);
+    const grants = (file: string) => {
+      const w = workflow(file);
+      return [
+        w.permissions ?? {},
+        ...Object.values(w.jobs).map((j) => j.permissions ?? {}),
+      ].flatMap((p) => Object.values(p));
+    };
+    expect(grants("ci.yml")).not.toContain("write");
+    expect(workflowFiles()).toContain("pages.yml");
+    const pages = workflow("pages.yml");
+    const contents = [
+      pages.permissions,
+      ...Object.values(pages.jobs).map((j) => j.permissions),
+    ].map((p) => p?.contents);
+    expect(contents).not.toContain("write");
   });
 });

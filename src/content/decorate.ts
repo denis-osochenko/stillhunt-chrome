@@ -1,5 +1,6 @@
 import type { JobCard, SiteAdapter } from "@/sites/types";
-import { classify, type Badge, type PageRow, type Tones } from "./classify";
+import type { PageRow, PageTones } from "@/tracker/page-view";
+import { classify, siteText, type Badge } from "./classify";
 import { FRESH_MINUTES, isFresh, sortCards } from "./time";
 import { chipKey, createPill, pillKey, removePill, setPill } from "./ui";
 
@@ -100,7 +101,7 @@ function intact(r: Read, want: Rendered): boolean {
 /**
  * Classify, annotate, highlight and order all cards in the results list, through the adapter only.
  * Writes the DOM only where a card's level, reason or freshness changed. memory.ages keeps a
- * card's last seen age, because LinkedIn replaces "Posted N ago" with "Viewed" once the card is
+ * card's last seen age, because the site may replace "Posted N ago" with "Viewed" once the card is
  * clicked; the remembered age grows with the time since it was seen.
  */
 export function decorate(
@@ -109,12 +110,12 @@ export function decorate(
   index: Map<string, PageRow[]>,
   memory: DecorateMemory,
   now: number,
-  /** false: tracker matches only; no LinkedIn flags, ages, freshness or reordering. */
+  /** false: tracker matches only; no site flags, ages, freshness or reordering. */
   marks = true,
   /** add-page HLD §4: the fresh-post window, from the snapshot. */
   freshMinutes: number = FRESH_MINUTES,
   /** Label colours for the chip, from the snapshot. */
-  tones: Tones = {},
+  tones: PageTones = {},
 ): DecorateStats {
   const stats: DecorateStats = {
     cards: 0,
@@ -160,8 +161,9 @@ export function decorate(
   if (list.classList.contains("sh-dark") !== dark)
     list.classList.toggle("sh-dark", dark);
 
+  const site = siteText(adapter);
   for (const r of reads) {
-    const { level, reason, badge } = classify(r.card, index, tones);
+    const { level, reason, badge } = classify(r.card, index, tones, site);
     const key = reason && badge ? chipKey(reason, badge) : null;
     const fresh = level === "none" && isFresh(r.ageMinutes, freshMinutes);
     if (level !== "none") stats[level]++;

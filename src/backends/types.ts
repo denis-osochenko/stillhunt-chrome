@@ -14,6 +14,17 @@ import type {
 } from "@/tracker/types";
 
 export type { CellValues };
+
+export const BACKEND_TYPES = ["google-sheets"] as const;
+export type BackendType = (typeof BACKEND_TYPES)[number];
+export const DEFAULT_BACKEND: BackendType = "google-sheets";
+
+/** Which tracker file a backend works on: its kind, the file's id and its display name. */
+export interface BackendConfig {
+  type: BackendType;
+  id: string;
+  name?: string;
+}
 /** Values keyed by header text (standard names or user headers); dates are LocalDate strings (board HLD §8.3). */
 export type CellChanges = CellValues;
 
@@ -27,8 +38,8 @@ export interface LoadResult {
   rows: TrackerRow[];
   unknownLabels: string[];
   /** Formatting or sort got Forbidden: the service checks whether the sheet is view-only (add-page HLD §4.2). */
-  cosmeticRefused?: true;
-  /** The Sheets sheetId of the main tab (board HLD §11); absent for the memory backend. */
+  writeRefused?: true;
+  /** The backend-specific id of the main tab (board HLD §11); absent when the backend has none. */
   mainTabId?: number;
 }
 
@@ -39,8 +50,23 @@ export interface TrackerPreview {
   missingColumns: StandardColumn[];
   missingTabs: ("Statuses" | "Categories" | "Settings")[];
   dataRows: number;
-  /** Whether the signed-in user may edit the file (Drive capabilities). */
+  /** Whether the signed-in user may edit the file (the backend decides). */
   canEdit: boolean;
+}
+
+/** What the service needs from one kind of storage; the factory picks the provider by `BackendConfig.type`. */
+export interface BackendProvider {
+  readonly type: BackendType;
+  build(config: BackendConfig, opts?: { readOnly?: boolean }): TrackerBackend;
+  create(opts: {
+    title: string;
+    statusMode: StatusMode;
+  }): Promise<BackendConfig>;
+  inspect(id: string): Promise<TrackerPreview>;
+  /** Absent: every tracker is editable. */
+  canEdit?(id: string): Promise<boolean>;
+  /** Absent: the backend has no folders. */
+  moveToFolder?(id: string, folderId: string): Promise<void>;
 }
 
 /** HLD §6. Every method fails with a TrackerError. */

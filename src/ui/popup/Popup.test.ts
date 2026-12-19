@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { PRODUCT_NAME } from "@/config";
 import { must } from "@@/test/helpers/must";
+import { siteNames } from "@/sites/catalog";
 import { toneFromColour } from "@/tracker/tone";
 import { DUPLICATE_HINT } from "./controller.svelte";
 import Popup from "./Popup.svelte";
@@ -518,7 +519,7 @@ describe("Popup confirmation", () => {
     return services;
   };
 
-  it("an add shows the written row, the LinkedIn line and Open sheet", async () => {
+  it("an add shows the written row, the site line and Open sheet", async () => {
     const s = await add(tracked({ rows: [] }), {
       status: "done",
       result: null,
@@ -530,7 +531,7 @@ describe("Popup confirmation", () => {
     expect(inMain().getByText("on apply.test")).toBeTruthy();
     expect(
       inMain().getByText(
-        "LinkedIn cards for this company now show its status.",
+        `Cards for this company on ${siteNames()} now show its status.`,
       ),
     ).toBeTruthy();
     expect(screen.queryByLabelText(/^Company/)).toBeNull();
@@ -538,7 +539,7 @@ describe("Popup confirmation", () => {
     expect(s.openSheet).toHaveBeenCalledWith("sheet1");
   });
 
-  it("a queued add shows the confirmation without the LinkedIn line", async () => {
+  it("a queued add shows the confirmation without the site line", async () => {
     await add(tracked({ rows: [] }), {
       status: "queued",
       error: { code: "Offline", message: "x" },
@@ -549,7 +550,7 @@ describe("Popup confirmation", () => {
       ),
     ).toBeTruthy();
     expect(inMain().getByText("Ajaib")).toBeTruthy();
-    expect(inMain().queryByText(/LinkedIn cards/)).toBeNull();
+    expect(inMain().queryByText(/Cards for this company/)).toBeNull();
   });
 
   it("Add another returns to an empty form with the tab's Link", async () => {

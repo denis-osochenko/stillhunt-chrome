@@ -1,34 +1,14 @@
-import { GENERIC_ERROR_MESSAGE, type TrackerErrorCode } from "@/errors";
+import { GENERIC_ERROR_MESSAGE } from "@/errors";
 import { STORAGE_KEYS, readKey, watchKey } from "@/platform/storage";
-import { resolveFreshHours } from "@/tracker/settings";
-import {
-  labelColour,
-  toneFromColour,
-  toneKey,
-  type Tone,
-} from "@/tracker/tone";
+import type { PageSnapshot, PageTones } from "@/tracker/page-view";
+import { DEFAULT_FRESH_HOURS, resolveFreshHours } from "@/tracker/settings";
+import { labelColour, toneFromColour, toneKey } from "@/tracker/tone";
 import type { TrackerSnapshot } from "./snapshot";
 
 export type { PageHealth } from "@/sites/types";
 
-/** The only tracker data a content script sees: no notes, salary, link or extra columns. */
-export interface PageSnapshot {
-  rows: {
-    company: string;
-    title: string;
-    status: string[];
-    addedOn?: string;
-  }[];
-  loadedAt: number | null;
-  /** Fresh-post window in minutes (add-page HLD §6); 720 when no schema is stored. */
-  freshMinutes: number;
-  /** Pill colours of the labels whose category has a sheet colour, keyed by `toneKey(label)`; no row data. */
-  tones: Record<string, Tone>;
-  error?: { code: TrackerErrorCode; message: string };
-}
-
-function tonesOf(s: TrackerSnapshot): Record<string, Tone> {
-  const tones: Record<string, Tone> = {};
+function tonesOf(s: TrackerSnapshot): PageTones {
+  const tones: PageTones = {};
   const { labels, categories } = s.schema ?? { labels: [], categories: [] };
   for (const def of labels) {
     const tone = toneFromColour(labelColour(labels, categories, def.label));
@@ -62,7 +42,10 @@ export function toPageSnapshot(s: TrackerSnapshot): PageSnapshot {
   return out;
 }
 
-/** Accepts a stored copy without `tones` (older value) as an empty map. */
+/**
+ * Accepts a stored copy without `tones` or `freshMinutes` (older values) as
+ * their defaults: an empty map and the 12 h window.
+ */
 function read(v: unknown): PageSnapshot | null {
   if (
     typeof v !== "object" ||
@@ -71,9 +54,14 @@ function read(v: unknown): PageSnapshot | null {
   )
     return null;
   const snap = v as PageSnapshot;
-  return snap.tones && typeof snap.tones === "object"
-    ? snap
-    : { ...snap, tones: {} };
+  return {
+    ...snap,
+    freshMinutes:
+      typeof snap.freshMinutes === "number"
+        ? snap.freshMinutes
+        : DEFAULT_FRESH_HOURS * 60,
+    tones: snap.tones && typeof snap.tones === "object" ? snap.tones : {},
+  };
 }
 
 /** Reads sh:page from storage.session; the content script's only view of the tracker. */

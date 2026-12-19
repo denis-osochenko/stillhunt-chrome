@@ -5,7 +5,8 @@ import { darkLinkedinAdapter, linkedinAdapter } from "@@/test/helpers/linkedin";
 import { FIXTURE, loadFixture, parseHTML } from "@@/test/helpers/dom";
 import { must } from "@@/test/helpers/must";
 import type { TrackerRow } from "@/tracker/types";
-import { startPage, type PageEnv, type PageSnapshot } from "./page";
+import type { PageSnapshot } from "@/tracker/page-view";
+import { startPage, type PageEnv } from "./page";
 import { pillText, shadowOf } from "./ui";
 import type { PageHealth } from "@/sites/types";
 
@@ -30,7 +31,13 @@ const altenRow = (title: string): TrackerRow => ({
 const snap = (
   rows: TrackerRow[],
   extra: Partial<PageSnapshot> = {},
-): PageSnapshot => ({ rows, loadedAt: 1, ...extra });
+): PageSnapshot => ({
+  rows,
+  loadedAt: 1,
+  freshMinutes: 720,
+  tones: {},
+  ...extra,
+});
 
 function setup(
   initial: PageSnapshot | null,
@@ -246,6 +253,29 @@ it("a French page reports unsupported-language and still dims tracker matches", 
   expect(label(document)).toContain("English only");
   expect(descr(document)).toBe(
     `English only. ${PRODUCT_NAME} reads LinkedIn in English only. Sorting and Viewed/Applied marks are off.`,
+  );
+});
+
+it("the layout and language descriptions name the adapter's site", async () => {
+  const other = {
+    ...linkedinAdapter,
+    name: "Indeed",
+    flagLabels: { viewed: "Visited", applied: "Sent" },
+  };
+  const fr = loadFixture();
+  fr.documentElement.setAttribute("lang", "fr-FR");
+  const a = setup(snap([]), fr);
+  a.env.adapter = other;
+  await startPage(a.env).ready;
+  expect(descr(fr)).toBe(
+    `English only. ${PRODUCT_NAME} reads Indeed in English only. Sorting and Visited/Sent marks are off.`,
+  );
+  const document = stripped();
+  const b = setup(snap([]), document);
+  b.env.adapter = other;
+  await startPage(b.env).ready;
+  expect(descr(document)).toBe(
+    `Can't read this page. Indeed changed its page layout. Update ${PRODUCT_NAME}.`,
   );
 });
 

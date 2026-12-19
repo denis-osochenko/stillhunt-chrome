@@ -1,111 +1,125 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { job, jobNames, permissionsBlock, wf } from "../helpers/workflow-text";
+import { parse } from "yaml";
+import {
+  stepIndex,
+  workflow,
+  type Job,
+  type Workflow,
+} from "../helpers/workflow";
 
 const root = path.resolve(__dirname, "../..");
 
-const read = () =>
-  fs.readFileSync(path.join(root, ".github", "workflows", "pages.yml"), "utf8");
+const jobOf = (w: Workflow, name: string): Job => {
+  const job = w.jobs[name];
+  if (!job) throw new Error(`missing job ${name}`);
+  return job;
+};
 
-// Text of a job in pages.yml: from `  <name>:` to the next 2-space key.
-function jobText(text: string, name: string): string {
-  const m = text.match(new RegExp(`^  ${name}:\\n((?:(?: {4,}.*)?\\n)*)`, "m"));
-  expect(m, `job ${name} exists`).not.toBeNull();
-  return m?.[1] ?? "";
-}
+const pages = () => workflow("pages.yml");
+const ci = () => workflow("ci.yml");
+const buildJob = () => jobOf(pages(), "build");
 
 describe("pages workflow", () => {
   it("pages.yml builds the picker with the origins variable", () => {
-    const text = read();
-    const step = text.match(/- run: npm run picker:build\n((?:[ \t]+.*\n?)*)/);
-    expect(step, "picker:build step exists").not.toBeNull();
-    expect(step?.[1]).toMatch(
-      /env:\n[ \t]+PICKER_ALLOWED_ORIGINS: \$\{\{ vars\.PICKER_ALLOWED_ORIGINS \}\}/,
-    );
+    const build = buildJob();
+    const i = stepIndex(build, (s) => s.run === "npm run picker:build");
+    expect(build.steps[i]?.env).toEqual({
+      PICKER_ALLOWED_ORIGINS: "${{ vars.PICKER_ALLOWED_ORIGINS }}",
+    });
   });
 
   it("builds the site before assembling, and redeploys when the shared styles change", () => {
-    const text = read();
-    expect(text).toMatch(/- run: npm run site:build\n/);
-    expect(text.indexOf("npm run site:build")).toBeLessThan(
-      text.indexOf("mkdir -p _site"),
+    const build = buildJob();
+    const site = stepIndex(build, (s) => s.run === "npm run site:build");
+    const assemble = stepIndex(build, (s) =>
+      (s.run ?? "").includes("mkdir -p _site"),
     );
-    expect(text).toContain('"src/ui/styles/**"');
+    expect(site).toBeLessThan(assemble);
+    const push = pages().on.push as { paths: string[] };
+    expect(push.paths).toContain("src/ui/styles/**");
   });
 
   it("copies the picker under /picker/", () => {
-    const text = read();
-    const assemble = text.match(
-      /run: (mkdir -p _site && cp -R site\/dist\/\. _site\/ && mkdir -p _site\/picker && cp -R picker\/dist\/\. _site\/picker\/)/,
+    const build = buildJob();
+    const assemble =
+      build.steps[
+        stepIndex(build, (s) => (s.run ?? "").includes("mkdir -p _site"))
+      ];
+    expect(assemble?.run).toContain(
+      "mkdir -p _site && cp -R site/dist/. _site/ && mkdir -p _site/picker && cp -R picker/dist/. _site/picker/",
     );
-    expect(
-      assemble,
-      "assemble step copies site/dist and picker/dist into _site/",
-    ).not.toBeNull();
   });
 
   it("grants nothing at workflow level; build reads contents, only deploy writes pages and id-token", () => {
-    const text = read();
-    expect(text).toMatch(/^permissions: \{\}$/m);
-    const build = jobText(text, "build");
-    expect(build).toMatch(/permissions:\n\s+contents: read\n/);
-    expect(build).not.toMatch(/write/);
-    expect(build).toMatch(
-      /actions\/checkout@\S+\n\s+with:\n\s+persist-credentials: false/,
+    const w = pages();
+    expect(w.permissions).toEqual({});
+    const build = jobOf(w, "build");
+    expect(build.permissions).toEqual({ contents: "read" });
+    expect(Object.values(build.permissions ?? {})).not.toContain("write");
+    const checkout = stepIndex(build, (s) =>
+      (s.uses ?? "").startsWith("actions/checkout@"),
     );
-    const deploy = jobText(text, "deploy");
-    const perms = deploy.match(/permissions:\n((?:\s{6}\S.*\n)+)/)?.[1] ?? "";
-    expect(
-      Object.fromEntries(
-        perms
-          .split("\n")
-          .filter(Boolean)
-          .map((l) => l.trim().split(/:\s*/)),
-      ),
-    ).toEqual({ pages: "write", "id-token": "write" });
-    expect(deploy).not.toMatch(/\bnpm\b|actions\/checkout/);
+    expect(build.steps[checkout]?.with).toEqual({
+      "persist-credentials": false,
+    });
+    const deploy = jobOf(w, "deploy");
+    expect(deploy.permissions).toEqual({ pages: "write", "id-token": "write" });
+    for (const step of deploy.steps) {
+      expect(step.uses ?? "").not.toMatch(/\bnpm\b|actions\/checkout/);
+      expect(step.run ?? "").not.toMatch(/\bnpm\b|actions\/checkout/);
+    }
   });
 });
 
 describe("ci workflow", () => {
   it("ci grants read-only contents", () => {
-    const ci = wf("ci.yml");
-    const entries = permissionsBlock(ci)
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean);
-    expect(entries).toEqual(["contents: read"]);
-    expect(ci).toMatch(
-      /^concurrency:\n {2}group: .*github\.ref.*\n {2}cancel-in-progress: true/m,
-    );
+    const w = ci();
+    expect(w.permissions).toEqual({ contents: "read" });
+    // concurrency is workflow-level metadata the Workflow type does not carry.
+    const raw = parse(
+      fs.readFileSync(
+        path.join(root, ".github", "workflows", "ci.yml"),
+        "utf8",
+      ),
+    ) as { concurrency: { group: string; "cancel-in-progress": boolean } };
+    expect(raw.concurrency.group).toContain("github.ref");
+    expect(raw.concurrency["cancel-in-progress"]).toBe(true);
   });
 
   it("ci audits production dependencies", () => {
-    expect(wf("ci.yml")).toContain(
-      "run: npm audit --omit=dev --audit-level=high",
+    const w = ci();
+    const runs = Object.values(w.jobs).flatMap((j) =>
+      j.steps.map((s) => s.run ?? ""),
     );
+    expect(runs).toContain("npm audit --omit=dev --audit-level=high");
   });
 
   it("ci has the jobs checks, unit, ci (gate) and e2e", () => {
-    expect(jobNames(wf("ci.yml"))).toEqual(["checks", "unit", "ci", "e2e"]);
+    expect(Object.keys(ci().jobs)).toEqual(["checks", "unit", "ci", "e2e"]);
   });
 
   it("ci is dispatchable so the bump PR runs it", () => {
-    const on = wf("ci.yml").match(/^on:\n((?: {2}.*\n)*)/m)?.[1] ?? "";
-    expect(on).toContain("pull_request:");
-    expect(on).toContain("push:");
-    expect(on).toContain("workflow_dispatch:");
+    const on = ci().on;
+    expect(on).toHaveProperty("pull_request");
+    expect(on).toHaveProperty("push");
+    expect(on).toHaveProperty("workflow_dispatch");
   });
 
   it("checks lints workflows and scripts through one script, after the format check", () => {
-    const checks = job(wf("ci.yml"), "checks");
-    expect(checks).not.toContain("docker://");
-    expect(checks).toContain("run: .github/scripts/lint-workflows.sh\n");
-    expect(checks).not.toMatch(/run: [|>]/);
-    expect(checks.indexOf("lint-workflows.sh")).toBeGreaterThan(
-      checks.indexOf("run: npm run format:check"),
+    const checks = jobOf(ci(), "checks");
+    for (const step of checks.steps) {
+      expect(step.uses ?? "").not.toContain("docker://");
+      // One-line runs only: no inline multi-line scripts.
+      expect(step.run ?? "").not.toContain("\n");
+    }
+    const lint = stepIndex(
+      checks,
+      (s) => s.run === ".github/scripts/lint-workflows.sh",
     );
+    const fmt = stepIndex(checks, (s) => s.run === "npm run format:check");
+    expect(lint).toBeGreaterThan(fmt);
   });
 
   it("lint-workflows.sh pins actionlint by checksum, then runs it and shellcheck", () => {
@@ -127,7 +141,7 @@ describe("ci workflow", () => {
   });
 
   it("checks runs the static checks and no build or tests", () => {
-    const checks = job(wf("ci.yml"), "checks");
+    const runs = jobOf(ci(), "checks").steps.map((s) => s.run ?? "");
     for (const cmd of [
       "npm ci",
       "npm audit --omit=dev --audit-level=high",
@@ -135,52 +149,76 @@ describe("ci workflow", () => {
       "npm run lint",
       "npm run format:check",
     ]) {
-      expect(checks).toContain(`run: ${cmd}\n`);
+      expect(runs).toContain(cmd);
     }
-    expect(checks).not.toMatch(/coverage|npm run build|npm test/);
+    for (const run of runs) {
+      expect(run).not.toMatch(/coverage|npm run build|npm test/);
+    }
   });
 
   it("unit builds, then runs coverage, perf and the bundle check, then uploads the build", () => {
-    const unit = job(wf("ci.yml"), "unit");
-    const at = (s: string) => unit.indexOf(s);
-    expect(unit).toContain("WXT_PICKER_URL: https://picker.invalid/");
-    expect(unit).not.toMatch(/run: npm test\b/);
+    const unit = jobOf(ci(), "unit");
+    const build = stepIndex(unit, (s) => s.run === "npm run build");
+    expect(unit.steps[build]?.env).toEqual({
+      WXT_PICKER_URL: "https://picker.invalid/",
+    });
+    for (const step of unit.steps) {
+      expect(step.run ?? "").not.toMatch(/npm test\b/);
+      expect(step.run ?? "").not.toMatch(/npm audit|typecheck|lint/);
+    }
     const order = [
-      "run: npm ci",
-      "run: npm run build",
-      "run: npm run coverage",
-      "run: npm run perf",
-      "run: npm run check:bundle",
-      "actions/upload-artifact@",
-    ].map(at);
-    expect(order.every((i) => i >= 0)).toBe(true);
+      stepIndex(unit, (s) => s.run === "npm ci"),
+      build,
+      stepIndex(unit, (s) => s.run === "npm run coverage"),
+      stepIndex(unit, (s) => s.run === "npm run perf"),
+      stepIndex(unit, (s) => s.run === "npm run check:bundle"),
+      stepIndex(unit, (s) =>
+        (s.uses ?? "").startsWith("actions/upload-artifact@"),
+      ),
+    ];
     expect(order).toEqual([...order].sort((x, y) => x - y));
-    expect(unit).toContain("name: extension");
-    expect(unit).toContain("path: .output/chrome-mv3");
-    expect(unit).not.toMatch(/npm audit|typecheck|lint/);
+    const upload = stepIndex(unit, (s) =>
+      (s.uses ?? "").startsWith("actions/upload-artifact@"),
+    );
+    expect(unit.steps[upload]?.with).toEqual({
+      name: "extension",
+      path: ".output/chrome-mv3",
+    });
   });
 
   it("ci is a fail-closed gate over checks and unit", () => {
-    const gate = job(wf("ci.yml"), "ci");
-    expect(gate).toMatch(/needs: \[checks, unit\]/);
-    expect(gate).toMatch(/^ {4}if: always\(\)$/m);
-    expect(gate).not.toMatch(/actions\/checkout|setup-node|npm /);
-    expect(gate).toContain("CHECKS: ${{ needs.checks.result }}");
-    expect(gate).toContain("UNIT: ${{ needs.unit.result }}");
-    expect(gate).toMatch(/"\$CHECKS" = success/);
-    expect(gate).toMatch(/"\$UNIT" = success/);
-    expect(gate).toMatch(/exit 1/);
+    const gate = jobOf(ci(), "ci");
+    expect(gate.needs).toEqual(["checks", "unit"]);
+    expect(gate.if).toBe("always()");
+    expect(gate.steps).toHaveLength(1);
+    const [step] = gate.steps;
+    expect(step?.uses ?? "").not.toMatch(/actions\/checkout|setup-node/);
+    expect(step?.run ?? "").not.toContain("npm ");
     // results reach the script through env, never inline
-    expect(gate.match(/run:[\s\S]*?(?=\n {8}env:)/)?.[0]).not.toContain("${{");
+    expect(step?.env).toEqual({
+      CHECKS: "${{ needs.checks.result }}",
+      UNIT: "${{ needs.unit.result }}",
+    });
+    expect(step?.run ?? "").not.toContain("${{");
+    expect(step?.run ?? "").toContain('"$CHECKS" = success');
+    expect(step?.run ?? "").toContain('"$UNIT" = success');
+    expect(step?.run ?? "").toContain("exit 1");
   });
 
   it("e2e builds and runs the Playwright suite", () => {
-    const e2e = job(wf("ci.yml"), "e2e");
-    expect(e2e).toContain("run: npm run build:e2e");
-    expect(e2e).toContain("WXT_PICKER_URL: https://picker.invalid/");
-    expect(e2e).toContain("npx playwright install --with-deps chromium");
-    expect(e2e).toContain("run: npm run e2e");
-    expect(e2e).toMatch(/if: failure\(\)/);
-    expect(e2e).toContain("path: playwright-report");
+    const e2e = jobOf(ci(), "e2e");
+    const build = stepIndex(e2e, (s) => s.run === "npm run build:e2e");
+    expect(e2e.steps[build]?.env).toEqual({
+      WXT_PICKER_URL: "https://picker.invalid/",
+    });
+    const runs = e2e.steps.map((s) => s.run ?? "");
+    expect(runs).toContain("npx playwright install --with-deps chromium");
+    expect(runs).toContain("npm run e2e");
+    const upload = e2e.steps.find((s) => s.if === "failure()");
+    expect(upload).toBeDefined();
+    expect(upload?.with).toEqual({
+      name: "playwright-report",
+      path: "playwright-report",
+    });
   });
 });

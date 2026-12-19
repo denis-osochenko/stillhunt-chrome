@@ -1,25 +1,13 @@
 /** HLD §9: the onboarding flow as a controller; every transition is an explicit assignment. */
-import {
-  PICKER_API_KEY,
-  PICKER_APP_ID,
-  PICKER_URL,
-  PRODUCT_NAME,
-} from "@/config";
-import { MAX_NAME_LENGTH } from "@/config";
+import { PRODUCT_NAME } from "@/config";
 import type { TrackerPreview } from "@/backends/types";
-import { trackerTitle } from "@/tracker/title";
-import type { StatusMode } from "@/tracker/types";
-import { describeError, type ErrorCopy } from "@/ui/shared/error-text";
-import { sheetUrlOf } from "@/ui/shared/sheet-url";
+import { describeError } from "@/ui/shared/error-text";
+import { readonlyView } from "@/ui/shared/readonly-view";
 import type { Services } from "@/ui/shared/services";
-import type {
-  Action,
-  Folder,
-  OnboardingOptions,
-  PickedFile,
-  Result,
-  Step,
-} from "./types";
+import type { Action, OnboardingOptions, PickedFile, Step } from "./types";
+import { headingOf, loadProblemOf } from "./headings";
+import { initialForm, initialUi } from "./initial-state";
+import * as google from "./google-steps";
 import { createSitesStep } from "./sites-step.svelte";
 
 export type { Step, OnboardingOptions };
@@ -31,74 +19,28 @@ export function createOnboarding(
   services: Services,
   opts: OnboardingOptions = {},
 ) {
-  const { rpc, auth, pick, sites } = services;
+  const { rpc, sites } = services;
 
   // Starts on a silent sign-in check; `checking` hides every step until it settles.
-  let checking = $state(true);
-  let step = $state<Step>("signIn");
-  let picking = $state(false);
-  let pickingFolder = $state(false);
-  let signingIn = $state(false);
-  let switchingAccount = $state(false);
-  const form = $state<{
-    statusMode: StatusMode;
-    name: string;
-    folder: Folder | null;
-  }>({
-    statusMode: "history",
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a one-off timestamp
-    name: trackerTitle(new Date()),
-    folder: null,
-  });
-  let error = $state<{ copy: ErrorCopy; backTo: Step } | null>(null);
-  let discard = $state<{ count: number | null } | null>(null);
-  let confirm = $state<{ file: PickedFile; preview: TrackerPreview } | null>(
-    null,
-  );
-  let readOnly = $state<{ file: PickedFile; preview: TrackerPreview } | null>(
-    null,
-  );
-  let result = $state<Result | null>(null);
+  const ui = $state(initialUi());
+  const form = $state(initialForm());
   const siteStep = createSitesStep(sites);
   // Non-reactive: the action behind Try again, and the one behind "Discard and continue".
   let retryAction: (() => Promise<void>) | null = null;
   let discardAction: (() => Promise<void>) | null = null;
   let discardBack: Step = "newOrExisting";
 
-  const loadProblem = () =>
-    result?.snapshot.error?.message ??
-    (result?.snapshot.stale ? "The tracker could not be loaded." : null);
+  const loadProblem = () => loadProblemOf(ui.result);
 
-  function headingFor(s: Step): string {
-    switch (s) {
-      case "signIn":
-        return "Connect your Google account";
-      case "newOrExisting":
-        return "Start a new tracker or use one you already have?";
-      case "statusMode":
-        return "How should statuses work?";
-      case "working":
-        return "Setting up your tracker";
-      case "confirmOpen":
-        return `Use “${confirm?.file.name ?? ""}” as your tracker?`;
-      case "readOnlyConfirm":
-      case "readOnlyRefused":
-        return "View-only spreadsheet";
-      case "discard":
-        return discard?.count == null
-          ? "Discard pending writes?"
-          : `Discard ${discard.count} pending writes?`;
-      case "sites":
-        return "Show your tracker on job sites";
-      case "done":
-        return loadProblem() ? "Connected, but not loaded" : "All set";
-      case "error":
-        return "Something went wrong";
-    }
-  }
+  const headingFor = (s: Step) =>
+    headingOf(s, {
+      confirmName: ui.confirm?.file.name ?? "",
+      discardCount: ui.discard?.count ?? null,
+      loadProblem: loadProblem() !== null,
+    });
 
   function go(next: Step) {
-    step = next;
+    ui.step = next;
     opts.setTitle?.(`${PRODUCT_NAME} – ${headingFor(next)}`);
   }
 
@@ -110,7 +52,7 @@ export function createOnboarding(
     if (isCode(e, "PendingWrites")) {
       return askDiscard(again, backTo);
     }
-    error = { copy: describeError(e), backTo };
+    ui.error = { copy: describeError(e), backTo };
     retryAction = () => again(false);
     go("error");
   }
@@ -125,63 +67,42 @@ export function createOnboarding(
     }
     // The queue emptied on its own (a retry succeeded): nothing to discard.
     if (count === 0) return again(false);
-    discard = { count };
+    ui.discard = { count };
     discardBack = backTo;
     discardAction = () => again(true);
     go("discard");
   }
 
-  /** A token that is valid now; null means the user has to sign in again (already routed). */
-  async function freshToken(
-    backTo: Step,
-    again: Action,
-  ): Promise<string | null> {
-    try {
-      return await auth.getToken(false);
-    } catch (e) {
-      if (isCode(e, "AuthExpired")) go("signIn");
-      else await fail(e, again, backTo);
-      return null;
-    }
-  }
-
-  const pickerArgs = (token: string) => ({
-    pickerUrl: PICKER_URL,
-    token,
-    developerKey: PICKER_API_KEY,
-    appId: PICKER_APP_ID,
-  });
-
   async function signIn(): Promise<void> {
-    if (signingIn) return;
-    signingIn = true;
+    if (ui.signingIn) return;
+    ui.signingIn = true;
     try {
-      await auth.getToken(true);
+      await google.signIn(services);
       await rpc("auth.changed", { signedIn: true });
       go("newOrExisting");
     } catch (e) {
-      if (isCode(e, "SignInCancelled")) {
+      if (google.isSignInCancelled(e)) {
         go("signIn"); // the user backed out: stay put, no error
         return;
       }
       await fail(e, signIn, "signIn");
     } finally {
-      signingIn = false;
+      ui.signingIn = false;
     }
   }
 
   /** Wrong account picked: sign out of Google and start again from the sign-in step. */
   async function switchAccount(): Promise<void> {
-    if (switchingAccount) return;
-    const from = step;
-    switchingAccount = true;
+    if (ui.switchingAccount) return;
+    const from = ui.step;
+    ui.switchingAccount = true;
     try {
-      await auth.signOut();
+      await google.signOut(services);
     } catch (e) {
       await fail(e, switchAccount, from);
       return;
     } finally {
-      switchingAccount = false;
+      ui.switchingAccount = false;
     }
     try {
       await rpc("auth.changed", { signedIn: false });
@@ -192,43 +113,34 @@ export function createOnboarding(
   }
 
   async function changeFolder(): Promise<void> {
-    if (pickingFolder) return;
-    pickingFolder = true;
+    if (ui.pickingFolder) return;
+    ui.pickingFolder = true;
     let picked;
     try {
-      const token = await freshToken("statusMode", changeFolder);
-      if (token === null) return;
-      picked = await pick.folder(pickerArgs(token));
+      picked = await google.chooseFolder(services);
     } catch (e) {
       await fail(e, changeFolder, "statusMode");
       return;
     } finally {
-      pickingFolder = false;
+      ui.pickingFolder = false;
     }
+    if (picked === google.SIGN_IN_NEEDED) return go("signIn");
     // Closed without a choice: keep the current location.
     if (picked !== null) form.folder = picked;
     go("statusMode"); // also leaves the error step after a retry
   }
-
-  const withDiscard = <T extends object>(p: T, d: boolean) =>
-    d ? { ...p, discardPending: true } : p;
 
   async function create(discardPending = false): Promise<void> {
     go("working");
     try {
       const r = await rpc(
         "tracker.create",
-        withDiscard(
-          {
-            type: "google-sheets" as const,
-            statusMode: form.statusMode,
-            title: form.name.trim(),
-            ...(form.folder ? { folderId: form.folder.folderId } : {}),
-          },
-          discardPending,
-        ),
+        google.createRequest(form, discardPending),
       );
-      result = { snapshot: r.snapshot, folderMoveFailed: r.folderMoveFailed };
+      ui.result = {
+        snapshot: r.snapshot,
+        folderMoveFailed: r.folderMoveFailed,
+      };
       go("sites");
       void siteStep.load();
     } catch (e) {
@@ -239,18 +151,8 @@ export function createOnboarding(
   async function openSheet(file: PickedFile, d: boolean): Promise<void> {
     go("working");
     try {
-      const snapshot = await rpc(
-        "tracker.open",
-        withDiscard(
-          {
-            type: "google-sheets" as const,
-            fileId: file.fileId,
-            name: file.name.slice(0, MAX_NAME_LENGTH),
-          },
-          d,
-        ),
-      );
-      result = { snapshot, folderMoveFailed: false };
+      const snapshot = await rpc("tracker.open", google.openRequest(file, d));
+      ui.result = { snapshot, folderMoveFailed: false };
       go("sites");
       void siteStep.load();
     } catch (e) {
@@ -268,11 +170,11 @@ export function createOnboarding(
       await fail(e, () => inspectThenOpen(file));
       return;
     }
-    confirm = null;
-    readOnly = null;
+    ui.confirm = null;
+    ui.readOnly = null;
     // add-page HLD §8: a view-only file goes to the read-only steps
     if (!preview.canEdit) {
-      readOnly = { file, preview };
+      ui.readOnly = { file, preview };
       go(preview.isTracker ? "readOnlyConfirm" : "readOnlyRefused");
       return;
     }
@@ -280,99 +182,56 @@ export function createOnboarding(
       await openSheet(file, false);
       return;
     }
-    confirm = { file, preview };
+    ui.confirm = { file, preview };
     go("confirmOpen");
   }
 
   async function chooseExisting(): Promise<void> {
-    if (picking) return;
-    picking = true;
+    if (ui.picking) return;
+    ui.picking = true;
     let file;
     try {
-      const token = await freshToken("newOrExisting", chooseExisting);
-      if (token === null) return;
-      file = await pick.spreadsheet(pickerArgs(token));
+      file = await google.chooseSpreadsheet(services);
     } catch (e) {
       await fail(e, chooseExisting);
       return;
     } finally {
-      picking = false;
+      ui.picking = false;
     }
-    if (file === null) {
-      go("newOrExisting");
-      return;
-    }
+    if (file === google.SIGN_IN_NEEDED) return go("signIn");
+    if (file === null) return go("newOrExisting");
     await inspectThenOpen(file);
   }
 
-  // The create form's Create action ignores arguments (it is a button handler).
-  const createFromForm = () => create(false);
-
   // Already signed in (e.g. opened to switch trackers): skip the sign-in step.
-  auth.getToken(false).then(
+  google.checkSession(services).then(
     () => {
-      checking = false;
+      ui.checking = false;
       go("newOrExisting");
     },
     () => {
-      checking = false;
+      ui.checking = false;
       go("signIn"); // title for the first step a new user sees
     },
   );
 
-  return {
-    get step() {
-      return step;
-    },
-    get checking() {
-      return checking;
-    },
-    get picking() {
-      return picking;
-    },
-    get pickingFolder() {
-      return pickingFolder;
-    },
-    get signingIn() {
-      return signingIn;
-    },
-    get switchingAccount() {
-      return switchingAccount;
-    },
+  const api = {
     form,
     get nameOk() {
       return form.name.trim() !== "";
-    },
-    get error() {
-      return error;
-    },
-    get discard() {
-      return discard;
-    },
-    get confirm() {
-      return confirm;
-    },
-    get readOnly() {
-      return readOnly;
-    },
-    get result() {
-      return result;
     },
     sites: siteStep,
     continueFromSites() {
       go("done");
     },
     get heading() {
-      return headingFor(step);
+      return headingFor(ui.step);
     },
     get loadProblem() {
       return loadProblem();
     },
     get sheetUrl() {
-      const s = result?.snapshot;
-      return s?.backend === "google-sheets" && s.source
-        ? sheetUrlOf(s.source.id)
-        : null;
+      return google.sheetUrlOf(ui.result);
     },
     get canCancel() {
       return opts.onCancel !== undefined;
@@ -387,7 +246,8 @@ export function createOnboarding(
     },
     chooseExisting,
     changeFolder,
-    create: createFromForm,
+    // A button handler: ignores its arguments.
+    create: () => create(false),
     async retry() {
       const again = retryAction;
       retryAction = null;
@@ -395,40 +255,40 @@ export function createOnboarding(
     },
     back() {
       retryAction = null;
-      if (step === "error" && error) go(error.backTo);
-      else if (step === "statusMode") go("newOrExisting");
-      else if (step === "readOnlyRefused") {
-        readOnly = null;
+      if (ui.step === "error" && ui.error) go(ui.error.backTo);
+      else if (ui.step === "statusMode") go("newOrExisting");
+      else if (ui.step === "readOnlyRefused") {
+        ui.readOnly = null;
         go("newOrExisting");
       }
     },
     async confirmOpen() {
-      const c = confirm;
+      const c = ui.confirm;
       if (c) await openSheet(c.file, false);
     },
     async pickAnother() {
-      confirm = null;
-      if (step === "readOnlyRefused") {
+      ui.confirm = null;
+      if (ui.step === "readOnlyRefused") {
         // Keep the file name on screen while the Picker is open; inspectThenOpen resets it.
         await chooseExisting();
         return;
       }
-      readOnly = null;
+      ui.readOnly = null;
       go("newOrExisting");
     },
     async useReadOnly() {
-      const c = readOnly;
+      const c = ui.readOnly;
       if (c) await openSheet(c.file, false);
     },
     async discardAndContinue() {
       const go_ = discardAction;
       discardAction = null;
-      discard = null;
+      ui.discard = null;
       if (go_) await go_();
     },
     keepPending() {
       discardAction = null;
-      discard = null;
+      ui.discard = null;
       go(discardBack);
     },
     cancel() {
@@ -438,6 +298,11 @@ export function createOnboarding(
       opts.onFinished?.();
     },
   };
+  // The state is read through getters: components cannot assign it.
+  return Object.defineProperties(
+    api,
+    Object.getOwnPropertyDescriptors(readonlyView(ui)),
+  ) as typeof api & Readonly<typeof ui>;
 }
 
 export type Onboarding = ReturnType<typeof createOnboarding>;

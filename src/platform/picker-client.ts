@@ -1,6 +1,9 @@
 import { TrackerError } from "@/errors";
 import { MSG, isReply, type PickerMode } from "@@/picker/src/protocol";
 
+/** The Drive file-id shape the picker accepts; the service validates ids against the same pattern. */
+export { FILE_ID } from "@@/picker/src/protocol";
+
 export interface PickedFile {
   fileId: string;
   name: string;

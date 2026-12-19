@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { must } from "@@/test/helpers/must";
+import { PRODUCT_NAME } from "@/config";
 import { TrackerError } from "@/errors";
 import { MemoryBackend } from "@/backends/memory";
 import {
@@ -15,7 +16,8 @@ import type { TrackerSnapshot } from "./contract/snapshot";
 import type { WriteOutcome } from "./contract/outcomes";
 import { TrackerService } from "./tracker-service";
 import { fixedFactory } from "@@/test/helpers/fixed-factory";
-import { startWorker } from "./worker";
+import { writeSnapshot } from "./contract/snapshot";
+import { CONTENT_FORCE_MIN_MS, startWorker } from "./worker";
 
 const ref = { key: rowKey("Acme", "Engineer"), rowNumber: 2 };
 const snap = { rows: [], pendingWrites: 0 } as unknown as TrackerSnapshot;
@@ -182,6 +184,62 @@ describe("startWorker", () => {
     expect(service.load).toHaveBeenLastCalledWith({ maxAgeMs: 30_000 });
   });
 
+  describe("page.load force limit", () => {
+    const stored = {
+      rows: [],
+      pendingWrites: 0,
+      loadedAt: 7,
+      error: { code: "Network", message: "offline" },
+    } as unknown as TrackerSnapshot;
+    const setup = () => {
+      const service = fakeService();
+      let t = 0;
+      startWorker({
+        service,
+        openOptions: async () => {},
+        onOnline: () => {},
+        now: () => t,
+      });
+      return { service, at: (n: number) => void (t = n) };
+    };
+    const force = (sender = CONTENT_SENDER) =>
+      sendAs(sender, { rpc: "page.load", params: { force: true } });
+
+    it("serves the stored copy (error included) inside the window, reads again after", async () => {
+      await writeSnapshot(stored);
+      const { service, at } = setup();
+      await force();
+      expect(service.load).toHaveBeenCalledTimes(1);
+      at(CONTENT_FORCE_MIN_MS - 1);
+      const res = await force();
+      expect(service.load).toHaveBeenCalledTimes(1);
+      expect(res).toMatchObject({
+        ok: true,
+        value: { loadedAt: 7, error: { code: "Network" } },
+      });
+      at(CONTENT_FORCE_MIN_MS);
+      await force();
+      expect(service.load).toHaveBeenCalledTimes(2);
+      expect(service.load).toHaveBeenLastCalledWith({ maxAgeMs: 0 });
+    });
+
+    it("falls through to a 30 s load with no stored snapshot", async () => {
+      const { service, at } = setup();
+      await force();
+      at(10);
+      await force();
+      expect(service.load).toHaveBeenLastCalledWith({ maxAgeMs: 30_000 });
+    });
+
+    it("never limits a page caller", async () => {
+      const { service } = setup();
+      await force(PAGE_SENDER);
+      await force(PAGE_SENDER);
+      expect(service.load).toHaveBeenCalledTimes(2);
+      expect(service.load).toHaveBeenLastCalledWith({ maxAgeMs: 0 });
+    });
+  });
+
   it("site.health stores the state with a timestamp", async () => {
     const service = fakeService();
     startWorker({
@@ -196,12 +254,41 @@ describe("startWorker", () => {
     });
     expect(res).toEqual({ ok: true, value: undefined });
     expect(await fakeBrowser.storage.local.get("sh:siteHealth")).toEqual({
-      "sh:siteHealth": {
-        siteId: "linkedin",
-        state: "layout-changed",
-        at: 1234,
-      },
+      "sh:siteHealth": { linkedin: { state: "layout-changed", at: 1234 } },
     });
+  });
+
+  it("site.health drops the old single record on the first write", async () => {
+    startWorker({
+      service: fakeService(),
+      openOptions: async () => {},
+      onOnline: () => {},
+      now: () => 3,
+    });
+    await fakeBrowser.storage.local.set({
+      "sh:siteHealth": { siteId: "linkedin", state: "ok", at: 1 },
+    });
+    await sendAs(CONTENT_SENDER, {
+      rpc: "site.health",
+      params: { siteId: "linkedin", state: "layout-changed" },
+    });
+    expect(await fakeBrowser.storage.local.get("sh:siteHealth")).toEqual({
+      "sh:siteHealth": { linkedin: { state: "layout-changed", at: 3 } },
+    });
+  });
+
+  it("site.health for a site not in the catalog is BadRequest and stores nothing", async () => {
+    startWorker({
+      service: fakeService(),
+      openOptions: async () => {},
+      onOnline: () => {},
+    });
+    const res = await sendAs(CONTENT_SENDER, {
+      rpc: "site.health",
+      params: { siteId: "nowhere", state: "ok" },
+    });
+    expect(res).toMatchObject({ ok: false, error: { code: "BadRequest" } });
+    expect(await fakeBrowser.storage.local.get("sh:siteHealth")).toEqual({});
   });
 
   it("tracker.inspect and tracker.disconnect reach the service", async () => {
@@ -310,7 +397,12 @@ describe("startWorker", () => {
     const backend = new MemoryBackend(undefined, { today: () => "2026-11-19" });
     await backend.ensureSchema();
     const service = new TrackerService({
-      backends: fixedFactory({ backend, kind: "memory", source: null }),
+      backends: fixedFactory({
+        backend,
+        kind: "google-sheets",
+        config: { type: "google-sheets", id: "m1" },
+        source: null,
+      }),
       now: () => 5,
     });
     startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
@@ -369,7 +461,12 @@ describe("startWorker", () => {
       expired ? Promise.reject(new TrackerError("AuthExpired")) : real(f),
     );
     const service = new TrackerService({
-      backends: fixedFactory({ backend, kind: "memory", source: null }),
+      backends: fixedFactory({
+        backend,
+        kind: "google-sheets",
+        config: { type: "google-sheets", id: "m1" },
+        source: null,
+      }),
       now: () => 5,
     });
     startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
@@ -390,5 +487,83 @@ describe("startWorker", () => {
     const snapshot = local["sh:snapshot"] as TrackerSnapshot;
     expect(snapshot.pendingWrites).toBe(0);
     expect(snapshot.rows.map((r) => r.company)).toEqual(["Acme"]);
+  });
+  describe("while storage cannot be restricted", () => {
+    const MSG = `${PRODUCT_NAME} could not protect its stored data. Restart Chrome and try again.`;
+
+    it("every handler but ui.openOptions refuses, drops the snapshot once and keeps the queue", async () => {
+      await fakeBrowser.storage.local.set({
+        "sh:snapshot": snap,
+        "sh:queue": [{ id: "q" }],
+      });
+      const service = fakeService();
+      const openOptions = vi.fn(async () => {});
+      const ready = vi.fn(async () => false);
+      startWorker({ service, openOptions, onOnline: () => {}, ready });
+      await new Promise((r) => setTimeout(r, 0));
+      for (const [rpc, params] of [
+        ["tracker.load", undefined],
+        ["tracker.refresh", undefined],
+        ["page.load", { force: false }],
+        ["tracker.setStatusMode", { mode: "single" }],
+        ["tracker.disconnect", undefined],
+        ["site.health", { siteId: "linkedin", state: "ok" }],
+        ["auth.changed", { signedIn: true }],
+      ] as const) {
+        const res = await sendAs(PAGE_SENDER, { rpc, params });
+        expect(res).toMatchObject({
+          ok: false,
+          error: { code: "Unknown", message: MSG },
+        });
+      }
+      expect(
+        (await sendAs(PAGE_SENDER, {
+          rpc: "ui.openOptions",
+          params: undefined,
+        })) as object,
+      ).toMatchObject({ ok: true });
+      expect(openOptions).toHaveBeenCalled();
+      expect(service.load).not.toHaveBeenCalled();
+      expect(service.write).not.toHaveBeenCalled();
+      expect(service.retry).not.toHaveBeenCalled();
+      const local = await fakeBrowser.storage.local.get(null);
+      expect(local["sh:snapshot"]).toBeUndefined();
+      expect(local["sh:queue"]).toEqual([{ id: "q" }]);
+    });
+
+    it("drops the snapshot at start, with no RPC, and keeps the queue", async () => {
+      await fakeBrowser.storage.local.set({
+        "sh:snapshot": snap,
+        "sh:queue": [{ id: "q" }],
+      });
+      const service = fakeService();
+      startWorker({
+        service,
+        openOptions: async () => {},
+        onOnline: () => {},
+        ready: async () => false,
+      });
+      await new Promise((r) => setTimeout(r, 0));
+      const local = await fakeBrowser.storage.local.get(null);
+      expect(local["sh:snapshot"]).toBeUndefined();
+      expect(local["sh:queue"]).toEqual([{ id: "q" }]);
+      expect(service.retry).not.toHaveBeenCalled();
+    });
+
+    it("works again once ready() turns true, and the queued write drains", async () => {
+      const service = fakeService();
+      let ok = false;
+      startWorker({
+        service,
+        openOptions: async () => {},
+        onOnline: () => {},
+        ready: async () => ok,
+      });
+      await expect(callRpc("tracker.load", undefined)).rejects.toThrow(MSG);
+      ok = true;
+      service.calls.length = 0;
+      expect(await callRpc("tracker.load", undefined)).toEqual(snap);
+      expect(service.calls).toEqual(["retry", "load"]);
+    });
   });
 });

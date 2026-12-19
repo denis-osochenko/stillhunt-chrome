@@ -9,10 +9,11 @@ import { readSnapshot, writePageSnapshot } from "./contract/snapshot";
 /**
  * Returns the worker's storage setup: lock down storage, migrate, rebuild a
  * missing sh:page. Each call retries what has not succeeded yet, so a failed
- * setAccessLevel is tried again on the next call. It never throws and never
- * waits for a retry, so a persistent failure does not block the extension.
+ * setAccessLevel is tried again on the next call. It never throws. Resolves
+ * true once storage.local and storage.sync are restricted; false means the
+ * caller must not store tracker data.
  */
-export function createStorageInit(): () => Promise<void> {
+export function createStorageInit(): () => Promise<boolean> {
   let restricted = false;
   let prepared = false;
   let reported = false;
@@ -26,13 +27,13 @@ export function createStorageInit(): () => Promise<void> {
         if (!reported) {
           reported = true;
           console.error(
-            "Could not restrict storage access; the tracker copy stays readable by the content script on LinkedIn pages. Will retry.",
+            "Could not restrict storage access; the tracker copy stays readable by content scripts on job sites. Will retry.",
             e,
           );
         }
       }
     }
-    if (prepared) return;
+    if (prepared) return restricted;
     try {
       await migrateStorage();
       if ((await readKey("session", STORAGE_KEYS.page)) === undefined) {
@@ -43,5 +44,6 @@ export function createStorageInit(): () => Promise<void> {
     } catch (e) {
       console.error("Storage init failed; will retry", e);
     }
+    return restricted;
   };
 }

@@ -45,4 +45,16 @@ describe("source file size", () => {
       .filter((x) => x.n > MAX_TEST_LINES);
     expect(long).toEqual([]);
   });
+
+  it(`no test support TypeScript file is longer than ${MAX_TEST_LINES} lines`, () => {
+    const long = ["test", "e2e", "tools", "picker/src"]
+      .flatMap((d) => trackedFiles(d))
+      .filter((f) => f.endsWith(".ts"))
+      .map((f) => ({
+        f,
+        n: lineCount(fs.readFileSync(path.join(root, f), "utf8")),
+      }))
+      .filter((x) => x.n > MAX_TEST_LINES);
+    expect(long.map((x) => `${x.f}: ${x.n} lines`)).toEqual([]);
+  });
 });

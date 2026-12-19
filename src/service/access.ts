@@ -70,23 +70,21 @@ export async function clearAccess(): Promise<void> {
 }
 
 /**
- * HLD §4.2: after a Forbidden, asks Drive whether the file is really view-only
+ * HLD §4.2: after a Forbidden, asks the backend whether the file is really view-only
  * and stores `read-only` if so. True when access flipped. A failing check
  * leaves the access unchanged.
  */
 export async function demoteIfViewOnly(
-  canEdit: (sheetId: string) => Promise<boolean>,
-  target: string,
-  sheetId: string,
-  now: number,
+  canEdit: () => Promise<boolean>,
+  storeReadOnly: () => Promise<void>,
 ): Promise<boolean> {
   try {
-    if (await canEdit(sheetId)) return false;
+    if (await canEdit()) return false;
   } catch (e) {
     console.warn("Could not check the spreadsheet's access", e);
     return false;
   }
-  await writeAccess(target, "read-only", now);
+  await storeReadOnly();
   return true;
 }
 

@@ -6,7 +6,7 @@ import {
 } from "@/errors";
 import { runOp } from "@/backends/types";
 import { READ_ONLY_ERROR, demoteIfViewOnly, type Access } from "./access";
-import { configKey, readBackendConfig } from "./backend-config";
+import { configKey } from "./backend-config";
 import {
   MAX_ATTEMPTS,
   MAX_ENTRY_AGE_MS,
@@ -16,12 +16,15 @@ import {
 } from "./contract/outcomes";
 import type { QueueEntry, WriteQueue } from "./queue";
 import type { TrackerSnapshot } from "./contract/snapshot";
+import type { ServiceStores } from "./stores";
 import type { BackendHandle, TrackerServiceDeps } from "./types";
 
 /** What `runDrain` needs from the service. */
 export interface DrainContext {
   queue: WriteQueue;
   deps: TrackerServiceDeps;
+  /** The resolved storage seam (`deps.stores` may be unset); use this one. */
+  stores: ServiceStores;
   handle(): Promise<BackendHandle | null>;
   access(): Promise<Access>;
   settle(id: string, outcome: WriteOutcome): void;
@@ -82,7 +85,8 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
     await ctx.loadNow(null);
     return;
   }
-  const current = configKey(await readBackendConfig());
+  const { config } = handle;
+  const current = configKey(config);
   let blocked: TrackerErrorInfo | undefined;
   const written: QueueEntry[] = [];
   let held = false;
@@ -123,12 +127,10 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       // add-page HLD §4.2: a refused write may mean the file became view-only.
       if (
         error.code === "Forbidden" &&
-        handle.source !== null &&
         (await demoteIfViewOnly(
-          (id) => ctx.deps.backends.canEdit(id),
-          current ?? "",
-          handle.source.id,
-          ctx.deps.now(),
+          () => ctx.deps.backends.canEdit(config),
+          () =>
+            ctx.stores.access.write(current ?? "", "read-only", ctx.deps.now()),
         ))
       ) {
         readOnly = true;

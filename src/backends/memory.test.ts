@@ -3,7 +3,7 @@ import { SEED_CATEGORIES, categoriesTable } from "@/tracker/categories";
 import { rowKey } from "@/tracker/keys";
 import { SEED_LABELS } from "@/tracker/labels";
 import { settingsTable, statusesTable } from "@/tracker/tabs";
-import { runBackendContract } from "@@/test/contracts/backend";
+import { runBackendContract } from "@@/test/contracts/backend/suite";
 import { TrackerError } from "@/errors";
 import { MemoryBackend } from "./memory";
 import type { TrackerDocument } from "./ops/table-ops";

@@ -1,4 +1,5 @@
 import type { TrackerSnapshot } from "./snapshot";
+import type { BackendType } from "@/backends/types";
 import type { TrackerErrorInfo } from "@/errors";
 import type { StatusMode } from "@/tracker/types";
 
@@ -8,7 +9,7 @@ export type WriteOutcome =
   | { status: "queued"; error: TrackerErrorInfo; id: string };
 
 export type CreateParams = {
-  type: "google-sheets";
+  type: BackendType;
   statusMode: StatusMode;
   title?: string;
   discardPending?: boolean;
@@ -22,7 +23,7 @@ export type CreateResult = {
 };
 
 export type OpenParams = {
-  type: "google-sheets";
+  type: BackendType;
   fileId: string;
   name: string;
   discardPending?: boolean;

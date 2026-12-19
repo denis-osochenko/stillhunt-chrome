@@ -5,7 +5,7 @@ import type { RpcMap } from "./contract/tracker-rpc";
 import { PAGE_HEALTH_STATES } from "@/sites/types";
 import { FIELD_LIMITS } from "@/tracker/rows";
 import { FAILED_CAP } from "./published";
-import { parseSiteHealth } from "./contract/site-health";
+import { parseSiteHealths } from "./contract/site-health";
 import { VALIDATORS } from "./validate";
 
 const FILE = "1AbCdEfGhIjKlMnOp";
@@ -317,6 +317,7 @@ describe("VALIDATORS", () => {
     rejects("tracker.create", { ...ok, folderId: "short" });
     rejects("tracker.create", { ...ok, folderId: "a/b/c/d/e/f/g/h/i/j/k" });
     rejects("tracker.create", { ...ok, type: "memory" });
+    rejects("tracker.create", { ...ok, type: "csv" });
     rejects("tracker.create", { ...ok, statusMode: "x" });
   });
 
@@ -339,6 +340,8 @@ describe("VALIDATORS", () => {
     expect(VALIDATORS["tracker.open"](ok)).toEqual(ok);
     rejects("tracker.open", { ...ok, fileId: "bad id with spaces" });
     rejects("tracker.open", { ...ok, name: "x".repeat(201) });
+    rejects("tracker.open", { ...ok, type: "memory" });
+    rejects("tracker.open", { ...ok, type: "csv" });
   });
 
   it("tracker.inspect", () => {
@@ -367,11 +370,9 @@ describe("VALIDATORS", () => {
         siteId: "linkedin",
         state,
       });
-      expect(parseSiteHealth({ siteId: "linkedin", state, at: 1 })).toEqual({
-        siteId: "linkedin",
-        state,
-        at: 1,
-      });
+      expect(parseSiteHealths({ linkedin: { state, at: 1 } })).toEqual([
+        { siteId: "linkedin", state, at: 1 },
+      ]);
     }
     expect(PAGE_HEALTH_STATES).toEqual([
       "ok",
@@ -407,5 +408,6 @@ describe("VALIDATORS", () => {
     rejects("site.health", { siteId: "x".repeat(41), state: "ok" });
     rejects("site.health", { siteId: "linkedin", state: "broken" });
     rejects("site.health", { siteId: "", state: "ok" });
+    rejects("site.health", { siteId: "nowhere", state: "ok" });
   });
 });

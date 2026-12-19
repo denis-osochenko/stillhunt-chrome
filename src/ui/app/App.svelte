@@ -2,6 +2,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { PRODUCT_NAME } from "@/config";
+  import { APP_VIEWS, type AppView } from "@/platform/app-page";
+  import { siteById } from "@/sites/catalog";
   import type { SiteHealth } from "@/service/contract/site-health";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import Board from "@/ui/board/Board.svelte";
@@ -35,16 +37,20 @@
   const { rpc, snapshots, health: healthSource } = services;
 
   const WEEK_MS = 7 * 86_400_000;
-  let health = $state<SiteHealth | null>(null);
-  const layoutChangedOn = $derived.by(() => {
+  let healths = $state<SiteHealth[]>([]);
+  const layoutChanged = $derived.by(() => {
     const t = now();
-    return health?.state === "layout-changed" &&
-      t - health.at >= 0 &&
-      t - health.at < WEEK_MS
-      ? new Date(health.at).toLocaleDateString(undefined, {
+    return healths
+      .filter(
+        (h) =>
+          h.state === "layout-changed" && t - h.at >= 0 && t - h.at < WEEK_MS,
+      )
+      .map((h) => ({
+        site: siteById(h.siteId)?.name ?? h.siteId,
+        on: new Date(h.at).toLocaleDateString(undefined, {
           dateStyle: "medium",
-        })
-      : null;
+        }),
+      }));
   });
 
   let snapshot = $state<TrackerSnapshot | null>(null);
@@ -53,6 +59,12 @@
   let switching = $state(false);
   let loadError = $state("");
   let hash = $state(location.hash);
+
+  /** One markup branch per view-table row: a new APP_VIEWS entry fails typecheck here until the markup grows a branch for it. */
+  const RENDERED: Record<AppView, true> = { board: true, settings: true };
+  // Dev-only tripwire for the record above.
+  if (import.meta.env.DEV && Object.keys(RENDERED).length !== APP_VIEWS.length)
+    console.error("RENDERED is out of sync with APP_VIEWS");
 
   const view = $derived(
     viewFor(snapshot, hash, onboarding === true || switching),
@@ -127,10 +139,10 @@
 
   onMount(() => {
     const stop = snapshots.subscribe((s) => adopt(s, true));
-    const stopHealth = healthSource.subscribe((h) => (health = h));
+    const stopHealth = healthSource.subscribe((h) => (healths = h));
     healthSource
       .read()
-      .then((h) => (health ??= h))
+      .then((h) => (healths = healths.length ? healths : h))
       .catch(() => {});
     void load();
     return () => {
@@ -178,10 +190,10 @@
     onCancel={switching ? () => (switching = false) : undefined}
     onFinished={finished}
   />
-{:else if snapshot}
+{:else if view === "settings" && snapshot}
   <Settings
     {snapshot}
-    {layoutChangedOn}
+    {layoutChanged}
     onSwitch={() => (switching = true)}
     onDisconnected={disconnected}
   />

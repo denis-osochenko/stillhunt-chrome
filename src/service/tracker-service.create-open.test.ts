@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { TrackerError } from "@/errors";
 import { SheetsClient } from "@/backends/google-sheets/client";
-import { createFakeSheetsApi } from "@@/test/fakes/fake-sheets-api";
+import { createFakeSheetsApi } from "@@/test/fakes/sheets/api";
 import { must } from "@@/test/helpers/must";
 import { until } from "@@/test/helpers/until";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
+import { googleSheetsProvider } from "@/backends/google-sheets/provider";
 import { createBackendFactory } from "./backend-factory";
 import { fixedFactory } from "@@/test/helpers/fixed-factory";
 import { WriteQueue } from "./queue";
@@ -32,7 +33,9 @@ describe("TrackerService create/open (Sheets)", () => {
       fetch: api.fetch,
     });
     return new TrackerService({
-      backends: createBackendFactory({ client }),
+      backends: createBackendFactory({
+        providers: [googleSheetsProvider(client)],
+      }),
       now,
     });
   }
@@ -97,7 +100,9 @@ describe("TrackerService create/open (Sheets)", () => {
           : api.fetch(input, init),
     });
     return new TrackerService({
-      backends: createBackendFactory({ client }),
+      backends: createBackendFactory({
+        providers: [googleSheetsProvider(client)],
+      }),
       now: () => 1000,
     });
   }
@@ -334,7 +339,8 @@ describe("TrackerService create/open (Sheets)", () => {
       const service = new TrackerService({
         backends: fixedFactory({
           backend: b,
-          kind: "memory",
+          kind: "google-sheets",
+          config: { type: "google-sheets", id: "m1" },
           source: { name: "N", id: "n" },
         }),
         now: () => 1,
@@ -363,7 +369,8 @@ describe("TrackerService create/open (Sheets)", () => {
       const service = new TrackerService({
         backends: fixedFactory({
           backend: b,
-          kind: "memory",
+          kind: "google-sheets",
+          config: { type: "google-sheets", id: "s1" },
           source: { name: "N", id: "s1" },
         }),
         now: () => 1,

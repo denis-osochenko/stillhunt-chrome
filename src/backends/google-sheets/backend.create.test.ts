@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createFakeSheetsApi } from "@@/test/fakes/fake-sheets-api";
+import { createFakeSheetsApi } from "@@/test/fakes/sheets/api";
 import { categoriesNamesTable } from "@/tracker/categories";
 import { SEED_LABELS } from "@/tracker/labels";
 import type { TrackerTables } from "@/tracker/parse";
 import { statusesTable } from "@/tracker/tabs";
-import { normTable, settingAt } from "@@/test/contracts/backend";
+import { normTable, settingAt } from "@@/test/contracts/backend/harness";
 import {
   clientFor,
   CATEGORY_RULE,

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
+import { APP_VIEWS } from "@/platform/app-page";
 import { goTo, hashOf, viewOfHash } from "./app-view";
 
 afterEach(() => {
@@ -31,6 +32,12 @@ describe("viewOfHash", () => {
 
   it("falls back to settings for any unknown hash", () => {
     expect(viewOfHash("#anything")).toBe("settings");
+  });
+});
+
+describe("APP_VIEWS round-trip", () => {
+  it.each(APP_VIEWS)("the $id view survives hashOf/viewOfHash", ({ id }) => {
+    expect(viewOfHash(hashOf(id))).toBe(id);
   });
 });
 

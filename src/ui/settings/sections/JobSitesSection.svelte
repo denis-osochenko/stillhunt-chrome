@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import type { SitesRecord } from "@/service/contract/sites";
-  import { SITES } from "@/sites/catalog";
+  import { SITES, siteNames } from "@/sites/catalog";
   import { resolveFreshHours, resolveSiteSetting } from "@/tracker/settings";
   import SiteList from "@/ui/kit/SiteList.svelte";
   import Section from "@/ui/kit/Section.svelte";
@@ -128,7 +128,7 @@
               {/each}
             </select>
             <span id="fresh-hours-hint" class="muted">
-              Posts newer than this stand out on LinkedIn.
+              Posts newer than this stand out on {siteNames()}.
             </span>
           </div>
         {:else}

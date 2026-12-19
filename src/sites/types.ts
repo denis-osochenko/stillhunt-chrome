@@ -1,10 +1,13 @@
+export const JOB_FLAGS = ["viewed", "saved", "applied"] as const;
+export type JobFlag = (typeof JOB_FLAGS)[number];
+
 export interface JobCard {
   company: string;
   title: string;
   jobId?: string;
   url?: string;
   postedMinutesAgo: number | null;
-  flags: ("viewed" | "saved" | "applied")[];
+  flags: JobFlag[];
 }
 
 /** Every state a results page can report; validators and stored-value checks use this list. */
@@ -18,7 +21,8 @@ export type PageHealth = (typeof PAGE_HEALTH_STATES)[number];
 export interface SiteAdapter {
   id: string;
   name: string;
-  hostPatterns: string[];
+  /** Display text per flag the site shows on its cards. */
+  flagLabels?: Partial<Record<JobFlag, string>>;
   findResultsList(root: ParentNode): Element | null;
   findCards(root: ParentNode): Element[];
   /** null = not recognized, left alone. */

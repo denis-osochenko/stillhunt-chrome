@@ -15,10 +15,10 @@ export interface Services {
     read: () => Promise<TrackerSnapshot | null>;
     subscribe: (cb: (s: TrackerSnapshot) => void) => () => void;
   };
-  /** Last page-health report from a content script; null when none or malformed. */
+  /** Last page-health report of each site, in catalog order; empty when none or malformed. */
   health: {
-    read: () => Promise<SiteHealth | null>;
-    subscribe: (cb: (h: SiteHealth | null) => void) => () => void;
+    read: () => Promise<SiteHealth[]>;
+    subscribe: (cb: (h: SiteHealth[]) => void) => () => void;
   };
   sites: SiteServices;
   about: { version: string; privacyUrl: string; issuesUrl: string };

@@ -34,10 +34,9 @@ import {
 } from "./side-tabs";
 import { SheetSession, text } from "./sheet-state";
 import { finalRowNumber, orderOf, sortRows } from "./sorting";
+import { isOurValidation, statusValidationRequest } from "./format-requests";
 import {
   insertRowRequests,
-  isOurValidation,
-  statusValidationRequest,
   updateRowCellsRequests,
   writeRowsRequest,
 } from "./requests";
@@ -137,7 +136,7 @@ export class SheetsBackend implements TrackerBackend {
       rows: withTyped(doc, withFormulas(doc, parsed.rows)),
       unknownLabels: parsed.unknownLabels,
       mainTabId: state.main.sheetId,
-      ...(refused ? { cosmeticRefused: true as const } : {}),
+      ...(refused ? { writeRefused: true as const } : {}),
     };
   }
 

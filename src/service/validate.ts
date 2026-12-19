@@ -1,6 +1,7 @@
 /** Runtime checks for RPC params: nothing malformed reaches the write queue or the backend. */
 import { MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
+import { BACKEND_TYPES, type BackendType } from "@/backends/types";
 import { FIELD_LIMITS, type NewRow } from "@/tracker/rows";
 import { SETTING_KEYS, type SettingKey } from "@/tracker/settings";
 import type {
@@ -10,11 +11,12 @@ import type {
   StatusMode,
   UndoRecord,
 } from "@/tracker/types";
+import { siteById } from "@/sites/catalog";
 import { PAGE_HEALTH_STATES, type PageHealth } from "@/sites/types";
+import { FILE_ID } from "@/platform/picker-client";
 import { FAILED_CAP } from "./published";
 import type { RpcMap } from "./contract/tracker-rpc";
 
-const ID = /^[\w-]{10,200}$/;
 const QUEUE_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A cell edit may be as long as the longest field allows. */
@@ -46,7 +48,7 @@ function optStr(
 }
 
 function id(v: unknown, what: string): string {
-  if (typeof v !== "string" || !ID.test(v)) bad(what);
+  if (typeof v !== "string" || !FILE_ID.test(v)) bad(what);
   return v;
 }
 
@@ -117,9 +119,10 @@ function undoRecord(v: unknown): UndoRecord {
   return bad("undo");
 }
 
-function discriminator(o: Record<string, unknown>): "google-sheets" {
-  if (o["type"] !== "google-sheets") bad("type");
-  return "google-sheets";
+function discriminator(o: Record<string, unknown>): BackendType {
+  const t = o["type"];
+  if (!(BACKEND_TYPES as readonly unknown[]).includes(t)) bad("type");
+  return t as BackendType;
 }
 
 function none(): undefined {
@@ -261,9 +264,8 @@ export const VALIDATORS: Validators = {
     const state = o["state"];
     if (!(PAGE_HEALTH_STATES as readonly unknown[]).includes(state))
       bad("state");
-    return {
-      siteId: str(o["siteId"], "siteId", 40, 1),
-      state: state as PageHealth,
-    };
+    const siteId = str(o["siteId"], "siteId", 40, 1);
+    if (siteById(siteId) === null) bad("siteId");
+    return { siteId, state: state as PageHealth };
   },
 };

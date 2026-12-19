@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -10,9 +10,12 @@ import {
   makeTemp,
   repo,
 } from "../helpers/git-repo";
+import { requireGitCliff } from "../helpers/git-cliff";
 
 // The shell scripts behind the release workflow: release HLD §3, §4, §6.
 // Each runs for real with cwd = a throwaway repo.
+
+beforeAll(requireGitCliff);
 
 const SCRIPTS = path.join(REPO_ROOT, ".github", "scripts");
 const script = (name: string) => path.join(SCRIPTS, name);

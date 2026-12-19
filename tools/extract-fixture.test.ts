@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FIXTURE, parseHTML } from "../test/helpers/dom";
-import { extractResults } from "./extract-fixture";
+import { extractResults, fixturePath } from "./extract-fixture";
 
 describe("extractResults", () => {
   const html = fs
@@ -31,4 +31,21 @@ describe("extractResults", () => {
       "Results column not found",
     );
   });
+});
+
+describe("fixturePath", () => {
+  it("defaults to the default variant", () => {
+    expect(fixturePath()).toBe("test/fixtures/linkedin/default.html");
+  });
+  it("accepts a custom variant name", () => {
+    expect(fixturePath("dark-mode")).toBe(
+      "test/fixtures/linkedin/dark-mode.html",
+    );
+  });
+  it.each(["../x", "Bad", "", "a/b", "dark_mode", "default "])(
+    "rejects the name %p",
+    (name) => {
+      expect(() => fixturePath(name)).toThrow("Invalid fixture name");
+    },
+  );
 });

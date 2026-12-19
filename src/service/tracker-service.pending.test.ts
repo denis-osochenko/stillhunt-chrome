@@ -2,13 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { TrackerError, unsentError } from "@/errors";
 import { SheetsClient } from "@/backends/google-sheets/client";
-import { createFakeSheetsApi } from "@@/test/fakes/fake-sheets-api";
+import { createFakeSheetsApi } from "@@/test/fakes/sheets/api";
 import { fixedFactory } from "@@/test/helpers/fixed-factory";
 import { must } from "@@/test/helpers/must";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { MemoryBackend } from "@/backends/memory";
 import type { TrackerBackend } from "@/backends/types";
 import { rowKey } from "@/tracker/keys";
+import { googleSheetsProvider } from "@/backends/google-sheets/provider";
 import { createBackendFactory } from "./backend-factory";
 import { writeBackendConfig } from "./backend-config";
 import { WriteQueue } from "./queue";
@@ -30,11 +31,12 @@ async function seeded(): Promise<MemoryBackend> {
   return b;
 }
 
-function serviceFor(backend: TrackerBackend, now = () => 1000) {
+function serviceFor(backend: TrackerBackend, now = () => 1000, id = "m1") {
   return new TrackerService({
     backends: fixedFactory({
       backend,
-      kind: "memory",
+      kind: "google-sheets",
+      config: { type: "google-sheets", id },
       source: { name: "Mem", id: "m1" },
     }),
     now,
@@ -513,7 +515,9 @@ describe("pending and failed writes", () => {
         fetch: api.fetch,
       });
       const svc = new TrackerService({
-        backends: createBackendFactory({ client }),
+        backends: createBackendFactory({
+          providers: [googleSheetsProvider(client)],
+        }),
         now: () => 1000,
       });
       await seed();
@@ -626,8 +630,8 @@ describe("pending and failed writes", () => {
     await svc.load();
     await writeBackendConfig({
       type: "google-sheets",
-      sheetId: "s1",
-      sheetName: "X",
+      id: "s1",
+      name: "X",
     });
     const q = new WriteQueue({ now: () => 0 });
     await q.push(row("Other"), "google-sheets:other");
@@ -637,6 +641,22 @@ describe("pending and failed writes", () => {
       rowKey("Mine", "T"),
     ]);
     expect((await stored()).pendingWrites).toBe(2);
+  });
+
+  it("drains an entry stamped before the neutral config against the stored sheet shape", async () => {
+    const svc = serviceFor(await seeded(), () => 1000, "S");
+    await svc.load();
+    await fakeBrowser.storage.sync.set({
+      "sh:backend": { type: "google-sheets", sheetId: "S", sheetName: "N" },
+    });
+    await new WriteQueue({ now: () => 0 }).push(
+      row("Legacy"),
+      "google-sheets:S",
+    );
+    await svc.retry();
+    const snap = await stored();
+    expect(snap.pending).toEqual([]);
+    expect(snap.rows.map((r) => r.company)).toEqual(["Legacy"]);
   });
 
   it("a fresh service publishes entries left by an earlier worker", async () => {
