@@ -19,6 +19,11 @@ vi.mock("./page", async (orig) => ({
   },
 }));
 
+const fakeBrowser = vi.hoisted(() => ({
+  runtime: { id: "ext" as string | undefined },
+}));
+vi.mock("wxt/browser", () => ({ browser: fakeBrowser }));
+
 const adapter = { id: "demo", name: "Demo" } as unknown as SiteAdapter;
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const env = () => hoisted.env as PageEnv;
@@ -51,6 +56,22 @@ describe("startSite", () => {
     await flush();
     expect(hoisted.start).toHaveBeenCalledTimes(1);
     expect(ctx.onInvalidated).toHaveBeenCalledTimes(1);
+  });
+
+  it("orphans the page once the extension id is gone, not before", async () => {
+    const c = { onInvalidated: vi.fn() };
+    startSite({ adapter, ctx: c, services: services() });
+    await flush();
+    const cb = c.onInvalidated.mock.calls[0]?.[0] as () => void;
+    cb();
+    expect(hoisted.orphan).not.toHaveBeenCalled();
+    fakeBrowser.runtime.id = undefined;
+    try {
+      cb();
+    } finally {
+      fakeBrowser.runtime.id = "ext";
+    }
+    expect(hoisted.orphan).toHaveBeenCalledTimes(1);
   });
 
   it("never starts a site switched off", async () => {

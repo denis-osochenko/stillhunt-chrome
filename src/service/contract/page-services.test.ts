@@ -3,7 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const rpc = vi.hoisted(() => vi.fn());
 vi.mock("./tracker-rpc", () => ({ callRpc: rpc }));
 
+import type { SiteServices } from "@/content/start-site";
 import { pageServices } from "./page-services";
+
+const s = () => pageServices();
+// Compile-time: the service side matches what the content side needs.
+export const _structural: SiteServices = s();
 
 describe("pageServices", () => {
   beforeEach(() => rpc.mockReset());
@@ -32,5 +37,3 @@ describe("pageServices", () => {
       expect(typeof x[k as keyof typeof x]).toBe("function");
   });
 });
-
-const s = () => pageServices();
