@@ -1,15 +1,10 @@
 // @vitest-environment happy-dom
 import { screen } from "@testing-library/svelte";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderSection } from "@@/test/helpers/services";
 import { clickButton, settingsSnap } from "@@/test/helpers/settings";
 import { until } from "@@/test/helpers/until";
 import AccountSection from "./AccountSection.svelte";
-
-// The page view comes from the hash; each test starts on Settings.
-beforeEach(() => {
-  location.hash = "";
-});
 
 function account(over: Record<string, unknown> = {}) {
   const props = {

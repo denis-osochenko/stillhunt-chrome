@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { fireEvent, screen } from "@testing-library/svelte";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SEED_CATEGORIES } from "@/tracker/categories";
 import { toneFromColour } from "@/tracker/tone";
 import { must } from "@@/test/helpers/must";
@@ -12,11 +12,6 @@ import {
 } from "@@/test/helpers/settings";
 import { until } from "@@/test/helpers/until";
 import LabelsSection from "./LabelsSection.svelte";
-
-// The page view comes from the hash; each test starts on Settings.
-beforeEach(() => {
-  location.hash = "";
-});
 
 const done = doneOutcome();
 

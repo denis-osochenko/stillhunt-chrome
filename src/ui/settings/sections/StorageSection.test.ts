@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { fireEvent, screen, waitFor, within } from "@testing-library/svelte";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "@/config";
 import { TrackerError } from "@/errors";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
@@ -8,11 +8,6 @@ import { renderSection } from "@@/test/helpers/services";
 import { clickButton, settingsSnap } from "@@/test/helpers/settings";
 import { until } from "@@/test/helpers/until";
 import StorageSection from "./StorageSection.svelte";
-
-// The page view comes from the hash; each test starts on Settings.
-beforeEach(() => {
-  location.hash = "";
-});
 
 function storage(over: Record<string, unknown> = {}) {
   const props = {

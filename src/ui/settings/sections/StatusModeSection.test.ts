@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { fireEvent, screen } from "@testing-library/svelte";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { TrackerRow } from "@/tracker/types";
 import { SEED_CATEGORIES } from "@/tracker/categories";
@@ -14,11 +14,6 @@ import {
 } from "@@/test/helpers/settings";
 import { until } from "@@/test/helpers/until";
 import StatusModeSection from "./StatusModeSection.svelte";
-
-// The page view comes from the hash; each test starts on Settings.
-beforeEach(() => {
-  location.hash = "";
-});
 
 const done = doneOutcome();
 
