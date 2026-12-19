@@ -90,17 +90,6 @@ describe("startWorker", () => {
     ]);
   });
 
-  it("tracker.setStatusMode from a content script is refused and service.write is not called", async () => {
-    const service = fakeService();
-    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
-    const res = await sendAs(CONTENT_SENDER, {
-      rpc: "tracker.setStatusMode",
-      params: { mode: "history" },
-    });
-    expect(res).toMatchObject({ ok: false, error: { code: "BadRequest" } });
-    expect(service.write).not.toHaveBeenCalled();
-  });
-
   it("every write and admin method is refused to a content script", async () => {
     const service = fakeService();
     startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
@@ -117,6 +106,7 @@ describe("startWorker", () => {
       "tracker.inspect",
       "tracker.disconnect",
       "tracker.setSetting",
+      "tracker.setStatusMode",
       "tracker.reconnect",
       "tracker.undoStatus",
       "tracker.cancelPending",

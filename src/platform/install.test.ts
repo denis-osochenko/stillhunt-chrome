@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/helpers/must";
+import { until } from "../../test/helpers/until";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { onInstalled } from "./install";
 
@@ -17,15 +18,15 @@ describe("onInstalled", () => {
     const { url } = must(create.mock.calls[0])[0] as { url: string };
     expect(url).toMatch(/options\.html\?onboarding=1$/);
   });
-  it.each(["update"])("opens no tab on %s", (reason) => {
-    onInstalled({ reason });
+  it("opens no tab on update", () => {
+    onInstalled({ reason: "update" });
     expect(create).not.toHaveBeenCalled();
   });
   it.each(["install", "update"])("migrates storage on %s", async (reason) => {
     fakeBrowser.reset();
     await fakeBrowser.storage.local.set({ "sh:snapshot": { rows: [] } });
     onInstalled({ reason });
-    await vi.waitFor(async () => {
+    await until(async () => {
       const got = await fakeBrowser.storage.local.get([
         "sh:version",
         "sh:snapshot",
