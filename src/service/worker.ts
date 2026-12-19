@@ -1,7 +1,6 @@
 import { TrackerError } from "@/errors";
-import { STORAGE_KEYS, readKey, writeKey } from "@/platform/storage";
-import { SITES } from "@/sites/catalog";
 import { readSnapshot } from "./contract/snapshot";
+import { createHealthWriter } from "./contract/site-health";
 import { toPageSnapshot } from "./contract/page-snapshot";
 import { RPC_CALLERS, registerRpc } from "./contract/tracker-rpc";
 import { VALIDATORS } from "./validate";
@@ -62,7 +61,7 @@ export function startWorker({
   onSnapshot,
 }: WorkerDeps): void {
   let lastContentForce: number | undefined;
-  let healthWrites: Promise<void> = Promise.resolve();
+  const reportHealth = createHealthWriter(now);
   // Listeners are added now (MV3: first tick); handlers wait for storage setup.
   const afterReady = (what: string, fn: (a: SiteAccess) => Promise<void>) => {
     if (!siteAccess) return;
@@ -112,31 +111,8 @@ export function startWorker({
         if (!siteAccess) return noSites();
         await siteAccess.dismiss(siteId);
       },
-      "site.health": ({ siteId, state }) => {
-        // One chain: concurrent reports must not overwrite each other's read-modify-write.
-        const write = healthWrites.then(async () => {
-          const stored = await readKey<unknown>(
-            "local",
-            STORAGE_KEYS.siteHealth,
-          );
-          // Keep catalog sites only: the old single record's keys must not survive.
-          const all = Object.fromEntries(
-            SITES.flatMap(({ id }) => {
-              const r =
-                typeof stored === "object" && stored !== null
-                  ? (stored as Record<string, unknown>)[id]
-                  : undefined;
-              return r === undefined ? [] : [[id, r]];
-            }),
-          );
-          await writeKey("local", STORAGE_KEYS.siteHealth, {
-            ...all,
-            [siteId]: { state, at: now() },
-          });
-        });
-        healthWrites = write.catch(() => {});
-        return write.then(() => undefined);
-      },
+      "site.health": ({ siteId, state }) =>
+        reportHealth(siteId, state).then(() => undefined),
       "tracker.inspect": (params) => service.inspect(params),
       "tracker.disconnect": async () => {
         const snapshot = await service.disconnect();
