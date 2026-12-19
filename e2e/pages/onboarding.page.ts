@@ -1,7 +1,7 @@
 import type { BrowserContext, Locator } from "@playwright/test";
 import { ExtensionPage } from "./extension-page";
 
-const ONBOARDING_PATH = "options.html?onboarding=1";
+export const ONBOARDING_PATH = "options.html?onboarding=1";
 
 /** The onboarding view of the options page; the extension opens it by itself on install. */
 export class OnboardingPage extends ExtensionPage {

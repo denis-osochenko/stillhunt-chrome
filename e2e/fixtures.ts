@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   chromium,
+  expect as baseExpect,
   test as base,
   type BrowserContext,
   type Worker,
@@ -11,7 +12,7 @@ import { ExtensionWorker } from "./pages/extension-worker";
 import { AppTabs } from "./pages/app-tabs";
 import { BoardPage } from "./pages/board.page";
 import { LinkedInJobsPage, SEARCH_URL } from "./pages/linkedin-jobs.page";
-import { OnboardingPage } from "./pages/onboarding.page";
+import { ONBOARDING_PATH, OnboardingPage } from "./pages/onboarding.page";
 import { OptionsPage } from "./pages/options.page";
 import { PopupPage } from "./pages/popup.page";
 
@@ -66,6 +67,16 @@ export const test = base.extend<Fixtures>({
         return route.abort();
       },
     );
+    // Install opens the onboarding tab in the one window, as the active tab. Wait for it, so every page a
+    // test opens comes later and takes the front; a background tab gets throttled frames (rAF at 1 Hz).
+    await baseExpect
+      .poll(
+        () => context.pages().some((p) => p.url().endsWith(ONBOARDING_PATH)),
+        {
+          timeout: 10_000,
+        },
+      )
+      .toBe(true);
     await use(context);
     await context.close();
     rmSync(userDataDir, { recursive: true, force: true });

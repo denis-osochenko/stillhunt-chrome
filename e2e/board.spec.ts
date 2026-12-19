@@ -60,6 +60,12 @@ const SEED: TrackerSnapshot = {
   pendingWrites: 0,
 };
 
+// A background tab gets throttled frames (rAF at 1 Hz), which breaks motion and focus checks; the install's onboarding tab must not take the front.
+test("the board a test opens is the active tab", async ({ board, worker }) => {
+  await board.open();
+  await expect.poll(() => worker.activeTabUrls()).toEqual([board.tab.url()]);
+});
+
 test("a seeded tracker shows its columns and the last one collapsed", async ({
   board,
   worker,

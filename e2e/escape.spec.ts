@@ -110,7 +110,10 @@ test("Esc in the Updated on field does not close the panel", async ({
   await page.getByRole("button", { name: "Change updated date" }).click();
   const input = page.getByLabel("Updated", { exact: true });
   await expect(input).toBeVisible();
-  await input.focus();
+  // The pencil opens the browser's calendar too; the first Esc closes only the calendar.
+  await page.keyboard.press("Escape");
+  await expect(input).toBeVisible();
+  await expect(input).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(input).toBeHidden();
   await expect(panel(page)).toBeVisible();
