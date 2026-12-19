@@ -23,6 +23,35 @@ describe("picker/index.html CSP", () => {
     expect(csp).toContain("connect-src https://*.googleapis.com");
   });
 
+  it("narrows style and image sources to the page and Google hosts", () => {
+    const csp = metaCsp() ?? "";
+    const directives = Object.fromEntries(
+      csp.split(";").map((d) => {
+        const [name, ...values] = d.trim().split(/\s+/);
+        return [name, values];
+      }),
+    );
+    expect(directives["style-src"]).toEqual(["'self'", "'unsafe-inline'"]);
+    expect(directives["img-src"]).toEqual([
+      "'self'",
+      "data:",
+      "https://*.googleusercontent.com",
+      "https://*.gstatic.com",
+    ]);
+    expect(csp).not.toMatch(/(^|[\s;])https:(\s|;|$)/);
+    expect(directives["default-src"]).toEqual(["'none'"]);
+    expect(directives["script-src"]).toEqual([
+      "'self'",
+      "https://apis.google.com",
+    ]);
+    expect(directives["frame-src"]).toEqual(["https://docs.google.com"]);
+    expect(directives["font-src"]).toEqual(["'self'"]);
+    expect(directives["connect-src"]).toEqual(["https://*.googleapis.com"]);
+    expect(directives["base-uri"]).toEqual(["'none'"]);
+    expect(directives["form-action"]).toEqual(["'none'"]);
+    expect(Object.keys(directives)).toHaveLength(9);
+  });
+
   it("the CSP sets base-uri and form-action", () => {
     const csp = metaCsp() ?? "";
     expect(csp).toContain("base-uri 'none'");
@@ -53,7 +82,7 @@ describe("picker styles", () => {
     expect(readFileSync("picker/src/main.ts", "utf8")).toContain(
       'import "./picker.css";',
     );
-    expect(metaCsp()).toContain("style-src 'unsafe-inline'");
+    expect(metaCsp()).toContain("style-src 'self' 'unsafe-inline';");
   });
 
   it("shares the extension's font and tokens, and lets the CSP load the font from the page's own origin", () => {
