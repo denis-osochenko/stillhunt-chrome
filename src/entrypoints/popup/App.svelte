@@ -6,7 +6,7 @@
   import { openAppPage } from "@/platform/app-page";
   import Popup from "@/ui/popup/Popup.svelte";
   import type { PopupServices } from "@/ui/popup/services";
-  import { sheetUrlOf } from "@/ui/sheet-url";
+  import { sheetUrlOf } from "@/ui/shared/sheet-url";
 
   const services: PopupServices = {
     rpc: callRpc,

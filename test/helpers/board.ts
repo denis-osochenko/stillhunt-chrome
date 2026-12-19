@@ -1,7 +1,7 @@
 import { fireEvent, screen } from "@testing-library/svelte";
 import { vi } from "vitest";
 import type { PendingWrite, TrackerSnapshot } from "@/service/snapshot";
-import type { Services } from "@/ui/services";
+import type { Services } from "@/ui/shared/services";
 import { createBoard } from "@/ui/board/state/controller.svelte";
 import { SEED_CATEGORIES } from "@/tracker/categories";
 import { rowKey } from "@/tracker/keys";

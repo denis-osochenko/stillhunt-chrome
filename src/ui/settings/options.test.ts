@@ -17,11 +17,11 @@ import { SEED_LABELS } from "@/tracker/labels";
 import { must } from "@@/test/helpers/must";
 import { until } from "@@/test/helpers/until";
 import { ABOUT, renderSection } from "@@/test/helpers/services";
-import LabelsSection from "./LabelsSection.svelte";
+import LabelsSection from "./sections/LabelsSection.svelte";
 import App from "@/ui/app/App.svelte";
-import StatusModeSection from "./StatusModeSection.svelte";
-import AccountSection from "./AccountSection.svelte";
-import StorageSection from "./StorageSection.svelte";
+import StatusModeSection from "./sections/StatusModeSection.svelte";
+import AccountSection from "./sections/AccountSection.svelte";
+import StorageSection from "./sections/StorageSection.svelte";
 
 // The page view comes from the hash; each test starts on Settings.
 beforeEach(() => {

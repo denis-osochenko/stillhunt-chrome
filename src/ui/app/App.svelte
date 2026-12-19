@@ -5,12 +5,12 @@
   import type { SiteHealth } from "@/service/site-health";
   import type { TrackerSnapshot } from "@/service/snapshot";
   import Board from "@/ui/board/Board.svelte";
-  import { describeError } from "@/ui/errors";
+  import { describeError } from "@/ui/shared/error-text";
   import BrandBar from "@/ui/kit/BrandBar.svelte";
   import Onboarding from "@/ui/onboarding/Onboarding.svelte";
-  import Options from "@/ui/options/Options.svelte";
-  import { goTo, hashOf } from "@/ui/app-view";
-  import { setServices, type Services } from "@/ui/services";
+  import Settings from "@/ui/settings/Settings.svelte";
+  import { goTo, hashOf } from "@/ui/shared/app-view";
+  import { setServices, type Services } from "@/ui/shared/services";
   import { titleFor, unconfigured, viewFor } from "./router";
 
   type Props = {
@@ -179,7 +179,7 @@
     onFinished={finished}
   />
 {:else if snapshot}
-  <Options
+  <Settings
     {snapshot}
     {layoutChangedOn}
     onSwitch={() => (switching = true)}

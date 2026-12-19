@@ -90,7 +90,7 @@ describe("StatusModeSection", () => {
 describe("StatusModeSection styles", () => {
   it("never resets the margin of its alert, so the History to Single warning keeps its gap below the choices", () => {
     const source = readFileSync(
-      "src/ui/options/StatusModeSection.svelte",
+      "src/ui/settings/sections/StatusModeSection.svelte",
       "utf8",
     );
     const style = /<style>([\s\S]*?)<\/style>/.exec(source)?.[1] ?? "";

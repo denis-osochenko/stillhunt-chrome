@@ -2,7 +2,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { fold } from "@/tracker/keys";
-  import { rowUrl } from "@/ui/sheet-url";
+  import { rowUrl } from "@/ui/shared/sheet-url";
   import { claimEscape } from "../shared/escape";
   import { isHttp } from "../shared/http-link";
   import StatusPill from "@/ui/kit/StatusPill.svelte";

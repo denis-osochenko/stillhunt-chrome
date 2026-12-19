@@ -10,8 +10,8 @@ import type {
   TrackerRow,
   UndoRecord,
 } from "@/tracker/types";
-import { describeError } from "@/ui/errors";
-import type { Services } from "@/ui/services";
+import { describeError } from "@/ui/shared/error-text";
+import type { Services } from "@/ui/shared/services";
 import { createEdits, failedSaveText, send } from "./edits";
 import { fold } from "@/tracker/keys";
 import { buildBoard, cardPlace, type Board, type BoardView } from "../model";

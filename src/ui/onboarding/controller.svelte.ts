@@ -10,9 +10,9 @@ import type { TrackerPreview } from "@/backends/types";
 import type { TrackerSnapshot } from "@/service/snapshot";
 import { trackerTitle } from "@/tracker/title";
 import type { StatusMode } from "@/tracker/types";
-import { describeError, type ErrorCopy } from "@/ui/errors";
-import { sheetUrlOf } from "@/ui/sheet-url";
-import type { Services } from "@/ui/services";
+import { describeError, type ErrorCopy } from "@/ui/shared/error-text";
+import { sheetUrlOf } from "@/ui/shared/sheet-url";
+import type { Services } from "@/ui/shared/services";
 
 export type Step =
   | "signIn"

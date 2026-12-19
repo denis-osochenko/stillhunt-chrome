@@ -8,10 +8,10 @@ import { SEED_LABELS } from "@/tracker/labels";
 import { ABOUT, fakeServices, renderSection } from "@@/test/helpers/services";
 import { until } from "@@/test/helpers/until";
 import AboutFooter from "./AboutFooter.svelte";
-import LabelsSection from "./LabelsSection.svelte";
+import LabelsSection from "./sections/LabelsSection.svelte";
 import App from "@/ui/app/App.svelte";
-import StatusModeSection from "./StatusModeSection.svelte";
-import StorageSection from "./StorageSection.svelte";
+import StatusModeSection from "./sections/StatusModeSection.svelte";
+import StorageSection from "./sections/StorageSection.svelte";
 
 function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
   return {

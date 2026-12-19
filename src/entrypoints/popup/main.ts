@@ -1,7 +1,7 @@
 import { mount } from "svelte";
 import "@/ui/styles/index.css";
 import "@/ui/popup/popup.css";
-import { initScheme } from "@/ui/color-scheme";
+import { initScheme } from "@/ui/shared/color-scheme";
 import App from "./App.svelte";
 
 initScheme();

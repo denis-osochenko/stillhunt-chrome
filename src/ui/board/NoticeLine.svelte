@@ -1,8 +1,8 @@
 <!-- board HLD §7: the first applicable notice of PRD §5.2. -->
 <script lang="ts">
-  import { getServices } from "@/ui/services";
-  import { describeError } from "@/ui/errors";
-  import { goTo } from "@/ui/app-view";
+  import { getServices } from "@/ui/shared/services";
+  import { describeError } from "@/ui/shared/error-text";
+  import { goTo } from "@/ui/shared/app-view";
   import type { BoardController } from "./state/controller.svelte";
 
   let { ctl }: { ctl: BoardController } = $props();

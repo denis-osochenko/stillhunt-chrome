@@ -1,6 +1,6 @@
 import { mount } from "svelte";
 import "@/ui/styles/index.css";
-import { initScheme } from "@/ui/color-scheme";
+import { initScheme } from "@/ui/shared/color-scheme";
 import { PRODUCT_NAME } from "@/config";
 import App from "./App.svelte";
 

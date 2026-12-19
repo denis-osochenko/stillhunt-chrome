@@ -218,8 +218,8 @@ describe("import zones", () => {
     ).toBe(1);
   });
 
-  it("the popup may not import the onboarding or options UI", async () => {
-    for (const mod of ["onboarding/focus", "options/outcome"])
+  it("the popup may not import the onboarding or settings UI", async () => {
+    for (const mod of ["onboarding/focus", "settings/sections/outcome"])
       expect(
         await zoneErrors(
           "src/ui/popup/controller.svelte.ts",
@@ -229,7 +229,7 @@ describe("import zones", () => {
     expect(
       await zoneErrors(
         "src/ui/popup/controller.svelte.ts",
-        "import '../errors';",
+        "import '../shared/error-text';",
       ),
     ).toBe(0);
   });
@@ -276,8 +276,12 @@ describe("import zones", () => {
     ).toBe(1);
   });
 
-  it("the board UI may not import the options, onboarding or popup UI", async () => {
-    for (const mod of ["options/outcome", "onboarding/focus", "popup/services"])
+  it("the board UI may not import the settings, onboarding or popup UI", async () => {
+    for (const mod of [
+      "settings/sections/outcome",
+      "onboarding/focus",
+      "popup/services",
+    ])
       expect(await zoneErrors("src/ui/board/a.ts", `import '../${mod}';`)).toBe(
         1,
       );
@@ -322,7 +326,7 @@ describe("import zones", () => {
       ),
     ).toBe(0);
     expect(
-      await zoneErrors("src/ui/options/a.ts", "import '../app/App.svelte';"),
+      await zoneErrors("src/ui/settings/a.ts", "import '../app/App.svelte';"),
     ).toBe(0);
     expect(await zoneErrors("src/ui/app/a.ts", "import './router';")).toBe(0);
     expect(
@@ -330,6 +334,24 @@ describe("import zones", () => {
     ).toBe(1);
     expect(
       await zoneErrors("src/service/a.ts", "import '../ui/app/router';"),
+    ).toBe(1);
+    expect(
+      await zoneErrors("src/ui/shared/a.ts", "import '../app/router';"),
+    ).toBe(1);
+  });
+
+  it("popup and board may not import the settings view", async () => {
+    expect(
+      await zoneErrors(
+        "src/ui/popup/a.ts",
+        "import '../settings/Settings.svelte';",
+      ),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/ui/board/a.ts",
+        "import '../settings/Settings.svelte';",
+      ),
     ).toBe(1);
   });
 
@@ -352,7 +374,7 @@ describe("import zones", () => {
     expect(
       await zoneErrors(
         "src/entrypoints/linkedin.content.ts",
-        "import '../ui/errors';",
+        "import '../ui/shared/error-text';",
       ),
     ).toBe(1);
   });

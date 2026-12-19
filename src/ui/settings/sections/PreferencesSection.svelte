@@ -2,10 +2,10 @@
   import type { TrackerSnapshot } from "@/service/snapshot";
   import { resolveDefaultStatus, resolveFreshHours } from "@/tracker/settings";
   import { labelCategory, labelColour, toneFromColour } from "@/tracker/tone";
-  import { canWrite } from "@/ui/access";
+  import { canWrite } from "@/ui/shared/can-write";
   import Section from "@/ui/kit/Section.svelte";
   import StatusSelect from "@/ui/kit/StatusSelect.svelte";
-  import { getServices } from "@/ui/services";
+  import { getServices } from "@/ui/shared/services";
   import { createSettingPicker, withCurrent } from "./setting-picker.svelte";
 
   // add-page HLD §8: Default status and Fresh posts window.

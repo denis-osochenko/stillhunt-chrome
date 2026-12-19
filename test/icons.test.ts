@@ -59,7 +59,7 @@ describe("extension icons", () => {
       expect(svg, file).toContain(`fill="${dawn}"`);
     }
     // Mark.svelte takes its colours from the theme tokens, which hold the brand values.
-    const mark = readFileSync("src/ui/Mark.svelte", "utf8");
+    const mark = readFileSync("src/ui/kit/Mark.svelte", "utf8");
     expect(mark).toContain("fill: var(--sh-ink)");
     expect(mark).toContain("stroke: var(--sh-paper)");
     expect(mark).toContain("fill: var(--sh-dawn)");

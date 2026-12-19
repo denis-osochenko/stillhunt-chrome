@@ -4,13 +4,13 @@
   import { findLabel, validateLabel } from "@/tracker/labels";
   import { toneFromColour } from "@/tracker/tone";
   import type { LabelDef } from "@/tracker/types";
-  import { canWrite } from "@/ui/access";
-  import { describeError } from "@/ui/errors";
+  import { canWrite } from "@/ui/shared/can-write";
+  import { describeError } from "@/ui/shared/error-text";
   import Section from "@/ui/kit/Section.svelte";
   import StatusPill from "@/ui/kit/StatusPill.svelte";
   import StatusSelect from "@/ui/kit/StatusSelect.svelte";
   import { toneStyle } from "@/ui/kit/tone-style";
-  import { getServices } from "@/ui/services";
+  import { getServices } from "@/ui/shared/services";
   import { describeOutcome } from "./outcome";
 
   type Props = { snapshot: TrackerSnapshot };

@@ -3,10 +3,10 @@
   import { trackingSummary } from "./tracker-stats";
   import Notice from "@/ui/kit/Notice.svelte";
   import Section from "@/ui/kit/Section.svelte";
-  import { sheetUrl as sheetLink } from "@/ui/sheet-url";
-  import { canWrite } from "@/ui/access";
-  import { describeError } from "@/ui/errors";
-  import { getServices } from "@/ui/services";
+  import { sheetUrl as sheetLink } from "@/ui/shared/sheet-url";
+  import { canWrite } from "@/ui/shared/can-write";
+  import { describeError } from "@/ui/shared/error-text";
+  import { getServices } from "@/ui/shared/services";
   import type { TrackerSnapshot } from "@/service/snapshot";
 
   type Props = {

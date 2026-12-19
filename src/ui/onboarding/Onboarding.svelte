@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import { getServices } from "@/ui/services";
+  import { getServices } from "@/ui/shared/services";
   import { createOnboarding } from "./controller.svelte";
   import Progress from "./Progress.svelte";
   import { progressStep } from "./progress";

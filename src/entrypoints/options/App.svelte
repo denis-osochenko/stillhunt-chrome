@@ -8,7 +8,7 @@
   import { onSnapshot, readSnapshot } from "@/service/snapshot";
   import AppShell from "@/ui/app/App.svelte";
   import { clearOnboardingFlag } from "@/ui/onboarding/flag";
-  import type { Services } from "@/ui/services";
+  import type { Services } from "@/ui/shared/services";
 
   const services: Services = {
     rpc: callRpc,

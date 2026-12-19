@@ -1,7 +1,7 @@
 /** add-page HLD §5: the toolbar popup as a controller; the component only renders it. */
 import type { TrackerSnapshot } from "@/service/snapshot";
 import type { NewRow } from "@/tracker/rows";
-import { canWrite } from "@/ui/access";
+import { canWrite } from "@/ui/shared/can-write";
 import type { Tone } from "@/tracker/tone";
 import { createJobForm } from "@/ui/job-form/controller.svelte";
 import type { DraftAdapter } from "@/ui/job-form/types";
