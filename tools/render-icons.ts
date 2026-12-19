@@ -9,9 +9,14 @@ export type IconSize = (typeof ICON_SIZES)[number];
 /** Chrome's guideline: the 128 px icon is 96 px of artwork centred in transparent padding. */
 const STORE_ART = 96;
 
+/** Sizes the toolbar shows: 16 px, and 32 px on 2x screens. They use the simplified artwork. */
+const TOOLBAR_SIZES: readonly IconSize[] = [16, 32];
+
 /** rsvg-convert arguments that render `size` into `outDir/<size>.png`. */
 export function renderArgs(size: IconSize, outDir: string): string[] {
-  const src = size === 16 ? "brand/icon-16.svg" : "brand/icon.svg";
+  const src = TOOLBAR_SIZES.includes(size)
+    ? "brand/icon-16.svg"
+    : "brand/icon.svg";
   const out = `${outDir}/${size}.png`;
   if (size !== 128) return ["-w", `${size}`, "-h", `${size}`, "-o", out, src];
   const pad = (size - STORE_ART) / 2;
