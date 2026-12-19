@@ -8,61 +8,10 @@ import {
 } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
+import { mount, NOW, row, tabSnap as snap } from "@@/test/helpers/board";
 import { reduceMotion } from "@@/test/helpers/motion";
-import { renderSection } from "@@/test/helpers/services";
-import type { TrackerSnapshot } from "@/service/snapshot";
-import { SEED_CATEGORIES } from "@/tracker/categories";
 import { rowKey } from "@/tracker/keys";
-import { SEED_LABELS } from "@/tracker/labels";
-import { SEED_SETTINGS } from "@/tracker/settings";
-import type { TrackerRow } from "@/tracker/types";
-import Board from "../Board.svelte";
 import { allowDrop, beginDrag } from "./drag";
-
-const NOW = new Date(2026, 11, 18, 14, 5).getTime();
-
-function row(
-  company: string,
-  status: string[],
-  n: number,
-  over: Partial<TrackerRow> = {},
-): TrackerRow {
-  return {
-    ref: { key: rowKey(company, ""), rowNumber: n },
-    company,
-    title: "",
-    status,
-    updatedOn: "2026-12-17",
-    extra: {},
-    ...over,
-  };
-}
-
-function snap(
-  rows: TrackerRow[],
-  over: Partial<TrackerSnapshot> = {},
-): TrackerSnapshot {
-  return {
-    backend: "google-sheets",
-    source: { name: "My jobs", id: "s1" },
-    schema: {
-      columns: {},
-      extraHeaders: [],
-      statusMode: "single",
-      labels: [...SEED_LABELS],
-      categories: [...SEED_CATEGORIES],
-      settings: { ...SEED_SETTINGS },
-    },
-    rows,
-    unknownLabels: [],
-    readOnly: false,
-    loadedAt: NOW,
-    stale: false,
-    pendingWrites: 0,
-    mainTabId: 7,
-    ...over,
-  };
-}
 
 const base = () => [
   row("Acme", ["Saved"], 2, { link: "https://acme.test/job" }),
@@ -74,19 +23,6 @@ const base = () => [
   row("Stark", ["Offer"], 8),
   row("Nameless", [], 9),
 ];
-
-function mount(s: TrackerSnapshot) {
-  const rpc = vi.fn(async () => s);
-  renderSection(
-    Board as never,
-    {},
-    {
-      rpc: rpc as never,
-      snapshots: { read: async () => s, subscribe: () => () => {} } as never,
-    },
-  );
-  return rpc;
-}
 
 const dt = () => ({
   setData: vi.fn(),

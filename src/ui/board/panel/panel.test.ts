@@ -2,19 +2,15 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
+import { NOW, tabSnap as snap } from "@@/test/helpers/board";
 import { must } from "@@/test/helpers/must";
 import { spyAnimate } from "@@/test/helpers/motion";
 import { renderSection } from "@@/test/helpers/services";
 import type { TrackerSnapshot } from "@/service/snapshot";
-import { SEED_CATEGORIES } from "@/tracker/categories";
 import { rowKey } from "@/tracker/keys";
-import { SEED_LABELS } from "@/tracker/labels";
-import { SEED_SETTINGS } from "@/tracker/settings";
 import type { TrackerRow } from "@/tracker/types";
 import Board from "../Board.svelte";
 import { createPanelSize } from "./panel-size.svelte";
-
-const NOW = new Date(2026, 11, 18, 14, 5).getTime();
 
 /** A window.matchMedia stand-in driven by one width. */
 function stubWidth(initial: number, reduced = true) {
@@ -55,32 +51,6 @@ function row(
     addedOn: "2026-11-30",
     updatedOn: "2026-12-16",
     extra: {},
-    ...over,
-  };
-}
-
-function snap(
-  rows: TrackerRow[],
-  over: Partial<TrackerSnapshot> = {},
-): TrackerSnapshot {
-  return {
-    backend: "google-sheets",
-    source: { name: "My jobs", id: "s1" },
-    schema: {
-      columns: {},
-      extraHeaders: [],
-      statusMode: "single",
-      labels: [...SEED_LABELS],
-      categories: [...SEED_CATEGORIES],
-      settings: { ...SEED_SETTINGS },
-    },
-    rows,
-    unknownLabels: [],
-    readOnly: false,
-    loadedAt: NOW,
-    stale: false,
-    pendingWrites: 0,
-    mainTabId: 7,
     ...over,
   };
 }
