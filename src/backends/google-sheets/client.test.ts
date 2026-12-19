@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../../test/helpers/must";
 import { TrackerError } from "../../errors";
 import { SheetsClient } from "./client";
@@ -336,6 +336,36 @@ describe("SheetsClient", () => {
       const err = await rejection(client.get("spreadsheets/x"));
       expect(err.code).toBe(code);
     });
+  });
+});
+
+describe("SheetsClient default back-off", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("without an injected sleep a retried GET waits 500 ms on a timer", async () => {
+    vi.useFakeTimers();
+    const rows = [{ status: 503 }, { status: 200, body: { ok: true } }];
+    const fetch = vi.fn<typeof globalThis.fetch>(
+      async () =>
+        new Response(JSON.stringify(rows[0]?.body ?? {}), {
+          status: must(rows.shift()).status,
+        }),
+    );
+    const client = new SheetsClient({
+      token: async () => "t",
+      dropToken: async () => {},
+      fetch,
+      timeoutMs: 60_000,
+      random: () => 0,
+    });
+    const result = client.get("values/Sheet!A1");
+    await vi.advanceTimersByTimeAsync(499);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await expect(result).resolves.toEqual({ ok: true });
   });
 });
 
