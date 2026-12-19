@@ -23,7 +23,48 @@ function account(over: Record<string, unknown> = {}) {
   return props;
 }
 
-describe("StorageSection", () => {
+describe("AccountSection", () => {
+  it("sits under its own heading and has the sign-out button", () => {
+    account();
+    expect(screen.getByRole("heading", { name: "Account" })).toBeTruthy();
+    expect(screen.getByText("Signed in with Google.")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /^Sign out and disconnect$/ }),
+    ).toBeTruthy();
+  });
+
+  it("AuthExpired: says signed out of Google", () => {
+    account({
+      snapshot: settingsSnap({
+        error: { code: "AuthExpired", message: "x" } as never,
+      }),
+    });
+    expect(screen.getByText("Signed out of Google.")).toBeTruthy();
+    expect(screen.queryByText("Signed in with Google.")).toBeNull();
+  });
+
+  it("another backend: no Google wording", () => {
+    account({ snapshot: settingsSnap({ backend: "memory" }) });
+    expect(screen.queryByText(/Google\.$/)).toBeNull();
+    expect(screen.getByText("Connected to a tracker.")).toBeTruthy();
+  });
+
+  it("disabled prop disables Sign out and disconnect", () => {
+    account({ disabled: true });
+    expect(
+      (
+        screen.getByRole("button", {
+          name: /^Sign out and disconnect$/,
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+  });
+
+  it("renders nothing without a tracker", () => {
+    account({ snapshot: settingsSnap({ backend: null }) });
+    expect(screen.queryByRole("heading", { name: "Account" })).toBeNull();
+  });
+
   it("Sign out and disconnect (Sheets): signOut, then tracker.disconnect, then onDisconnected", async () => {
     const order: string[] = [];
     const rpc = vi.fn(async (m: string) => {
@@ -97,48 +138,5 @@ describe("StorageSection", () => {
     );
     expect(rpc).toHaveBeenCalledWith("auth.changed", { signedIn: false });
     expect(onDisconnected).not.toHaveBeenCalled();
-  });
-});
-
-describe("AccountSection", () => {
-  it("sits under its own heading and has the sign-out button", () => {
-    account();
-    expect(screen.getByRole("heading", { name: "Account" })).toBeTruthy();
-    expect(screen.getByText("Signed in with Google.")).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: /^Sign out and disconnect$/ }),
-    ).toBeTruthy();
-  });
-
-  it("AuthExpired: says signed out of Google", () => {
-    account({
-      snapshot: settingsSnap({
-        error: { code: "AuthExpired", message: "x" } as never,
-      }),
-    });
-    expect(screen.getByText("Signed out of Google.")).toBeTruthy();
-    expect(screen.queryByText("Signed in with Google.")).toBeNull();
-  });
-
-  it("another backend: no Google wording", () => {
-    account({ snapshot: settingsSnap({ backend: "memory" }) });
-    expect(screen.queryByText(/Google\.$/)).toBeNull();
-    expect(screen.getByText("Connected to a tracker.")).toBeTruthy();
-  });
-
-  it("disabled prop disables Sign out and disconnect", () => {
-    account({ disabled: true });
-    expect(
-      (
-        screen.getByRole("button", {
-          name: /^Sign out and disconnect$/,
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
-  });
-
-  it("renders nothing without a tracker", () => {
-    account({ snapshot: settingsSnap({ backend: null }) });
-    expect(screen.queryByRole("heading", { name: "Account" })).toBeNull();
   });
 });
