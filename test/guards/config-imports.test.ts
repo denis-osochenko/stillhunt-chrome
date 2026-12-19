@@ -17,7 +17,7 @@ describe("config imports stay out of tests and sources", () => {
   const forbidden =
     /\b(?:from|import)\s*\(?\s*["'][^"']*\/(?:vitest\.config|vitest\.live\.config|wxt\.config)(?:\.ts)?["']/;
 
-  it("no file under test/, src/ or tools/ imports a vitest or wxt config", () => {
+  it("no file under test/, src/, site/ or tools/ imports a vitest or wxt config", () => {
     const offenders = ["test", "src", "tools", "site"]
       .flatMap((d) => walk(path.join(root, d)))
       .filter((f) => path.resolve(f) !== path.resolve(__filename))

@@ -35,7 +35,7 @@ The full gate before a pull request: `npm run typecheck && npm run lint && npm r
 - `src/ui/`: the Svelte UI. `app/`: the options app shell — set-up, board and settings views, hash routing. `board/`: the kanban board. `job-form/`: the add-job form the popup and the add dialog share. `kit/`: shared components (BrandBar, StatusSelect, Notice, Section). `onboarding/`: the tracker set-up flow. `popup/`: the toolbar popup. `settings/`: the settings page and its sections. `shared/`: services (the injected `Services` object), view names and hashes, the theme, the sheet link, the write-permission test, user-facing error copy. `styles/`: design tokens and shared CSS.
 - `picker/`: the Google Picker page (TypeScript, bundled by Vite). `site/`: the public homepage and privacy policy (bundled by Vite; shares the extension's design tokens and font).
 - `e2e/`: Playwright smoke test. `test/`: test-only code (shared contract suites, fakes, helpers, fixtures, live tests, repo guards and environment checks). Unit tests sit next to the code as `*.test.ts`.
-- `tools/`: dev scripts. `docs/`: [requirements](docs/prds/2026-12-16-initial.md), [high-level design](docs/hlds/2026-12-16-initial.md), [low-level design](docs/llds/2026-12-16-initial.md) (read its section 1 before changing code).
+- `tools/`: dev scripts. `docs/`: [requirements](docs/prds/2026-12-16-initial.md), [high-level design](docs/hlds/2026-12-16-initial.md), [low-level design](docs/llds/2026-12-16-initial.md) (read its section 1 before changing code), and the [source layout](docs/llds/2026-12-19-source-layout.md) (where a file goes and how it is named).
 
 If LinkedIn changes its markup, save a fresh job search page and regenerate the fixture:
 

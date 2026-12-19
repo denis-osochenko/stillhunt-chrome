@@ -24,7 +24,7 @@ import { canonicalUrl } from "./url";
 const ORDER_HEADER = 0;
 const ORDER_TRAILING = 100000;
 
-/** Fixed token for muted text; the core renders it as a CSS color. */
+/** Fixed token for muted text; the content layer renders it as a CSS color. */
 export const SECONDARY_TEXT = "rgba(128, 128, 128, 0.9)";
 
 const text = (el: Element | null | undefined): string =>

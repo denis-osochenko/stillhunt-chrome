@@ -3,6 +3,169 @@ import importX from "eslint-plugin-import-x";
 import svelte from "eslint-plugin-svelte";
 import { createTypeScriptImportResolver } from "eslint-import-resolver-typescript";
 
+const baseZones = [
+  {
+    target: "./src/content",
+    from: "./src/sites",
+    except: ["./types.ts"],
+  },
+  {
+    target: "./src/content",
+    from: ["./src/backends", "./src/service"],
+  },
+  {
+    target: "./src/sites",
+    from: ["./src/backends", "./src/service"],
+  },
+  {
+    target: "./src/backends",
+    from: ["./src/content", "./src/sites", "./src/service", "./src/platform"],
+  },
+  // Platform is low-level: the tracker's RPC map lives in src/service/contract/tracker-rpc.ts.
+  { target: "./src/platform", from: "./src/service" },
+  // Sites may not import each other (shared types are fine; the registry is not). Add one line per site folder.
+  {
+    target: "./src/sites/linkedin",
+    from: "./src/sites",
+    except: ["./linkedin", "./types.ts"],
+  },
+  {
+    target: "./src/tracker",
+    from: "./src",
+    except: ["./tracker", "./config.ts", "./entrypoints"],
+  },
+  { target: "./src/tracker", from: "./src/entrypoints" },
+  {
+    target: "./src/entrypoints/linkedin.content.ts",
+    from: ["./node_modules/svelte", "./src/ui"],
+  },
+  // add-page HLD §10: the popup shares nothing with the other pages' UI.
+  {
+    target: "./src/ui/popup",
+    from: ["./src/ui/onboarding", "./src/ui/settings"],
+  },
+  // board HLD §12: the model is pure — no Svelte, no browser, no platform layer.
+  {
+    target: "./src/ui/board/model",
+    from: [
+      "./node_modules/svelte",
+      "./node_modules/wxt",
+      "./src/platform",
+      "./src/backends",
+      "./src/ui",
+    ],
+    except: ["./board/model"],
+  },
+  // board HLD §12: the board shares nothing with the other pages' UI.
+  {
+    target: "./src/ui/board",
+    from: ["./src/ui/settings", "./src/ui/onboarding", "./src/ui/popup"],
+  },
+  // board HLD §12: the popup never imports the board or the app shell.
+  {
+    target: "./src/ui/popup",
+    from: ["./src/ui/board", "./src/ui/app"],
+  },
+  // board HLD §12: only the options entry, the board and the settings view
+  // import the app shell; everything else in src is blocked.
+  {
+    target: [
+      "./src/config.ts",
+      "./src/errors.ts",
+      "./src/content",
+      "./src/sites",
+      "./src/backends",
+      "./src/service",
+      "./src/tracker",
+      "./src/platform",
+      "./src/entrypoints/background.ts",
+      "./src/entrypoints/linkedin.content.ts",
+      "./src/entrypoints/popup",
+      "./src/ui/shared",
+      "./src/ui/job-form",
+      "./src/ui/onboarding",
+      "./src/ui/popup",
+      "./src/ui/styles",
+    ],
+    from: "./src/ui/app",
+  },
+  // board HLD §12: kit imports nothing from the app shell.
+  { target: "./src/ui/kit", from: "./src/ui/app" },
+  // picker/ is a standalone page: it imports nothing from the extension.
+  // Only its Vite config may read tools/picker-origins.ts.
+  { target: "./picker", from: "./src" },
+  {
+    target: "./picker",
+    from: "./tools",
+    except: ["./picker-origins.ts"],
+  },
+  // The extension may import only picker/src/protocol.ts, and only from picker-client.
+  {
+    target: "./src",
+    from: "./picker",
+    except: ["./src/protocol.ts"],
+  },
+  {
+    target: [
+      "./src/backends",
+      "./src/content",
+      "./src/entrypoints",
+      "./src/service",
+      "./src/sites",
+      "./src/tracker",
+      "./src/ui",
+      "./src/config.ts",
+      "./src/errors.ts",
+      "./src/platform/auth.ts",
+      "./src/platform/install.ts",
+      "./src/platform/rpc.ts",
+      "./src/platform/storage.ts",
+    ],
+    from: "./picker",
+  },
+  // The content script sees sh:page only, never the full snapshot or the queue.
+  {
+    target: "./src/entrypoints/linkedin.content.ts",
+    from: ["./src/service/contract/snapshot.ts", "./src/service/queue.ts"],
+  },
+  // picker-client is for the options page; the content script must not pull it in.
+  {
+    target: "./src/entrypoints/linkedin.content.ts",
+    from: "./src/platform/picker-client.ts",
+  },
+];
+
+const productionZones = [
+  // Pages read the service through service/contract/ only. The worker entrypoint src/entrypoints/background.ts is not a target. Add one line per new page entrypoint.
+  {
+    target: [
+      "./src/ui",
+      "./src/entrypoints/options",
+      "./src/entrypoints/popup",
+      "./src/entrypoints/linkedin.content.ts",
+    ],
+    from: "./src/service",
+    except: ["./contract"],
+  },
+  // The contract imports nothing from the worker files beside it.
+  {
+    target: "./src/service/contract",
+    from: "./src/service",
+    except: ["./contract"],
+  },
+  // Parts of the board do not import each other or the board root; they share state/, model/ and shared/. state/ imports no part. Add one name to the parts list per new board part.
+  ...["columns", "panel", "toolbar"].map((part) => ({
+    target: `./src/ui/board/${part}`,
+    from: "./src/ui/board",
+    except: [`./${part}`, "./state", "./model", "./shared"],
+  })),
+  {
+    target: "./src/ui/board/state",
+    from: "./src/ui/board",
+    except: ["./state", "./model", "./shared"],
+  },
+];
+
 export default tseslint.config(
   {
     ignores: [
@@ -33,152 +196,18 @@ export default tseslint.config(
       ],
     },
     rules: {
+      "import-x/no-restricted-paths": ["error", { zones: baseZones }],
+    },
+  },
+  {
+    // Production code only: tests may reach past these seams (a board test imports VALIDATORS, a part test mounts the board).
+    files: ["src/**"],
+    ignores: ["**/*.test.ts"],
+    plugins: { "import-x": importX },
+    rules: {
       "import-x/no-restricted-paths": [
         "error",
-        {
-          zones: [
-            {
-              target: "./src/content",
-              from: "./src/sites",
-              except: ["./types.ts"],
-            },
-            {
-              target: "./src/content",
-              from: ["./src/backends", "./src/service"],
-            },
-            {
-              target: "./src/sites",
-              from: ["./src/backends", "./src/service"],
-            },
-            {
-              target: "./src/backends",
-              from: [
-                "./src/content",
-                "./src/sites",
-                "./src/service",
-                "./src/platform",
-              ],
-            },
-            // Platform is low-level: the tracker's RPC map lives in src/service/contract/tracker-rpc.ts.
-            { target: "./src/platform", from: "./src/service" },
-            // Sites may not import each other (shared types are fine; the registry is not). Add one line per site folder.
-            {
-              target: "./src/sites/linkedin",
-              from: "./src/sites",
-              except: ["./linkedin", "./types.ts"],
-            },
-            {
-              target: "./src/tracker",
-              from: "./src",
-              except: ["./tracker", "./config.ts", "./entrypoints"],
-            },
-            { target: "./src/tracker", from: "./src/entrypoints" },
-            {
-              target: "./src/entrypoints/linkedin.content.ts",
-              from: ["./node_modules/svelte", "./src/ui"],
-            },
-            // add-page HLD §10: the popup shares nothing with the other pages' UI.
-            {
-              target: "./src/ui/popup",
-              from: ["./src/ui/onboarding", "./src/ui/settings"],
-            },
-            // board HLD §12: the model is pure — no Svelte, no browser, no platform layer.
-            {
-              target: "./src/ui/board/model",
-              from: [
-                "./node_modules/svelte",
-                "./node_modules/wxt",
-                "./src/platform",
-                "./src/backends",
-                "./src/ui",
-              ],
-              except: ["./board/model"],
-            },
-            // board HLD §12: the board shares nothing with the other pages' UI.
-            {
-              target: "./src/ui/board",
-              from: [
-                "./src/ui/settings",
-                "./src/ui/onboarding",
-                "./src/ui/popup",
-              ],
-            },
-            // board HLD §12: the popup never imports the board or the app shell.
-            {
-              target: "./src/ui/popup",
-              from: ["./src/ui/board", "./src/ui/app"],
-            },
-            // board HLD §12: only the options entry, the board and the options views
-            // import the app shell; everything else in src is blocked.
-            {
-              target: [
-                "./src/config.ts",
-                "./src/errors.ts",
-                "./src/content",
-                "./src/sites",
-                "./src/backends",
-                "./src/service",
-                "./src/tracker",
-                "./src/platform",
-                "./src/entrypoints/background.ts",
-                "./src/entrypoints/linkedin.content.ts",
-                "./src/entrypoints/popup",
-                "./src/ui/shared",
-                "./src/ui/job-form",
-                "./src/ui/onboarding",
-                "./src/ui/popup",
-              ],
-              from: "./src/ui/app",
-            },
-            // board HLD §12: kit imports nothing from the app shell.
-            { target: "./src/ui/kit", from: "./src/ui/app" },
-            // picker/ is a standalone page: it imports nothing from the extension.
-            // Only its Vite config may read tools/picker-origins.ts.
-            { target: "./picker", from: "./src" },
-            {
-              target: "./picker",
-              from: "./tools",
-              except: ["./picker-origins.ts"],
-            },
-            // The extension may import only picker/src/protocol.ts, and only from picker-client.
-            {
-              target: "./src",
-              from: "./picker",
-              except: ["./src/protocol.ts"],
-            },
-            {
-              target: [
-                "./src/backends",
-                "./src/content",
-                "./src/entrypoints",
-                "./src/service",
-                "./src/sites",
-                "./src/tracker",
-                "./src/ui",
-                "./src/config.ts",
-                "./src/errors.ts",
-                "./src/platform/auth.ts",
-                "./src/platform/install.ts",
-                "./src/platform/rpc.ts",
-                "./src/platform/storage.ts",
-              ],
-              from: "./picker",
-            },
-            // The content script sees sh:page only, never the full snapshot or the queue.
-            {
-              target: "./src/entrypoints/linkedin.content.ts",
-              from: [
-                "./src/service/contract/snapshot.ts",
-                "./src/service/queue.ts",
-              ],
-            },
-            // picker-client is for the options page; the content script must not pull it in.
-            {
-              target: "./src/entrypoints/linkedin.content.ts",
-              from: "./src/platform/picker-client.ts",
-            },
-          ],
-        },
+        { zones: [...baseZones, ...productionZones] },
       ],
     },
   },

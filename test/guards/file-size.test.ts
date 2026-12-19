@@ -5,6 +5,7 @@ import { trackedFiles } from "../helpers/source-files";
 
 const root = path.resolve(__dirname, "../..");
 const MAX_LINES = 450;
+const MAX_TEST_LINES = 800;
 
 const isTest = (f: string): boolean => /\.test\.[cm]?[jt]sx?$/.test(f);
 
@@ -29,6 +30,18 @@ describe("source file size", () => {
         n: fs.readFileSync(path.join(root, f), "utf8").split("\n").length,
       }))
       .filter((x) => x.n > MAX_LINES);
+    expect(long).toEqual([]);
+  });
+
+  it(`no test file is longer than ${MAX_TEST_LINES} lines`, () => {
+    const long = ["src", "test", "tools", "picker", "site"]
+      .flatMap((d) => trackedFiles(d))
+      .filter(isTest)
+      .map((f) => ({
+        f,
+        n: fs.readFileSync(path.join(root, f), "utf8").split("\n").length,
+      }))
+      .filter((x) => x.n > MAX_TEST_LINES);
     expect(long).toEqual([]);
   });
 });

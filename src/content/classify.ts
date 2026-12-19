@@ -4,7 +4,7 @@ import { currentLabel } from "@/tracker/status";
 import { toneKey, type Tone } from "@/tracker/tone";
 import type { TrackerRow } from "@/tracker/types";
 
-/** The tracker fields the page reads; core never sees the rest of a row. */
+/** The tracker fields the page reads; content never sees the rest of a row. */
 export type PageRow = Pick<
   TrackerRow,
   "company" | "title" | "status" | "addedOn"

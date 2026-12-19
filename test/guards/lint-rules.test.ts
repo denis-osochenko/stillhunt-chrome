@@ -84,7 +84,7 @@ afterAll(() => {
 });
 
 describe("import zones", () => {
-  it("core may not import sites, backends or service", async () => {
+  it("content may not import sites, backends or service", async () => {
     expect(
       await zoneErrors(
         "src/content/a.ts",
@@ -102,7 +102,7 @@ describe("import zones", () => {
     ).toBe(1);
   });
 
-  it("core may import only the sites types module", async () => {
+  it("content may import only the sites types module", async () => {
     expect(
       await zoneErrors("src/content/a.ts", "import '../sites/types';"),
     ).toBe(0);
@@ -176,7 +176,7 @@ describe("import zones", () => {
     ).toBe(1);
   });
 
-  it("backends may import tracker and config but not core, sites or service", async () => {
+  it("backends may import tracker and config but not content, sites or service", async () => {
     expect(
       await zoneErrors(
         "src/backends/a.ts",
@@ -225,7 +225,11 @@ describe("import zones", () => {
   });
 
   it("the popup may not import the onboarding or settings UI", async () => {
-    for (const mod of ["onboarding/focus", "settings/sections/outcome"])
+    for (const mod of [
+      "onboarding/focus",
+      "settings/sections/outcome",
+      "settings/Settings.svelte",
+    ])
       expect(
         await zoneErrors(
           "src/ui/popup/controller.svelte.ts",
@@ -253,7 +257,7 @@ describe("import zones", () => {
     expect(
       await zoneErrors(
         "src/ui/board/model/a.ts",
-        "import '../../../service/mod';",
+        "import '../../../service/contract/snapshot';",
       ),
     ).toBe(0);
     expect(
@@ -285,6 +289,7 @@ describe("import zones", () => {
   it("the board UI may not import the settings, onboarding or popup UI", async () => {
     for (const mod of [
       "settings/sections/outcome",
+      "settings/Settings.svelte",
       "onboarding/focus",
       "popup/services",
     ])
@@ -318,7 +323,7 @@ describe("import zones", () => {
     ).toBe(2);
   });
 
-  it("only the options entry, the board and the options views may import src/ui/app", async () => {
+  it("only the options entry, the board and the settings view may import src/ui/app", async () => {
     expect(
       await zoneErrors(
         "src/entrypoints/options/a.ts",
@@ -344,20 +349,8 @@ describe("import zones", () => {
     expect(
       await zoneErrors("src/ui/shared/a.ts", "import '../app/router';"),
     ).toBe(1);
-  });
-
-  it("popup and board may not import the settings view", async () => {
     expect(
-      await zoneErrors(
-        "src/ui/popup/a.ts",
-        "import '../settings/Settings.svelte';",
-      ),
-    ).toBe(1);
-    expect(
-      await zoneErrors(
-        "src/ui/board/a.ts",
-        "import '../settings/Settings.svelte';",
-      ),
+      await zoneErrors("src/ui/styles/a.ts", "import '../app/router';"),
     ).toBe(1);
   });
 
@@ -374,6 +367,108 @@ describe("import zones", () => {
     expect(
       await zoneErrors("src/ui/kit/a.ts", "import '../app/AppHeader.svelte';"),
     ).toBe(1);
+  });
+
+  it("pages read the service through its contract only", async () => {
+    expect(
+      await zoneErrors("src/ui/board/a.ts", "import '@/service/queue';"),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/content/a.ts",
+        "import '@/service/tracker-service';",
+      ),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/entrypoints/popup/a.ts",
+        "import '@/service/drain';",
+      ),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/ui/board/a.ts",
+        "import '@/service/contract/snapshot';",
+      ),
+    ).toBe(0);
+    expect(
+      await zoneErrors(
+        "src/entrypoints/background.ts",
+        "import '@/service/worker';",
+      ),
+    ).toBe(0);
+    expect(
+      await zoneErrors(
+        "src/ui/board/a.test.ts",
+        "import '@/service/published';",
+      ),
+    ).toBe(0);
+    expect(
+      await zoneErrors("src/ui/board/a.ts", "import '../../service/queue';"),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/ui/board/a.ts",
+        "import '../../service/contract/snapshot';",
+      ),
+    ).toBe(0);
+  });
+
+  it("the contract imports nothing from the worker files", async () => {
+    expect(
+      await zoneErrors("src/service/contract/a.ts", "import '../queue';"),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/service/contract/a.ts",
+        "import '@/service/tracker-service';",
+      ),
+    ).toBe(1);
+    expect(
+      await zoneErrors("src/service/contract/a.ts", "import './snapshot';"),
+    ).toBe(0);
+  });
+
+  it("parts of the board do not import each other", async () => {
+    expect(
+      await zoneErrors(
+        "src/ui/board/columns/a.ts",
+        "import '../panel/cell-rules';",
+      ),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/ui/board/columns/a.ts",
+        "import '@/ui/board/panel/cell-rules';",
+      ),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/ui/board/state/a.ts",
+        "import '../toolbar/count-text';",
+      ),
+    ).toBe(1);
+    expect(
+      await zoneErrors("src/ui/board/panel/a.ts", "import '../Board.svelte';"),
+    ).toBe(1);
+    expect(
+      await zoneErrors("src/ui/board/panel/a.ts", "import '../shared/escape';"),
+    ).toBe(0);
+    expect(
+      await zoneErrors(
+        "src/ui/board/panel/a.test.ts",
+        "import '../Board.svelte';",
+      ),
+    ).toBe(0);
+    expect(
+      await zoneErrors("src/ui/board/a.ts", "import './panel/cell-rules';"),
+    ).toBe(0);
+    expect(
+      await zoneErrors(
+        "src/ui/board/panel/a.ts",
+        "import '@/ui/board/shared/escape';",
+      ),
+    ).toBe(0);
   });
 
   it("linkedin content script may not import the UI", async () => {
@@ -467,13 +562,19 @@ describe("import zones", () => {
   });
 
   it("the content script cannot import the full snapshot or the queue", async () => {
-    for (const mod of ["contract/snapshot", "queue"])
-      expect(
-        await zoneErrors(
-          "src/entrypoints/linkedin.content.ts",
-          `import '../service/${mod}';`,
-        ),
-      ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/entrypoints/linkedin.content.ts",
+        "import '../service/contract/snapshot';",
+      ),
+    ).toBe(1);
+    // Flagged by both this zone and the service contract zone.
+    expect(
+      await zoneErrors(
+        "src/entrypoints/linkedin.content.ts",
+        "import '../service/queue';",
+      ),
+    ).toBe(2);
     expect(
       await zoneErrors(
         "src/entrypoints/linkedin.content.ts",
