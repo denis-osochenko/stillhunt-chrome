@@ -141,7 +141,7 @@ describe("startWorker site access", () => {
 
   it("sync runs after ready; handlers wait for it too", async () => {
     let release: () => void = () => {};
-    const gate = new Promise<void>((r) => (release = r));
+    const gate = new Promise<boolean>((r) => (release = () => r(true)));
     const { access, grants } = start({ ready: () => gate });
     grants.grant(["https://a/*"]);
     await flush();

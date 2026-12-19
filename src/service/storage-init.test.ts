@@ -65,6 +65,20 @@ describe("initStorage", () => {
     ).toBeUndefined();
   });
 
+  it("resolves true once restricted, false while setAccessLevel fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const sync = fakeBrowser.storage.sync as unknown as {
+      setAccessLevel: ReturnType<typeof vi.fn>;
+    };
+    sync.setAccessLevel
+      .mockRejectedValueOnce(new Error("no"))
+      .mockResolvedValue(undefined);
+    const init = createStorageInit();
+    expect(await init()).toBe(false);
+    expect(await init()).toBe(true);
+    expect(await init()).toBe(true);
+  });
+
   it("survives a failing setAccessLevel and still migrates", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const local = fakeBrowser.storage.local as unknown as {
@@ -110,6 +124,8 @@ describe("initStorage", () => {
       String(c[0]).includes("Could not restrict storage"),
     );
     expect(logged).toHaveLength(1);
-    expect(String(logged[0]?.[0])).toMatch(/readable.*content script/i);
+    expect(String(logged[0]?.[0])).toMatch(
+      /readable by content scripts on job sites/i,
+    );
   });
 });
