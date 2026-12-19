@@ -224,6 +224,13 @@ describe("import zones", () => {
     ).toBe(1);
   });
 
+  it("every content script is held to the no-Svelte, no-UI zone", async () => {
+    const made = "src/entrypoints/another-site.content.ts";
+    expect(await zoneErrors(made, "import '../config';")).toBe(0);
+    expect(await zoneErrors(made, "import 'svelte';")).toBe(1);
+    expect(await zoneErrors(made, "import '../ui/shared/error-text';")).toBe(1);
+  });
+
   it("the popup may not import the onboarding or settings UI", async () => {
     for (const mod of [
       "onboarding/focus",

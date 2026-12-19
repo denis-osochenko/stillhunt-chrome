@@ -36,7 +36,7 @@ const baseZones = [
   },
   { target: "./src/tracker", from: "./src/entrypoints" },
   {
-    target: "./src/entrypoints/linkedin.content.ts",
+    target: "./src/entrypoints/*.content.ts",
     from: ["./node_modules/svelte", "./src/ui"],
   },
   // add-page HLD §10: the popup shares nothing with the other pages' UI.
@@ -79,7 +79,7 @@ const baseZones = [
       "./src/tracker",
       "./src/platform",
       "./src/entrypoints/background.ts",
-      "./src/entrypoints/linkedin.content.ts",
+      "./src/entrypoints/*.content.ts",
       "./src/entrypoints/popup",
       "./src/ui/shared",
       "./src/ui/job-form",
@@ -125,12 +125,12 @@ const baseZones = [
   },
   // The content script sees sh:page only, never the full snapshot or the queue.
   {
-    target: "./src/entrypoints/linkedin.content.ts",
+    target: "./src/entrypoints/*.content.ts",
     from: ["./src/service/contract/snapshot.ts", "./src/service/queue.ts"],
   },
   // picker-client is for the options page; the content script must not pull it in.
   {
-    target: "./src/entrypoints/linkedin.content.ts",
+    target: "./src/entrypoints/*.content.ts",
     from: "./src/platform/picker-client.ts",
   },
 ];
@@ -142,7 +142,7 @@ const productionZones = [
       "./src/ui",
       "./src/entrypoints/options",
       "./src/entrypoints/popup",
-      "./src/entrypoints/linkedin.content.ts",
+      "./src/entrypoints/*.content.ts",
     ],
     from: "./src/service",
     except: ["./contract"],
