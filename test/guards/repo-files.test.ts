@@ -65,12 +65,12 @@ describe("repository licence and community files", () => {
     expect(readme).toContain(TERMS_NOTE);
   });
 
-  it("README's intro presents the Google Sheets tracker and names LinkedIn as the supported site", () => {
+  it("README's intro presents the Google Sheets tracker and names LinkedIn as the first supported site", () => {
     const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
-    const intro = readme.split("## Before you install")[0];
+    const intro = readme.split("## Is it safe?")[0];
     expect(intro).toMatch(/google sheet/i);
     expect(intro).toMatch(/job sites?/i);
-    expect(intro).toMatch(/only (job )?site supported so far/i);
+    expect(intro).toMatch(/first supported site/i);
     expect(intro).not.toMatch(/for people searching for jobs on LinkedIn/i);
   });
 

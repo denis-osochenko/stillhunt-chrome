@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="Stillhunt organises your job search in a Google Sheet you own and shows each job's status on job sites. Works with LinkedIn; more sites to come."
+      content="Stillhunt organises your job search in a Google Sheet you own. Optionally, see each job's status on job sites like LinkedIn."
     />
     <meta
       name="google-site-verification"
@@ -90,8 +90,8 @@
               >Add to Chrome</a
             >
             <p class="hero-note">
-              Source-available. LinkedIn is the only site supported so far; more
-              job sites are planned.
+              Source-available. LinkedIn is the first supported site; ask for
+              yours or add it yourself.
             </p>
           </div>
         </div>
@@ -167,8 +167,12 @@
     </div>
     <main class="container home-main">
       <section class="section">
-        <h2>What it does on LinkedIn</h2>
+        <h2>Optional: your tracker on LinkedIn</h2>
         <div class="prose">
+          <p>
+            Off until you turn it on: Stillhunt has no access to LinkedIn until
+            you do.
+          </p>
           <ul>
             <li>
               <strong>Strongly dims</strong> postings you've already dealt with:
@@ -229,15 +233,33 @@
         </div>
       </section>
       <section class="section">
-        <h2>Before you install</h2>
+        <h2>Is it safe?</h2>
         <div class="prose">
           <p>
-            LinkedIn's User Agreement does not permit browser extensions that
-            change how its pages look. Stillhunt only dims, labels and reorders
-            job cards in your own browser; it never automates actions and never
-            reads or copies LinkedIn data on its own; only what you paste into
-            it goes to your own sheet. LinkedIn may still restrict accounts that
-            use such tools. Use it at your own risk.
+            Job sites may not welcome extensions that change how their pages
+            look. Many extensions do exactly that on LinkedIn, and Stillhunt is
+            built to stay on the quiet side: it never automates anything, never
+            sends requests to LinkedIn and never copies LinkedIn data anywhere.
+            It only dims, labels and sorts job cards in your own browser. We
+            believe that is safe, but LinkedIn may still restrict accounts that
+            use such tools, so the decision is yours. You can turn it off at any
+            time.
+          </p>
+          <p>
+            Your job site isn't listed?
+            <a
+              href="https://github.com/denis-osochenko/stillhunt-chrome/issues/new?template=job_site_request.yml"
+              target="_blank"
+              rel="noreferrer"
+              >Ask for it</a
+            >
+            or
+            <a
+              href="https://github.com/denis-osochenko/stillhunt-chrome/blob/main/CONTRIBUTING.md#adding-a-job-site"
+              target="_blank"
+              rel="noreferrer"
+              >add it yourself</a
+            >.
           </p>
         </div>
       </section>

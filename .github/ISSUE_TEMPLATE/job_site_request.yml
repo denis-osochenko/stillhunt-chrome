@@ -1,0 +1,21 @@
+name: Job site request
+description: Ask Stillhunt to show your tracker on another job site
+labels: ["job site"]
+body:
+  - type: input
+    id: site
+    attributes:
+      label: Job site
+      placeholder: e.g. Indeed
+    validations:
+      required: true
+  - type: input
+    id: search-url
+    attributes:
+      label: Link to a job search page
+    validations:
+      required: true
+  - type: textarea
+    id: wants
+    attributes:
+      label: What would you like to see there?

@@ -45,6 +45,18 @@ npm run extract-fixture -- test-data/example-page.html test/fixtures/linkedin.ht
 
 Saved pages can contain private data (for example messages). Save them as `test-data/example-page.html` (only that name and its `_files` folder are git-ignored) and commit only the extracted fixture.
 
+## Adding a job site
+
+Open a [Job site request](.github/ISSUE_TEMPLATE/job_site_request.yml) issue first to discuss the site. Then:
+
+1. Create `src/sites/<id>/` with an adapter, selectors and strings, a fixture in `test/fixtures/<id>.html` and a test calling `runAdapterContract` (`test/contracts/site-adapter.ts`).
+2. Add it to `ADAPTERS` in `src/sites/registry.ts`.
+3. Add its lint zone line in `eslint.config.js`.
+4. Add a content-script entrypoint with `registration: "runtime"`.
+5. Add an entry to `SITES` in `src/sites/catalog.ts`: the site's origins, setting key, script and CSS files, and a one-line blurb; and its `SettingKey` (`<Name> page changes`) in `src/tracker/settings.ts`.
+
+No manifest edit: the build makes the site's origins optional permissions.
+
 ## End-to-end and live tests
 
 - `npm run e2e` loads `.output/chrome-mv3` in Chromium and checks the content script, the install flow and the toolbar action on the stored LinkedIn fixture. Build first (`npm run build`) and install the browser once: `npx playwright install chromium`. `EXTENSION_DIR` points the run at another extension directory. CI runs it in its own job.

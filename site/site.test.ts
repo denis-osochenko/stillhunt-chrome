@@ -98,7 +98,7 @@ describe("site pages", () => {
       "Labels each dimmed card with a chip: your status in the colour you gave its category in the sheet, and when you added it.",
     );
     expect(t).toContain(
-      "Source-available. LinkedIn is the only site supported so far; more job sites are planned.",
+      "Source-available. LinkedIn is the first supported site; ask for yours or add it yourself.",
     );
     expect(t).not.toContain("reason");
   });
@@ -142,12 +142,12 @@ describe("site pages", () => {
     );
   });
 
-  it("the homepage presents the Google Sheets tracker and names LinkedIn as the supported site", () => {
+  it("the homepage presents the Google Sheets tracker and names LinkedIn as the first supported site", () => {
     const html = read("index.html");
     const t = text(html);
-    const intro = t.split("Before you install")[0];
+    const intro = t.split("Is it safe?")[0];
     expect(intro).toMatch(/google sheet/i);
-    expect(intro).toMatch(/only site supported so far/i);
+    expect(intro).toMatch(/first supported site/i);
     expect(html).not.toMatch(/<title>[^<]*for LinkedIn/i);
   });
 
@@ -167,11 +167,18 @@ describe("site pages", () => {
     );
   });
 
-  it("the old phrase is gone from README.md and the homepage", () => {
+  it("README and the homepage carry the safety note and never mention the terms", () => {
     const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
-    expect(readme).not.toContain("never copies LinkedIn data anywhere");
-    expect(text(read("index.html"))).not.toContain(
-      "never copies LinkedIn data anywhere",
+    expect(readme).toContain("## Is it safe?");
+    expect(readme.toLowerCase()).not.toContain("user agreement");
+    const t = text(read("index.html"));
+    expect(t).toContain("Is it safe?");
+    expect(t.toLowerCase()).not.toContain("user agreement");
+  });
+
+  it("the privacy policy says job sites are off until turned on", () => {
+    expect(text(read("privacy.html"))).toContain(
+      "unless you turn that site on",
     );
   });
 
