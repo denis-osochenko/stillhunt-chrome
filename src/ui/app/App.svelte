@@ -2,6 +2,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { PRODUCT_NAME } from "@/config";
+  import { siteById } from "@/sites/catalog";
   import type { SiteHealth } from "@/service/contract/site-health";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import Board from "@/ui/board/Board.svelte";
@@ -35,16 +36,20 @@
   const { rpc, snapshots, health: healthSource } = services;
 
   const WEEK_MS = 7 * 86_400_000;
-  let health = $state<SiteHealth | null>(null);
-  const layoutChangedOn = $derived.by(() => {
+  let healths = $state<SiteHealth[]>([]);
+  const layoutChanged = $derived.by(() => {
     const t = now();
-    return health?.state === "layout-changed" &&
-      t - health.at >= 0 &&
-      t - health.at < WEEK_MS
-      ? new Date(health.at).toLocaleDateString(undefined, {
+    return healths
+      .filter(
+        (h) =>
+          h.state === "layout-changed" && t - h.at >= 0 && t - h.at < WEEK_MS,
+      )
+      .map((h) => ({
+        site: siteById(h.siteId)?.name ?? h.siteId,
+        on: new Date(h.at).toLocaleDateString(undefined, {
           dateStyle: "medium",
-        })
-      : null;
+        }),
+      }));
   });
 
   let snapshot = $state<TrackerSnapshot | null>(null);
@@ -127,10 +132,10 @@
 
   onMount(() => {
     const stop = snapshots.subscribe((s) => adopt(s, true));
-    const stopHealth = healthSource.subscribe((h) => (health = h));
+    const stopHealth = healthSource.subscribe((h) => (healths = h));
     healthSource
       .read()
-      .then((h) => (health ??= h))
+      .then((h) => (healths = healths.length ? healths : h))
       .catch(() => {});
     void load();
     return () => {
@@ -181,7 +186,7 @@
 {:else if snapshot}
   <Settings
     {snapshot}
-    {layoutChangedOn}
+    {layoutChanged}
     onSwitch={() => (switching = true)}
     onDisconnected={disconnected}
   />

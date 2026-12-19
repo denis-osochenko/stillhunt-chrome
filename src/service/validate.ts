@@ -10,6 +10,7 @@ import type {
   StatusMode,
   UndoRecord,
 } from "@/tracker/types";
+import { siteById } from "@/sites/catalog";
 import { PAGE_HEALTH_STATES, type PageHealth } from "@/sites/types";
 import { FAILED_CAP } from "./published";
 import type { RpcMap } from "./contract/tracker-rpc";
@@ -261,9 +262,8 @@ export const VALIDATORS: Validators = {
     const state = o["state"];
     if (!(PAGE_HEALTH_STATES as readonly unknown[]).includes(state))
       bad("state");
-    return {
-      siteId: str(o["siteId"], "siteId", 40, 1),
-      state: state as PageHealth,
-    };
+    const siteId = str(o["siteId"], "siteId", 40, 1);
+    if (siteById(siteId) === null) bad("siteId");
+    return { siteId, state: state as PageHealth };
   },
 };

@@ -4,7 +4,10 @@
   import { getToken, signOut } from "@/platform/auth";
   import { pickFolder, pickSpreadsheet } from "@/platform/picker-client";
   import { callRpc } from "@/service/contract/tracker-rpc";
-  import { onSiteHealth, readSiteHealth } from "@/service/contract/site-health";
+  import {
+    onSiteHealths,
+    readSiteHealths,
+  } from "@/service/contract/site-health";
   import { onSnapshot, readSnapshot } from "@/service/contract/snapshot";
   import AppShell from "@/ui/app/App.svelte";
   import { clearOnboardingFlag } from "@/ui/onboarding/flag";
@@ -16,7 +19,7 @@
     auth: { getToken, signOut },
     pick: { spreadsheet: pickSpreadsheet, folder: pickFolder },
     snapshots: { read: readSnapshot, subscribe: onSnapshot },
-    health: { read: readSiteHealth, subscribe: onSiteHealth },
+    health: { read: readSiteHealths, subscribe: onSiteHealths },
     sites: browserSiteServices(),
     about: {
       version: browser.runtime.getManifest().version,

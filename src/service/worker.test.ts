@@ -196,12 +196,47 @@ describe("startWorker", () => {
     });
     expect(res).toEqual({ ok: true, value: undefined });
     expect(await fakeBrowser.storage.local.get("sh:siteHealth")).toEqual({
+      "sh:siteHealth": { linkedin: { state: "layout-changed", at: 1234 } },
+    });
+  });
+
+  it("site.health keeps other sites' records; a later ok replaces only its own site", async () => {
+    startWorker({
+      service: fakeService(),
+      openOptions: async () => {},
+      onOnline: () => {},
+      now: () => 9,
+    });
+    await fakeBrowser.storage.local.set({
       "sh:siteHealth": {
-        siteId: "linkedin",
-        state: "layout-changed",
-        at: 1234,
+        other: { state: "layout-changed", at: 1 },
+        linkedin: { state: "layout-changed", at: 2 },
       },
     });
+    await sendAs(CONTENT_SENDER, {
+      rpc: "site.health",
+      params: { siteId: "linkedin", state: "ok" },
+    });
+    expect(await fakeBrowser.storage.local.get("sh:siteHealth")).toEqual({
+      "sh:siteHealth": {
+        other: { state: "layout-changed", at: 1 },
+        linkedin: { state: "ok", at: 9 },
+      },
+    });
+  });
+
+  it("site.health for a site not in the catalog is BadRequest and stores nothing", async () => {
+    startWorker({
+      service: fakeService(),
+      openOptions: async () => {},
+      onOnline: () => {},
+    });
+    const res = await sendAs(CONTENT_SENDER, {
+      rpc: "site.health",
+      params: { siteId: "nowhere", state: "ok" },
+    });
+    expect(res).toMatchObject({ ok: false, error: { code: "BadRequest" } });
+    expect(await fakeBrowser.storage.local.get("sh:siteHealth")).toEqual({});
   });
 
   it("tracker.inspect and tracker.disconnect reach the service", async () => {

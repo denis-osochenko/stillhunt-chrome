@@ -40,7 +40,7 @@ export function fakeServices(over: Partial<Services> = {}): Services {
       subscribe: vi.fn(() => () => {}),
     },
     health: {
-      read: vi.fn(async () => null),
+      read: vi.fn(async () => []),
       subscribe: vi.fn(() => () => {}),
     },
     sites: fakeSiteServices(),

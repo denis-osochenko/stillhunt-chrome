@@ -1,5 +1,5 @@
 import { TrackerError } from "@/errors";
-import { STORAGE_KEYS, writeKey } from "@/platform/storage";
+import { STORAGE_KEYS, readKey, writeKey } from "@/platform/storage";
 import { toPageSnapshot } from "./contract/page-snapshot";
 import { RPC_CALLERS, registerRpc } from "./contract/tracker-rpc";
 import { VALIDATORS } from "./validate";
@@ -56,6 +56,7 @@ export function startWorker({
   grants,
   onSnapshot,
 }: WorkerDeps): void {
+  let healthWrites: Promise<void> = Promise.resolve();
   // Listeners are added now (MV3: first tick); handlers wait for storage setup.
   const afterReady = (what: string, fn: (a: SiteAccess) => Promise<void>) => {
     if (!siteAccess) return;
@@ -92,12 +93,26 @@ export function startWorker({
         if (!siteAccess) return noSites();
         await siteAccess.dismiss(siteId);
       },
-      "site.health": async ({ siteId, state }) => {
-        await writeKey("local", STORAGE_KEYS.siteHealth, {
-          siteId,
-          state,
-          at: now(),
+      "site.health": ({ siteId, state }) => {
+        // One chain: concurrent reports must not overwrite each other's read-modify-write.
+        const write = healthWrites.then(async () => {
+          const stored = await readKey<unknown>(
+            "local",
+            STORAGE_KEYS.siteHealth,
+          );
+          const all =
+            typeof stored === "object" &&
+            stored !== null &&
+            !Array.isArray(stored)
+              ? stored
+              : {};
+          await writeKey("local", STORAGE_KEYS.siteHealth, {
+            ...all,
+            [siteId]: { state, at: now() },
+          });
         });
+        healthWrites = write.catch(() => {});
+        return write.then(() => undefined);
       },
       "tracker.inspect": (params) => service.inspect(params),
       "tracker.disconnect": async () => {

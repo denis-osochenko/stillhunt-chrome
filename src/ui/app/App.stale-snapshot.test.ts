@@ -37,7 +37,7 @@ it("a stored snapshot of a tracker that is no longer connected lands on sign-in 
       signOut: vi.fn(),
     },
     pick: { spreadsheet: vi.fn(), folder: vi.fn() },
-    health: { read: async () => null, subscribe: () => () => {} },
+    health: { read: async () => [], subscribe: () => () => {} },
     sites: fakeSiteServices(),
     about: { version: "1.0.0", privacyUrl: "", issuesUrl: "" },
     snapshots: {

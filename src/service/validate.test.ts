@@ -5,7 +5,7 @@ import type { RpcMap } from "./contract/tracker-rpc";
 import { PAGE_HEALTH_STATES } from "@/sites/types";
 import { FIELD_LIMITS } from "@/tracker/rows";
 import { FAILED_CAP } from "./published";
-import { parseSiteHealth } from "./contract/site-health";
+import { parseSiteHealths } from "./contract/site-health";
 import { VALIDATORS } from "./validate";
 
 const FILE = "1AbCdEfGhIjKlMnOp";
@@ -367,11 +367,9 @@ describe("VALIDATORS", () => {
         siteId: "linkedin",
         state,
       });
-      expect(parseSiteHealth({ siteId: "linkedin", state, at: 1 })).toEqual({
-        siteId: "linkedin",
-        state,
-        at: 1,
-      });
+      expect(parseSiteHealths({ linkedin: { state, at: 1 } })).toEqual([
+        { siteId: "linkedin", state, at: 1 },
+      ]);
     }
     expect(PAGE_HEALTH_STATES).toEqual([
       "ok",
@@ -407,5 +405,6 @@ describe("VALIDATORS", () => {
     rejects("site.health", { siteId: "x".repeat(41), state: "ok" });
     rejects("site.health", { siteId: "linkedin", state: "broken" });
     rejects("site.health", { siteId: "", state: "ok" });
+    rejects("site.health", { siteId: "nowhere", state: "ok" });
   });
 });

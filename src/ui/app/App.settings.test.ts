@@ -37,7 +37,7 @@ function optionsProps(first: TrackerSnapshot | null, over = {}) {
       signOut: vi.fn(),
     },
     pick: { spreadsheet: vi.fn(), folder: vi.fn() },
-    health: { read: async () => null, subscribe: () => () => {} },
+    health: { read: async () => [], subscribe: () => () => {} },
     about: ABOUT,
     sites: fakeSiteServices(),
     snapshots: {
