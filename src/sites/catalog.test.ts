@@ -8,7 +8,8 @@ function originHost(origin: string): string {
 
 function originMatches(origin: string, host: string): boolean {
   const o = originHost(origin);
-  if (o.startsWith("*.")) return host.endsWith(o.slice(1)) || host === o.slice(2);
+  if (o.startsWith("*."))
+    return host.endsWith(o.slice(1)) || host === o.slice(2);
   return o === host;
 }
 
