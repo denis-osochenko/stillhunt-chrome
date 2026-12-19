@@ -95,6 +95,30 @@ export const boardRows = () => [
 /** The column region by its accessible name. */
 export const column = (name: string) => screen.getByRole("region", { name });
 
+/** The eight rows the card menu and drag tests start from. */
+export const columnRows = () => [
+  row("Acme", ["Saved"], 2, { link: "https://acme.test/job" }),
+  row("Globex", ["Applied"], 3, { link: "ftp://globex.test" }),
+  row("Initech", ["Applied"], 4),
+  row("Umbrella", ["Applied"], 5),
+  row("Hooli", ["Rejected"], 6),
+  row("Pied Piper", ["Rejected"], 7),
+  row("Stark", ["Offer"], 8),
+  row("Nameless", [], 9),
+];
+
+/** A fake DataTransfer; the spies are created per call. */
+export const dt = () => ({
+  setData: vi.fn(),
+  setDragImage: vi.fn(),
+  effectAllowed: "",
+  dropEffect: "",
+});
+
+/** The card article element by company name. */
+export const card = (name: string) =>
+  screen.getByText(name).closest("article") as HTMLElement;
+
 // ---- panel fixtures (panel/*.test.ts)
 
 /** A row as the panel tests see it: keyed by title too, with dates set. */
