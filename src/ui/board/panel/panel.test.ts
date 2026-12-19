@@ -2,14 +2,18 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { NOW, tabSnap as snap } from "@@/test/helpers/board";
+import {
+  ACME,
+  mountPanel,
+  NOW,
+  panelRow,
+  tabSnap,
+} from "@@/test/helpers/board";
 import { must } from "@@/test/helpers/must";
 import { spyAnimate } from "@@/test/helpers/motion";
-import { renderSection } from "@@/test/helpers/services";
 import type { TrackerSnapshot } from "@/service/snapshot";
 import { rowKey } from "@/tracker/keys";
 import type { TrackerRow } from "@/tracker/types";
-import Board from "../Board.svelte";
 import { createPanelSize } from "./panel-size.svelte";
 
 /** A window.matchMedia stand-in driven by one width. */
@@ -37,65 +41,6 @@ function stubWidth(initial: number, reduced = true) {
   };
 }
 
-function row(
-  company: string,
-  status: string[],
-  n: number,
-  over: Partial<TrackerRow> = {},
-): TrackerRow {
-  return {
-    ref: { key: rowKey(company, over.title ?? ""), rowNumber: n },
-    company,
-    title: "",
-    status,
-    addedOn: "2026-11-30",
-    updatedOn: "2026-12-16",
-    extra: {},
-    ...over,
-  };
-}
-
-const ACME = () =>
-  row("Acme", ["Saved"], 2, {
-    title: "Engineer",
-    link: "https://acme.test/job",
-    salary: "100k",
-    notes: "hello",
-    extra: { Source: "Referral" },
-  });
-
-type Handlers = Record<string, (p: never) => unknown>;
-
-function mount(s: TrackerSnapshot, handlers: Handlers = {}) {
-  let current = s;
-  const calls: { method: string; params: unknown }[] = [];
-  const rpc = vi.fn(async (method: string, params: unknown) => {
-    calls.push({ method, params });
-    const h = handlers[method];
-    if (h) return h(params as never);
-    if (method === "tracker.load" || method === "tracker.refresh")
-      return current;
-    if (method === "tracker.updateCells") return { status: "done", result: {} };
-    return { status: "done", result: {} };
-  });
-  renderSection(
-    Board as never,
-    {},
-    {
-      rpc: rpc as never,
-      snapshots: {
-        read: async () => current,
-        subscribe: () => () => {},
-      } as never,
-    },
-  );
-  return {
-    calls: (m: string) =>
-      calls.filter((c) => c.method === m).map((c) => c.params),
-    set: (next: TrackerSnapshot) => (current = next),
-  };
-}
-
 async function openAcme() {
   const card = must((await screen.findAllByText("Acme"))[0]?.closest("button"));
   await fireEvent.click(card);
@@ -111,7 +56,7 @@ const datesText = () =>
 const PEN = "Change updated date";
 /** A tracker whose sheet has an Updated on column, so the date can be set. */
 const dated = (rows: TrackerRow[], over: Partial<TrackerSnapshot> = {}) => {
-  const s = snap(rows, over);
+  const s = tabSnap(rows, over);
   return { ...s, schema: { ...must(s.schema), columns: { "Updated on": 5 } } };
 };
 const dateInput = () => screen.getByLabelText("Updated") as HTMLInputElement;
@@ -160,7 +105,7 @@ describe("panel-size", () => {
 
   it("places the open panel by the window width", async () => {
     setWidth(1900);
-    mount(snap([ACME()]));
+    mountPanel(tabSnap([ACME()]));
     const panel = await openAcme();
     expect(panel.className).toContain("docked");
     expect(panel.style.width).toBe("540px");
@@ -178,7 +123,7 @@ describe("panel motion", () => {
   it("animates opening, not switching cards", async () => {
     setWidth = stubWidth(1280, false);
     const spy = spyAnimate();
-    mount(snap([ACME(), row("Globex", ["Applied"], 3)]));
+    mountPanel(tabSnap([ACME(), panelRow("Globex", ["Applied"], 3)]));
     await screen.findAllByText("Acme");
     expect(spy).not.toHaveBeenCalled();
     const panel = await openAcme();
@@ -196,7 +141,7 @@ describe("panel motion", () => {
 
 describe("Card panel", () => {
   it("shows the card's fields, column name and sheet link", async () => {
-    mount(snap([ACME()]));
+    mountPanel(tabSnap([ACME()]));
     await openAcme();
     expect(field("Company").value).toBe("Acme");
     expect(field("Title").value).toBe("Engineer");
@@ -224,7 +169,7 @@ describe("Card panel", () => {
     "at %i px a drag moves the panel aside: %s; the drop brings it back",
     async (w, aside) => {
       setWidth(w);
-      mount(snap([ACME(), row("Globex", ["Saved"], 3)]));
+      mountPanel(tabSnap([ACME(), panelRow("Globex", ["Saved"], 3)]));
       const panel = await openAcme();
       const card = must(document.querySelector<HTMLElement>("article.card"));
       const dataTransfer = {
@@ -246,7 +191,7 @@ describe("Card panel", () => {
   );
 
   it("puts Open ↗ on the Link line, after the text", async () => {
-    mount(snap([ACME()]));
+    mountPanel(tabSnap([ACME()]));
     await openAcme();
     const open = screen.getByRole("link", { name: "Open ↗" });
     expect(open.parentElement).toBe(field("Link").parentElement);
@@ -254,7 +199,11 @@ describe("Card panel", () => {
   });
 
   it("shows a custom label in the Status field, listed and coloured as In progress", async () => {
-    mount(snap([row("Acme", ["Contacted by Recruiter", "PO Interview"], 2)]));
+    mountPanel(
+      tabSnap([
+        panelRow("Acme", ["Contacted by Recruiter", "PO Interview"], 2),
+      ]),
+    );
     await openAcme();
     const select = screen.getByLabelText("Status") as HTMLSelectElement;
     const custom = must(
@@ -276,7 +225,7 @@ describe("Card panel", () => {
   });
 
   it("saves on blur only when changed, and on Enter", async () => {
-    const t = mount(snap([ACME()]));
+    const t = mountPanel(tabSnap([ACME()]));
     await openAcme();
     await fireEvent.blur(field("Salary"));
     expect(t.calls("tracker.updateCells")).toHaveLength(0);
@@ -298,7 +247,7 @@ describe("Card panel", () => {
   });
 
   it("does not save an empty Company", async () => {
-    const t = mount(snap([ACME()]));
+    const t = mountPanel(tabSnap([ACME()]));
     await openAcme();
     expect(screen.queryByText("Required")).toBeNull();
     await fireEvent.input(field("Company"), { target: { value: "  " } });
@@ -311,8 +260,11 @@ describe("Card panel", () => {
   });
 
   it("shows the duplicate notice and saves nothing", async () => {
-    const t = mount(
-      snap([ACME(), row("Globex", ["Saved"], 3, { title: "Engineer" })]),
+    const t = mountPanel(
+      tabSnap([
+        ACME(),
+        panelRow("Globex", ["Saved"], 3, { title: "Engineer" }),
+      ]),
     );
     await openAcme();
     await fireEvent.input(field("Company"), { target: { value: "Globex" } });
@@ -325,8 +277,8 @@ describe("Card panel", () => {
   });
 
   it("shows formula and typed cells read-only, each with its note", async () => {
-    mount(
-      snap([
+    mountPanel(
+      tabSnap([
         {
           ...ACME(),
           extra: { Source: "Referral", Rating: "4.5", Bonus: "" },
@@ -350,8 +302,8 @@ describe("Card panel", () => {
   });
 
   it("a cell that is a formula and typed shows the formula note only", async () => {
-    mount(
-      snap([
+    mountPanel(
+      tabSnap([
         {
           ...ACME(),
           extra: { Rating: "4.5" },
@@ -367,7 +319,7 @@ describe("Card panel", () => {
 
   it("shows a conflict with the sheet's value and Use my text", async () => {
     let n = 0;
-    const t = mount(snap([ACME()]), {
+    const t = mountPanel(tabSnap([ACME()]), {
       "tracker.updateCells": () =>
         n++ > 0
           ? { status: "done", result: {} }
@@ -400,7 +352,7 @@ describe("Card panel", () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     let n = 0;
-    const t = mount(snap([ACME()]), {
+    const t = mountPanel(tabSnap([ACME()]), {
       "tracker.updateCells": async () => {
         if (n++ > 0) return { status: "done", result: {} };
         await gate;
@@ -425,7 +377,7 @@ describe("Card panel", () => {
   });
 
   it("a status chosen in the select is a move", async () => {
-    const t = mount(snap([ACME()]));
+    const t = mountPanel(tabSnap([ACME()]));
     await openAcme();
     const select = screen.getByLabelText("Status") as HTMLSelectElement;
     await fireEvent.change(select, { target: { value: "Applied" } });
@@ -435,8 +387,11 @@ describe("Card panel", () => {
   });
 
   it("lists the status history only with more than one label", async () => {
-    mount(
-      snap([ACME(), row("Globex", ["Saved", "Applied", "Phone screen"], 3)]),
+    mountPanel(
+      tabSnap([
+        ACME(),
+        panelRow("Globex", ["Saved", "Applied", "Phone screen"], 3),
+      ]),
     );
     await openAcme();
     expect(screen.queryByText("Status history")).toBeNull();
@@ -453,7 +408,7 @@ describe("Card panel", () => {
 
   it("footer shows Saved, Saving… and the reason a change failed", async () => {
     let release: (v: unknown) => void = () => {};
-    const t = mount(snap([ACME()]), {
+    const t = mountPanel(tabSnap([ACME()]), {
       "tracker.updateCells": () => new Promise((r) => (release = r)),
     });
     await openAcme();
@@ -472,20 +427,20 @@ describe("Card panel", () => {
   });
 
   it("a re-read updates idle fields only", async () => {
-    const t = mount(snap([ACME()]));
+    const t = mountPanel(tabSnap([ACME()]));
     await openAcme();
     await fireEvent.focus(field("Notes"));
     await fireEvent.input(field("Notes"), { target: { value: "typing" } });
-    t.set(snap([{ ...ACME(), notes: "from sheet", salary: "200k" }]));
+    t.set(tabSnap([{ ...ACME(), notes: "from sheet", salary: "200k" }]));
     await fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(field("Salary").value).toBe("200k"));
     expect(field("Notes").value).toBe("typing");
   });
 
   it("panel of a vanished row says so and closes", async () => {
-    const t = mount(snap([ACME(), row("Globex", ["Saved"], 3)]));
+    const t = mountPanel(tabSnap([ACME(), panelRow("Globex", ["Saved"], 3)]));
     await openAcme();
-    t.set(snap([row("Globex", ["Saved"], 2)]));
+    t.set(tabSnap([panelRow("Globex", ["Saved"], 2)]));
     await fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     expect(
       await screen.findByText("This job is no longer in the tracker."),
@@ -495,7 +450,7 @@ describe("Card panel", () => {
   });
 
   it("oversized value keeps the text and shows the reason", async () => {
-    const t = mount(snap([ACME()]));
+    const t = mountPanel(tabSnap([ACME()]));
     await openAcme();
     const big = "x".repeat(5001);
     await fireEvent.input(field("Notes"), { target: { value: big } });
@@ -508,7 +463,12 @@ describe("Card panel", () => {
   });
 
   it("ties the error and conflict blocks to the control and marks required fields", async () => {
-    mount(snap([ACME(), row("Globex", ["Saved"], 3, { title: "Engineer" })]));
+    mountPanel(
+      tabSnap([
+        ACME(),
+        panelRow("Globex", ["Saved"], 3, { title: "Engineer" }),
+      ]),
+    );
     await openAcme();
     expect(field("Notes").getAttribute("aria-describedby")).toBeNull();
     expect(field("Company").getAttribute("aria-required")).toBe("true");
@@ -535,7 +495,7 @@ describe("Card panel", () => {
   });
 
   it("names the conflict block in aria-describedby", async () => {
-    mount(snap([ACME()]), {
+    mountPanel(tabSnap([ACME()]), {
       "tracker.updateCells": () => ({
         status: "failed",
         error: { code: "Conflict", message: "x", current: { Salary: "90k" } },
@@ -551,25 +511,25 @@ describe("Card panel", () => {
   });
 
   it("the pencil shows only when Updated on can be written", async () => {
-    mount(snap([ACME()]));
+    mountPanel(tabSnap([ACME()]));
     await openAcme();
     expect(screen.queryByRole("button", { name: PEN })).toBeNull();
     cleanup();
-    mount(dated([ACME()], { readOnly: true }));
+    mountPanel(dated([ACME()], { readOnly: true }));
     await openAcme();
     expect(screen.queryByRole("button", { name: PEN })).toBeNull();
     cleanup();
-    mount(dated([{ ...ACME(), formulas: ["Updated on"] }]));
+    mountPanel(dated([{ ...ACME(), formulas: ["Updated on"] }]));
     await openAcme();
     expect(screen.queryByRole("button", { name: PEN })).toBeNull();
     cleanup();
-    mount(dated([ACME()]));
+    mountPanel(dated([ACME()]));
     await openAcme();
     expect(screen.getByRole("button", { name: PEN })).toBeTruthy();
   });
 
   it("a date picked in the calendar saves Updated on at once", async () => {
-    const t = mount(dated([ACME()]));
+    const t = mountPanel(dated([ACME()]));
     await openAcme();
     await fireEvent.click(screen.getByRole("button", { name: PEN }));
     const input = dateInput();
@@ -590,7 +550,7 @@ describe("Card panel", () => {
   });
 
   it("a typed date waits for Enter", async () => {
-    const t = mount(dated([ACME()]));
+    const t = mountPanel(dated([ACME()]));
     await openAcme();
     await fireEvent.click(screen.getByRole("button", { name: PEN }));
     await fireEvent.keyDown(dateInput(), { key: "1" });
@@ -604,7 +564,7 @@ describe("Card panel", () => {
   });
 
   it("Esc in the date field cancels and keeps the panel open; a future or unchanged date saves nothing", async () => {
-    const t = mount(dated([ACME()]));
+    const t = mountPanel(dated([ACME()]));
     await openAcme();
     await fireEvent.click(screen.getByRole("button", { name: PEN }));
     await fireEvent.input(dateInput(), { target: { value: "2026-12-01" } });
@@ -619,7 +579,7 @@ describe("Card panel", () => {
   });
 
   it("view-only shows plain text, no inputs", async () => {
-    mount(snap([ACME()], { readOnly: true }));
+    mountPanel(tabSnap([ACME()], { readOnly: true }));
     await openAcme();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("combobox")).toBeNull();
@@ -628,7 +588,7 @@ describe("Card panel", () => {
   });
 
   it("traps focus, Esc closes and returns focus to the card", async () => {
-    mount(snap([ACME()]));
+    mountPanel(tabSnap([ACME()]));
     const panel = await openAcme();
     await waitFor(() => expect(document.activeElement).toBe(panel));
     const items = [
@@ -656,17 +616,17 @@ describe("Card panel", () => {
   });
 
   it("the ✕ button closes the panel", async () => {
-    mount(snap([ACME()]));
+    mountPanel(tabSnap([ACME()]));
     await openAcme();
     await fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(dialogEl()).toBeNull();
   });
 
   it("a re-read while a field is focused but untouched takes the new value and saves nothing", async () => {
-    const t = mount(snap([ACME()]));
+    const t = mountPanel(tabSnap([ACME()]));
     await openAcme();
     field("Notes").focus();
-    t.set(snap([{ ...ACME(), notes: "from sheet" }]));
+    t.set(tabSnap([{ ...ACME(), notes: "from sheet" }]));
     await fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(field("Notes").value).toBe("from sheet"));
     await fireEvent.blur(field("Notes"));
@@ -674,7 +634,7 @@ describe("Card panel", () => {
   });
 
   it("typed text over a sheet edit is sent against the old value and conflicts", async () => {
-    const t = mount(snap([ACME()]), {
+    const t = mountPanel(tabSnap([ACME()]), {
       "tracker.updateCells": () => ({
         status: "failed",
         error: {
@@ -687,7 +647,7 @@ describe("Card panel", () => {
     await openAcme();
     field("Notes").focus();
     await fireEvent.input(field("Notes"), { target: { value: "mine" } });
-    t.set(snap([{ ...ACME(), notes: "from sheet" }]));
+    t.set(tabSnap([{ ...ACME(), notes: "from sheet" }]));
     await fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(t.calls("tracker.refresh").length).toBe(1));
     expect(field("Notes").value).toBe("mine");
@@ -703,7 +663,7 @@ describe("Card panel", () => {
   });
 
   it("Esc saves an unsaved edit before closing", async () => {
-    const t = mount(snap([ACME()]));
+    const t = mountPanel(tabSnap([ACME()]));
     await openAcme();
     field("Salary").focus();
     await fireEvent.input(field("Salary"), { target: { value: "120k" } });
@@ -716,8 +676,8 @@ describe("Card panel", () => {
   });
 
   it("a Title that makes a duplicate shows the popup's notice and saves nothing", async () => {
-    const t = mount(
-      snap([ACME(), row("Acme", ["Saved"], 3, { title: "Staff" })]),
+    const t = mountPanel(
+      tabSnap([ACME(), panelRow("Acme", ["Saved"], 3, { title: "Staff" })]),
     );
     await openAcme();
     await fireEvent.input(field("Title"), { target: { value: "Staff" } });
@@ -731,7 +691,7 @@ describe("Card panel", () => {
   });
 
   it("returns focus to what opened the panel, e.g. the card's ⋮ button", async () => {
-    mount(snap([ACME()]));
+    mountPanel(tabSnap([ACME()]));
     const more = await screen.findByRole("button", { name: "Card menu" });
     more.focus();
     await fireEvent.click(
@@ -743,12 +703,12 @@ describe("Card panel", () => {
   });
 
   it("focuses the board when the opener's row vanished", async () => {
-    const t = mount(snap([ACME(), row("Globex", ["Saved"], 3)]));
+    const t = mountPanel(tabSnap([ACME(), panelRow("Globex", ["Saved"], 3)]));
     const card = must((await screen.findByText("Acme")).closest("button"));
     card.focus();
     await fireEvent.click(card);
     await screen.findByRole("dialog", { name: "Job details" });
-    t.set(snap([row("Globex", ["Saved"], 2)]));
+    t.set(tabSnap([panelRow("Globex", ["Saved"], 2)]));
     await fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await fireEvent.click(await screen.findByRole("button", { name: "Close" }));
     await waitFor(() =>
@@ -759,7 +719,7 @@ describe("Card panel", () => {
   });
 
   it("Esc closes the panel with focus on the board, not with a menu open", async () => {
-    mount(snap([ACME()]));
+    mountPanel(tabSnap([ACME()]));
     await openAcme();
     await fireEvent.click(screen.getByRole("button", { name: "Card menu" }));
     const menu = await screen.findByRole("menu");
@@ -774,7 +734,7 @@ describe("Card panel", () => {
     const press = (el: Element) => fireEvent.pointerDown(el);
 
     it("on the board background (a column or the gap between) closes it", async () => {
-      mount(snap([ACME(), row("Globex", ["Applied"], 3)]));
+      mountPanel(tabSnap([ACME(), panelRow("Globex", ["Applied"], 3)]));
       await openAcme();
       const board = must(document.querySelector("main.board"));
       await press(must(board.querySelector(".col")));
@@ -785,7 +745,7 @@ describe("Card panel", () => {
     });
 
     it("on a card, inside the panel or in the header bar keeps it open", async () => {
-      mount(snap([ACME(), row("Globex", ["Applied"], 3)]));
+      mountPanel(tabSnap([ACME(), panelRow("Globex", ["Applied"], 3)]));
       const panel = await openAcme();
       await press(must((await screen.findAllByText("Globex"))[0]));
       await press(field("Company"));
@@ -795,7 +755,7 @@ describe("Card panel", () => {
     });
 
     it("while a menu is open above it closes only that layer, not the panel", async () => {
-      mount(snap([ACME()]));
+      mountPanel(tabSnap([ACME()]));
       await openAcme();
       const menu = document.createElement("div");
       menu.setAttribute("role", "menu");
@@ -807,7 +767,7 @@ describe("Card panel", () => {
   });
 
   it("Esc with the date filter open closes only the filter; a second Esc closes the panel", async () => {
-    mount(snap([ACME()]));
+    mountPanel(tabSnap([ACME()]));
     await openAcme();
     await fireEvent.click(screen.getByRole("button", { name: /Any date/ }));
     await screen.findByRole("dialog", { name: /date/i });
@@ -821,7 +781,7 @@ describe("Card panel", () => {
   });
 
   it("Esc in the add dialog closes only the dialog; a second Esc closes the panel", async () => {
-    mount(snap([ACME()]));
+    mountPanel(tabSnap([ACME()]));
     await openAcme();
     await fireEvent.click(screen.getByRole("button", { name: "Add job" }));
     const add = must(
@@ -836,7 +796,7 @@ describe("Card panel", () => {
   });
 
   it("Esc with the status filter open closes only the filter; a second Esc closes the panel", async () => {
-    mount(snap([ACME()]));
+    mountPanel(tabSnap([ACME()]));
     await openAcme();
     await fireEvent.click(
       screen.getByRole("button", { name: /status|saved|applied/i }),
@@ -855,9 +815,12 @@ describe("Card panel", () => {
 
   it("an Updated on conflict that answers after another card opened is not shown there", async () => {
     const releases: ((v: unknown) => void)[] = [];
-    mount(dated([row("Acme", ["Saved"], 2), row("Globex", ["Saved"], 3)]), {
-      "tracker.updateCells": () => new Promise((r) => releases.push(r)),
-    });
+    mountPanel(
+      dated([panelRow("Acme", ["Saved"], 2), panelRow("Globex", ["Saved"], 3)]),
+      {
+        "tracker.updateCells": () => new Promise((r) => releases.push(r)),
+      },
+    );
     const open = async (name: string) =>
       fireEvent.click(must((await screen.findByText(name)).closest("button")));
     await open("Acme");
@@ -878,7 +841,7 @@ describe("Card panel", () => {
   });
 
   it("Open details in the real card menu opens the panel; closing returns focus to ⋮", async () => {
-    mount(snap([ACME()]));
+    mountPanel(tabSnap([ACME()]));
     const more = await screen.findByRole("button", { name: "Card menu" });
     await fireEvent.click(more);
     await fireEvent.click(
@@ -894,7 +857,7 @@ describe("Card panel", () => {
 
   it("text typed during an in-flight save is saved when it answers", async () => {
     const releases: ((v: unknown) => void)[] = [];
-    const t = mount(snap([ACME()]), {
+    const t = mountPanel(tabSnap([ACME()]), {
       "tracker.updateCells": () => new Promise((r) => releases.push(r)),
     });
     await openAcme();
@@ -915,8 +878,11 @@ describe("Card panel", () => {
 
   it("a follow-up save after the panel moved to another card names its own row", async () => {
     const releases: ((v: unknown) => void)[] = [];
-    const t = mount(
-      snap([row("Acme", ["Saved"], 2), row("Globex", ["Saved"], 3)]),
+    const t = mountPanel(
+      tabSnap([
+        panelRow("Acme", ["Saved"], 2),
+        panelRow("Globex", ["Saved"], 3),
+      ]),
       {
         "tracker.updateCells": () => new Promise((r) => releases.push(r)),
       },
@@ -946,7 +912,7 @@ describe("Card panel", () => {
 
   it("a Company follow-up after a rename goes to the new key with the new text", async () => {
     const releases: ((v: unknown) => void)[] = [];
-    const t = mount(snap([row("Acme", ["Saved"], 2)]), {
+    const t = mountPanel(tabSnap([panelRow("Acme", ["Saved"], 2)]), {
       "tracker.updateCells": () => new Promise((r) => releases.push(r)),
     });
     await openAcme();
@@ -955,7 +921,7 @@ describe("Card panel", () => {
     await waitFor(() => expect(releases).toHaveLength(1));
     await fireEvent.input(field("Company"), { target: { value: "A3" } });
     await fireEvent.blur(field("Company"));
-    t.set(snap([row("A2", ["Saved"], 2)]));
+    t.set(tabSnap([panelRow("A2", ["Saved"], 2)]));
     releases[0]?.({ status: "done", result: {} });
     await waitFor(() => expect(releases).toHaveLength(2));
     expect(t.calls("tracker.updateCells")[1]).toMatchObject({
@@ -968,22 +934,22 @@ describe("Card panel", () => {
 
   describe("the panel follows its row", () => {
     const plain = (company: string, n: number) =>
-      row(company, ["Saved"], n, { notes: "hello", salary: "100k" });
+      panelRow(company, ["Saved"], n, { notes: "hello", salary: "100k" });
     const refresh = () =>
       fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    const updates = (t: ReturnType<typeof mount>) =>
+    const updates = (t: ReturnType<typeof mountPanel>) =>
       t.calls("tracker.updateCells") as {
         ref: { key: string };
         changes: Record<string, string>;
       }[];
 
     it("a second edit after a Company rename is saved to the renamed row", async () => {
-      const t = mount(snap([plain("Acme", 2)]));
+      const t = mountPanel(tabSnap([plain("Acme", 2)]));
       await openAcme();
       await fireEvent.input(field("Company"), {
         target: { value: "Acme Inc" },
       });
-      t.set(snap([plain("Acme Inc", 2)]));
+      t.set(tabSnap([plain("Acme Inc", 2)]));
       await fireEvent.blur(field("Company"));
       await waitFor(() => expect(updates(t)).toHaveLength(1));
       await refresh();
@@ -991,7 +957,7 @@ describe("Card panel", () => {
       await fireEvent.input(field("Company"), {
         target: { value: "Acme Corp" },
       });
-      t.set(snap([plain("Acme Corp", 2)]));
+      t.set(tabSnap([plain("Acme Corp", 2)]));
       await fireEvent.blur(field("Company"));
       await waitFor(() => expect(updates(t)).toHaveLength(2));
       expect(updates(t)[1]?.ref.key).toBe(rowKey("Acme Inc", ""));
@@ -1002,7 +968,7 @@ describe("Card panel", () => {
     });
 
     it("Notes, rename, Notes again saves the third edit", async () => {
-      const t = mount(snap([plain("Acme", 2)]));
+      const t = mountPanel(tabSnap([plain("Acme", 2)]));
       await openAcme();
       await fireEvent.input(field("Notes"), { target: { value: "one" } });
       await fireEvent.blur(field("Notes"));
@@ -1010,7 +976,7 @@ describe("Card panel", () => {
       await fireEvent.input(field("Company"), {
         target: { value: "Acme Inc" },
       });
-      t.set(snap([{ ...plain("Acme Inc", 2), notes: "one" }]));
+      t.set(tabSnap([{ ...plain("Acme Inc", 2), notes: "one" }]));
       await fireEvent.blur(field("Company"));
       await waitFor(() => expect(updates(t)).toHaveLength(2));
       await refresh();
@@ -1025,11 +991,11 @@ describe("Card panel", () => {
     });
 
     it("text being typed survives a re-sort", async () => {
-      const t = mount(snap([plain("Zed", 2), plain("Acme", 3)]));
+      const t = mountPanel(tabSnap([plain("Zed", 2), plain("Acme", 3)]));
       await openAcme();
       field("Notes").focus();
       await fireEvent.input(field("Notes"), { target: { value: "typing" } });
-      t.set(snap([plain("Acme", 2), plain("Zed", 3)]));
+      t.set(tabSnap([plain("Acme", 2), plain("Zed", 3)]));
       await refresh();
       await new Promise((r) => setTimeout(r, 0));
       expect(field("Notes").value).toBe("typing");
@@ -1043,8 +1009,8 @@ describe("Card panel", () => {
     });
 
     it("the panel of a card the search hides keeps its column name and says Waiting to save", async () => {
-      mount(
-        snap([plain("Acme", 2)], {
+      mountPanel(
+        tabSnap([plain("Acme", 2)], {
           pending: [
             {
               id: "p1",
@@ -1074,7 +1040,7 @@ describe("Card panel", () => {
 
     it("a late save answers after a rename", async () => {
       const releases: ((v: unknown) => void)[] = [];
-      const t = mount(snap([plain("Acme", 2)]), {
+      const t = mountPanel(tabSnap([plain("Acme", 2)]), {
         "tracker.updateCells": () => new Promise((r) => releases.push(r)),
       });
       await openAcme();
@@ -1086,7 +1052,7 @@ describe("Card panel", () => {
       await fireEvent.input(field("Company"), {
         target: { value: "Acme Inc" },
       });
-      t.set(snap([plain("Acme Inc", 2)]));
+      t.set(tabSnap([plain("Acme Inc", 2)]));
       await fireEvent.blur(field("Company"));
       await waitFor(() => expect(releases).toHaveLength(2));
       releases[0]?.({
@@ -1109,7 +1075,7 @@ describe("Card panel", () => {
 
     it("a save from an earlier open does not change the footer of the card open now", async () => {
       const releases: ((v: unknown) => void)[] = [];
-      const t = mount(snap([plain("Acme", 2), plain("Globex", 3)]), {
+      const t = mountPanel(tabSnap([plain("Acme", 2), plain("Globex", 3)]), {
         "tracker.updateCells": () => new Promise((r) => releases.push(r)),
       });
       const footer = () => document.querySelector("footer")?.textContent;
@@ -1135,7 +1101,7 @@ describe("Card panel", () => {
     });
 
     it("an edit in a card opened after another saves to that card", async () => {
-      const t = mount(snap([plain("Acme", 2), plain("Globex", 3)]));
+      const t = mountPanel(tabSnap([plain("Acme", 2), plain("Globex", 3)]));
       await openAcme();
       await fireEvent.click(
         must((await screen.findByText("Globex")).closest("button")),

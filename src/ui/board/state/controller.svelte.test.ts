@@ -2,178 +2,47 @@
 import { types } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
+import {
+  controllerRow,
+  controllerRows,
+  controllerSnap,
+  createControllerSetup,
+  DAY,
+  done,
+  failed,
+  flush,
+  GLOBEX,
+  NOON,
+  pend,
+  queued,
+  transition,
+} from "@@/test/helpers/board";
 import { STORAGE_KEYS } from "@/platform/storage";
 import type {
   FailedWrite,
   PendingWrite,
   TrackerSnapshot,
 } from "@/service/snapshot";
-import { SEED_CATEGORIES } from "@/tracker/categories";
 import { rowKey } from "@/tracker/keys";
-import { SEED_LABELS } from "@/tracker/labels";
-import { SEED_SETTINGS } from "@/tracker/settings";
-import type { TrackerRow } from "@/tracker/types";
-import type { Services } from "@/ui/services";
 import { VALIDATORS } from "@/service/validate";
-import { createBoard } from "./controller.svelte";
 
-const DAY = 86_400_000;
-const NOON = Date.UTC(2026, 11, 18, 12, 0);
-
-function row(
-  company: string,
-  status: string[],
-  n: number,
-  over: Partial<TrackerRow> = {},
-): TrackerRow {
-  return {
-    ref: { key: rowKey(company, ""), rowNumber: n },
-    company,
-    title: "",
-    status,
-    updatedOn: "2026-12-17",
-    notes: "n",
-    extra: {},
-    ...over,
-  };
-}
-
-function snap(
-  rows: TrackerRow[],
-  over: Partial<TrackerSnapshot> = {},
-): TrackerSnapshot {
-  return {
-    backend: "memory",
-    source: { name: "Jobs", id: "s1" },
-    schema: {
-      columns: {},
-      extraHeaders: [],
-      statusMode: "single",
-      labels: [...SEED_LABELS],
-      categories: [...SEED_CATEGORIES],
-      settings: { ...SEED_SETTINGS },
-    },
-    rows,
-    unknownLabels: [],
-    readOnly: false,
-    loadedAt: NOON,
-    stale: false,
-    pendingWrites: 0,
-    ...over,
-  };
-}
-
-const rows = () => [row("Acme", ["Saved"], 2), row("Globex", ["Applied"], 3)];
-const done = (result: unknown = {}) => ({ status: "done", result });
-const failed = (
-  code: string,
-  message: string,
-  current?: Record<string, string>,
-) => ({
-  status: "failed",
-  error: { code, message, ...(current ? { current } : {}) },
-});
-const queued = (id = "q1") => ({
-  status: "queued",
-  id,
-  error: { code: "Offline", message: "offline" },
-});
-const transition = (newCell: string, previousCell: string) => ({
-  ref: { key: rowKey("Globex", ""), rowNumber: 2 },
-  transition: {
-    changed: true,
-    newCell,
-    updatedOn: "2026-12-18",
-    undo: { kind: "restore", previousCell },
-  },
-});
-const pend = (over: Partial<PendingWrite> & { id: string }): PendingWrite =>
-  ({
-    type: "setStatus",
-    key: rowKey("Globex", ""),
-    label: "Rejected",
-    attempts: 0,
-    ...over,
-  }) as PendingWrite;
-
-type Handler = (params: never) => unknown;
-
-const made: Array<{ destroy(): void }> = [];
-
-function setup(
-  opts: {
-    server?: TrackerSnapshot;
-    handlers?: Record<string, Handler>;
-    now?: () => number;
-  } = {},
-) {
-  const state = {
-    server: opts.server ?? snap(rows()),
-    now: opts.now ?? (() => NOON),
-  };
-  let push: (s: TrackerSnapshot) => void = () => {};
-  const handlers: Record<string, Handler> = {
-    "tracker.load": () => state.server,
-    "tracker.refresh": () => state.server,
-    "tracker.ackFailed": () => undefined,
-    ...opts.handlers,
-  };
-  const rpc = vi.fn(async (method: string, params: never) => {
-    const h = handlers[method];
-    if (!h) throw new Error(`unexpected rpc ${method}`);
-    return h(params);
-  });
-  const services = {
-    rpc,
-    snapshots: {
-      read: vi.fn(async () => state.server),
-      subscribe: vi.fn((cb: (s: TrackerSnapshot) => void) => {
-        push = cb;
-        return () => {};
-      }),
-    },
-  } as unknown as Services;
-  const ctl = createBoard(services, { now: () => state.now() });
-  made.push(ctl);
-  const calls = (m: string) =>
-    rpc.mock.calls
-      .filter((c) => c[0] === m)
-      .map((c) => c[1] as never as Record<string, unknown>);
-  const col = (id: string) =>
-    ctl.board.columns.find((c) => c.id === id)?.cards.map((c) => c.company) ??
-    [];
-  return {
-    ctl,
-    state,
-    rpc,
-    handlers,
-    push: (s: TrackerSnapshot) => push(s),
-    calls,
-    col,
-  };
-}
-
-const flush = async () => {
-  for (let i = 0; i < 6; i++) await Promise.resolve();
-};
+const { setup, destroyAll } = createControllerSetup();
 
 beforeEach(() => {
   vi.useFakeTimers();
   fakeBrowser.reset();
 });
 afterEach(() => {
-  for (const c of made.splice(0)) c.destroy();
+  destroyAll();
   vi.useRealTimers();
 });
-
-const GLOBEX = rowKey("Globex", "");
 
 describe("move", () => {
   it("a card waiting to be inserted moves with a ref the worker accepts", async () => {
     const t = setup({
       handlers: { "tracker.setStatus": () => queued("q2") },
     });
-    t.state.server = snap(rows(), {
+    t.state.server = controllerSnap(controllerRows(), {
       pending: [
         {
           id: "q1",
@@ -199,9 +68,9 @@ describe("move", () => {
       },
     });
     await t.ctl.init();
-    t.state.server = snap([
-      row("Acme", ["Saved"], 2),
-      row("Globex", ["Rejected"], 2, { updatedOn: "2026-12-18" }),
+    t.state.server = controllerSnap([
+      controllerRow("Acme", ["Saved"], 2),
+      controllerRow("Globex", ["Rejected"], 2, { updatedOn: "2026-12-18" }),
     ]);
     const loads = t.calls("tracker.load").length;
     await t.ctl.move(GLOBEX, "Rejected");
@@ -227,7 +96,7 @@ describe("move", () => {
     const t = setup({ handlers: { "tracker.setStatus": () => queued("q1") } });
     await t.ctl.init();
     // As the service does: the entry is in the stored snapshot by the time of the re-read.
-    t.state.server = snap(rows(), {
+    t.state.server = controllerSnap(controllerRows(), {
       pending: [pend({ id: "q1" })],
       pendingWrites: 1,
     });
@@ -290,7 +159,12 @@ describe("move", () => {
     expect(t.col("Closed")).toEqual(["Globex"]); // in flight, before any answer
     await flush();
     expect(t.col("Closed")).toEqual(["Globex"]); // answered queued, snapshot not yet stored
-    release(snap(rows(), { pending: [pend({ id: "q9" })], pendingWrites: 1 }));
+    release(
+      controllerSnap(controllerRows(), {
+        pending: [pend({ id: "q9" })],
+        pendingWrites: 1,
+      }),
+    );
     await moving;
     expect(t.col("Closed")).toEqual(["Globex"]); // the stored entry took over
     expect(
@@ -331,9 +205,9 @@ describe("Undo", () => {
       },
     });
     await t.ctl.init();
-    t.state.server = snap([
-      row("Globex", ["Rejected"], 2, { updatedOn: "2026-12-18" }),
-      row("Acme", ["Saved"], 3),
+    t.state.server = controllerSnap([
+      controllerRow("Globex", ["Rejected"], 2, { updatedOn: "2026-12-18" }),
+      controllerRow("Acme", ["Saved"], 3),
     ]);
     await t.ctl.move(GLOBEX, "Rejected");
     await t.ctl.undo();
@@ -358,7 +232,7 @@ describe("Undo", () => {
     await t.ctl.init();
     await t.ctl.move(GLOBEX, "Rejected");
     // The service now holds the entry.
-    t.state.server = snap(rows(), {
+    t.state.server = controllerSnap(controllerRows(), {
       pending: [pend({ id: "q1" })],
       pendingWrites: 1,
     });
@@ -527,7 +401,7 @@ describe("edit", () => {
       handlers: { "tracker.updateCells": () => queued("e1") },
     });
     await t.ctl.init();
-    t.state.server = snap(rows(), {
+    t.state.server = controllerSnap(controllerRows(), {
       pending: [
         {
           id: "e1",
@@ -573,7 +447,9 @@ describe("failed writes", () => {
   it("shows each once and acknowledges it", async () => {
     const t = setup();
     await t.ctl.init();
-    const s = snap(rows(), { failed: [f("f1", "Forbidden", "nope")] });
+    const s = controllerSnap(controllerRows(), {
+      failed: [f("f1", "Forbidden", "nope")],
+    });
     t.push(s);
     expect(t.ctl.toasts).toHaveLength(1);
     expect(t.ctl.toasts[0]?.text).toMatch(
@@ -588,7 +464,9 @@ describe("failed writes", () => {
   it("a queued write that met a conflict reads as a conflict", async () => {
     const t = setup();
     await t.ctl.init();
-    t.push(snap(rows(), { failed: [f("f2", "Conflict", "c")] }));
+    t.push(
+      controllerSnap(controllerRows(), { failed: [f("f2", "Conflict", "c")] }),
+    );
     expect(t.ctl.toasts[0]?.text).toBe(
       "Globex changed in the sheet. Showing its current status.",
     );
@@ -600,7 +478,7 @@ describe("failed queued edits", () => {
     const t = setup();
     await t.ctl.init();
     t.push(
-      snap(rows(), {
+      controllerSnap(controllerRows(), {
         failed: [
           {
             id: "f9",
@@ -632,7 +510,11 @@ describe("toasts (board HLD §7: one at a time)", () => {
   it("several failed writes from one push are shown in turn, 8 s each", async () => {
     const t = setup();
     await t.ctl.init();
-    t.push(snap(rows(), { failed: [f("f2", "Globex"), f("f1", "Acme")] }));
+    t.push(
+      controllerSnap(controllerRows(), {
+        failed: [f("f2", "Globex"), f("f1", "Acme")],
+      }),
+    );
     expect(t.ctl.toasts).toHaveLength(2);
     expect(t.ctl.toast?.text).toContain("A change to Acme");
     expect(t.calls("tracker.ackFailed")).toEqual([{ ids: ["f2", "f1"] }]);
@@ -653,7 +535,7 @@ describe("toasts (board HLD §7: one at a time)", () => {
       },
     });
     await t.ctl.init();
-    t.push(snap(rows(), { failed: [f("f1", "Acme")] }));
+    t.push(controllerSnap(controllerRows(), { failed: [f("f1", "Acme")] }));
     await t.ctl.move(GLOBEX, "Rejected");
     expect(t.ctl.toast?.text).toContain("A change to Acme");
     expect(t.ctl.toasts).toHaveLength(2);
@@ -739,16 +621,25 @@ describe("freshness and notice", () => {
     const t = setup();
     await t.ctl.init();
     t.push(
-      snap([row("Acme", ["Saved"], 2), row("Zed", ["Offer"], 3)], {
-        loadedAt: NOON + 1,
-      }),
+      controllerSnap(
+        [
+          controllerRow("Acme", ["Saved"], 2),
+          controllerRow("Zed", ["Offer"], 3),
+        ],
+        {
+          loadedAt: NOON + 1,
+        },
+      ),
     );
     expect(t.col("Offer")).toEqual(["Zed"]);
   });
 
   it("notice follows the snapshot", async () => {
     const t = setup({
-      server: snap(rows(), { pendingWrites: 2, waitingWrites: 2 }),
+      server: controllerSnap(controllerRows(), {
+        pendingWrites: 2,
+        waitingWrites: 2,
+      }),
     });
     await t.ctl.init();
     expect(t.ctl.notice?.kind).toBe("pending");
@@ -771,7 +662,7 @@ describe("freshness and notice", () => {
 describe("review focus", () => {
   it("move after a waiting company edit uses the new key", async () => {
     const newKey = rowKey("Globex Inc", "");
-    const s = snap(rows(), {
+    const s = controllerSnap(controllerRows(), {
       pending: [
         {
           id: "e1",
@@ -819,8 +710,10 @@ describe("review focus", () => {
 
   it("today follows the clock on refresh and visibility", async () => {
     // Updated on 2026-12-05; stale after 14 days: stale on 2026-12-19, not on 12-18.
-    const old = [row("Acme", ["Applied"], 2, { updatedOn: "2026-12-05" })];
-    const t = setup({ server: snap(old) });
+    const old = [
+      controllerRow("Acme", ["Applied"], 2, { updatedOn: "2026-12-05" }),
+    ];
+    const t = setup({ server: controllerSnap(old) });
     await t.ctl.init();
     t.ctl.setView({ date: { kind: "stale" } });
     expect(t.ctl.board.visible).toBe(0);
@@ -829,7 +722,7 @@ describe("review focus", () => {
     expect(t.ctl.board.visible).toBe(1);
 
     // Visibility alone (hidden < 30 s: no load) also recomputes today.
-    const u = setup({ server: snap(old) });
+    const u = setup({ server: controllerSnap(old) });
     await u.ctl.init();
     u.ctl.setView({ date: { kind: "stale" } });
     expect(u.ctl.board.visible).toBe(0);
@@ -888,9 +781,9 @@ describe("day tick and opened counter", () => {
 
   it("today follows midnight", async () => {
     const t = setup({
-      server: snap([
-        row("Acme", ["Saved"], 2, { updatedOn: "2026-12-18" }),
-        row("Globex", ["Applied"], 3),
+      server: controllerSnap([
+        controllerRow("Acme", ["Saved"], 2, { updatedOn: "2026-12-18" }),
+        controllerRow("Globex", ["Applied"], 3),
       ]),
     });
     let elapsed = 0;
