@@ -149,9 +149,9 @@ In the extension UI the colour of a status comes only from the sheet: the colour
 
 Concept: **a still pond seen from above**, drawn as a rounded square in `brand-ink` with two thin `brand-paper` concentric ripples, slightly off-center, and a `brand-dawn` dot where the ripple starts. The dot reads as "something new just appeared", and the ripples as calm attention.
 
-- One mark everywhere: the extension icon, the heading of extension pages and the Picker page use the same pine drawing, in both themes. On dark backgrounds (Chrome's dark toolbar, the dark theme) the tile's edge fades into the background; the ripples and dot still carry the shape.
+- One mark everywhere: the extension icon, the heading of extension pages and the Picker page use the same pine drawing, in both themes. On dark backgrounds (the dark theme) the tile's edge fades into the background; the ripples and dot still carry the shape.
 - Sources: `brand/icon.svg` and `brand/icon-16.svg`.
-- It must read at 16 px (toolbar), so the 16 px version drops the outer ripple.
+- It must read in the toolbar, light or dark, so the toolbar version (`brand/icon-16.svg`, rendered at 16 and 32 px) drops the outer ripple, centres one full-strength ripple and edges the tile with a 1 px `brand-moss` rim: the pine tile alone is as dark as Chrome's dark toolbar (1.1:1), the rim 2.4:1. The 48 and 128 px icons keep the full drawing.
 - The 128 px icon is 96 px of artwork centred on a transparent square, per Chrome's store guideline.
 - No crosshair, binoculars or animals. Crosshairs are already used by other job trackers, and weapons don't fit the calm brand.
 - Done: 16, 32, 48, 128 px (extension). Still needed: 440×280 (store small tile), 1400×560 (store marquee), and a social preview image for GitHub (1280×640).
