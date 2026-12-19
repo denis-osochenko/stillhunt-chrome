@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createFakeSheetsApi } from "@@/test/fakes/fake-sheets-api";
+import { createFakeSheetsApi } from "@@/test/fakes/sheets/api";
 import { must } from "@@/test/helpers/must";
 import { categoriesNamesTable, normalizeHex } from "@/tracker/categories";
 import { formattingVersion, ruleSpecs } from "@/tracker/colors";

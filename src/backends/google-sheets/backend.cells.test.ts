@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createFakeSheetsApi } from "@@/test/fakes/fake-sheets-api";
+import { createFakeSheetsApi } from "@@/test/fakes/sheets/api";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { rowKey } from "@/tracker/keys";
 import type { TrackerTables } from "@/tracker/parse";

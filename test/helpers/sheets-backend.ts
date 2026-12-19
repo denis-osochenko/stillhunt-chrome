@@ -1,5 +1,5 @@
 import { expect, vi } from "vitest";
-import { createFakeSheetsApi } from "../fakes/fake-sheets-api";
+import { createFakeSheetsApi } from "../fakes/sheets/api";
 import { must } from "./must";
 import { SheetsBackend } from "@/backends/google-sheets/backend";
 import { SheetsClient } from "@/backends/google-sheets/client";

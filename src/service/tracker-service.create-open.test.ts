@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { TrackerError } from "@/errors";
 import { SheetsClient } from "@/backends/google-sheets/client";
-import { createFakeSheetsApi } from "@@/test/fakes/fake-sheets-api";
+import { createFakeSheetsApi } from "@@/test/fakes/sheets/api";
 import { must } from "@@/test/helpers/must";
 import { until } from "@@/test/helpers/until";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
