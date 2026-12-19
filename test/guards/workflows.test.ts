@@ -98,12 +98,20 @@ describe("ci workflow", () => {
     expect(on).toContain("workflow_dispatch:");
   });
 
-  it("checks lints every workflow with actionlint, after the format check", () => {
+  it("checks lints every workflow with a pinned, checksum-verified actionlint, after the format check", () => {
     const checks = job(wf("ci.yml"), "checks");
-    expect(checks).toMatch(
-      /uses: docker:\/\/rhysd\/actionlint:1\.7\.12\n {8}with:\n {10}args: -color\n/,
+    expect(checks).not.toContain("docker://");
+    expect(checks).toContain(
+      "releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz",
     );
-    expect(checks.indexOf("docker://rhysd/actionlint:1.7.12")).toBeGreaterThan(
+    expect(checks).toMatch(
+      /echo "[0-9a-f]{64} {2}actionlint\.tar\.gz" \| sha256sum -c/,
+    );
+    expect(checks).toContain("./actionlint -color");
+    expect(checks.indexOf("sha256sum -c")).toBeLessThan(
+      checks.indexOf("./actionlint -color"),
+    );
+    expect(checks.indexOf("./actionlint -color")).toBeGreaterThan(
       checks.indexOf("run: npm run format:check"),
     );
   });

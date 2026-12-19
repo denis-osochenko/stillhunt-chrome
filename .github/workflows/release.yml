@@ -67,6 +67,10 @@ jobs:
             echo "::error::Version $VERSION is not greater than $LAST"
             exit 1
           fi
+          if git rev-parse -q --verify "refs/tags/v$VERSION" > /dev/null; then
+            echo "::error::Tag v$VERSION already exists"
+            exit 1
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           npm version "$VERSION" --no-git-tag-version --allow-same-version
         env:
@@ -146,7 +150,7 @@ jobs:
         with:
           name: release
           path: dist
-      - uses: google-github-actions/auth@v3
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         id: auth
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
@@ -155,7 +159,7 @@ jobs:
           access_token_scopes: https://www.googleapis.com/auth/chromewebstore
           create_credentials_file: false
       - name: Submit to the Chrome Web Store
-        run: npx wxt submit --chrome-zip dist/*-chrome.zip
+        run: npx publish-extension --chrome-zip dist/*-chrome.zip
         env:
           CHROME_API_VERSION: v2
           CHROME_PUBLISH_TYPE: STAGED_PUBLISH
@@ -184,7 +188,7 @@ jobs:
           mv package-lock.json.tmp package-lock.json
         env:
           VERSION: ${{ needs.build.outputs.version }}
-      - uses: peter-evans/create-pull-request@v8
+      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         id: cpr
         with:
           sign-commits: true
@@ -197,10 +201,10 @@ jobs:
             package.json
             package-lock.json
           delete-branch: true
-      # A PR opened with GITHUB_TOKEN starts no pull_request run (release HLD §6).
+      # A PR opened with GITHUB_TOKEN gets no CI run without approval, so dispatch it (release HLD §6).
       - name: Run ci on the bump branch
-        if: ${{ steps.cpr.outputs.pull-request-operation == 'created' || steps.cpr.outputs.pull-request-operation == 'updated' }}
-        run: gh workflow run ci.yml --ref "release/v$VERSION"
+        if: ${{ steps.cpr.outputs.pull-request-head-sha != '' }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "release/v$VERSION"
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}

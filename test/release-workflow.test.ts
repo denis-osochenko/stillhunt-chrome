@@ -112,6 +112,7 @@ describe("release workflow: build", () => {
       "^[0-9]+\\.[0-9]+\\.[0-9]+$",
       "semver -r",
       "Nothing to release",
+      "refs/tags/v$VERSION",
       'npm version "$VERSION" --no-git-tag-version --allow-same-version',
       "GITHUB_STEP_SUMMARY",
     ]) {
@@ -199,6 +200,10 @@ describe("release workflow: store", () => {
     expect(store).toMatch(/needs: (?:release|\[.*release.*\])/);
   });
 
+  it("does not run the wxt toolchain while holding tokens", () => {
+    expect(store).not.toContain("wxt submit");
+  });
+
   it("installs dependencies without scripts", () => {
     expect(store).toContain("run: npm ci --ignore-scripts\n");
     expect(store).not.toMatch(/run: npm ci\n/);
@@ -206,13 +211,13 @@ describe("release workflow: store", () => {
 
   it("signs in keylessly and submits a staged publish", () => {
     for (const s of [
-      "google-github-actions/auth@v3",
+      "google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0",
       "workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}",
       "service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}",
       "token_format: access_token",
       "access_token_scopes: https://www.googleapis.com/auth/chromewebstore",
       "create_credentials_file: false",
-      "npx wxt submit --chrome-zip",
+      "npx publish-extension --chrome-zip",
       "CHROME_API_VERSION: v2",
       "CHROME_PUBLISH_TYPE: STAGED_PUBLISH",
       "CHROME_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID }}",
@@ -245,17 +250,37 @@ describe("release workflow: bump-pr", () => {
       "package.json",
       "package-lock.json",
       '.packages[""].version',
-      "peter-evans/create-pull-request@v8",
+      "peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4",
       "sign-commits: true",
       "branch: release/v",
       'title: "chore(release): v',
       'commit-message: "chore(release): v',
       "delete-branch: true",
-      'gh workflow run ci.yml --ref "release/v$VERSION"',
+      'gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "release/v$VERSION"',
+      "steps.cpr.outputs.pull-request-head-sha != ''",
     ]) {
       expect(bump).toContain(s);
     }
     expect(bump).toContain("jq");
+  });
+});
+
+describe("workflow actions policy", () => {
+  it("pins every non-actions/ action by 40-hex SHA with a version comment", () => {
+    const uses = text
+      .split("\n")
+      .map((l) => l.match(/^\s+(?:- )?uses: (\S+)(.*)$/))
+      .filter((m): m is RegExpMatchArray => m !== null);
+    expect(uses.length).toBeGreaterThan(0);
+    const external = uses.filter((m) => !(m[1] ?? "").startsWith("actions/"));
+    expect(external.map((m) => (m[1] ?? "").split("@")[0])).toEqual([
+      "google-github-actions/auth",
+      "peter-evans/create-pull-request",
+    ]);
+    for (const m of external) {
+      expect(m[1]).toMatch(/@[0-9a-f]{40}$/);
+      expect(m[2]).toMatch(/^ # v\d+\.\d+\.\d+$/);
+    }
   });
 });
 
