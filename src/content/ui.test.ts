@@ -235,7 +235,7 @@ it("own shadow updates do not schedule a run", async () => {
   }
 });
 
-const css = readFileSync("src/core/ui.css", "utf8");
+const css = readFileSync("src/content/ui.css", "utf8");
 const block = (sel: string): string =>
   new RegExp(`${sel}\\s*{([^}]*)}`).exec(css)?.[1] ?? "";
 const v = (b: string, name: string): string =>
@@ -508,14 +508,14 @@ describe("one line: clipped text fades and the full text is the tooltip", () => 
     );
     expect(block("\\.seg\\[data-clipped\\]")).toMatch(/-webkit-mask-image/);
     expect(css.match(/mask-image/g)).toHaveLength(2);
-    expect(readFileSync("src/core/style.css", "utf8")).toMatch(
+    expect(readFileSync("src/content/style.css", "utf8")).toMatch(
       /\.sh-reason\s*{[^}]*(?<![-\w])width: calc\(100% - 32px\)/,
     );
   });
 });
 
 it("the chip's box never widens its card and lets clicks through; only the chip takes them", () => {
-  const page = readFileSync("src/core/style.css", "utf8");
+  const page = readFileSync("src/content/style.css", "utf8");
   const host = /\.sh-reason\s*{([^}]*)}/.exec(page)?.[1] ?? "";
   expect(host).toMatch(/contain:\s*inline-size/);
   expect(host).toMatch(/display:\s*block/);

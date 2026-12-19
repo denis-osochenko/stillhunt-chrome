@@ -7,8 +7,8 @@ import { toneFromColour } from "@/tracker/tone";
 const root = path.resolve(__dirname, "..");
 const read = (f: string) => fs.readFileSync(path.join(root, f), "utf8");
 const siteCss = read("site/home.css");
-const uiCss = read("src/core/ui.css");
-const styleCss = read("src/core/style.css");
+const uiCss = read("src/content/ui.css");
+const styleCss = read("src/content/style.css");
 const norm = (v: string | undefined) =>
   (v ?? "")
     .replace(/\s+/g, " ")

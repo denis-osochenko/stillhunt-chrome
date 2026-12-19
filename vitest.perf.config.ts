@@ -14,7 +14,7 @@ export default defineConfig({
   test: {
     environment: "node",
     setupFiles: ["./test/setup.ts"],
-    css: { include: [/src\/core\/ui\.css/] },
+    css: { include: [/src\/content\/ui\.css/] },
     isolate: false,
     include: [...PERF_INCLUDE],
   },

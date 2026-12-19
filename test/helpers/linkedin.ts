@@ -10,7 +10,7 @@ const theme =
   });
 
 /**
- * Lets src/core tests drive the real LinkedIn adapter without core importing src/sites at runtime.
+ * Lets src/content tests drive the real LinkedIn adapter without content importing src/sites at runtime.
  * `theme()` is fixed (light) because the real one reads the global document, absent in node tests.
  */
 export const linkedinAdapter: SiteAdapter = { ...real, theme: theme(false) };

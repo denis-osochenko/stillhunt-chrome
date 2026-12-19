@@ -27,6 +27,6 @@ describe("product name", () => {
   });
 
   it("flags any other file that names the product", () => {
-    expect(mentionsProductName("src/core/page.ts", "Stillhunt")).toBe(true);
+    expect(mentionsProductName("src/content/page.ts", "Stillhunt")).toBe(true);
   });
 });

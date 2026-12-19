@@ -38,11 +38,14 @@ export default tseslint.config(
         {
           zones: [
             {
-              target: "./src/core",
+              target: "./src/content",
               from: "./src/sites",
               except: ["./types.ts"],
             },
-            { target: "./src/core", from: ["./src/backends", "./src/service"] },
+            {
+              target: "./src/content",
+              from: ["./src/backends", "./src/service"],
+            },
             {
               target: "./src/sites",
               from: ["./src/backends", "./src/service"],
@@ -50,7 +53,7 @@ export default tseslint.config(
             {
               target: "./src/backends",
               from: [
-                "./src/core",
+                "./src/content",
                 "./src/sites",
                 "./src/service",
                 "./src/platform",
@@ -111,7 +114,7 @@ export default tseslint.config(
               target: [
                 "./src/config.ts",
                 "./src/errors.ts",
-                "./src/core",
+                "./src/content",
                 "./src/sites",
                 "./src/backends",
                 "./src/service",
@@ -146,7 +149,7 @@ export default tseslint.config(
             {
               target: [
                 "./src/backends",
-                "./src/core",
+                "./src/content",
                 "./src/entrypoints",
                 "./src/service",
                 "./src/sites",
