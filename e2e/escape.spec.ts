@@ -115,3 +115,48 @@ test("Esc in the Updated on field does not close the panel", async ({
   await expect(input).toBeHidden();
   await expect(panel(page)).toBeVisible();
 });
+
+test("Esc with the add dialog's Status picker open closes only the picker", async ({
+  board,
+}) => {
+  const page = board.tab;
+  await page.getByRole("button", { name: "Add job" }).click();
+  const add = page.locator("dialog.add-dialog");
+  await expect(add).toBeVisible();
+  const status = add.locator("#pf-status");
+  await status.focus();
+  await status.click();
+  await expect(status)
+    .toHaveJSProperty("matches", undefined)
+    .catch(() => {});
+  await expect
+    .poll(() => status.evaluate((s) => s.matches(":open")))
+    .toBe(true);
+  await page.keyboard.press("Escape");
+  await expect
+    .poll(() => status.evaluate((s) => s.matches(":open")))
+    .toBe(false);
+  await expect(add).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(add).toBeHidden();
+});
+
+test("Esc with the panel's Status picker open closes only the picker", async ({
+  board,
+}) => {
+  const page = board.tab;
+  await openPanel(page);
+  const status = page.locator("#panel-status");
+  await status.focus();
+  await status.click();
+  await expect
+    .poll(() => status.evaluate((s) => s.matches(":open")))
+    .toBe(true);
+  await page.keyboard.press("Escape");
+  await expect
+    .poll(() => status.evaluate((s) => s.matches(":open")))
+    .toBe(false);
+  await expect(panel(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toBeHidden();
+});
