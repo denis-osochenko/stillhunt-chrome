@@ -132,14 +132,29 @@ describe("dropToken / signOut", () => {
 
 describe("getToken interactive validation", () => {
   const tokenInfo = (valid: Record<string, boolean>) =>
-    vi.fn(async (url: string) => {
-      const t = new URL(url).searchParams.get("access_token") ?? "";
+    vi.fn(async (_url: string, init?: { body?: unknown }) => {
+      const t =
+        new URLSearchParams(String(init?.body ?? "")).get("access_token") ?? "";
       return valid[t]
         ? new Response(JSON.stringify({ scope: "drive.file" }))
         : new Response(JSON.stringify({ error: "invalid_token" }), {
             status: 400,
           });
     });
+
+  it("sends the token in a POST body, never in the URL", async () => {
+    const fetchMock = tokenInfo({ "a b&c": true });
+    vi.stubGlobal("fetch", fetchMock);
+    identity.getAuthToken.mockResolvedValue({ token: "a b&c" });
+    await getToken(true);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://oauth2.googleapis.com/tokeninfo");
+    expect(init.method).toBe("POST");
+    expect(init.headers).toEqual({
+      "Content-Type": "application/x-www-form-urlencoded",
+    });
+    expect(init.body).toBe("access_token=a%20b%26c");
+  });
 
   it("replaces a cached token Google rejects, drops it and signs in again", async () => {
     const fetchMock = tokenInfo({ fresh: true });
@@ -280,8 +295,8 @@ describe("account binding", () => {
   it("the retry after a rejected token stores the new account", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (url: string) =>
-        url.includes("stale")
+      vi.fn(async (_url: string, init?: { body?: unknown }) =>
+        String(init?.body).includes("stale")
           ? new Response("{}", { status: 400 })
           : new Response(JSON.stringify({ sub: "9" })),
       ),
