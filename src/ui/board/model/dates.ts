@@ -16,7 +16,7 @@ export interface DateRange {
   to: LocalDate;
 }
 
-const PRESET_LABELS: Record<Exclude<Preset, "custom">, string> = {
+export const PRESET_LABELS: Record<Exclude<Preset, "custom">, string> = {
   today: "Today",
   last7: "Last 7 days",
   last14: "Last 14 days",

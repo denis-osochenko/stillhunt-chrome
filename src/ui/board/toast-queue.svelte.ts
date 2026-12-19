@@ -35,17 +35,16 @@ export function createToasts(ms = TOAST_MS) {
     get head(): Toast | null {
       return list[0] ?? null;
     },
-    /** `replaced`: the id of the move message this one took the place of. */
-    push(text: string, undo = false): { id: number; replaced: number | null } {
+    /** Returns the new message's id; an undo message takes the place of the previous one. */
+    push(text: string, undo = false): number {
       const id = ++seq;
       const at = undo ? list.findIndex((t) => t.undo) : -1;
       const item = { id, text, undo };
       // A new move replaces the previous move's message, shown or waiting (PRD §7.5).
-      const replaced = at >= 0 ? (list[at]?.id ?? null) : null;
       if (at >= 0) list = list.map((t, i) => (i === at ? item : t));
       else list = [...list, item];
       if (at === 0 || list.length === 1) arm();
-      return { id, replaced };
+      return id;
     },
     dismiss,
     destroy() {

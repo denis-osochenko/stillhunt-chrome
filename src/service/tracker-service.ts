@@ -349,7 +349,6 @@ export class TrackerService {
       handle: () => this.handle(),
       access: () => this.access(),
       settle: (id, outcome) => this.settle(id, outcome),
-      formatQuietly,
       loadNow: (handle, done) => this.loadNow(handle, done),
       fail: (entry, error) => this.fail(entry, error),
       publishNow: (done) => this.publishNow(done),

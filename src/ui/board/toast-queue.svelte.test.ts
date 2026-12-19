@@ -37,15 +37,14 @@ describe("toasts", () => {
     expect(t.head).toBeNull();
   });
 
-  it("a new move message replaces the previous one in place and reports it", () => {
+  it("a new move message replaces the previous one in place", () => {
     const t = make();
     const first = t.push("Moved A", true);
     t.push("plain");
-    expect(first.replaced).toBeNull();
     const second = t.push("Moved B", true);
-    expect(second.replaced).toBe(first.id);
+    expect(second).not.toBe(first);
     expect(t.list.map((x) => x.text)).toEqual(["Moved B", "plain"]);
-    expect(t.list[0]).toMatchObject({ id: second.id, undo: true });
+    expect(t.list[0]).toMatchObject({ id: second, undo: true });
   });
 
   it("replacing the visible message restarts its 8 s", () => {
@@ -61,8 +60,8 @@ describe("toasts", () => {
 
   it("a plain message never replaces another", () => {
     const t = make();
-    expect(t.push("a").replaced).toBeNull();
-    expect(t.push("b").replaced).toBeNull();
+    t.push("a");
+    t.push("b");
     expect(t.list).toHaveLength(2);
   });
 
@@ -71,13 +70,13 @@ describe("toasts", () => {
     const a = t.push("a");
     const b = t.push("b");
     const c = t.push("c");
-    t.dismiss(b.id);
+    t.dismiss(b);
     expect(t.list.map((x) => x.text)).toEqual(["a", "c"]);
     vi.advanceTimersByTime(6000);
-    t.dismiss(a.id);
-    expect(t.head?.id).toBe(c.id);
+    t.dismiss(a);
+    expect(t.head?.id).toBe(c);
     vi.advanceTimersByTime(7999);
-    expect(t.head?.id).toBe(c.id);
+    expect(t.head?.id).toBe(c);
     vi.advanceTimersByTime(1);
     expect(t.head).toBeNull();
   });

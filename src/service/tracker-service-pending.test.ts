@@ -330,6 +330,7 @@ describe("pending and failed writes", () => {
         key: rowKey("Acme", "T"),
         fields: { company: "Acme", title: "T" },
         attempts: 0,
+        written: true,
       },
     ];
     await fakeBrowser.storage.local.set({

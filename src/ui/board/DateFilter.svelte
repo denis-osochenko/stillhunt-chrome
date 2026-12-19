@@ -6,29 +6,19 @@
   import {
     buildBoard,
     filterLabel,
+    PRESET_LABELS,
+    PRESETS,
     rangeLabel,
     rangeOf,
     type DateFilter,
     type Preset,
   } from "./model";
-  import { PRESETS } from "./model/types";
 
   let { ctl }: { ctl: BoardController } = $props();
 
-  /** Labels are UI text; the tuple order and completeness are proven by the types. */
-  const LABELS: Record<Exclude<Preset, "custom">, string> = {
-    today: "Today",
-    last7: "Last 7 days",
-    last14: "Last 14 days",
-    last30: "Last 30 days",
-    last90: "Last 90 days",
-    thisMonth: "This month",
-    lastMonth: "Last month",
-  };
-
   const PRESET_ITEMS: { id: Exclude<Preset, "custom">; name: string }[] =
     PRESETS.filter((p): p is Exclude<Preset, "custom"> => p !== "custom").map(
-      (id) => ({ id, name: LABELS[id] }),
+      (id) => ({ id, name: PRESET_LABELS[id] }),
     );
 
   let open = $state(false);

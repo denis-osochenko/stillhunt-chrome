@@ -107,7 +107,7 @@ export function createBoard(
 
   const rowOf = (key: string) => overlay.rows().find((r) => r.ref.key === key);
 
-  const toast = (text: string, undo = false) => toasts.push(text, undo).id;
+  const toast = (text: string, undo = false) => toasts.push(text, undo);
 
   /** Bumps `tick` just after each local midnight: card ages count whole local days (board HLD §6). */
   function armMidnight() {

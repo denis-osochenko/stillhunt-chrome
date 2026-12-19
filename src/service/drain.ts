@@ -25,7 +25,6 @@ export interface DrainContext {
   handle(): Promise<BackendHandle | null>;
   access(): Promise<Access>;
   settle(id: string, outcome: WriteOutcome): void;
-  formatQuietly(handle: BackendHandle): Promise<void>;
   /** `done`: entries written in this drain; a failed reload keeps them in `pending` (old rows). */
   loadNow(
     handle: BackendHandle | null,
@@ -117,7 +116,7 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       written.push(e);
       await ctx.publishNow(written).catch(console.warn); // not the write's failure
       // HLD §6.1: new labels need colour rules; a failure here is not the write's.
-      if (e.op.type === "addLabels") await ctx.formatQuietly(handle);
+      if (e.op.type === "addLabels") await formatQuietly(handle);
       ctx.settle(e.id, { status: "done", result: result ?? null });
     } catch (err) {
       let error = toErrorInfo(err);

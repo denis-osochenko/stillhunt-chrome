@@ -13,7 +13,7 @@
     ctl.snapshot === null &&
       ctl.loadError !== null &&
       // No tracker connected: the app shell switches to set-up, the board stays empty.
-      (ctl.loadError as { code?: string }).code !== "NotConfigured"
+      (ctl.loadError as { code?: string } | undefined)?.code !== "NotConfigured"
       ? describeError(ctl.loadError).message
       : "",
   );
