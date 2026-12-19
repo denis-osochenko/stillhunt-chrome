@@ -11,6 +11,7 @@
   import AppearanceSection from "./sections/AppearanceSection.svelte";
   import BoardSection from "./sections/BoardSection.svelte";
   import PreferencesSection from "./sections/PreferencesSection.svelte";
+  import JobSitesSection from "./sections/JobSitesSection.svelte";
   import LabelsSection from "./sections/LabelsSection.svelte";
   import StatusModeSection from "./sections/StatusModeSection.svelte";
   import StorageSection from "./sections/StorageSection.svelte";
@@ -76,6 +77,7 @@
   <LabelsSection {snapshot} />
   <StatusModeSection {snapshot} />
   <PreferencesSection {snapshot} />
+  <JobSitesSection {snapshot} />
   <!-- board HLD §9.2: Board goes right after Adding jobs. -->
   <BoardSection {snapshot} />
   <AccountSection {snapshot} disabled={trackerWorking} {onDisconnected} />
