@@ -1,0 +1,335 @@
+/* Homepage drawings of the product: the board, the popup, the card panel and the sheet. Extension tokens, plus the seed categories' colours; site/site-demo.test.ts checks them. */
+
+.shot {
+  --illus-sv-bg: #f6efda; /* style-ok: toneFromColour("#FFF2CC") light */
+  --illus-sv-ink: #725c1d; /* style-ok: toneFromColour("#FFF2CC") light */
+  --illus-sv-dot: #b69020; /* style-ok: toneFromColour("#FFF2CC") light */
+  --illus-ip-bg: #e4f0e0; /* style-ok: toneFromColour("#D9EAD3") light */
+  --illus-ip-ink: #3b612e; /* style-ok: toneFromColour("#D9EAD3") light */
+  --illus-ip-dot: #599145; /* style-ok: toneFromColour("#D9EAD3") light */
+  --illus-sv-sq: #fff2cc; /* style-ok: Saved seed colour in src/tracker/categories.ts */
+  --illus-ip-sq: #d9ead3; /* style-ok: In progress seed colour */
+  --illus-of-sq: #b6d7a8; /* style-ok: Offer seed colour */
+  --illus-cl-sq: #e8eaed; /* style-ok: Closed seed colour */
+  --illus-shadow:
+    0 1px 2px rgba(17, 27, 25, 0.08), 0 12px 32px rgba(17, 27, 25, 0.16); /* style-ok: the hero board's lift */
+  --illus-col: color-mix(in srgb, var(--sh-text) 6%, var(--sh-bg));
+  /* A Google Sheet is light in either theme. */
+  --sheet-bg: #ffffff; /* style-ok: spreadsheet ground */
+  --sheet-head: #f3f5f4; /* style-ok: spreadsheet header row */
+  --sheet-line: #dadfdc; /* style-ok: spreadsheet grid line */
+  --sheet-text: #1f2422; /* style-ok: spreadsheet text */
+
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--sh-line);
+  border-radius: var(--sh-radius-lg);
+  background: var(--sh-bg);
+  color: var(--sh-text);
+  font-size: var(--sh-text-sm);
+  line-height: var(--sh-leading-tight);
+}
+
+@media (prefers-color-scheme: dark) {
+  .shot {
+    --illus-sv-bg: #41391f; /* style-ok: toneFromColour("#FFF2CC") dark */
+    --illus-sv-ink: #efe5c8; /* style-ok: toneFromColour("#FFF2CC") dark */
+    --illus-sv-dot: #e2bf5a; /* style-ok: toneFromColour("#FFF2CC") dark */
+    --illus-ip-bg: #28411f; /* style-ok: toneFromColour("#D9EAD3") dark */
+    --illus-ip-ink: #d5e8cf; /* style-ok: toneFromColour("#D9EAD3") dark */
+    --illus-ip-dot: #8ec07c; /* style-ok: toneFromColour("#D9EAD3") dark */
+    --illus-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.5); /* style-ok: the hero board's lift */
+  }
+}
+
+/* Board: a pine header over columns of cards, as on the board page. */
+.board.shot {
+  border: 0;
+  box-shadow: var(--illus-shadow);
+}
+
+.b-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sh-space-3);
+  padding: var(--sh-space-3) var(--sh-space-4);
+  background: var(--sh-bar);
+  color: var(--sh-bar-text);
+  border-bottom: 1px solid var(--sh-bar-line);
+}
+
+.b-head b {
+  margin-right: var(--sh-space-4);
+  font-size: var(--sh-text-md);
+}
+
+.b-search,
+.b-filter {
+  padding: var(--sh-space-2) var(--sh-space-3);
+  border: 1px solid var(--sh-bar-line);
+  border-radius: var(--sh-radius);
+  color: var(--sh-bar-muted);
+  white-space: nowrap;
+}
+
+.b-search {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.b-add {
+  flex: none;
+  padding: var(--sh-space-2) var(--sh-space-3);
+  border-radius: var(--sh-radius);
+  background: var(--sh-paper);
+  color: var(--sh-ink);
+  font-weight: var(--sh-weight-bold);
+}
+
+.b-cols,
+.w-cols {
+  display: flex;
+  gap: var(--sh-space-2);
+  padding: var(--sh-space-2);
+}
+
+.col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sh-space-2);
+  padding: 0 var(--sh-space-2) var(--sh-space-2);
+  border-radius: var(--sh-radius-lg);
+  background: var(--illus-col);
+}
+
+.col h3,
+.strip {
+  display: flex;
+  align-items: center;
+  gap: var(--sh-space-2);
+  margin: 0;
+  padding: var(--sh-space-3) var(--sh-space-1) 0;
+  color: var(--sh-label);
+  font-size: var(--sh-text-xs);
+  font-weight: var(--sh-weight-bold);
+  white-space: nowrap;
+}
+
+.col h3 span {
+  color: var(--sh-muted);
+  font-weight: var(--sh-weight-semibold);
+}
+
+.sq {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--sh-field-line);
+  border-radius: var(--sh-radius-sm);
+}
+
+.sq.sv {
+  background: var(--illus-sv-sq);
+}
+
+.sq.ip {
+  background: var(--illus-ip-sq);
+}
+
+.sq.of {
+  background: var(--illus-of-sq);
+}
+
+.sq.cl {
+  background: var(--illus-cl-sq);
+}
+
+/* The folded done column, read top to bottom. */
+.strip {
+  flex: none;
+  writing-mode: vertical-rl;
+  padding: var(--sh-space-3) var(--sh-space-2);
+  border-radius: var(--sh-radius-lg);
+  background: var(--illus-col);
+}
+
+.k {
+  display: flex;
+  flex-direction: column;
+  padding: var(--sh-space-3);
+  border: 1px solid var(--sh-line);
+  border-radius: var(--sh-radius);
+  background: var(--sh-surface);
+}
+
+.k b,
+.k > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.k b {
+  font-size: var(--sh-text-md);
+  font-weight: var(--sh-weight-semibold);
+}
+
+.k small {
+  display: flex;
+  align-items: center;
+  gap: var(--sh-space-2);
+  margin-top: var(--sh-space-2);
+  color: var(--sh-muted);
+  font-size: var(--sh-text-xs);
+}
+
+.k small:empty {
+  display: none;
+}
+
+.k em {
+  margin-left: auto;
+  font-style: normal;
+}
+
+.k em.stale {
+  padding: 0 var(--sh-space-2);
+  border: 1px solid var(--sh-notice-line);
+  border-radius: var(--sh-radius-pill);
+  background: var(--sh-notice-bg);
+  color: var(--sh-notice-text);
+  font-weight: var(--sh-weight-semibold);
+}
+
+/* Dawn marks what just appeared, as the dot in the mark does. */
+.k.new {
+  box-shadow: inset 0 0 0 2px var(--sh-dawn);
+}
+
+.grid tr.new td {
+  border-block: 2px solid var(--sh-dawn);
+}
+
+.grid tr.new td:first-child {
+  border-left: 2px solid var(--sh-dawn);
+}
+
+.grid tr.new td:last-child {
+  border-right: 2px solid var(--sh-dawn);
+}
+
+/* Status pill: the category's tone; a category without a colour is the quiet tone. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sh-space-1);
+  min-width: 0;
+  padding: 2px var(--sh-space-2); /* style-ok: slim pill in the drawing */
+  border-radius: var(--sh-radius-pill);
+  background: var(--sh-tone-quiet-bg);
+  color: var(--sh-tone-quiet-ink);
+  font-style: normal;
+  font-weight: var(--sh-weight-semibold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  --pill-dot: var(--sh-tone-quiet-dot);
+}
+
+.pill::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pill-dot);
+}
+
+.pill.ip {
+  background: var(--illus-ip-bg);
+  color: var(--illus-ip-ink);
+  --pill-dot: var(--illus-ip-dot);
+}
+
+/* Work from the board: the drawing in the middle, notes in the margins at the part they describe. */
+.annotated {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr) 200px;
+  grid-template-rows: auto 1fr auto;
+  column-gap: 0;
+  row-gap: var(--sh-space-5);
+}
+
+.work {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1 / 4;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+}
+
+.note {
+  margin: 0;
+  padding-top: var(--sh-space-2);
+  border-top: 1px solid var(--sh-moss);
+  font-size: var(--sh-text-sm);
+}
+
+.n-drag,
+.n-stale {
+  grid-column: 1;
+  padding-right: var(--sh-space-4);
+}
+
+.n-panel {
+  grid-column: 3;
+  padding-left: var(--sh-space-4);
+}
+
+.n-drag {
+  grid-row: 1;
+  margin-top: var(--sh-space-7);
+}
+
+.n-panel {
+  grid-row: 1;
+  margin-top: var(--sh-space-5);
+}
+
+.n-stale {
+  grid-row: 2;
+  align-self: center;
+}
+
+.zone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sh-space-2);
+  padding: var(--sh-space-2);
+  border: 1px dashed var(--sh-field-line);
+  border-radius: var(--sh-radius);
+}
+
+.zone .pill {
+  align-self: flex-start;
+}
+
+.zone.on {
+  border: 2px solid var(--sh-heading);
+  background: var(--sh-hover);
+}
+
+.k.drag {
+  box-shadow: var(--sh-shadow-pop);
+  transform: rotate(-1.5deg);
+}
+
+.panel {
+  border-left: 1px solid var(--sh-line);
+  background: var(--sh-surface);
+}

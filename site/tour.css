@@ -1,0 +1,412 @@
+/* Homepage sections: the journey of a job, the popup and card panel fields, the sheet, and the layout of the wide sections. Uses the colours set on .shot in illus.css. */
+
+/* The journey: four surfaces in order, joined by a moss path through the numbered captions. */
+.journey {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sh-space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.journey::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  /* Through the centre of the numbers under the 208px frames. */
+  top: calc(
+    208px + var(--sh-space-4) + 12px
+  ); /* style-ok: frame height plus half a number */
+  border-top: 1px solid var(--sh-moss);
+}
+
+.journey li {
+  margin: 0;
+  counter-increment: step;
+}
+
+.journey .shot {
+  height: 208px;
+}
+
+.journey p {
+  position: relative;
+  margin: var(--sh-space-4) 0 0;
+  max-width: 34ch;
+}
+
+.journey p::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-bottom: var(--sh-space-3);
+  border: 1px solid var(--sh-moss);
+  border-radius: 50%;
+  background: var(--sh-bg);
+  color: var(--sh-heading);
+  font-size: var(--sh-text-xs);
+  font-weight: var(--sh-weight-bold);
+}
+
+/* A job posting in a browser, with Stillhunt's toolbar icon. */
+.j-chrome {
+  display: flex;
+  align-items: center;
+  gap: var(--sh-space-2);
+  padding: var(--sh-space-2);
+  border-bottom: 1px solid var(--sh-line);
+  background: var(--illus-col);
+}
+
+.j-url {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: var(--sh-space-1) var(--sh-space-3);
+  border-radius: var(--sh-radius-pill);
+  background: var(--sh-surface);
+  color: var(--sh-muted);
+  font-size: var(--sh-text-xs);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.j-icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--sh-radius-sm);
+  background: url("../brand/icon-16.svg") center / contain no-repeat;
+  box-shadow: 0 0 0 3px var(--sh-dawn);
+}
+
+.j-post {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sh-space-2);
+  height: 100%;
+  padding: var(--sh-space-4);
+  background: var(--sh-surface);
+}
+
+.j-post b {
+  font-size: var(--sh-text-md);
+}
+
+.j-post span {
+  color: var(--sh-muted);
+  font-size: var(--sh-text-xs);
+}
+
+.j-post i {
+  height: 8px;
+  border-radius: var(--sh-radius-pill);
+  background: var(--illus-col);
+}
+
+.j-post i.short {
+  width: 60%;
+}
+
+.j-pop .pd-body {
+  display: flex;
+  gap: var(--sh-space-2);
+}
+
+.j-pop .pd-body > * {
+  flex: 1;
+}
+
+.j-card {
+  padding: var(--sh-space-2);
+  background: var(--sh-bg);
+}
+
+.j-card .col {
+  height: 100%;
+}
+
+/* The popup and the card panel: the job as lines in the pine band, then the fields. */
+.pd-band {
+  padding: var(--sh-space-2) var(--sh-space-4) var(--sh-space-3);
+  background: var(--sh-bar);
+  color: var(--sh-bar-text);
+}
+
+.pd-head {
+  display: flex;
+  justify-content: space-between;
+  padding-top: var(--sh-space-1);
+  color: var(--sh-bar-muted);
+  font-size: var(--sh-text-xs);
+}
+
+.pd-line {
+  overflow: hidden;
+  padding: var(--sh-space-2) 0;
+  border-bottom: 1px solid var(--sh-bar-line);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pd-company {
+  font-size: var(--sh-text-lg);
+  font-weight: var(--sh-weight-bold);
+}
+
+.pd-link {
+  color: var(--sh-bar-muted);
+  font-size: var(--sh-text-xs);
+}
+
+.pd-body {
+  display: grid;
+  gap: var(--sh-space-3);
+  padding: var(--sh-space-3) var(--sh-space-4);
+}
+
+.pd-row {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: var(--sh-space-2);
+}
+
+.pd-status,
+.pd-field,
+.pd-btn {
+  display: flex;
+  align-items: center;
+  min-height: 36px; /* style-ok: a field, scaled down in the drawing */
+  padding: 0 var(--sh-space-3);
+  border-radius: var(--sh-radius);
+  white-space: nowrap;
+}
+
+.pd-status {
+  --st-bg: var(--illus-sv-bg);
+  --st-ink: var(--illus-sv-ink);
+  --st-dot: var(--illus-sv-dot);
+  gap: var(--sh-space-2);
+  background: var(--st-bg);
+  color: var(--st-ink);
+  box-shadow: inset 0 0 0 1px var(--st-dot);
+  font-weight: var(--sh-weight-semibold);
+}
+
+.pd-status.ip {
+  --st-bg: var(--illus-ip-bg);
+  --st-ink: var(--illus-ip-ink);
+  --st-dot: var(--illus-ip-dot);
+}
+
+.pd-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--st-dot);
+}
+
+.pd-field,
+.pd-notes {
+  border: 1px solid var(--sh-field-line);
+  background: var(--sh-field);
+}
+
+.pd-notes {
+  min-height: 64px; /* style-ok: three lines of notes in the drawing */
+  padding: var(--sh-space-2) var(--sh-space-3);
+  border-radius: var(--sh-radius);
+}
+
+.pd-history {
+  color: var(--sh-muted);
+  font-size: var(--sh-text-xs);
+}
+
+.pd-history b {
+  color: var(--sh-text);
+}
+
+.pd-btn {
+  justify-content: center;
+  font-weight: var(--sh-weight-semibold);
+}
+
+.pd-btn.primary {
+  background: var(--sh-primary-bg);
+  color: var(--sh-primary-text);
+}
+
+.pd-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sh-space-2);
+  padding: var(--sh-space-3) var(--sh-space-4);
+  border-top: 1px solid var(--sh-line);
+  background: var(--sh-surface);
+  color: var(--sh-muted);
+  font-size: var(--sh-text-xs);
+}
+
+/* The sheet: a plain grid, each row tinted with its category's colour from the sheet. */
+.grid {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--sheet-bg);
+  color: var(--sheet-text);
+  font-size: var(--sh-text-xs);
+}
+
+.grid th,
+.grid td {
+  max-width: 0;
+  overflow: hidden;
+  padding: var(--sh-space-2);
+  border: 1px solid var(--sheet-line);
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.grid th {
+  background: var(--sheet-head);
+  font-weight: var(--sh-weight-bold);
+}
+
+.grid tr.sv td {
+  background: var(--illus-sv-sq);
+}
+
+.grid tr.ip td {
+  background: var(--illus-ip-sq);
+}
+
+.grid tr.of td {
+  background: var(--illus-of-sq);
+}
+
+.grid tr.cl td {
+  background: var(--illus-cl-sq);
+}
+
+.j-sheet {
+  background: var(--sheet-bg);
+}
+
+.sheet .grid td:nth-child(3) {
+  width: 36%;
+}
+
+.tabs {
+  display: flex;
+  gap: var(--sh-space-1);
+  padding: var(--sh-space-2);
+  border-top: 1px solid var(--sheet-line);
+  background: var(--sheet-head);
+  color: var(--sheet-text);
+  font-size: var(--sh-text-xs);
+}
+
+.tabs span {
+  padding: var(--sh-space-1) var(--sh-space-3);
+  border-radius: var(--sh-radius-sm);
+}
+
+.tabs .on {
+  background: var(--sheet-bg);
+  font-weight: var(--sh-weight-bold);
+}
+
+/* Sections that show a wide drawing: the heading and lede on the usual grid, the drawing full width. */
+.band {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  column-gap: var(--sh-space-6);
+  row-gap: var(--sh-space-5);
+  padding: var(--sh-space-7) 0;
+  border-top: 1px solid var(--sh-line);
+}
+
+.band:first-child {
+  border-top: 0;
+}
+
+.band h2 {
+  font-size: var(--sh-text-lg);
+  line-height: 1.35; /* style-ok: heading leading as designed */
+}
+
+.band-lede,
+.band-foot {
+  grid-column: 2;
+  max-width: 62ch;
+  margin: 0;
+}
+
+.band > :not(h2, .band-lede, .band-foot) {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 1099px) {
+  .journey {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--sh-space-6);
+  }
+
+  .journey::before {
+    display: none;
+  }
+
+  .annotated {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto;
+    gap: var(--sh-space-4);
+  }
+
+  .work {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .note,
+  .n-drag,
+  .n-stale,
+  .n-panel {
+    grid-column: auto;
+    grid-row: auto;
+    margin: 0;
+    padding-inline: 0;
+  }
+}
+
+@media (max-width: 719px) {
+  .journey,
+  .annotated,
+  .band {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .band-lede,
+  .band-foot {
+    grid-column: 1;
+  }
+
+  .work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .panel {
+    border-left: 0;
+    border-top: 1px solid var(--sh-line);
+  }
+
+  .w-cols > .col:first-child {
+    display: none;
+  }
+}

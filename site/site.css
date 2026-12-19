@@ -143,10 +143,13 @@ code {
   text-decoration: none;
 }
 
+/* The product mark: brand/icon.svg, the same drawing as the extension's. */
 .mark {
+  display: block;
   flex: none;
   width: 36px;
   height: 36px;
+  background: url("../brand/icon.svg") center / contain no-repeat;
 }
 
 .bar-links {
@@ -249,6 +252,24 @@ main {
   font-size: var(--sh-text-md);
 }
 
+/* Privacy: each section's plain summary in a third column, set off by a moss line, so the page can be skimmed down the right. */
+.section:has(.in-short) {
+  grid-template-columns: 260px minmax(0, 1fr) 240px;
+}
+
+.page-main .prose p,
+.page-main .prose ul {
+  max-width: 76ch;
+}
+
+.in-short {
+  align-self: start;
+  margin: 0;
+  padding-left: var(--sh-space-4);
+  border-left: 1px solid var(--sh-moss);
+  font-size: var(--sh-text-sm);
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -256,6 +277,17 @@ main {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* Narrower: the summary moves under the policy text. */
+@media (max-width: 1099px) {
+  .section:has(.in-short) {
+    grid-template-columns: 260px minmax(0, 1fr);
+  }
+
+  .in-short {
+    grid-column: 2;
+  }
 }
 
 @media (max-width: 719px) {
@@ -267,10 +299,15 @@ main {
     padding-inline: 24px; /* style-ok: the page gutter, 24px as designed */
   }
 
-  .section {
+  .section,
+  .section:has(.in-short) {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--sh-space-3);
     padding: var(--sh-space-5) 0;
+  }
+
+  .in-short {
+    grid-column: 1;
   }
 
   .page-head {

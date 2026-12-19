@@ -1,45 +1,110 @@
-/* Homepage only: the hero layout and the demo panel. site.css comes first, so these rules win over it. */
+/* Homepage only: the hero and the LinkedIn panel. site.css comes first, so these rules win over it. */
 @import "./site.css";
+@import "./illus.css";
+@import "./tour.css";
 
-/* Home: the demo panel sits on the bar's lower edge, in the same grid cell as the bar. */
-.top {
-  display: grid;
+/* Hero: a still pond. The headline, one sentence and the button sit centred on rings that spread from the button, the mark drawn large; the board below hangs over the bar's edge. */
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: var(--sh-space-7);
+  /* Room for the part of the board that overlaps the bar. */
+  padding-bottom: calc(
+    var(--overlap) + var(--sh-space-7)
+  ); /* style-ok: the overlap plus a gap */
+  text-align: center;
+  --overlap: 160px; /* style-ok: how far the board reaches into the bar */
 }
 
-.top > * {
-  grid-area: 1 / 1;
-}
-
-.top .bar {
-  align-self: start;
-  min-height: 440px;
-}
-
-.hero-copy {
+.hero h1 {
   position: relative;
-  max-width: 520px;
-  padding: var(--sh-space-7) 0 var(--sh-space-5);
-}
-
-.hero-copy h1 {
-  margin-bottom: var(--sh-space-4);
+  max-width: 18ch;
   color: var(--sh-bar-text);
-  font-size: var(--sh-text-display);
-  letter-spacing: -0.01em;
+  font-size: clamp(
+    var(--sh-text-display),
+    5vw,
+    64px
+  ); /* style-ok: the hero headline grows with the window */
+  line-height: 1.08; /* style-ok: tight leading for the large headline */
+  letter-spacing: -0.015em;
+  text-wrap: balance;
 }
 
 .lede {
-  margin: 0 0 var(--sh-space-5);
+  position: relative;
+  max-width: 44ch;
+  margin: var(--sh-space-4) 0 var(--sh-space-6);
   color: var(--sh-bar-muted);
   font-size: var(--sh-text-lg);
 }
 
+.cta {
+  position: relative;
+}
+
+/* The rings: centred on the button's dawn dot, wider and fainter outwards, like the ripples of the mark. */
+.pond i {
+  position: absolute;
+  /* The centre of the dawn dot: the button's left padding plus half the 10px dot. */
+  left: calc(var(--sh-space-5) + 5px); /* style-ok: the dot's centre */
+  top: 50%;
+  border: 1px solid var(--sh-bar-line);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.pond i:nth-child(1) {
+  width: 260px;
+  height: 260px;
+  opacity: 0.5;
+}
+
+.pond i:nth-child(2) {
+  width: 480px;
+  height: 480px;
+  opacity: 0.34;
+}
+
+.pond i:nth-child(3) {
+  width: 760px;
+  height: 760px;
+  opacity: 0.22;
+}
+
+.pond i:nth-child(4) {
+  width: 1100px;
+  height: 1100px;
+  opacity: 0.14;
+}
+
+.pond i:nth-child(5) {
+  width: 1500px;
+  height: 1500px;
+  opacity: 0.09;
+}
+
+.pond i:nth-child(6) {
+  width: 1960px;
+  height: 1960px;
+  opacity: 0.06;
+}
+
+/* The nav's own ripples step aside on the homepage, so the pond has one centre. */
+.home .bar-row .ripple {
+  display: none;
+}
+
+/* The button carries the mark's dawn dot: where the rings start. */
 .store {
+  position: relative;
   display: inline-flex;
   align-items: center;
+  gap: var(--sh-space-3);
   min-height: var(--sh-space-7);
   padding: 0 var(--sh-space-5);
-  border-radius: var(--sh-radius);
+  border-radius: var(--sh-radius-pill);
   background: var(--sh-paper);
   color: var(--sh-ink);
   font-size: var(--sh-text-md);
@@ -47,24 +112,29 @@
   text-decoration: none;
 }
 
+.store::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sh-dawn);
+  box-shadow: 0 0 0 3px var(--sh-ink);
+}
+
 .store:hover {
   text-decoration: underline;
 }
 
-.hero-note {
-  margin: var(--sh-space-3) 0 0;
-  color: var(--sh-bar-muted);
-  font-size: var(--sh-text-sm);
+.hero-shot {
+  position: relative;
+  margin-top: calc(
+    -1 * var(--overlap)
+  ); /* style-ok: pulls the board into the bar */
+  --overlap: 160px; /* style-ok: the same overlap as .hero */
 }
 
-.demo-layer {
-  position: relative;
-  align-self: start;
-  display: flex;
-  justify-content: flex-end;
-  /* Clears the 72px bar row and a 24px gap. */
-  margin-top: calc(var(--sh-space-7) + var(--sh-space-6) + var(--sh-space-4));
-  pointer-events: none;
+.home-main {
+  padding-top: var(--sh-space-7);
 }
 
 /* Product colours, exactly what the extension renders; site/site-demo.test.ts checks them. */
@@ -131,7 +201,6 @@
   color: var(--demo-fg);
   box-shadow: var(--demo-shadow);
   font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
-  pointer-events: auto;
 }
 
 .job {
@@ -257,26 +326,65 @@
   ); /* style-ok: mask alpha, not a colour */
 }
 
-/* Phone: everything stacks; the demo sits under the hero copy. Here, after the desktop rules, so it wins. */
+/* Text sections use the full width: two columns, each kept to a readable measure. */
+.prose.cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sh-space-5) var(--sh-space-7);
+  align-items: start;
+}
+
+.prose.cols > p {
+  margin: 0;
+}
+
+.prose.cols > .shot {
+  grid-column: 1 / -1;
+}
+
+.prose.cols .demo {
+  width: 100%;
+}
+
+/* The safety note is the main text; the job-site request sits beside it, quieter. */
+.prose.safe {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+
+.aside {
+  padding-left: var(--sh-space-4);
+  border-left: 1px solid var(--sh-moss);
+  color: var(--sh-muted);
+}
+
+/* Narrow: the hero copy stacks and the board drops the Offer column. Here, after the desktop rules, so it wins. */
+@media (max-width: 999px) {
+  .prose.cols,
+  .prose.safe {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .board .b-cols > .col:nth-child(4) {
+    display: none;
+  }
+}
+
+/* Phone: the board keeps two columns and the folded strip. */
 @media (max-width: 719px) {
-  .top {
-    display: block;
+  .hero {
+    --overlap: 96px; /* style-ok: a shorter overlap on a phone */
   }
 
-  .top .bar {
-    min-height: 0;
+  .hero-shot {
+    --overlap: 96px; /* style-ok: the same overlap as .hero */
   }
 
-  .hero-copy {
-    padding: var(--sh-space-5) 0
-      calc(var(--sh-space-7) + var(--sh-space-6) + var(--sh-space-3));
+  .board .b-cols > .col:nth-child(2) {
+    display: none;
   }
 
-  .demo-layer {
-    margin-top: calc(-1 * (var(--sh-space-7) + var(--sh-space-4)));
-  }
-
-  .home-main {
-    padding-top: var(--sh-space-5);
+  .b-search,
+  .b-filter {
+    display: none;
   }
 }
