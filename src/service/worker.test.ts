@@ -531,6 +531,25 @@ describe("startWorker", () => {
       expect(local["sh:queue"]).toEqual([{ id: "q" }]);
     });
 
+    it("drops the snapshot at start, with no RPC, and keeps the queue", async () => {
+      await fakeBrowser.storage.local.set({
+        "sh:snapshot": snap,
+        "sh:queue": [{ id: "q" }],
+      });
+      const service = fakeService();
+      startWorker({
+        service,
+        openOptions: async () => {},
+        onOnline: () => {},
+        ready: async () => false,
+      });
+      await new Promise((r) => setTimeout(r, 0));
+      const local = await fakeBrowser.storage.local.get(null);
+      expect(local["sh:snapshot"]).toBeUndefined();
+      expect(local["sh:queue"]).toEqual([{ id: "q" }]);
+      expect(service.retry).not.toHaveBeenCalled();
+    });
+
     it("works again once ready() turns true, and the queued write drains", async () => {
       const service = fakeService();
       let ok = false;

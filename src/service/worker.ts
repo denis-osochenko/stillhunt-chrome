@@ -84,18 +84,20 @@ export function startWorker({
 
   const retryQuietly = (): void => {
     (ready
-      ? ready().then((ok) => (ok ? service.retry() : undefined))
+      ? ready().then((ok) => (ok ? service.retry() : dropSnapshot()))
       : service.retry()
     ).catch((e: unknown) => console.warn("Retry failed", e));
   };
   // While storage is unrestricted a content script could read the snapshot: drop it once, keep the queue.
   let dropped = false;
+  const dropSnapshot = async (): Promise<void> => {
+    if (dropped) return;
+    dropped = true;
+    await removeKey("local", STORAGE_KEYS.snapshot);
+  };
   const gate = async (): Promise<void> => {
     if (!ready || (await ready())) return;
-    if (!dropped) {
-      await removeKey("local", STORAGE_KEYS.snapshot);
-      dropped = true;
-    }
+    await dropSnapshot();
     throw new TrackerError("Unknown", UNPROTECTED);
   };
   const reload = async (maxAgeMs: number) => {
