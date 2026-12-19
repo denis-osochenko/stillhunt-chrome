@@ -7,6 +7,7 @@ import {
   writeKey,
 } from "@/platform/storage";
 import { toPageSnapshot } from "./page-snapshot";
+import type { BackendType } from "@/backends/types";
 import type { NewRow } from "@/tracker/rows";
 import type { LocalDate, TrackerRow, TrackerSchema } from "@/tracker/types";
 
@@ -53,7 +54,7 @@ export interface FailedWrite {
 
 /** HLD §5. Stored in storage.local under sh:snapshot; must survive a JSON round trip. */
 export interface TrackerSnapshot {
-  backend: "google-sheets" | "memory" | null;
+  backend: BackendType | null;
   source: { name: string; id: string } | null;
   schema: TrackerSchema | null;
   rows: TrackerRow[];

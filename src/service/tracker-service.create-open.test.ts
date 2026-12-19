@@ -339,7 +339,7 @@ describe("TrackerService create/open (Sheets)", () => {
       const service = new TrackerService({
         backends: fixedFactory({
           backend: b,
-          kind: "memory",
+          kind: "google-sheets",
           config: { type: "google-sheets", id: "m1" },
           source: { name: "N", id: "n" },
         }),
@@ -369,7 +369,7 @@ describe("TrackerService create/open (Sheets)", () => {
       const service = new TrackerService({
         backends: fixedFactory({
           backend: b,
-          kind: "memory",
+          kind: "google-sheets",
           config: { type: "google-sheets", id: "s1" },
           source: { name: "N", id: "s1" },
         }),

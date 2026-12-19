@@ -3,7 +3,7 @@ import { staleSnapshot } from "./stale-snapshot";
 import type { TrackerSnapshot } from "./contract/snapshot";
 
 const snap = (n: number): TrackerSnapshot => ({
-  backend: "memory",
+  backend: "google-sheets",
   source: { name: "Mem", id: "m" },
   schema: null,
   rows: [],
@@ -16,7 +16,7 @@ const snap = (n: number): TrackerSnapshot => ({
 
 describe("staleSnapshot", () => {
   const handle = (id: string) =>
-    ({ kind: "memory", source: { name: "Mem", id } }) as never;
+    ({ kind: "google-sheets", source: { name: "Mem", id } }) as never;
   const err = { code: "Offline", message: "x" } as never;
   const counts = { pendingWrites: 0, droppedWrites: 0 };
 

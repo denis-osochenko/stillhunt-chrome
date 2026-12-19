@@ -32,7 +32,7 @@ export function serviceFor(
       backend
         ? {
             backend,
-            kind: "memory",
+            kind: "google-sheets",
             config: { type: "google-sheets", id: "m1" },
             source: { name: "Mem", id: "m1" },
           }

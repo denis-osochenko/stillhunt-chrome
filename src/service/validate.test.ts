@@ -317,6 +317,7 @@ describe("VALIDATORS", () => {
     rejects("tracker.create", { ...ok, folderId: "short" });
     rejects("tracker.create", { ...ok, folderId: "a/b/c/d/e/f/g/h/i/j/k" });
     rejects("tracker.create", { ...ok, type: "memory" });
+    rejects("tracker.create", { ...ok, type: "csv" });
     rejects("tracker.create", { ...ok, statusMode: "x" });
   });
 
@@ -339,6 +340,8 @@ describe("VALIDATORS", () => {
     expect(VALIDATORS["tracker.open"](ok)).toEqual(ok);
     rejects("tracker.open", { ...ok, fileId: "bad id with spaces" });
     rejects("tracker.open", { ...ok, name: "x".repeat(201) });
+    rejects("tracker.open", { ...ok, type: "memory" });
+    rejects("tracker.open", { ...ok, type: "csv" });
   });
 
   it("tracker.inspect", () => {

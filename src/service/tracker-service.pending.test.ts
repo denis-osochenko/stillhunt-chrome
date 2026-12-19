@@ -35,7 +35,7 @@ function serviceFor(backend: TrackerBackend, now = () => 1000, id = "m1") {
   return new TrackerService({
     backends: fixedFactory({
       backend,
-      kind: "memory",
+      kind: "google-sheets",
       config: { type: "google-sheets", id },
       source: { name: "Mem", id: "m1" },
     }),

@@ -23,7 +23,7 @@ function switchable(b: TrackerBackend) {
     on
       ? {
           backend: b,
-          kind: "memory",
+          kind: "google-sheets",
           config: { type: "google-sheets", id: "m1" },
           source: { id: "m1", name: "Mem" },
         }
@@ -253,7 +253,7 @@ describe("TrackerService robustness (T19)", () => {
     });
     const factory = fixedFactory({
       backend: b,
-      kind: "memory",
+      kind: "google-sheets",
       config: { type: "google-sheets", id: "m1" },
       source: { id: "s1", name: "S" },
     });

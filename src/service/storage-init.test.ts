@@ -5,7 +5,7 @@ import type { TrackerSnapshot } from "./contract/snapshot";
 import { createStorageInit } from "./storage-init";
 
 const snap: TrackerSnapshot = {
-  backend: "memory",
+  backend: "google-sheets",
   source: { name: "Mem", id: "m" },
   schema: null,
   rows: [

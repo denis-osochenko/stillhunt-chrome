@@ -399,7 +399,7 @@ describe("startWorker", () => {
     const service = new TrackerService({
       backends: fixedFactory({
         backend,
-        kind: "memory",
+        kind: "google-sheets",
         config: { type: "google-sheets", id: "m1" },
         source: null,
       }),
@@ -463,7 +463,7 @@ describe("startWorker", () => {
     const service = new TrackerService({
       backends: fixedFactory({
         backend,
-        kind: "memory",
+        kind: "google-sheets",
         config: { type: "google-sheets", id: "m1" },
         source: null,
       }),

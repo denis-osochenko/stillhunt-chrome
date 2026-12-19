@@ -136,7 +136,7 @@ describe("TrackerService", () => {
       });
       const snap = await serviceFor(b).load();
       expect(snap).toMatchObject({
-        backend: "memory",
+        backend: "google-sheets",
         source: { name: "Mem", id: "m1" },
         loadedAt: 1000,
         stale: false,
@@ -185,7 +185,7 @@ describe("TrackerService", () => {
       b.failNext("Offline");
       const snap = await serviceFor(b).load();
       expect(snap).toMatchObject({
-        backend: "memory",
+        backend: "google-sheets",
         rows: [],
         schema: null,
         stale: true,
