@@ -31,7 +31,7 @@ The full gate before a pull request: `npm run typecheck && npm run lint && npm r
 
 - `src/entrypoints/`: WXT entrypoints (background, LinkedIn content script, options page).
 - `src/tracker/`: pure tracker format logic. `src/backends/`: storage backends (Google Sheets and in-memory). `src/service/`: the worker's tracker service and write queue. `src/platform/`: sign-in, storage, RPC and Picker client.
-- `src/core/`: site-independent page logic (classification, freshness, sorting, decoration, observer, wiring). `src/sites/`: site adapters (`linkedin/` holds all LinkedIn-specific markup and strings).
+- `src/content/`: site-independent page logic (classification, freshness, sorting, decoration, observer, wiring). `src/sites/`: site adapters (`linkedin/` holds all LinkedIn-specific markup and strings).
 - `src/ui/`: the Svelte UI. `app/`: the options app shell — set-up, board and settings views, hash routing. `board/`: the kanban board. `job-form/`: the add-job form the popup and the add dialog share. `kit/`: shared components (BrandBar, StatusSelect, Notice, Section). `onboarding/`: the tracker set-up flow. `popup/`: the toolbar popup. `settings/`: the settings page and its sections. `shared/`: services (the injected `Services` object), view names and hashes, the theme, the sheet link, the write-permission test, user-facing error copy. `styles/`: design tokens and shared CSS.
 - `picker/`: the Google Picker page (TypeScript, bundled by Vite). `site/`: the public homepage and privacy policy (bundled by Vite; shares the extension's design tokens and font).
 - `e2e/`: Playwright smoke test. `test/`: test-only code (shared contract suites, fakes, helpers, fixtures, live tests and cross-cutting tests). Unit tests sit next to the code as `*.test.ts`.
