@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
-import { createFakeSiteGrants } from "../../test/fakes/fake-site-grants";
-import type { FakeSiteGrants } from "../../test/fakes/fake-site-grants";
-import { settingsSnap } from "../../test/helpers/settings";
+import { createFakeSiteGrants } from "@@/test/fakes/fake-site-grants";
+import type { FakeSiteGrants } from "@@/test/fakes/fake-site-grants";
+import { settingsSnap } from "@@/test/helpers/settings";
 import type { WriteOutcome } from "./contract/outcomes";
 import type { SitesRecord } from "./contract/sites";
 import type { TrackerSnapshot } from "./contract/snapshot";

@@ -6,7 +6,7 @@ import type { SiteEntry, SiteSettingKey } from "@/sites/catalog";
 import { resolveSiteSetting } from "@/tracker/settings";
 import type { WriteOutcome } from "./contract/outcomes";
 import type { TrackerSnapshot } from "./contract/snapshot";
-import type { SiteLocal, SitesRecord } from "@/service/contract/sites";
+import type { SiteLocal, SitesRecord } from "./contract/sites";
 
 export interface SiteAccessDeps {
   grants: SiteGrants;
