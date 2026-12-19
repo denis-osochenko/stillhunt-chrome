@@ -3,7 +3,8 @@
   import { onMount } from "svelte";
   import { fold } from "@/tracker/keys";
   import { rowUrl } from "@/ui/sheet-url";
-  import { claimEscape, isHttp } from "./panel-logic";
+  import { claimEscape } from "./escape";
+  import { isHttp } from "./http-link";
   import StatusPill from "@/ui/kit/StatusPill.svelte";
   import type { BoardController } from "./controller.svelte";
   import {

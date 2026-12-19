@@ -8,14 +8,11 @@ import { SEED_SETTINGS } from "@/tracker/settings";
 import type { TrackerRow, TrackerSchema } from "@/tracker/types";
 import {
   canSetUpdated,
-  dateText,
-  footerText,
-  isHttp,
   isTyped,
   makesDuplicate,
   pickedDate,
   statusOptions,
-} from "./panel-logic";
+} from "./cell-rules";
 
 const schema = (over: Partial<TrackerSchema> = {}): TrackerSchema => ({
   columns: {},
@@ -50,19 +47,6 @@ const row = (over: Partial<TrackerRow> = {}): TrackerRow => ({
   ...over,
 });
 
-describe("isHttp", () => {
-  it("accepts http and https addresses with no spaces", () => {
-    expect(isHttp("https://a.b/c")).toBe(true);
-    expect(isHttp("HTTP://x.y")).toBe(true);
-  });
-
-  it("refuses a link with a space, another scheme and an empty text", () => {
-    expect(isHttp("http://a b")).toBe(false);
-    expect(isHttp("ftp://x")).toBe(false);
-    expect(isHttp("")).toBe(false);
-  });
-});
-
 describe("makesDuplicate", () => {
   const r = (company: string, title: string, n: number): TrackerRow => ({
     ref: { key: rowKey(company, title), rowNumber: n },
@@ -87,10 +71,6 @@ describe("makesDuplicate", () => {
 });
 
 describe("panel-logic", () => {
-  it("formats dates", () => {
-    expect(dateText("2026-11-30")).toBe("30 Nov 2026");
-  });
-
   it("takes a picked date only when it is a real date up to today", () => {
     const today = "2026-12-18";
     expect(pickedDate("2026-12-10", today)).toBe("2026-12-10");
@@ -139,30 +119,6 @@ describe("statusOptions", () => {
     expect(opts.slice(1).map((o) => o.value)).toEqual(
       SEED_LABELS.map((l) => l.label),
     );
-  });
-});
-
-describe("footerText", () => {
-  it("shows the failure first, whatever else is in flight", () => {
-    expect(footerText("Can't reach Google Sheets.", false, null)).toBe(
-      "Can't reach Google Sheets.",
-    );
-    expect(footerText("Can't reach Google Sheets.", true, "saving")).toBe(
-      "Can't reach Google Sheets.",
-    );
-  });
-
-  it("shows Saving… while a write is in flight", () => {
-    expect(footerText(null, true, null)).toBe("Saving…");
-    expect(footerText(null, false, "saving")).toBe("Saving…");
-  });
-
-  it("shows Waiting to save for a queued retry", () => {
-    expect(footerText(null, false, "waiting")).toBe("Waiting to save");
-  });
-
-  it("shows Saved when nothing is in flight", () => {
-    expect(footerText(null, false, null)).toBe("Saved");
   });
 });
 

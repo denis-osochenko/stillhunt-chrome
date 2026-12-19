@@ -1,7 +1,7 @@
 /** board HLD §7 Panel: the save state machine of one editable cell (PRD §7.3 Conflict). */
 import { describeError } from "@/ui/errors";
 import type { EditResult } from "./edits";
-import { PANEL_DUPLICATE_HINT } from "./panel-logic";
+import { PANEL_DUPLICATE_HINT } from "./panel-text";
 
 /** `expected` is the value the edit started from. */
 export type SaveFn = (

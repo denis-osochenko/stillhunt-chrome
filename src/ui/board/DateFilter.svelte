@@ -2,7 +2,7 @@
 <script lang="ts">
   import { resolveStaleDays } from "@/tracker/settings";
   import type { BoardController } from "./controller.svelte";
-  import { claimEscape } from "./panel-logic";
+  import { claimEscape } from "./escape";
   import {
     buildBoard,
     filterLabel,
