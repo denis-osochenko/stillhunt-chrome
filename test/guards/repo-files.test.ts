@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { TERMS_NOTE } from "./helpers/terms-note";
-import { STORE_URL } from "./helpers/store-url";
+import { TERMS_NOTE } from "../helpers/terms-note";
+import { STORE_URL } from "../helpers/store-url";
 import { SITE_URL } from "@/config";
 
-const root = path.resolve(__dirname, "..");
+const root = path.resolve(__dirname, "../..");
 
 describe("repository licence and community files", () => {
   it("LICENSE is PolyForm Noncommercial 1.0.0", () => {

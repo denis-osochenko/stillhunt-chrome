@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 
-const root = path.resolve(__dirname, "..");
+const root = path.resolve(__dirname, "../..");
 
 const read = () =>
   fs.readFileSync(path.join(root, ".github", "workflows", "pages.yml"), "utf8");

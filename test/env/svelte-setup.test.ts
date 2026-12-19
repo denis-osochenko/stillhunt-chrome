@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { trackedFiles } from "./helpers/source-files";
+import { trackedFiles } from "../helpers/source-files";
 
-const root = path.resolve(__dirname, "..");
+const root = path.resolve(__dirname, "../..");
 const read = (f: string) => fs.readFileSync(path.join(root, f), "utf8");
 
 function testFiles(dir: string): string[] {
@@ -25,10 +25,10 @@ describe("@testing-library/svelte setup with shared workers", () => {
   });
 
   it("no test file imports the setup itself", () => {
-    const offenders = ["src", "test", "tools", "picker"]
+    const offenders = ["src", "test", "tools", "picker", "site"]
       .filter((d) => fs.existsSync(path.join(root, d)))
       .flatMap(testFiles)
-      .filter((f) => f !== path.join("test", "svelte-setup.test.ts"))
+      .filter((f) => f !== path.join("test", "env", "svelte-setup.test.ts"))
       .filter((f) =>
         read(f).includes('import "@testing-library/svelte/vitest"'),
       );

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { toneFromColour } from "@/tracker/tone";
+import { toneFromColour } from "../src/tracker/tone";
 
 // The homepage demo panel is an illustration: its colours must be what the extension renders.
 const root = path.resolve(__dirname, "..");
