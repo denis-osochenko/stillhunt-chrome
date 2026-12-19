@@ -176,12 +176,10 @@
         {/if}
       </div>
     </div>
-    {#if snapshot.pendingWrites > 0}
+    {#if waiting > 0}
       <p class="muted">
-        {#if waiting > 0}
-          {waiting}
-          {waiting === 1 ? "change" : "changes"} waiting to be saved.
-        {/if}
+        {waiting}
+        {waiting === 1 ? "change" : "changes"} waiting to be saved.
         {#if !confirmingDiscard}
           <button
             class="quiet"
@@ -192,17 +190,17 @@
           </button>
         {/if}
       </p>
-      {#if confirmingDiscard}
-        <p>Discard them? They are lost for good.</p>
-        <div class="actions">
-          <button class="primary" disabled={busy} onclick={discard}>
-            Discard changes
-          </button>
-          <button disabled={busy} onclick={() => (confirmingDiscard = false)}>
-            Cancel
-          </button>
-        </div>
-      {/if}
+    {/if}
+    {#if confirmingDiscard}
+      <p>Discard them? They are lost for good.</p>
+      <div class="actions">
+        <button class="primary" disabled={busy} onclick={discard}>
+          Discard changes
+        </button>
+        <button disabled={busy} onclick={() => (confirmingDiscard = false)}>
+          Cancel
+        </button>
+      </div>
     {/if}
     {#if (snapshot.droppedWrites ?? 0) > 0}
       <p class="muted">

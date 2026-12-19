@@ -259,20 +259,30 @@ describe("StorageSection", () => {
     expect(rpc).toHaveBeenCalledWith("tracker.discardPending", undefined);
   });
 
-  it("a write in its first try shows no waiting line, but Discard stays", () => {
+  it("a write in its first try shows no waiting line and no Discard", () => {
     renderSection(StorageSection, {
       snapshot: snap({ pendingWrites: 1, waitingWrites: 0 }),
       rpc: vi.fn(),
       onSwitch: vi.fn(),
     });
     expect(screen.queryByText(/waiting to be saved/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Discard$/ })).toBeNull();
+  });
+
+  it("a waiting change shows the line and Discard", () => {
+    renderSection(StorageSection, {
+      snapshot: snap({ pendingWrites: 1, waitingWrites: 1 }),
+      rpc: vi.fn(),
+      onSwitch: vi.fn(),
+    });
+    expect(screen.getByText(/1 change waiting to be saved/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Discard$/ })).toBeTruthy();
   });
 
   it("cancelling the discard sends nothing", async () => {
     const rpc = vi.fn();
     renderSection(StorageSection, {
-      snapshot: snap({ pendingWrites: 1 }),
+      snapshot: snap({ pendingWrites: 1, waitingWrites: 1 }),
       rpc,
       onSwitch: vi.fn(),
     });
@@ -375,7 +385,7 @@ describe("raw error text never reaches the page", () => {
 describe("Storage discard confirm", () => {
   it("goes away when the pending changes drop to zero", async () => {
     const { rerender } = renderSection(StorageSection, {
-      snapshot: snap({ pendingWrites: 2 }),
+      snapshot: snap({ pendingWrites: 2, waitingWrites: 2 }),
       onSwitch: vi.fn(),
     });
     await click(/^Discard$/);
@@ -383,7 +393,9 @@ describe("Storage discard confirm", () => {
       screen.getByRole("button", { name: /^Discard changes$/ }),
     ).toBeTruthy();
     await rerender({ snapshot: snap({ pendingWrites: 0 }) } as never);
-    await rerender({ snapshot: snap({ pendingWrites: 1 }) } as never);
+    await rerender({
+      snapshot: snap({ pendingWrites: 1, waitingWrites: 1 }),
+    } as never);
     expect(
       screen.queryByRole("button", { name: /^Discard changes$/ }),
     ).toBeNull();

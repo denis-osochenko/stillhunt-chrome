@@ -4,7 +4,11 @@
     resolveDefaultStatus,
     resolveFreshHours,
   } from "../../tracker/settings";
-  import { labelColour, toneFromColour } from "../../tracker/tone";
+  import {
+    labelCategory,
+    labelColour,
+    toneFromColour,
+  } from "../../tracker/tone";
   import { canWrite } from "../access";
   import Section from "../kit/Section.svelte";
   import StatusSelect from "../kit/StatusSelect.svelte";
@@ -23,14 +27,16 @@
   const labels = $derived(snapshot.schema?.labels ?? []);
   const categories = $derived(snapshot.schema?.categories ?? []);
   const status = $derived(resolveDefaultStatus(snapshot.schema));
+  const group = (label: string) =>
+    labelCategory(labels, categories, label)?.name;
   const statusOptions = $derived([
     { value: "", label: "None", tone: null },
     ...labels.map((l) => ({
       value: l.label,
       label: l.label,
       tone: toneFromColour(labelColour(labels, categories, l.label)),
-      // Listed under its category in the open list; a label without one stays ungrouped.
-      ...(l.category !== "" && { group: l.category }),
+      // Listed under its category in the open list; one with no or an unknown category goes under In progress, like the add form and the card menu.
+      ...(group(l.label) !== undefined && { group: group(l.label) }),
     })),
   ]);
   const fresh = $derived(resolveFreshHours(snapshot.schema));
