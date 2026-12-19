@@ -102,6 +102,21 @@ export function startWorker({
     await service.retry();
     return service.load({ maxAgeMs });
   };
+  type Write = Parameters<typeof service.write>[0];
+  type WriteName = Exclude<Write["type"], "insertRow">;
+  const forward =
+    <N extends WriteName>(type: N) =>
+    (params: Omit<Extract<Write, { type: N }>, "type">) =>
+      service.write({ type, ...params } as unknown as Write);
+  /** Methods that only forward their params to `service.write`. */
+  const WRITE_METHODS = {
+    "tracker.setStatus": forward("setStatus"),
+    "tracker.updateCells": forward("updateCells"),
+    "tracker.undoStatus": forward("undoStatus"),
+    "tracker.setStatusMode": forward("setStatusMode"),
+    "tracker.addLabels": forward("addLabels"),
+    "tracker.setSetting": forward("setSetting"),
+  } as const;
   const handlers: RpcHandlers<RpcMap> = {
     "tracker.load": () => reload(30_000),
     "tracker.refresh": () => reload(0),
@@ -139,24 +154,13 @@ export function startWorker({
       return snapshot;
     },
     "tracker.reconnect": () => service.reconnect(),
-    "tracker.setSetting": ({ key, value }) =>
-      service.write({ type: "setSetting", key, value }),
     "tracker.insertRow": (fields) =>
       service.write({ type: "insertRow", fields }),
-    "tracker.setStatus": ({ ref, label, expected }) =>
-      service.write({ type: "setStatus", ref, label, expected }),
-    "tracker.updateCells": ({ ref, changes, expected }) =>
-      service.write({ type: "updateCells", ref, changes, expected }),
-    "tracker.undoStatus": ({ ref, undo, updatedOn, expected }) =>
-      service.write({ type: "undoStatus", ref, undo, updatedOn, expected }),
+    ...WRITE_METHODS,
     "tracker.cancelPending": (params) => service.cancelPending(params),
     "tracker.ackFailed": async (params) => {
       await service.ackFailed(params);
     },
-    "tracker.setStatusMode": ({ mode }) =>
-      service.write({ type: "setStatusMode", mode }),
-    "tracker.addLabels": ({ defs }) =>
-      service.write({ type: "addLabels", defs }),
     "tracker.create": (params) => service.create(params),
     "tracker.open": (params) => service.open(params),
     "tracker.discardPending": async () => {
