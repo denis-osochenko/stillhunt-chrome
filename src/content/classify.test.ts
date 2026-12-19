@@ -4,19 +4,14 @@ import type { JobCard } from "@/sites/types";
 import type { TrackerRow } from "@/tracker/types";
 import { toneFromColour, toneKey } from "@/tracker/tone";
 import { linkedinAdapter } from "@@/test/helpers/linkedin";
-import {
-  buildIndex,
-  classify as classifyFor,
-  siteText,
-  type PageRow,
-  type Tones,
-} from "./classify";
+import type { PageRow, PageTones } from "@/tracker/page-view";
+import { buildIndex, classify as classifyFor, siteText } from "./classify";
 
 const linkedin = siteText(linkedinAdapter);
 const classify = (
   c: JobCard,
   index: Map<string, PageRow[]>,
-  tones: Tones = {},
+  tones: PageTones = {},
 ) => classifyFor(c, index, tones, linkedin);
 
 let n = 1;

@@ -1,6 +1,7 @@
 /** The tracker's RPC map: one shared request/response type map for every context. */
 import type { CellChanges, CellValues, TrackerPreview } from "@/backends/types";
 import { createRpc, type Caller } from "@/platform/rpc";
+import type { PageSnapshot } from "@/tracker/page-view";
 import type { NewRow } from "@/tracker/rows";
 import type { SettingKey } from "@/tracker/settings";
 import type {
@@ -10,7 +11,7 @@ import type {
   StatusMode,
   UndoRecord,
 } from "@/tracker/types";
-import type { PageHealth, PageSnapshot } from "./page-snapshot";
+import type { PageHealth } from "./page-snapshot";
 import type { TrackerSnapshot } from "./snapshot";
 import type {
   CreateParams,

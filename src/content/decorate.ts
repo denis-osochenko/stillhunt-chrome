@@ -1,11 +1,6 @@
 import type { JobCard, SiteAdapter } from "@/sites/types";
-import {
-  classify,
-  siteText,
-  type Badge,
-  type PageRow,
-  type Tones,
-} from "./classify";
+import type { PageRow, PageTones } from "@/tracker/page-view";
+import { classify, siteText, type Badge } from "./classify";
 import { FRESH_MINUTES, isFresh, sortCards } from "./time";
 import { chipKey, createPill, pillKey, removePill, setPill } from "./ui";
 
@@ -120,7 +115,7 @@ export function decorate(
   /** add-page HLD §4: the fresh-post window, from the snapshot. */
   freshMinutes: number = FRESH_MINUTES,
   /** Label colours for the chip, from the snapshot. */
-  tones: Tones = {},
+  tones: PageTones = {},
 ): DecorateStats {
   const stats: DecorateStats = {
     cards: 0,

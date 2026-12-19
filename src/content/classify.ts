@@ -1,14 +1,8 @@
 import type { JobCard, JobFlag, SiteAdapter } from "@/sites/types";
 import { rowKey, normalize } from "@/tracker/keys";
+import type { PageRow, PageTones } from "@/tracker/page-view";
 import { currentLabel } from "@/tracker/status";
 import { toneKey, type Tone } from "@/tracker/tone";
-import type { TrackerRow } from "@/tracker/types";
-
-/** The tracker fields the page reads; content never sees the rest of a row. */
-export type PageRow = Pick<
-  TrackerRow,
-  "company" | "title" | "status" | "addedOn"
->;
 
 export type Level = "strong" | "light" | "none";
 /** The split chip: `status` on the left (tinted), `details` on the right. */
@@ -20,7 +14,6 @@ export interface Badge {
   tone: Tone | null;
   kind: "tracked" | "company" | "site";
 }
-export type Tones = Record<string, Tone>;
 export interface Classification {
   level: Level;
   /** The full sentence: accessibility text and change detection. */
@@ -104,14 +97,17 @@ function exactReason(row: PageRow, flags: JobFlag[], site: SiteText): string {
   return reason;
 }
 
-function toneOf(label: string | null | undefined, tones: Tones): Tone | null {
+function toneOf(
+  label: string | null | undefined,
+  tones: PageTones,
+): Tone | null {
   return label ? (tones[toneKey(label)] ?? null) : null;
 }
 
 function exactBadge(
   row: PageRow,
   flags: JobFlag[],
-  tones: Tones,
+  tones: PageTones,
   site: SiteText,
 ): Badge {
   const label = currentLabel(row.status);
@@ -126,7 +122,7 @@ function exactBadge(
   };
 }
 
-function companyBadge(rows: PageRow[], tones: Tones): Badge {
+function companyBadge(rows: PageRow[], tones: PageTones): Badge {
   const row = mostRecent(rows);
   const label = currentLabel(row.status);
   const parts = [row.title];
@@ -152,7 +148,7 @@ function companyReason(rows: PageRow[]): string {
 export function classify(
   card: JobCard,
   index: Map<string, PageRow[]>,
-  tones: Tones,
+  tones: PageTones,
   site: SiteText,
 ): Classification {
   const companyRows = index.get(normalize(card.company)) ?? [];

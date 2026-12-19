@@ -213,11 +213,23 @@ describe("page snapshot store", () => {
       "sh:page": { rows: [], loadedAt: 1, freshMinutes: 720 },
     });
     expect((await readPageSnapshot())?.tones).toEqual({});
+  });
+
+  it("a stored copy without freshMinutes or tones reads as the 12 h window and empty tones", async () => {
+    await fakeBrowser.storage.session.set({
+      "sh:page": { rows: [], loadedAt: 1 },
+    });
+    const stored = await readPageSnapshot();
+    expect(stored?.freshMinutes).toBe(720);
+    expect(stored?.tones).toEqual({});
     const cb = vi.fn();
     const off = onPageSnapshot(cb);
     await fakeBrowser.storage.session.set({ "sh:page": { rows: [] } });
     off();
-    expect(cb.mock.calls[0]?.[0].tones).toEqual({});
+    expect(cb.mock.calls[0]?.[0]).toMatchObject({
+      freshMinutes: 720,
+      tones: {},
+    });
   });
 
   it("onPageSnapshot watches session sh:page only", async () => {

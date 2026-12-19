@@ -5,7 +5,8 @@ import { darkLinkedinAdapter, linkedinAdapter } from "@@/test/helpers/linkedin";
 import { FIXTURE, loadFixture, parseHTML } from "@@/test/helpers/dom";
 import { must } from "@@/test/helpers/must";
 import type { TrackerRow } from "@/tracker/types";
-import { startPage, type PageEnv, type PageSnapshot } from "./page";
+import type { PageSnapshot } from "@/tracker/page-view";
+import { startPage, type PageEnv } from "./page";
 import { pillText, shadowOf } from "./ui";
 import type { PageHealth } from "@/sites/types";
 
@@ -30,7 +31,13 @@ const altenRow = (title: string): TrackerRow => ({
 const snap = (
   rows: TrackerRow[],
   extra: Partial<PageSnapshot> = {},
-): PageSnapshot => ({ rows, loadedAt: 1, ...extra });
+): PageSnapshot => ({
+  rows,
+  loadedAt: 1,
+  freshMinutes: 720,
+  tones: {},
+  ...extra,
+});
 
 function setup(
   initial: PageSnapshot | null,

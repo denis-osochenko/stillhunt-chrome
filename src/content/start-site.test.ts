@@ -32,7 +32,12 @@ function services(over: Partial<SiteServices> = {}): SiteServices {
   return {
     snapshot: vi.fn(async () => null),
     onSnapshot: vi.fn(() => () => {}),
-    load: vi.fn(async () => ({ rows: [], loadedAt: null })),
+    load: vi.fn(async () => ({
+      rows: [],
+      loadedAt: null,
+      freshMinutes: 720,
+      tones: {},
+    })),
     openOptions: vi.fn(async () => {}),
     reportHealth: vi.fn(async () => {}),
     readSiteOn: vi.fn(async () => ({})),

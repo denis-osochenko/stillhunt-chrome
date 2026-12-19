@@ -1,6 +1,7 @@
 import type { PageHealth, SiteAdapter } from "@/sites/types";
 import { PRODUCT_NAME } from "@/config";
-import { buildIndex, siteText, type PageRow, type Tones } from "./classify";
+import type { PageSnapshot, PageTones } from "@/tracker/page-view";
+import { buildIndex, siteText } from "./classify";
 import { FRESH_MINUTES } from "./time";
 import { createMemory, decorate, undecorate } from "./decorate";
 import { debounce, isOwnMutation, type MutationLike } from "./observe";
@@ -8,17 +9,6 @@ import { createButton, setButton, type ButtonState } from "./ui";
 
 const DEBOUNCE_MS = 300;
 const MAX_WAIT_MS = 1000;
-
-/** The part of the service's TrackerSnapshot the page reads (content may not import the service). */
-export interface PageSnapshot {
-  rows: PageRow[];
-  loadedAt: number | null;
-  /** add-page HLD §4: fresh-post window in minutes; absent in older stored copies (12 h). */
-  freshMinutes?: number;
-  /** Label colours for the chip, keyed by folded label; absent in older stored copies. */
-  tones?: Tones;
-  error?: { code: string; message: string };
-}
 
 export interface PageEnv {
   document: Document;
@@ -70,7 +60,7 @@ export function startPage(env: PageEnv): PageHandle {
   let index = buildIndex([]);
   let snap: PageSnapshot | null = null;
   let freshMinutes = FRESH_MINUTES; // survives a failed refresh, like index
-  let tones: Tones = {};
+  let tones: PageTones = {};
   let newest = -Infinity; // highest non-null loadedAt applied so far
   let button: HTMLElement | null = null;
   let failure: string | null = null; // last refresh failure, until a snapshot arrives

@@ -2,12 +2,8 @@ import { browser } from "wxt/browser";
 import { PRODUCT_NAME } from "@/config";
 import type { PageHealth, SiteAdapter } from "@/sites/types";
 import { onContextGone, startOnce } from "@/platform/start-once";
-import {
-  isContextInvalidated,
-  startPage,
-  type PageHandle,
-  type PageSnapshot,
-} from "./page";
+import type { PageSnapshot } from "@/tracker/page-view";
+import { isContextInvalidated, startPage, type PageHandle } from "./page";
 
 /** What a site script needs from the extension; the entrypoint supplies it (content may not import the service). */
 export interface SiteServices {
