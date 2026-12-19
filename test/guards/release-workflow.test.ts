@@ -5,7 +5,7 @@ import {
   permissionsBlock,
   permissionsOf,
   wf,
-} from "./helpers/workflow-text";
+} from "../helpers/workflow-text";
 
 const text = wf("release.yml");
 const build = job(text, "build");

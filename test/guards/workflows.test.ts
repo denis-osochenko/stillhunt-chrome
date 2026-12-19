@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { job, jobNames, permissionsBlock, wf } from "./helpers/workflow-text";
+import { job, jobNames, permissionsBlock, wf } from "../helpers/workflow-text";
 
 const root = path.resolve(__dirname, "../..");
 

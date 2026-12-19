@@ -9,7 +9,7 @@ import {
   git,
   makeTemp,
   repo,
-} from "./helpers/git-repo";
+} from "../helpers/git-repo";
 
 // The shell scripts behind the release workflow: release HLD §3, §4, §6.
 // Each runs for real with cwd = a throwaway repo.

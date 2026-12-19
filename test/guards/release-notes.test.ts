@@ -7,7 +7,7 @@ import {
   cleanupTemp,
   repo,
   type Commit,
-} from "./helpers/git-repo";
+} from "../helpers/git-repo";
 
 // Release version and notes: release HLD §3, §4. The tests build throwaway
 // repos and run the real git-cliff binary against the repo's cliff.toml.
