@@ -2,6 +2,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import { siteNames } from "@/sites/catalog";
 import { SEED_CATEGORIES } from "@/tracker/categories";
 import { SEED_LABELS } from "@/tracker/labels";
 import { fakeSiteServices, renderSection } from "@@/test/helpers/services";
@@ -171,6 +172,16 @@ describe("JobSitesSection", () => {
       key: "freshHours",
       value: "24",
     });
+  });
+
+  it("the Fresh posts hint names the site from the catalog", async () => {
+    const sites = fakeSiteServices({ granted: vi.fn(async () => true) });
+    render(snap({ linkedinPages: "On" }), sites);
+    expect(
+      await screen.findByText(
+        `Posts newer than this stand out on ${siteNames()}.`,
+      ),
+    ).not.toBeNull();
   });
 
   it("Fresh posts is plain text on a view-only tracker", async () => {

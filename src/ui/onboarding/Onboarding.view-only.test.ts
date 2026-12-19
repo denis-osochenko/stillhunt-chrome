@@ -2,6 +2,7 @@
 import { screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "@/config";
+import { siteNames } from "@/sites/catalog";
 import { until } from "@@/test/helpers/until";
 import {
   click,
@@ -37,7 +38,7 @@ describe("Onboarding", () => {
       expect(document.title).toContain("View-only spreadsheet");
       expect(
         screen.getByText(
-          `“Mine” is view-only. ${PRODUCT_NAME} can read it to show statuses on LinkedIn, but can't add jobs, change settings, colour or sort it. Ask the owner for edit access to get those.`,
+          `“Mine” is view-only. ${PRODUCT_NAME} can read it to show statuses on ${siteNames()}, but can't add jobs, change settings, colour or sort it. Ask the owner for edit access to get those.`,
         ),
       ).toBeTruthy();
       expect(rpc).not.toHaveBeenCalledWith("tracker.open", expect.anything());
