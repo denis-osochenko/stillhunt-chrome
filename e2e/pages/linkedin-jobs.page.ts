@@ -87,6 +87,27 @@ export class LinkedInJobsPage {
     return this.page.locator(".sh-dim-strong");
   }
 
+  /** Every trace the content script leaves: chips, dim classes and the refresh button. */
+  get decorations(): Locator {
+    return this.page.locator(
+      ".sh-reason, .sh-dim-strong, .sh-dim, .sh-refresh",
+    );
+  }
+
+  /** Marks the live document, so a later check can tell the page was not reloaded. */
+  async markDocument(): Promise<void> {
+    await this.page.evaluate(() => {
+      (window as unknown as { __shMark: boolean }).__shMark = true;
+    });
+  }
+
+  /** True while the mark set by `markDocument` is still on the page. */
+  async documentMarked(): Promise<boolean> {
+    return this.page.evaluate(
+      () => (window as unknown as { __shMark?: boolean }).__shMark === true,
+    );
+  }
+
   /** The tracker's own results container. */
   get container(): Locator {
     return this.page.locator(".sh-container");

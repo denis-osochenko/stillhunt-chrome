@@ -59,7 +59,7 @@ No manifest edit: the build makes the site's origins optional permissions.
 
 ## End-to-end and live tests
 
-- `npm run e2e` loads `.output/chrome-mv3` in Chromium and checks the content script, the install flow and the toolbar action on the stored LinkedIn fixture. Build first (`npm run build`) and install the browser once: `npx playwright install chromium`. `EXTENSION_DIR` points the run at another extension directory. CI runs it in its own job.
+- `npm run e2e` loads `.output/chrome-mv3` in Chromium and checks the content script, the install flow and the toolbar action on the stored LinkedIn fixture. Build first with `npm run build:e2e` (the e2e build keeps LinkedIn as a required host permission, so the worker registers its script at start) and install the browser once: `npx playwright install chromium`. `EXTENSION_DIR` points the run at another extension directory. CI runs it in its own job.
 - `npm run test:live` runs the Sheets code against the real API. It needs `SH_LIVE_TOKEN`, a `drive.file` access token from the extension's service-worker console. Without it every test is skipped. It is never part of CI. See `test/live/README.md`. Run it before a release and after any change to formula or request generation.
 
 Everything builds and tests without Google credentials; a fake OAuth client ID is used. You only need the setup below to sign in to Google.
