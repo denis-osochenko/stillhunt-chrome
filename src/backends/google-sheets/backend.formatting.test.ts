@@ -7,7 +7,7 @@ import { SEED_LABELS } from "@/tracker/labels";
 import type { TrackerTables } from "@/tracker/parse";
 import { settingsTable, statusesTable } from "@/tracker/tabs";
 import type { CategoryDef, StatusMode } from "@/tracker/types";
-import { normTable, settingAt } from "@@/test/contracts/backend";
+import { normTable, settingAt } from "@@/test/contracts/backend/harness";
 import {
   CATEGORY_RULE,
   clientFor,

@@ -5,11 +5,8 @@ import { categoriesNamesTable, normalizeHex } from "@/tracker/categories";
 import { formattingVersion, ruleSpecs } from "@/tracker/colors";
 import { isOurFormula } from "@/tracker/formulas";
 import { rowKey } from "@/tracker/keys";
-import {
-  normTable,
-  runBackendContract,
-  settingAt,
-} from "@@/test/contracts/backend";
+import { normTable, settingAt } from "@@/test/contracts/backend/harness";
+import { runBackendContract } from "@@/test/contracts/backend/suite";
 import {
   clientFor,
   D2_RULE,
