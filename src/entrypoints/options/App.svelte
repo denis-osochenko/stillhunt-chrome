@@ -8,6 +8,7 @@
   import { onSnapshot, readSnapshot } from "@/service/contract/snapshot";
   import AppShell from "@/ui/app/App.svelte";
   import { clearOnboardingFlag } from "@/ui/onboarding/flag";
+  import { browserSiteServices } from "@/ui/shared/site-access";
   import type { Services } from "@/ui/shared/services";
 
   const services: Services = {
@@ -16,6 +17,7 @@
     pick: { spreadsheet: pickSpreadsheet, folder: pickFolder },
     snapshots: { read: readSnapshot, subscribe: onSnapshot },
     health: { read: readSiteHealth, subscribe: onSiteHealth },
+    sites: browserSiteServices(),
     about: {
       version: browser.runtime.getManifest().version,
       privacyUrl: `${SITE_URL}privacy.html`,
