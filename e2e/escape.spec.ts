@@ -126,9 +126,6 @@ test("Esc with the add dialog's Status picker open closes only the picker", asyn
   const status = add.locator("#pf-status");
   await status.focus();
   await status.click();
-  await expect(status)
-    .toHaveJSProperty("matches", undefined)
-    .catch(() => {});
   await expect
     .poll(() => status.evaluate((s) => s.matches(":open")))
     .toBe(true);
