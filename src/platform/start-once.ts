@@ -17,12 +17,17 @@ export async function startOnce(d: StartDeps): Promise<void> {
   d.flagHolder.__shPage = true;
   const siteOn = await d.readSiteOn();
   // An absent key means keep running; only an explicit false stops the page.
-  if (siteOn[d.siteId] === false) return;
+  if (siteOn[d.siteId] === false) {
+    d.flagHolder.__shPage = false;
+    return;
+  }
   const page = d.start();
   const stop = d.watchSiteOn((r) => {
     if (r[d.siteId] === false) {
       page.dispose();
       stop();
+      // Turned on again later: the next injection into this tab starts afresh.
+      d.flagHolder.__shPage = false;
     }
   });
 }

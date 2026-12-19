@@ -75,4 +75,12 @@ describe("startOnce", () => {
     expect(dispose).not.toHaveBeenCalled();
     expect(unsub).not.toHaveBeenCalled();
   });
+
+  it("turned off then on again in the same tab: the next injection starts", async () => {
+    const { d, emit } = fakes();
+    await startOnce(d);
+    emit({ linkedin: false });
+    await startOnce(d);
+    expect(d.start).toHaveBeenCalledTimes(2);
+  });
 });
