@@ -234,11 +234,13 @@ export class SheetsBackend implements TrackerBackend {
     changes: CellChanges,
     expected: CellValues,
   ): Promise<RowRef> {
+    // board HLD §8.3: a write reads the typed marks only; the shown text is needed just to compare an `expected` cell that is not among the changes.
+    const compares = Object.keys(expected).some((k) => !(k in changes));
     const state = await this.session.read(false, {
       formulas: "strict",
-      typed: true,
+      typed: compares ? true : "marks",
     });
-    // SchemaInvalid / RowNotFound / AmbiguousRow / Conflict / FormulaCell
+    // SchemaInvalid / RowNotFound / AmbiguousRow / FormulaCell / TypedCell / Conflict
     // board HLD §8.3: the ref carries the new key after a Company/Title change; only a new Updated on re-sorts.
     const {
       doc: after,

@@ -59,6 +59,20 @@ export function updateCells(
   const rowIndex = row.ref.rowNumber - 1;
   const cells = doc.tables.main[rowIndex] ?? [];
 
+  // board HLD §8.3: a formula or typed cell is refused before the Conflict check, so no one is offered "Use my text" for a write that cannot succeed.
+  for (const k of Object.keys(changes))
+    if (doc.formulas?.has(`${rowIndex}:${names.get(k)}`))
+      throw new TrackerError(
+        "FormulaCell",
+        "This cell holds a formula in the sheet.",
+      );
+  for (const k of Object.keys(changes))
+    if (doc.typed?.has(`${rowIndex}:${names.get(k)}`))
+      throw new TrackerError(
+        "TypedCell",
+        "This cell holds a number or a date in the sheet. Edit it there.",
+      );
+
   // Null prototype: a `__proto__` header stays an ordinary key.
   const current: CellValues = Object.create(null) as CellValues;
   let conflict = false;
@@ -81,19 +95,6 @@ export function updateCells(
       "The row changed since it was read.",
       current,
     );
-
-  for (const k of Object.keys(changes))
-    if (doc.formulas?.has(`${rowIndex}:${names.get(k)}`))
-      throw new TrackerError(
-        "FormulaCell",
-        "This cell holds a formula in the sheet.",
-      );
-  for (const k of Object.keys(changes))
-    if (doc.typed?.has(`${rowIndex}:${names.get(k)}`))
-      throw new TrackerError(
-        "TypedCell",
-        "This cell holds a number or a date in the sheet. Edit it there.",
-      );
 
   const after = (name: "Company" | "Title"): string =>
     name in changes

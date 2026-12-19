@@ -76,10 +76,11 @@ export class SheetSession {
    * With `formulas`, a FORMULA-render read of the main tab runs in parallel and fills `doc.formulas` (board HLD §8.3).
    * A failed formula read leaves the set empty, except with "strict" (writes): then the error fails the read, so no write can overwrite a formula.
    * With `typed`, user-column cells holding a number or boolean fill `doc.typed` with the text the sheet shows, read once more (FORMATTED_VALUE) only when such cells exist; a failed read falls back to the raw text (board HLD §8.3).
+   * With `typed: "marks"`, `doc.typed` marks those cells with their raw text and the shown text is not read: a write needs only the marks.
    */
   async read(
     freshMeta = false,
-    opts: { formulas?: boolean | "strict"; typed?: boolean } = {},
+    opts: { formulas?: boolean | "strict"; typed?: boolean | "marks" } = {},
   ): Promise<State> {
     const cached = !freshMeta && this.meta !== undefined;
     const meta = await this.metadata(freshMeta);
@@ -119,7 +120,8 @@ export class SheetSession {
     }
     const t = tablesFromBatchGet(resp);
     const typed = opts.typed ? typedCells(t.main) : undefined;
-    if (typed && typed.size > 0) await this.readShown(main, typed);
+    if (typed && typed.size > 0 && opts.typed !== "marks")
+      await this.readShown(main, typed);
     const categoryTable = t.categories ?? [];
     if (tabs.categories !== undefined)
       await this.applyCategoryFills(tabs.categories, categoryTable);

@@ -986,6 +986,38 @@ export function runBackendContract(name: string, make: ContractFactory): void {
         expect(cellAt(await h.read(), 3, "Notes")).toBe("x");
       });
 
+      it("refuses a typed cell with TypedCell, not Conflict, when expected is stale", async () => {
+        const t = baseTables();
+        t.main = t.main.map((r, i) =>
+          i === 2 ? [...r.slice(0, 6), 46372] : r,
+        );
+        const h = await setup(t);
+        await expectRefused(
+          h,
+          () =>
+            h.backend.updateCells(
+              ref("Acme", "Engineer", 3),
+              { Referral: "Y" },
+              { Referral: "stale" },
+            ),
+          "TypedCell",
+        );
+      });
+
+      it("refuses a formula cell with FormulaCell, not Conflict, when expected is stale", async () => {
+        const h = await setup(baseTables(), { formulas: ["2:5"] });
+        await expectRefused(
+          h,
+          () =>
+            h.backend.updateCells(
+              ref("Acme", "Engineer", 3),
+              { Notes: "x" },
+              { Notes: "stale" },
+            ),
+          "FormulaCell",
+        );
+      });
+
       it("undoStatus restore puts back the cell and date, and re-sorts", async () => {
         const h = await setup();
         const moved = await h.backend.setStatus(

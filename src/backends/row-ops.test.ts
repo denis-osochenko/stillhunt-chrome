@@ -172,6 +172,26 @@ describe("updateCells", () => {
     expect(e.message).toBe("This cell holds a formula in the sheet.");
   });
 
+  it("refuses a typed cell before the Conflict check, and a formula cell before a typed one", () => {
+    const typed = { ...makeDoc(), typed: new Map([["1:6", "12/31/2026"]]) };
+    const stale = err(() =>
+      updateCells(typed, ACME, { Foo: "z" }, { Foo: "stale" }),
+    );
+    expect(stale.code).toBe("TypedCell");
+    const formula = {
+      ...makeDoc("single", ["1:6"]),
+      typed: new Map([["1:6", "12/31/2026"]]),
+    };
+    expect(
+      err(() => updateCells(formula, ACME, { Foo: "z" }, { Foo: "stale" }))
+        .code,
+    ).toBe("FormulaCell");
+    const plain = makeDoc("single", ["1:6"]);
+    expect(
+      err(() => updateCells(plain, ACME, { Foo: "z" }, { Foo: "stale" })).code,
+    ).toBe("FormulaCell");
+  });
+
   it("compares expected on a typed cell with the display text", () => {
     const doc = { ...makeDoc(), typed: new Map([["1:6", " 12/31/2026 "]]) };
     (doc.tables.main[1] as Cell[])[6] = 46372;

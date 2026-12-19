@@ -1788,6 +1788,26 @@ describe("typed user cells (board HLD §8.3)", () => {
     });
   });
 
+  it("a save reads the typed marks without the shown text; a load and an expected on an unchanged typed cell still read it", async () => {
+    const { api, backend } = setup(dueTables());
+    api.setShown(1, DUE, "12/31/2026");
+    const shownReads = () =>
+      api.calls
+        .filter(VALUES_PATH)
+        .filter((c) => JSON.stringify(c.query).includes("FORMATTED_VALUE"))
+        .length;
+    await backend.load();
+    expect(shownReads()).toBe(1);
+    await backend.updateCells(GLOBEX, { Notes: "hi" }, { Notes: "" });
+    expect(shownReads()).toBe(1);
+    await expect(
+      backend.updateCells(GLOBEX, { Due: "soon" }, { Due: "stale" }),
+    ).rejects.toMatchObject({ code: "TypedCell" });
+    expect(shownReads()).toBe(1);
+    await backend.updateCells(GLOBEX, { Notes: "yo" }, { Due: "12/31/2026" });
+    expect(shownReads()).toBe(2);
+  });
+
   it("a sort on load keeps the typed marks with their rows", async () => {
     const t = dueTables();
     t.main = [t.main[0] as never, t.main[2] as never, t.main[1] as never]; // Acme above Globex: unsorted
