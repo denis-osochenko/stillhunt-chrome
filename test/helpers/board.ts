@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/svelte";
+import { fireEvent, screen } from "@testing-library/svelte";
 import { vi } from "vitest";
 import type { PendingWrite, TrackerSnapshot } from "@/service/snapshot";
 import type { Services } from "@/ui/services";
@@ -9,6 +9,7 @@ import { SEED_LABELS } from "@/tracker/labels";
 import { SEED_SETTINGS } from "@/tracker/settings";
 import type { TrackerRow } from "@/tracker/types";
 import Board from "@/ui/board/Board.svelte";
+import { must } from "./must";
 import { renderSection } from "./services";
 
 /** The fake "now" of the board tests: 18 Dec 2026, 14:05 local. */
@@ -178,6 +179,58 @@ export function mountPanel(s: TrackerSnapshot, handlers: PanelHandlers = {}) {
     set: (next: TrackerSnapshot) => (current = next),
   };
 }
+
+/** A window.matchMedia stand-in driven by one width; returns the width setter. */
+export function stubWidth(initial: number, reduced = true) {
+  let width = initial;
+  const lists = new Set<{ q: string; fire: () => void }>();
+  vi.stubGlobal("matchMedia", (q: string) => {
+    const motion = q.includes("prefers-reduced-motion");
+    const min = Number(/min-width:\s*(\d+)px/.exec(q)?.[1]);
+    const fns = new Set<() => void>();
+    const mql = {
+      media: q,
+      get matches() {
+        return motion ? reduced : width >= min;
+      },
+      addEventListener: (_: string, f: () => void) => fns.add(f),
+      removeEventListener: (_: string, f: () => void) => fns.delete(f),
+    };
+    lists.add({ q, fire: () => fns.forEach((f) => f()) });
+    return mql;
+  });
+  return (w: number) => {
+    width = w;
+    lists.forEach((l) => l.fire());
+  };
+}
+
+/** Opens the Acme card and returns the job-details dialog. */
+export async function openAcme() {
+  const card = must((await screen.findAllByText("Acme"))[0]?.closest("button"));
+  await fireEvent.click(card);
+  return await screen.findByRole("dialog", { name: "Job details" });
+}
+
+/** The labelled input of the open panel. */
+export const panelField = (name: string | RegExp) =>
+  screen.getByLabelText(name) as HTMLInputElement;
+/** Accessible name of the pen that opens the date editor. */
+export const PANEL_PEN = "Change updated date";
+/** A tracker whose sheet has an Updated on column, so the date can be set. */
+export const panelDated = (
+  rows: TrackerRow[],
+  over: Partial<TrackerSnapshot> = {},
+) => {
+  const s = tabSnap(rows, over);
+  return { ...s, schema: { ...must(s.schema), columns: { "Updated on": 5 } } };
+};
+/** The date input of the panel's date editor. */
+export const panelDateInput = () =>
+  screen.getByLabelText("Updated") as HTMLInputElement;
+/** The open job-details dialog, or null. */
+export const panelDialog = () =>
+  screen.queryByRole("dialog", { name: "Job details" });
 
 // ---- controller fixtures (state/controller*.test.ts)
 
