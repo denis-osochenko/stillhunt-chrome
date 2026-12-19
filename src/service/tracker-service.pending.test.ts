@@ -31,11 +31,12 @@ async function seeded(): Promise<MemoryBackend> {
   return b;
 }
 
-function serviceFor(backend: TrackerBackend, now = () => 1000) {
+function serviceFor(backend: TrackerBackend, now = () => 1000, id = "m1") {
   return new TrackerService({
     backends: fixedFactory({
       backend,
       kind: "memory",
+      config: { type: "google-sheets", id },
       source: { name: "Mem", id: "m1" },
     }),
     now,
@@ -643,7 +644,7 @@ describe("pending and failed writes", () => {
   });
 
   it("drains an entry stamped before the neutral config against the stored sheet shape", async () => {
-    const svc = serviceFor(await seeded());
+    const svc = serviceFor(await seeded(), () => 1000, "S");
     await svc.load();
     await fakeBrowser.storage.sync.set({
       "sh:backend": { type: "google-sheets", sheetId: "S", sheetName: "N" },

@@ -6,7 +6,7 @@ import {
 } from "@/errors";
 import { runOp } from "@/backends/types";
 import { READ_ONLY_ERROR, demoteIfViewOnly, type Access } from "./access";
-import { configKey, readBackendConfig, sourceConfig } from "./backend-config";
+import { configKey } from "./backend-config";
 import {
   MAX_ATTEMPTS,
   MAX_ENTRY_AGE_MS,
@@ -82,9 +82,8 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
     await ctx.loadNow(null);
     return;
   }
-  const config = await readBackendConfig();
+  const { config } = handle;
   const current = configKey(config);
-  const source = handle.source;
   let blocked: TrackerErrorInfo | undefined;
   const written: QueueEntry[] = [];
   let held = false;
@@ -125,9 +124,8 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       // add-page HLD §4.2: a refused write may mean the file became view-only.
       if (
         error.code === "Forbidden" &&
-        source !== null &&
         (await demoteIfViewOnly(
-          () => ctx.deps.backends.canEdit(sourceConfig(config, source)),
+          () => ctx.deps.backends.canEdit(config),
           current ?? "",
           ctx.deps.now(),
         ))

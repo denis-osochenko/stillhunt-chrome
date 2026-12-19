@@ -39,7 +39,7 @@ export interface LoadResult {
   unknownLabels: string[];
   /** Formatting or sort got Forbidden: the service checks whether the sheet is view-only (add-page HLD §4.2). */
   writeRefused?: true;
-  /** The Sheets sheetId of the main tab (board HLD §11); absent for the memory backend. */
+  /** The backend-specific id of the main tab (board HLD §11); absent when the backend has none. */
   mainTabId?: number;
 }
 
@@ -50,7 +50,7 @@ export interface TrackerPreview {
   missingColumns: StandardColumn[];
   missingTabs: ("Statuses" | "Categories" | "Settings")[];
   dataRows: number;
-  /** Whether the signed-in user may edit the file (Drive capabilities). */
+  /** Whether the signed-in user may edit the file (the backend decides). */
   canEdit: boolean;
 }
 

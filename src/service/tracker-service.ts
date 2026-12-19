@@ -10,7 +10,6 @@ import {
   readBackendConfig,
   writeBackendConfig,
   type BackendConfig,
-  sourceConfig,
 } from "./backend-config";
 import {
   READ_ONLY_ERROR,
@@ -398,18 +397,15 @@ export class TrackerService {
       snapshot = emptySnapshot(NOT_CONFIGURED, counts);
     } else {
       try {
-        const config = await readBackendConfig();
         const { schema, rows, unknownLabels, writeRefused, mainTabId } =
           await handle.backend.load();
         // add-page HLD §4.2: a refused cosmetic write may mean view-only.
         const flipped =
           writeRefused === true &&
           access === "edit" &&
-          handle.source !== null &&
           (await demoteIfViewOnly(
-            () =>
-              this.deps.backends.canEdit(sourceConfig(config, handle.source)),
-            configKey(config) ?? "",
+            () => this.deps.backends.canEdit(handle.config),
+            configKey(handle.config) ?? "",
             this.deps.now(),
           ));
         if (flipped) {

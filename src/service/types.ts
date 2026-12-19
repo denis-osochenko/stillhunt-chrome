@@ -11,6 +11,8 @@ export interface BackendHandle {
   backend: TrackerBackend;
   kind: TrackerSnapshot["backend"];
   source: TrackerSnapshot["source"];
+  /** The config this handle was built from. */
+  config: BackendConfig;
 }
 
 /** Everything the service needs from a storage backend; hides the concrete one. */

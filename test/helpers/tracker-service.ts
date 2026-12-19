@@ -30,7 +30,12 @@ export function serviceFor(
   return new TrackerService({
     backends: fixedFactory(
       backend
-        ? { backend, kind: "memory", source: { name: "Mem", id: "m1" } }
+        ? {
+            backend,
+            kind: "memory",
+            config: { type: "google-sheets", id: "m1" },
+            source: { name: "Mem", id: "m1" },
+          }
         : null,
     ),
     now,

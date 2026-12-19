@@ -27,6 +27,7 @@ export function createBackendFactory(deps: {
     return {
       backend: p.build(config, { readOnly }),
       kind: p.type,
+      config,
       source: { id: config.id, name: config.name ?? "" },
     };
   };
@@ -50,7 +51,9 @@ export function createBackendFactory(deps: {
       return handle;
     },
     forConfig: (config, opts) => build(config, opts?.readOnly === true),
-    create: (type, opts) => provider(type).create(opts),
+    async create(type, opts) {
+      return provider(type).create(opts);
+    },
     async moveToFolder(config, folderId) {
       const p = provider(config.type);
       if (p.moveToFolder === undefined)
@@ -59,7 +62,9 @@ export function createBackendFactory(deps: {
         throw new TrackerError("NotConfigured", "Could not open the tracker.");
       await p.moveToFolder(config.id, folderId);
     },
-    inspect: (type, id) => provider(type).inspect(id),
+    async inspect(type, id) {
+      return provider(type).inspect(id);
+    },
     // add-page HLD §4.2: access check for the add-page preview step.
     async canEdit(config) {
       const p = provider(config.type);

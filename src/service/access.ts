@@ -70,7 +70,7 @@ export async function clearAccess(): Promise<void> {
 }
 
 /**
- * HLD §4.2: after a Forbidden, asks Drive whether the file is really view-only
+ * HLD §4.2: after a Forbidden, asks the backend whether the file is really view-only
  * and stores `read-only` if so. True when access flipped. A failing check
  * leaves the access unchanged.
  */

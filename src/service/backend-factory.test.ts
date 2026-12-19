@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { SheetsBackend } from "@/backends/google-sheets/backend";
 import { SheetsClient } from "@/backends/google-sheets/client";
@@ -8,6 +8,7 @@ import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { writeBackendConfig } from "./backend-config";
 import { googleSheetsProvider } from "@/backends/google-sheets/provider";
 import type { BackendProvider } from "@/backends/types";
+import type { CreateParams } from "./contract/outcomes";
 import { TrackerService } from "./tracker-service";
 import { createBackendFactory } from "./backend-factory";
 
@@ -29,6 +30,9 @@ function setup(main: string[][] = []) {
 describe("createBackendFactory", () => {
   beforeEach(() => {
     fakeBrowser.reset();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it("inspect previews a file through the Sheets client", async () => {
@@ -205,6 +209,18 @@ describe("createBackendFactory", () => {
       expect(await factory.current()).toBeNull();
     });
 
+    it("create and inspect reject for an unknown type", async () => {
+      const factory = createBackendFactory({ providers: [] });
+      await expect(
+        factory.create("google-sheets", { title: "t", statusMode: "single" }),
+      ).rejects.toMatchObject({ code: "NotConfigured" });
+      await expect(factory.inspect("google-sheets", "x")).rejects.toMatchObject(
+        {
+          code: "NotConfigured",
+        },
+      );
+    });
+
     it("canEdit is true for a provider without canEdit", async () => {
       const factory = createBackendFactory({
         providers: [fakeProvider("google-sheets").provider],
@@ -221,17 +237,18 @@ describe("createBackendFactory", () => {
       await expect(
         factory.moveToFolder({ type: "google-sheets", id: "1" }, "f"),
       ).rejects.toMatchObject({ code: "BadRequest" });
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      vi.spyOn(console, "warn").mockImplementation(() => {});
       const service = new TrackerService({
         backends: factory,
         now: () => 1000,
       });
-      const res = await service.create({
+      const params: CreateParams = {
+        type: "google-sheets",
         statusMode: "single",
         folderId: "f",
-      } as never);
+      };
+      const res = await service.create(params);
       expect(res.folderMoveFailed).toBe(true);
-      warn.mockRestore();
     });
 
     it("imports nothing from the Sheets backend", () => {
@@ -239,7 +256,7 @@ describe("createBackendFactory", () => {
         new URL("./backend-factory.ts", import.meta.url),
         "utf8",
       );
-      expect(src).not.toContain("@/backends/google-sheets");
+      expect(src).not.toMatch(/google-sheets/);
     });
   });
 });

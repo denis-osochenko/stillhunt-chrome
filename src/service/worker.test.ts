@@ -396,7 +396,12 @@ describe("startWorker", () => {
     const backend = new MemoryBackend(undefined, { today: () => "2026-11-19" });
     await backend.ensureSchema();
     const service = new TrackerService({
-      backends: fixedFactory({ backend, kind: "memory", source: null }),
+      backends: fixedFactory({
+        backend,
+        kind: "memory",
+        config: { type: "google-sheets", id: "m1" },
+        source: null,
+      }),
       now: () => 5,
     });
     startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
@@ -455,7 +460,12 @@ describe("startWorker", () => {
       expired ? Promise.reject(new TrackerError("AuthExpired")) : real(f),
     );
     const service = new TrackerService({
-      backends: fixedFactory({ backend, kind: "memory", source: null }),
+      backends: fixedFactory({
+        backend,
+        kind: "memory",
+        config: { type: "google-sheets", id: "m1" },
+        source: null,
+      }),
       now: () => 5,
     });
     startWorker({ service, openOptions: async () => {}, onOnline: () => {} });

@@ -34,7 +34,12 @@ async function memService(
     "sh:backend": { type: "google-sheets", sheetId: "m1", sheetName: "Mem" },
   });
   const backends = fixedFactory(
-    { backend, kind: "memory", source: { name: "Mem", id: "m1" } },
+    {
+      backend,
+      kind: "memory",
+      config: { type: "google-sheets", id: "m1" },
+      source: { name: "Mem", id: "m1" },
+    },
     { canEdit },
   );
   const service = new TrackerService({ backends, now: () => 1000 });
