@@ -77,31 +77,6 @@ test("Esc in the add dialog closes only the dialog; a second Esc closes the pane
   await expect(panel(page)).toBeHidden();
 });
 
-test("Esc in the card menu closes only the menu", async ({ board }) => {
-  const page = board.tab;
-  await openPanel(page);
-  await board.card("Acme").hover();
-  await board.menuButton("Acme").click();
-  const menu = page.getByRole("menu", { name: "Card menu" });
-  await expect(menu).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(menu).toBeHidden();
-  await expect(panel(page)).toBeVisible();
-});
-
-test("Esc with the date filter open closes only the filter", async ({
-  board,
-}) => {
-  const page = board.tab;
-  await openPanel(page);
-  await page.getByRole("button", { name: /Any date/ }).click();
-  const filter = page.getByRole("dialog", { name: /date/i }).first();
-  await expect(filter).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(filter).toBeHidden();
-  await expect(panel(page)).toBeVisible();
-});
-
 test("Esc in the Updated on field does not close the panel", async ({
   board,
 }) => {

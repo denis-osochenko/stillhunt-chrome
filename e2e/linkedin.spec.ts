@@ -65,43 +65,54 @@ async function showTracker(
 const rgb = (hex: string): string =>
   `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
 
-test("the content script decorates a results page", async ({ linkedin }) => {
+test("an unseeded LinkedIn results page", async ({ linkedin, worker }) => {
   await linkedin.goto();
   await expect(linkedin.refreshButton).toBeVisible();
-  // Viewed and Saved marks LinkedIn renders dim a card with no tracker at all (the fixture has 6 and 2).
-  await expect
-    .poll(() => linkedin.strongDimmed.count())
-    .toBeGreaterThanOrEqual(6);
-  await expect(linkedin.container).toHaveCount(1);
-  const orders = await linkedin.listOrders();
-  expect(orders.some((o) => o !== "0")).toBe(true);
-  expect(linkedin.errors).toEqual([]);
-});
 
-test("the page cannot see the tracker", async ({ linkedin }) => {
-  await linkedin.goto();
-  await expect(linkedin.refreshButton).toBeVisible();
-  await expect(linkedin.reasons.first()).toBeAttached();
-  // Pill text lives in closed shadow roots, so it is not in the page's text.
-  const text = await linkedin.bodyText();
-  expect(text).not.toMatch(/Viewed on LinkedIn|In tracker|Company in tracker/);
-});
+  await test.step("the content script decorates a results page", async () => {
+    // Viewed and Saved marks LinkedIn renders dim a card with no tracker at all (the fixture has 6 and 2).
+    await expect
+      .poll(() => linkedin.strongDimmed.count())
+      .toBeGreaterThanOrEqual(6);
+    await expect(linkedin.container).toHaveCount(1);
+    const orders = await linkedin.listOrders();
+    expect(orders.some((o) => o !== "0")).toBe(true);
+    expect(linkedin.errors).toEqual([]);
+  });
 
-test("flag-only badges are a quiet chip: no fill, no dot", async ({
-  linkedin,
-}) => {
-  await linkedin.goto();
-  await expect(linkedin.reasons.first()).toBeAttached();
-  const chips = await linkedin.chips();
-  const flagged = chips.filter((c) => c.kind === "linkedin");
-  expect(flagged.length).toBeGreaterThanOrEqual(6);
-  for (const c of flagged) {
-    expect(c.status).toMatch(/ on LinkedIn$/);
-    expect(c.details).toBe("");
-    expect(c.sentence).toBe(c.status);
-    expect(c.partsHidden).toBe(true);
-    expect(c.statusBackground).toBe("rgba(0, 0, 0, 0)"); // outline only, no fill
-  }
+  await test.step("the page cannot see the tracker", async () => {
+    await expect(linkedin.reasons.first()).toBeAttached();
+    // Pill text lives in closed shadow roots, so it is not in the page's text.
+    const text = await linkedin.bodyText();
+    expect(text).not.toMatch(
+      /Viewed on LinkedIn|In tracker|Company in tracker/,
+    );
+  });
+
+  await test.step("flag-only badges are a quiet chip: no fill, no dot", async () => {
+    const chips = await linkedin.chips();
+    const flagged = chips.filter((c) => c.kind === "linkedin");
+    expect(flagged.length).toBeGreaterThanOrEqual(6);
+    for (const c of flagged) {
+      expect(c.status).toMatch(/ on LinkedIn$/);
+      expect(c.details).toBe("");
+      expect(c.sentence).toBe(c.status);
+      expect(c.partsHidden).toBe(true);
+      expect(c.statusBackground).toBe("rgba(0, 0, 0, 0)"); // outline only, no fill
+    }
+  });
+
+  await test.step("the content script's world cannot read the tracker storage", async () => {
+    // The worker stamps sh:version after it tried to restrict storage, so it is written here once it ran.
+    await expect.poll(() => worker.storageGet("local", "sh:version")).toBe(1);
+
+    for (const area of ["local", "sync"] as const) {
+      const value = await linkedin.isolatedStorageKeys(area);
+      expect(value.keys ?? [], `storage.${area}`).toEqual([]);
+    }
+    // Its page copy in storage.session stays readable: that is what the content script is for.
+    expect(await linkedin.isolatedSessionReadable()).toBe("ok");
+  });
 });
 
 test("a coloured label tints the status part of its chip", async ({

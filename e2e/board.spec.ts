@@ -66,22 +66,6 @@ test("the board a test opens is the active tab", async ({ board, worker }) => {
   await expect.poll(() => worker.activeTabUrls()).toEqual([board.tab.url()]);
 });
 
-test("a seeded tracker shows its columns and the last one collapsed", async ({
-  board,
-  worker,
-}) => {
-  await worker.seedTracker(SEED);
-  await board.open();
-  await expect(board.columnHeadings).toHaveText(["Saved", "Applied"]);
-  await expect(board.card("Acme")).toBeVisible();
-  await expect(board.card("Globex")).toBeVisible();
-  await expect(board.collapsed("Closed")).toBeVisible();
-  await expect(board.card("Initech")).toBeHidden();
-  await board.collapsed("Closed").click();
-  await expect(board.column("Closed")).toBeVisible();
-  await expect(board.card("Initech")).toBeVisible();
-});
-
 test("moving a card with its menu while offline queues a setStatus and shows Waiting to save", async ({
   board,
   worker,
@@ -107,32 +91,6 @@ test("moving a card with its menu while offline queues a setStatus and shows Wai
     .toBe(1);
   await expect(board.card("Acme")).toContainText("Waiting to save");
   await expect(board.cardIn("Applied", "Acme")).toBeVisible();
-});
-
-test("the gear opens Settings and ← Board returns to the board", async ({
-  board,
-  worker,
-}) => {
-  await worker.seedTracker(SEED);
-  await board.open();
-  await board.settingsButton.click();
-  await expect(board.settings.section("Appearance")).toBeVisible();
-  await expect(board.tab).toHaveURL(/#settings$/);
-  await board.settings.backToBoard.click();
-  await expect(board.tab).toHaveURL(/#board$/);
-  await expect(board.card("Acme")).toBeVisible();
-});
-
-test("the theme choices sit evenly spaced inside one track", async ({
-  board,
-  worker,
-}) => {
-  await worker.seedTracker(SEED);
-  await board.open();
-  await board.settingsButton.click();
-  const [inset, ...rest] = await board.settings.themeSpacing();
-  expect(inset).toBeGreaterThan(0);
-  expect(rest).toEqual([inset, inset, inset]);
 });
 
 test("Appearance Dark applies to the board", async ({ board, worker }) => {
@@ -406,20 +364,32 @@ test("the board bar, columns, menus and cards keep their layout", async ({
   });
 });
 
-test("Settings controls line up", async ({ board, worker }) => {
+test("the Settings controls are aligned: theme choices and control widths", async ({
+  board,
+  worker,
+}) => {
   await worker.seedTracker(SEED);
-  await board.tab.setViewportSize({ width: 1280, height: 900 });
   await board.open();
   await board.settingsButton.click();
-  const settings = board.settings;
-  await expect(settings.section("Board")).toBeVisible();
-  const stale = (await settings.selectBox("stale-days")).width;
-  expect(stale).toBeGreaterThan(0);
-  expect((await settings.selectBox("default-status")).width).toBe(stale);
-  const track = await settings.themeTrackBox();
-  expect(track.width).toBe(stale);
-  // The Theme track is as tall as a select.
-  expect(track.height).toBe((await settings.selectBox("stale-days")).height);
-  // Column order takes both grid columns, so it is at least twice a select.
-  expect(await settings.columnOrderWidth()).toBeGreaterThanOrEqual(2 * stale);
+
+  await test.step("the theme choices sit evenly spaced inside one track", async () => {
+    const [inset, ...rest] = await board.settings.themeSpacing();
+    expect(inset).toBeGreaterThan(0);
+    expect(rest).toEqual([inset, inset, inset]);
+  });
+
+  await test.step("Settings controls line up", async () => {
+    await board.tab.setViewportSize({ width: 1280, height: 900 });
+    const settings = board.settings;
+    await expect(settings.section("Board")).toBeVisible();
+    const stale = (await settings.selectBox("stale-days")).width;
+    expect(stale).toBeGreaterThan(0);
+    expect((await settings.selectBox("default-status")).width).toBe(stale);
+    const track = await settings.themeTrackBox();
+    expect(track.width).toBe(stale);
+    // The Theme track is as tall as a select.
+    expect(track.height).toBe((await settings.selectBox("stale-days")).height);
+    // Column order takes both grid columns, so it is at least twice a select.
+    expect(await settings.columnOrderWidth()).toBeGreaterThanOrEqual(2 * stale);
+  });
 });

@@ -151,6 +151,7 @@ describe("Board layout", () => {
   it("keeps the last column collapsed, expands it and remembers the choice", async () => {
     mount(snap(base()));
     const strip = await screen.findByRole("button", { name: /Expand Closed/ });
+    expect(screen.queryByText("Done Inc")).toBeNull();
     await fireEvent.click(strip);
     expect(within(column("Closed")).getByText("Done Inc")).toBeTruthy();
     await waitFor(async () => {
