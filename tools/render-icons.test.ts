@@ -8,9 +8,10 @@ describe("renderArgs", () => {
     expect([...ICON_SIZES]).toEqual([16, 32, 48, 128]);
   });
 
-  it("uses the simplified artwork at 16 px and the full one above", () => {
-    expect(renderArgs(16, "out").at(-1)).toBe("brand/icon-16.svg");
-    for (const s of [32, 48, 128] as const)
+  it("uses the toolbar artwork at 16 and 32 px (1x and 2x toolbar) and the full one above", () => {
+    for (const s of [16, 32] as const)
+      expect(renderArgs(s, "out").at(-1)).toBe("brand/icon-16.svg");
+    for (const s of [48, 128] as const)
       expect(renderArgs(s, "out").at(-1)).toBe("brand/icon.svg");
   });
 
