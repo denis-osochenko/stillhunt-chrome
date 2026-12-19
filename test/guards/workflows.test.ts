@@ -91,6 +91,23 @@ describe("ci workflow", () => {
     expect(jobNames(wf("ci.yml"))).toEqual(["checks", "unit", "ci", "e2e"]);
   });
 
+  it("ci is dispatchable so the bump PR runs it", () => {
+    const on = wf("ci.yml").match(/^on:\n((?: {2}.*\n)*)/m)?.[1] ?? "";
+    expect(on).toContain("pull_request:");
+    expect(on).toContain("push:");
+    expect(on).toContain("workflow_dispatch:");
+  });
+
+  it("checks lints every workflow with actionlint, after the format check", () => {
+    const checks = job(wf("ci.yml"), "checks");
+    expect(checks).toMatch(
+      /uses: docker:\/\/rhysd\/actionlint:1\.7\.12\n {8}with:\n {10}args: -color\n/,
+    );
+    expect(checks.indexOf("docker://rhysd/actionlint:1.7.12")).toBeGreaterThan(
+      checks.indexOf("run: npm run format:check"),
+    );
+  });
+
   it("checks runs the static checks and no build or tests", () => {
     const checks = job(wf("ci.yml"), "checks");
     for (const cmd of [
