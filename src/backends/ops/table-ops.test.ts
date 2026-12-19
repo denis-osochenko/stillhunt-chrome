@@ -637,7 +637,10 @@ describe("optional Title and setSetting (add-page HLD §6)", () => {
 
   it("linkedinPages refuses anything but On or Off", () => {
     expect(() =>
-      normalizeSetting("linkedinPages", "maybe", { labels: [], categories: [] }),
+      normalizeSetting("linkedinPages", "maybe", {
+        labels: [],
+        categories: [],
+      }),
     ).toThrowError(expect.objectContaining({ message: "Use On or Off." }));
     expect(() => setSetting(seeded(), "linkedinPages", "yes")).toThrowError(
       expect.objectContaining({ code: "SchemaInvalid" }),

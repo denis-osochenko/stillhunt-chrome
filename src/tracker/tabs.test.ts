@@ -174,8 +174,12 @@ describe("tabs", () => {
         ["LINKEDIN   PAGE CHANGES", " off "],
       ]),
     ).toEqual({ statusMode: "single", linkedinPages: "off" });
-    expect(parseSettings([["Key", "Value"], ["LinkedIn page changes", ""]]))
-      .toEqual({ statusMode: "single", linkedinPages: "" });
+    expect(
+      parseSettings([
+        ["Key", "Value"],
+        ["LinkedIn page changes", ""],
+      ]),
+    ).toEqual({ statusMode: "single", linkedinPages: "" });
   });
   it("writes the LinkedIn page changes row after the other settings", () => {
     expect(
@@ -192,8 +196,11 @@ describe("tabs", () => {
       ["Stale after (days)", "14"],
       ["LinkedIn page changes", "On"],
     ]);
-    expect(parseSettings(settingsTable({ statusMode: "single", linkedinPages: "Off" })))
-      .toStrictEqual({ statusMode: "single", linkedinPages: "Off" });
+    expect(
+      parseSettings(
+        settingsTable({ statusMode: "single", linkedinPages: "Off" }),
+      ),
+    ).toStrictEqual({ statusMode: "single", linkedinPages: "Off" });
   });
   it("the same settings key twice keeps the last row, existing keys included", () => {
     expect(

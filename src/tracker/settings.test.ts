@@ -200,10 +200,7 @@ describe("resolveSiteSetting", () => {
       value: null,
     });
     expect(
-      resolveSiteSetting(
-        { settings: { linkedinPages: "" } },
-        "linkedinPages",
-      ),
+      resolveSiteSetting({ settings: { linkedinPages: "" } }, "linkedinPages"),
     ).toEqual({ value: null });
     const r = resolveSiteSetting(
       { settings: { linkedinPages: "" } },
@@ -213,7 +210,10 @@ describe("resolveSiteSetting", () => {
   });
   it("reads on/off in any case, trimming spaces", () => {
     expect(
-      resolveSiteSetting({ settings: { linkedinPages: "on" } }, "linkedinPages"),
+      resolveSiteSetting(
+        { settings: { linkedinPages: "on" } },
+        "linkedinPages",
+      ),
     ).toEqual({ value: "On" });
     expect(
       resolveSiteSetting(
@@ -324,8 +324,9 @@ describe("setting constants", () => {
       true,
       true,
     ]);
-    expect(["yes", "no", "1", "0", "", "  ", "onions"].map(isValidSiteSetting))
-      .toEqual([false, false, false, false, false, false, false]);
+    expect(
+      ["yes", "no", "1", "0", "", "  ", "onions"].map(isValidSiteSetting),
+    ).toEqual([false, false, false, false, false, false, false]);
   });
   it("isValidStaleDays accepts 1..365 whole numbers only", () => {
     expect(["1", "14", "365", "0014"].map(isValidStaleDays)).toEqual([
