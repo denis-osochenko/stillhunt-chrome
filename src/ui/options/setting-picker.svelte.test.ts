@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { flushSync } from "svelte";
 import { describe, expect, it, vi } from "vitest";
-import type { TrackerSnapshot } from "../../service/snapshot";
+import type { TrackerSnapshot } from "@/service/snapshot";
 import { createSettingPicker, withCurrent } from "./setting-picker.svelte";
 
 function snap(

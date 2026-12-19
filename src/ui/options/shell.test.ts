@@ -8,12 +8,12 @@ import {
   within,
 } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PRODUCT_NAME } from "../../config";
-import type { TrackerSnapshot } from "../../service/snapshot";
-import { SEED_CATEGORIES } from "../../tracker/categories";
-import { SEED_LABELS } from "../../tracker/labels";
-import { fakeServices } from "../../../test/helpers/services";
-import App from "../app/App.svelte";
+import { PRODUCT_NAME } from "@/config";
+import type { TrackerSnapshot } from "@/service/snapshot";
+import { SEED_CATEGORIES } from "@/tracker/categories";
+import { SEED_LABELS } from "@/tracker/labels";
+import { fakeServices } from "@@/test/helpers/services";
+import App from "@/ui/app/App.svelte";
 
 afterEach(cleanup);
 

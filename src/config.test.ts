@@ -11,7 +11,7 @@ import {
   PRODUCT_NAME,
   REPO_URL,
   SITE_URL,
-} from "./config";
+} from "@/config";
 
 describe("config", () => {
   it("names the product", () => {
@@ -40,7 +40,7 @@ describe("PICKER_URL default", () => {
     vi.stubEnv("COMMAND", command);
     vi.stubEnv("WXT_PICKER_URL", url);
     vi.resetModules();
-    return (await import("./config")).PICKER_URL;
+    return (await import("@/config")).PICKER_URL;
   }
   it("is the published page in a build", async () => {
     expect(await load("build", "")).toBe(PROD_PICKER_URL);

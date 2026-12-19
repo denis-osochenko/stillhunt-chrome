@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { DEFAULT_EXCLUDE, PERF_INCLUDE } from "../vitest.include";
+import { DEFAULT_EXCLUDE, PERF_INCLUDE } from "@@/vitest.include";
 
 const readJson = (file: string): unknown =>
   JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", file), "utf8"));

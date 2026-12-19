@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { must } from "../../../test/helpers/must";
-import { TrackerError } from "../../errors";
+import { must } from "@@/test/helpers/must";
+import { TrackerError } from "@/errors";
 import { SheetsClient } from "./client";
 
 interface StubRow {

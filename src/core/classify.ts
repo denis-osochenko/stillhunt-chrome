@@ -1,8 +1,8 @@
-import type { JobCard } from "../sites/types";
-import { rowKey, normalize } from "../tracker/keys";
-import { currentLabel } from "../tracker/status";
-import { toneKey, type Tone } from "../tracker/tone";
-import type { TrackerRow } from "../tracker/types";
+import type { JobCard } from "@/sites/types";
+import { rowKey, normalize } from "@/tracker/keys";
+import { currentLabel } from "@/tracker/status";
+import { toneKey, type Tone } from "@/tracker/tone";
+import type { TrackerRow } from "@/tracker/types";
 
 /** The tracker fields the page reads; core never sees the rest of a row. */
 export type PageRow = Pick<

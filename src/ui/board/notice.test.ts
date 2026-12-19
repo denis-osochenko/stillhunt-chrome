@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { PRODUCT_NAME } from "../../config";
-import type { TrackerSnapshot } from "../../service/snapshot";
+import { PRODUCT_NAME } from "@/config";
+import type { TrackerSnapshot } from "@/service/snapshot";
 import { noticeOf } from "./notice";
 
 function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {

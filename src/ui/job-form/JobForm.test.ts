@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { WriteOutcome } from "../../service/outcomes";
+import type { WriteOutcome } from "@/service/outcomes";
 import { createJobForm } from "./controller.svelte";
 import JobForm from "./JobForm.svelte";
-import { until } from "../../../test/helpers/until";
+import { until } from "@@/test/helpers/until";
 
 afterEach(cleanup);
 

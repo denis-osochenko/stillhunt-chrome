@@ -1,8 +1,8 @@
 <!-- board HLD §7: the status filter button and its popover, placed and closed like DateFilter. -->
 <script lang="ts">
-  import { fold } from "../../tracker/keys";
-  import { toneFromColour } from "../../tracker/tone";
-  import { toneStyle } from "../kit/tone-style";
+  import { fold } from "@/tracker/keys";
+  import { toneFromColour } from "@/tracker/tone";
+  import { toneStyle } from "@/ui/kit/tone-style";
   import type { BoardController } from "./controller.svelte";
   import { claimEscape } from "./panel-logic";
   import { statusFilterLabel, statusOptions } from "./model";

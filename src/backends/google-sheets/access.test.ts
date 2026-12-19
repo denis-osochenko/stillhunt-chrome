@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createFakeSheetsApi } from "../../../test/fakes/fake-sheets-api";
+import { createFakeSheetsApi } from "@@/test/fakes/fake-sheets-api";
 import { canEdit } from "./access";
 import { SheetsClient } from "./client";
 

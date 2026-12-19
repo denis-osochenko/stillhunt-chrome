@@ -1,12 +1,7 @@
-import type { TrackerErrorInfo } from "../errors";
-import {
-  STORAGE_KEYS,
-  readKey,
-  removeKey,
-  writeKey,
-} from "../platform/storage";
-import { rowKey } from "../tracker/keys";
-import { parseStatus } from "../tracker/status";
+import type { TrackerErrorInfo } from "@/errors";
+import { STORAGE_KEYS, readKey, removeKey, writeKey } from "@/platform/storage";
+import { rowKey } from "@/tracker/keys";
+import { parseStatus } from "@/tracker/status";
 import type { QueueEntry } from "./queue";
 import type { FailedWrite, PendingWrite, TrackerSnapshot } from "./snapshot";
 

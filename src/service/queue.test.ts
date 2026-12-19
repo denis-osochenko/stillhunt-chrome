@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { must } from "../../test/helpers/must";
+import { must } from "@@/test/helpers/must";
 import { WriteQueue, type QueueEntry } from "./queue";
 
 const stored = async (): Promise<QueueEntry[] | undefined> =>

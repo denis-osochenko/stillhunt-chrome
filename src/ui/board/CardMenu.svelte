@@ -1,10 +1,10 @@
 <!-- board HLD §7, PRD §7.2: the ⋮ menu of a card: most used labels, All statuses fly-out, Open items. Fixed layer: the card and the column list clip anything inside them. -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import { fold } from "../../tracker/keys";
-  import { rowUrl } from "../sheet-url";
+  import { fold } from "@/tracker/keys";
+  import { rowUrl } from "@/ui/sheet-url";
   import { claimEscape, isHttp } from "./panel-logic";
-  import StatusPill from "../kit/StatusPill.svelte";
+  import StatusPill from "@/ui/kit/StatusPill.svelte";
   import type { BoardController } from "./controller.svelte";
   import {
     allStatuses,

@@ -3,7 +3,7 @@ import {
   migrateStorage,
   readKey,
   restrictStorage,
-} from "../platform/storage";
+} from "@/platform/storage";
 import { readSnapshot, writePageSnapshot } from "./snapshot";
 
 /**

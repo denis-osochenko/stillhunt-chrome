@@ -1,7 +1,7 @@
 <!-- add-page HLD §5: the confirmation after an add (done or queued), with the row just written. -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import StatusPill from "../kit/StatusPill.svelte";
+  import StatusPill from "@/ui/kit/StatusPill.svelte";
   import type { createPopup } from "./controller.svelte";
 
   let { ctl }: { ctl: ReturnType<typeof createPopup> } = $props();

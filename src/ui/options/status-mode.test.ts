@@ -2,11 +2,11 @@ import { readFileSync } from "node:fs";
 // @vitest-environment happy-dom
 import { fireEvent, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
-import type { TrackerSnapshot } from "../../service/snapshot";
-import type { TrackerRow } from "../../tracker/types";
-import { SEED_CATEGORIES } from "../../tracker/categories";
-import { SEED_LABELS } from "../../tracker/labels";
-import { renderSection } from "../../../test/helpers/services";
+import type { TrackerSnapshot } from "@/service/snapshot";
+import type { TrackerRow } from "@/tracker/types";
+import { SEED_CATEGORIES } from "@/tracker/categories";
+import { SEED_LABELS } from "@/tracker/labels";
+import { renderSection } from "@@/test/helpers/services";
 import StatusModeSection from "./StatusModeSection.svelte";
 
 const row = (status: string[], n: number): TrackerRow => ({

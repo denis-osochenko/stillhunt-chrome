@@ -1,6 +1,6 @@
 import type { TrackerSnapshot } from "./snapshot";
-import type { TrackerErrorInfo } from "../errors";
-import type { StatusMode } from "../tracker/types";
+import type { TrackerErrorInfo } from "@/errors";
+import type { StatusMode } from "@/tracker/types";
 
 export type WriteOutcome =
   | { status: "done"; result: unknown }

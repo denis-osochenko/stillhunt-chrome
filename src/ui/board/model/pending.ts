@@ -1,7 +1,7 @@
-import { fold, rowKey } from "../../../tracker/keys";
-import { splitStatus } from "../../../tracker/status";
-import type { LocalDate, StatusMode, TrackerRow } from "../../../tracker/types";
-import type { PendingWrite } from "../../../service/snapshot";
+import { fold, rowKey } from "@/tracker/keys";
+import { splitStatus } from "@/tracker/status";
+import type { LocalDate, StatusMode, TrackerRow } from "@/tracker/types";
+import type { PendingWrite } from "@/service/snapshot";
 
 type Mark = "saving" | "waiting";
 

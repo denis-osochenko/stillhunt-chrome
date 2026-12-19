@@ -1,6 +1,6 @@
-import { PRODUCT_NAME } from "../../config";
+import { PRODUCT_NAME } from "@/config";
 import { describe, expect, it } from "vitest";
-import type { TrackerSnapshot } from "../../service/snapshot";
+import type { TrackerSnapshot } from "@/service/snapshot";
 import { titleFor, viewFor } from "./router";
 
 const configured = { backend: "google-sheets" } as TrackerSnapshot;

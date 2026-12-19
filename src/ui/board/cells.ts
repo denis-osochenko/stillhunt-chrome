@@ -1,7 +1,7 @@
 /** The text of a row's cell by header (board HLD §8.3), as the backend compares it for `expected`. */
-import { fold } from "../../tracker/keys";
-import { formatChain } from "../../tracker/status";
-import type { TrackerRow } from "../../tracker/types";
+import { fold } from "@/tracker/keys";
+import { formatChain } from "@/tracker/status";
+import type { TrackerRow } from "@/tracker/types";
 
 export function cellText(row: TrackerRow, header: string): string {
   switch (fold(header)) {

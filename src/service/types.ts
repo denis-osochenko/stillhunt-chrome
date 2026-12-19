@@ -1,5 +1,5 @@
-import type { TrackerBackend, TrackerPreview } from "../backends/types";
-import type { StatusMode } from "../tracker/types";
+import type { TrackerBackend, TrackerPreview } from "@/backends/types";
+import type { StatusMode } from "@/tracker/types";
 import type { BackendConfig } from "./backend-config";
 import type { TrackerSnapshot } from "./snapshot";
 

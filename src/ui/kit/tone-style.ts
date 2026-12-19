@@ -1,4 +1,4 @@
-import type { Tone } from "../../tracker/tone";
+import type { Tone } from "@/tracker/tone";
 
 /**
  * add-page HLD §5: a sheet-derived tone as inline custom properties. components.css picks the

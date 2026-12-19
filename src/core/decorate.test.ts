@@ -1,14 +1,14 @@
 import { expect, it } from "vitest";
-import { must } from "../../test/helpers/must";
+import { must } from "@@/test/helpers/must";
 import {
   darkLinkedinAdapter as darkAdapter,
   linkedinAdapter as adapter,
-} from "../../test/helpers/linkedin";
-import { loadFixture, parseHTML } from "../../test/helpers/dom";
-import type { TrackerRow } from "../tracker/types";
+} from "@@/test/helpers/linkedin";
+import { loadFixture, parseHTML } from "@@/test/helpers/dom";
+import type { TrackerRow } from "@/tracker/types";
 import { buildIndex } from "./classify";
 import { pillKey, pillText } from "./ui";
-import { toneFromColour, toneKey } from "../tracker/tone";
+import { toneFromColour, toneKey } from "@/tracker/tone";
 import { createMemory, decorate, MAX_AGES } from "./decorate";
 
 const rows: TrackerRow[] = [

@@ -1,4 +1,4 @@
-import { STORAGE_KEYS, writeKey } from "../platform/storage";
+import { STORAGE_KEYS, writeKey } from "@/platform/storage";
 import { toPageSnapshot } from "./page-snapshot";
 import { RPC_CALLERS, registerRpc } from "./rpc";
 import { VALIDATORS } from "./validate";

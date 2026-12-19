@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { toneFromColour, toneKey } from "../tracker/tone";
-import type { TrackerRow } from "../tracker/types";
+import { toneFromColour, toneKey } from "@/tracker/tone";
+import type { TrackerRow } from "@/tracker/types";
 import {
   onPageSnapshot,
   readPageSnapshot,

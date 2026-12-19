@@ -1,6 +1,6 @@
-import { CATEGORIES_TITLE, rgbToHex } from "../../tracker/categories";
-import type { Cell } from "../../tracker/parse";
-import { TrackerError } from "../../errors";
+import { CATEGORIES_TITLE, rgbToHex } from "@/tracker/categories";
+import type { Cell } from "@/tracker/parse";
+import { TrackerError } from "@/errors";
 import { typedCells } from "../formula-cells";
 import type { TrackerDocument } from "../table-ops";
 import type { SheetsClient } from "./client";

@@ -4,15 +4,15 @@ import {
   PICKER_APP_ID,
   PICKER_URL,
   PRODUCT_NAME,
-} from "../../config";
-import { MAX_NAME_LENGTH } from "../../config";
-import type { TrackerPreview } from "../../backends/types";
-import type { TrackerSnapshot } from "../../service/snapshot";
-import { trackerTitle } from "../../tracker/title";
-import type { StatusMode } from "../../tracker/types";
-import { describeError, type ErrorCopy } from "../errors";
-import { sheetUrlOf } from "../sheet-url";
-import type { Services } from "../services";
+} from "@/config";
+import { MAX_NAME_LENGTH } from "@/config";
+import type { TrackerPreview } from "@/backends/types";
+import type { TrackerSnapshot } from "@/service/snapshot";
+import { trackerTitle } from "@/tracker/title";
+import type { StatusMode } from "@/tracker/types";
+import { describeError, type ErrorCopy } from "@/ui/errors";
+import { sheetUrlOf } from "@/ui/sheet-url";
+import type { Services } from "@/ui/services";
 
 export type Step =
   | "signIn"

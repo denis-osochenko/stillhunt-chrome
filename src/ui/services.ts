@@ -1,10 +1,10 @@
 /** The side-effecting dependencies of the options page, passed down through Svelte context. */
 import { getContext, setContext } from "svelte";
-import type { getToken } from "../platform/auth";
-import type { pickFolder, pickSpreadsheet } from "../platform/picker-client";
-import type { callRpc } from "../service/rpc";
-import type { SiteHealth } from "../service/site-health";
-import type { TrackerSnapshot } from "../service/snapshot";
+import type { getToken } from "@/platform/auth";
+import type { pickFolder, pickSpreadsheet } from "@/platform/picker-client";
+import type { callRpc } from "@/service/rpc";
+import type { SiteHealth } from "@/service/site-health";
+import type { TrackerSnapshot } from "@/service/snapshot";
 
 export interface Services {
   rpc: typeof callRpc;

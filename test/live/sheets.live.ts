@@ -1,9 +1,9 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { SheetsBackend } from "../../src/backends/google-sheets/backend";
-import { SheetsClient } from "../../src/backends/google-sheets/client";
-import { createSheetsTracker } from "../../src/backends/google-sheets/provision";
-import { argSeparator, isOurFormula } from "../../src/tracker/formulas";
-import { ruleSpecs } from "../../src/tracker/colors";
+import { SheetsBackend } from "@/backends/google-sheets/backend";
+import { SheetsClient } from "@/backends/google-sheets/client";
+import { createSheetsTracker } from "@/backends/google-sheets/provision";
+import { argSeparator, isOurFormula } from "@/tracker/formulas";
+import { ruleSpecs } from "@/tracker/colors";
 
 // Opt-in: runs the extension's own Sheets code against the real API to check
 // what the fake API only assumes (locale separators above all). Needs a

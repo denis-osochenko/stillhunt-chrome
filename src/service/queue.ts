@@ -1,5 +1,5 @@
-import type { WriteOp } from "../backends/types";
-import { STORAGE_KEYS, readKey, writeKey } from "../platform/storage";
+import type { WriteOp } from "@/backends/types";
+import { STORAGE_KEYS, readKey, writeKey } from "@/platform/storage";
 
 export interface QueueEntry {
   id: string;

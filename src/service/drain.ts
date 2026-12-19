@@ -3,8 +3,8 @@ import {
   isUnsent,
   toErrorInfo,
   type TrackerErrorInfo,
-} from "../errors";
-import { runOp } from "../backends/types";
+} from "@/errors";
+import { runOp } from "@/backends/types";
 import { READ_ONLY_ERROR, demoteIfViewOnly, type Access } from "./access";
 import { configKey, readBackendConfig } from "./backend-config";
 import {

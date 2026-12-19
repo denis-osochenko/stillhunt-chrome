@@ -1,9 +1,9 @@
 <!-- board HLD §7 Panel: the card's details, docked, over the board or full width. Edits go through the controller (board HLD §8.3). -->
 <script lang="ts">
   import { onDestroy, tick, untrack } from "svelte";
-  import { currentLabel } from "../../tracker/status";
-  import { rowUrl } from "../sheet-url";
-  import StatusSelect from "../kit/StatusSelect.svelte";
+  import { currentLabel } from "@/tracker/status";
+  import { rowUrl } from "@/ui/sheet-url";
+  import StatusSelect from "@/ui/kit/StatusSelect.svelte";
   import type { BoardController } from "./controller.svelte";
   import PanelField from "./PanelField.svelte";
   import type { CheckResult } from "./field-edit.svelte";

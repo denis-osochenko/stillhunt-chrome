@@ -1,12 +1,12 @@
 <script lang="ts">
   import { browser } from "wxt/browser";
-  import { callRpc } from "../../service/rpc";
-  import { dropDraft, readDraft, writeDraft } from "../../service/drafts";
-  import { onSnapshot, readSnapshot } from "../../service/snapshot";
-  import { openAppPage } from "../../platform/app-page";
-  import Popup from "../../ui/popup/Popup.svelte";
-  import type { PopupServices } from "../../ui/popup/services";
-  import { sheetUrlOf } from "../../ui/sheet-url";
+  import { callRpc } from "@/service/rpc";
+  import { dropDraft, readDraft, writeDraft } from "@/service/drafts";
+  import { onSnapshot, readSnapshot } from "@/service/snapshot";
+  import { openAppPage } from "@/platform/app-page";
+  import Popup from "@/ui/popup/Popup.svelte";
+  import type { PopupServices } from "@/ui/popup/services";
+  import { sheetUrlOf } from "@/ui/sheet-url";
 
   const services: PopupServices = {
     rpc: callRpc,

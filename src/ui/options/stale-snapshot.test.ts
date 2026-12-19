@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { render, screen } from "@testing-library/svelte";
 import { expect, it, vi } from "vitest";
-import App from "../app/App.svelte";
+import App from "@/ui/app/App.svelte";
 
 it("a stored snapshot of a tracker that is no longer connected lands on sign-in when the worker says NotConfigured", async () => {
   const stored = {

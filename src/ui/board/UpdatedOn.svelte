@@ -1,9 +1,9 @@
 <!-- The panel's dates line (PRD §7.3): Added and Updated, with a pencil that sets Updated on through a date picker. -->
 <script lang="ts">
   import { tick } from "svelte";
-  import { todayLocal } from "../../tracker/dates";
-  import type { TrackerSnapshot } from "../../service/snapshot";
-  import type { LocalDate, TrackerRow } from "../../tracker/types";
+  import { todayLocal } from "@/tracker/dates";
+  import type { TrackerSnapshot } from "@/service/snapshot";
+  import type { LocalDate, TrackerRow } from "@/tracker/types";
   import {
     MIN_UPDATED,
     claimEscape,

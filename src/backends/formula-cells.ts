@@ -1,7 +1,7 @@
-import { columnNames } from "../tracker/column-names";
-import { mapHeader } from "../tracker/columns";
-import type { Cell } from "../tracker/parse";
-import type { TrackerRow } from "../tracker/types";
+import { columnNames } from "@/tracker/column-names";
+import { mapHeader } from "@/tracker/columns";
+import type { Cell } from "@/tracker/parse";
+import type { TrackerRow } from "@/tracker/types";
 import type { TrackerDocument } from "./table-ops";
 
 /** Header names of the cells of `row` whose "rowIndex:columnIndex" key is in `marks`, in sheet order. */

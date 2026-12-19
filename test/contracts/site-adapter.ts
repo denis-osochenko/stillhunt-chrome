@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { must } from "../helpers/must";
-import type { JobCard, SiteAdapter } from "../../src/sites/types";
+import type { JobCard, SiteAdapter } from "@/sites/types";
 
 export interface ContractFixture {
   html: string;

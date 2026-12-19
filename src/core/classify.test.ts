@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
-import { must } from "../../test/helpers/must";
-import type { JobCard } from "../sites/types";
-import type { TrackerRow } from "../tracker/types";
-import { toneFromColour, toneKey } from "../tracker/tone";
+import { must } from "@@/test/helpers/must";
+import type { JobCard } from "@/sites/types";
+import type { TrackerRow } from "@/tracker/types";
+import { toneFromColour, toneKey } from "@/tracker/tone";
 import { buildIndex, classify } from "./classify";
 
 let n = 1;

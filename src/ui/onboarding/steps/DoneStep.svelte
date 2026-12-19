@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Notice from "../../kit/Notice.svelte";
+  import Notice from "@/ui/kit/Notice.svelte";
   import { focusOnMount } from "../focus";
   import type { Onboarding } from "../controller.svelte";
 

@@ -1,6 +1,6 @@
-import { CATEGORIES_TITLE } from "../../tracker/categories";
-import { mapHeader } from "../../tracker/columns";
-import { TrackerError } from "../../errors";
+import { CATEGORIES_TITLE } from "@/tracker/categories";
+import { mapHeader } from "@/tracker/columns";
+import { TrackerError } from "@/errors";
 import type { TrackerPreview } from "../types";
 import type { Metadata } from "./api-types";
 import { META_FIELDS } from "./api-types";

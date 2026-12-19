@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { rowKey } from "../tracker/keys";
+import { rowKey } from "@/tracker/keys";
 import type { QueueEntry } from "./queue";
 import {
   FAILED_CAP,

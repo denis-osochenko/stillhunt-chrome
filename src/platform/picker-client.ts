@@ -1,5 +1,5 @@
-import { TrackerError } from "../errors";
-import { MSG, isReply, type PickerMode } from "../../picker/src/protocol";
+import { TrackerError } from "@/errors";
+import { MSG, isReply, type PickerMode } from "@@/picker/src/protocol";
 
 export interface PickedFile {
   fileId: string;

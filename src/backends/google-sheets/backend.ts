@@ -1,18 +1,18 @@
-import { formattingVersion, headerWidth } from "../../tracker/colors";
-import { mapHeader } from "../../tracker/columns";
-import { localDateToSerial, todayLocal } from "../../tracker/dates";
-import type { Cell } from "../../tracker/parse";
-import type { SettingKey } from "../../tracker/settings";
-import { rowToCells, type NewRow } from "../../tracker/rows";
-import { parseSettings } from "../../tracker/tabs";
+import { formattingVersion, headerWidth } from "@/tracker/colors";
+import { mapHeader } from "@/tracker/columns";
+import { localDateToSerial, todayLocal } from "@/tracker/dates";
+import type { Cell } from "@/tracker/parse";
+import type { SettingKey } from "@/tracker/settings";
+import { rowToCells, type NewRow } from "@/tracker/rows";
+import { parseSettings } from "@/tracker/tabs";
 import type {
   LabelDef,
   LocalDate,
   RowRef,
   StatusMode,
   UndoRecord,
-} from "../../tracker/types";
-import { TrackerError } from "../../errors";
+} from "@/tracker/types";
+import { TrackerError } from "@/errors";
 import { withFormulas, withTyped } from "../formula-cells";
 import * as rowOps from "../row-ops";
 import * as ops from "../table-ops";

@@ -1,14 +1,14 @@
-import { todayLocal } from "../tracker/dates";
-import type { NewRow } from "../tracker/rows";
+import { todayLocal } from "@/tracker/dates";
+import type { NewRow } from "@/tracker/rows";
 import type {
   LabelDef,
   LocalDate,
   RowRef,
   StatusMode,
   UndoRecord,
-} from "../tracker/types";
-import type { SettingKey } from "../tracker/settings";
-import { TrackerError, type TrackerErrorCode } from "../errors";
+} from "@/tracker/types";
+import type { SettingKey } from "@/tracker/settings";
+import { TrackerError, type TrackerErrorCode } from "@/errors";
 import { typedCells, withFormulas, withTyped } from "./formula-cells";
 import * as rowOps from "./row-ops";
 import * as ops from "./table-ops";

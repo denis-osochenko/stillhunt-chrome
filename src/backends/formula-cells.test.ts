@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { categoriesTable } from "../tracker/categories";
-import { SEED_LABELS } from "../tracker/labels";
-import { settingsTable, statusesTable } from "../tracker/tabs";
+import { categoriesTable } from "@/tracker/categories";
+import { SEED_LABELS } from "@/tracker/labels";
+import { settingsTable, statusesTable } from "@/tracker/tabs";
 import { typedCells, withFormulas, withTyped } from "./formula-cells";
 import { parseDocument, type TrackerDocument } from "./table-ops";
 

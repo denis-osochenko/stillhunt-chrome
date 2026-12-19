@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { SEED_CATEGORIES } from "../../../tracker/categories";
-import { SEED_LABELS } from "../../../tracker/labels";
-import { labelCategory } from "../../../tracker/tone";
+import { SEED_CATEGORIES } from "@/tracker/categories";
+import { SEED_LABELS } from "@/tracker/labels";
+import { labelCategory } from "@/tracker/tone";
 import type {
   CategoryDef,
   LabelDef,
   TrackerRow,
   TrackerSchema,
-} from "../../../tracker/types";
+} from "@/tracker/types";
 import { boardOrder, columnOf } from "./columns";
 
 const cat = (name: string, color: string | null = null): CategoryDef => ({

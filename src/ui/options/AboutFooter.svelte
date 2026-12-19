@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { PRODUCT_NAME } from "../../config";
-  import { getServices } from "../services";
+  import { PRODUCT_NAME } from "@/config";
+  import { getServices } from "@/ui/services";
 
   const { about } = getServices();
 </script>

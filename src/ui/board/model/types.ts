@@ -1,5 +1,5 @@
-import type { Tone } from "../../../tracker/tone";
-import type { LocalDate, RowRef } from "../../../tracker/types";
+import type { Tone } from "@/tracker/tone";
+import type { LocalDate, RowRef } from "@/tracker/types";
 
 /** Local view state, persisted under sh:board (board HLD §9.3). */
 export interface BoardView {

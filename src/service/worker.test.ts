@@ -1,19 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { must } from "../../test/helpers/must";
-import { TrackerError } from "../errors";
-import { MemoryBackend } from "../backends/memory";
+import { must } from "@@/test/helpers/must";
+import { TrackerError } from "@/errors";
+import { MemoryBackend } from "@/backends/memory";
 import {
   CONTENT_SENDER,
   PAGE_SENDER,
   sendAs,
   sendMessagesAs,
-} from "../../test/helpers/rpc";
-import { rowKey } from "../tracker/keys";
+} from "@@/test/helpers/rpc";
+import { rowKey } from "@/tracker/keys";
 import { callRpc } from "./rpc";
 import type { TrackerSnapshot } from "./snapshot";
 import { TrackerService, type WriteOutcome } from "./tracker-service";
-import { fixedFactory } from "../../test/helpers/fixed-factory";
+import { fixedFactory } from "@@/test/helpers/fixed-factory";
 import { startWorker } from "./worker";
 
 const ref = { key: rowKey("Acme", "Engineer"), rowNumber: 2 };

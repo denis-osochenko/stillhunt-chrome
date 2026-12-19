@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { must } from "../../test/helpers/must";
+import { must } from "@@/test/helpers/must";
 import { openAppPage } from "./app-page";
 
 const getContexts = vi.fn();

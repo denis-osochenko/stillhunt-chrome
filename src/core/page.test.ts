@@ -1,16 +1,13 @@
 import fs from "node:fs";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { PRODUCT_NAME } from "../config";
-import {
-  darkLinkedinAdapter,
-  linkedinAdapter,
-} from "../../test/helpers/linkedin";
-import { FIXTURE, loadFixture, parseHTML } from "../../test/helpers/dom";
-import { must } from "../../test/helpers/must";
-import type { TrackerRow } from "../tracker/types";
+import { PRODUCT_NAME } from "@/config";
+import { darkLinkedinAdapter, linkedinAdapter } from "@@/test/helpers/linkedin";
+import { FIXTURE, loadFixture, parseHTML } from "@@/test/helpers/dom";
+import { must } from "@@/test/helpers/must";
+import type { TrackerRow } from "@/tracker/types";
 import { startPage, type PageEnv, type PageSnapshot } from "./page";
 import { pillText, shadowOf } from "./ui";
-import type { PageHealth } from "../sites/types";
+import type { PageHealth } from "@/sites/types";
 
 beforeEach(() => {
   vi.useFakeTimers();

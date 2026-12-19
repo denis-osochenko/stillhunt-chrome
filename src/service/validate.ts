@@ -1,16 +1,16 @@
 /** Runtime checks for RPC params: nothing malformed reaches the write queue or the backend. */
-import { MAX_NAME_LENGTH } from "../config";
-import { TrackerError } from "../errors";
-import { FIELD_LIMITS, type NewRow } from "../tracker/rows";
-import { SETTING_KEYS, type SettingKey } from "../tracker/settings";
+import { MAX_NAME_LENGTH } from "@/config";
+import { TrackerError } from "@/errors";
+import { FIELD_LIMITS, type NewRow } from "@/tracker/rows";
+import { SETTING_KEYS, type SettingKey } from "@/tracker/settings";
 import type {
   CellValues,
   LabelDef,
   RowRef,
   StatusMode,
   UndoRecord,
-} from "../tracker/types";
-import { PAGE_HEALTH_STATES, type PageHealth } from "../sites/types";
+} from "@/tracker/types";
+import { PAGE_HEALTH_STATES, type PageHealth } from "@/sites/types";
 import { FAILED_CAP } from "./published";
 import type { RpcMap } from "./rpc";
 

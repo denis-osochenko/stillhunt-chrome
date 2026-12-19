@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { SEED_CATEGORIES } from "../../../tracker/categories";
-import { SEED_LABELS } from "../../../tracker/labels";
-import { SEED_SETTINGS } from "../../../tracker/settings";
-import type { TrackerSchema } from "../../../tracker/types";
+import { SEED_CATEGORIES } from "@/tracker/categories";
+import { SEED_LABELS } from "@/tracker/labels";
+import { SEED_SETTINGS } from "@/tracker/settings";
+import type { TrackerSchema } from "@/tracker/types";
 import { passesStatus, statusFilterLabel, statusOptions } from "./statuses";
 
 const schema: TrackerSchema = {

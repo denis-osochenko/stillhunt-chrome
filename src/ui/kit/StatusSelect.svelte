@@ -1,6 +1,6 @@
 <!-- add-page HLD §5: a native select drawn by us (Chrome customizable select): tone dot, grouped list; the sh-dot class and the tone carry the colour. -->
 <script lang="ts">
-  import type { Tone } from "../../tracker/tone";
+  import type { Tone } from "@/tracker/tone";
   import { toneStyle } from "./tone-style";
 
   /** `group` is the heading the option is listed under in the open list (a sheet category); none: ungrouped. */

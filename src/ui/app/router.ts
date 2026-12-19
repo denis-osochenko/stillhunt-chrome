@@ -1,6 +1,6 @@
-import { PRODUCT_NAME } from "../../config";
-import type { TrackerSnapshot } from "../../service/snapshot";
-import { viewOfHash, type AppView } from "../app-view";
+import { PRODUCT_NAME } from "@/config";
+import type { TrackerSnapshot } from "@/service/snapshot";
+import { viewOfHash, type AppView } from "@/ui/app-view";
 
 export type View = AppView | "setup";
 

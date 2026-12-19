@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { MAX_NAME_LENGTH } from "../config";
-import { TrackerError } from "../errors";
+import { MAX_NAME_LENGTH } from "@/config";
+import { TrackerError } from "@/errors";
 import type { RpcMap } from "./rpc";
-import { PAGE_HEALTH_STATES } from "../sites/types";
-import { FIELD_LIMITS } from "../tracker/rows";
+import { PAGE_HEALTH_STATES } from "@/sites/types";
+import { FIELD_LIMITS } from "@/tracker/rows";
 import { FAILED_CAP } from "./published";
 import { parseSiteHealth } from "./site-health";
 import { VALIDATORS } from "./validate";

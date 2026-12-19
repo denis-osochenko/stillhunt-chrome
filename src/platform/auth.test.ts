@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dropToken, getToken, signOut } from "./auth";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { GOOGLE_SCOPE, GOOGLE_SCOPES } from "../config";
+import { GOOGLE_SCOPE, GOOGLE_SCOPES } from "@/config";
 import { readKey, STORAGE_KEYS, writeKey } from "./storage";
 
 const identity = {

@@ -1,5 +1,5 @@
-import type { PageHealth, SiteAdapter } from "../sites/types";
-import { PRODUCT_NAME } from "../config";
+import type { PageHealth, SiteAdapter } from "@/sites/types";
+import { PRODUCT_NAME } from "@/config";
 import { buildIndex, type PageRow, type Tones } from "./classify";
 import { FRESH_MINUTES } from "./time";
 import { createMemory, decorate, undecorate } from "./decorate";

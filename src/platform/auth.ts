@@ -1,6 +1,6 @@
 import { browser } from "wxt/browser";
-import { GOOGLE_SCOPE, GOOGLE_SCOPES } from "../config";
-import { TrackerError, unsentError } from "../errors";
+import { GOOGLE_SCOPE, GOOGLE_SCOPES } from "@/config";
+import { TrackerError, unsentError } from "@/errors";
 import { readKey, removeKey, STORAGE_KEYS, writeKey } from "./storage";
 
 const CANCELLED = /did not approve|cancell?ed/i;

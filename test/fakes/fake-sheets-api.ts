@@ -12,7 +12,7 @@
  * comma-decimal locale (e.g. uk_UA) takes `;` between arguments, and a formula
  * with the other separator outside string literals fails with 400.
  */
-import type { Cell, TrackerTables } from "../../src/tracker/parse";
+import type { Cell, TrackerTables } from "@/tracker/parse";
 import { must } from "../helpers/must";
 
 type Json = Record<string, unknown>;

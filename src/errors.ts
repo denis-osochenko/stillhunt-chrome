@@ -1,4 +1,4 @@
-import type { CellValues } from "./tracker/types";
+import type { CellValues } from "@/tracker/types";
 
 /** What a web page (content script) is told when the real error is not ours to show. */
 export const GENERIC_ERROR_MESSAGE = "Request failed";

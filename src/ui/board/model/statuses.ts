@@ -1,5 +1,5 @@
-import { fold } from "../../../tracker/keys";
-import type { TrackerSchema } from "../../../tracker/types";
+import { fold } from "@/tracker/keys";
+import type { TrackerSchema } from "@/tracker/types";
 import { boardOrder } from "./columns";
 
 /** board HLD §7: the status filter. `current` is the row's last label, "" = none; no selection passes every row. */

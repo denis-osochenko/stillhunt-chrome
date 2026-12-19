@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { rowKey } from "../../../tracker/keys";
-import type { TrackerRow } from "../../../tracker/types";
-import type { PendingWrite } from "../../../service/snapshot";
+import { rowKey } from "@/tracker/keys";
+import type { TrackerRow } from "@/tracker/types";
+import type { PendingWrite } from "@/service/snapshot";
 import { applyPending } from "./pending";
 
 function row(company: string, title: string, over: Partial<TrackerRow> = {}) {

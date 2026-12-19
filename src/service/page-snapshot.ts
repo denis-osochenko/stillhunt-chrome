@@ -1,15 +1,15 @@
-import { GENERIC_ERROR_MESSAGE, type TrackerErrorCode } from "../errors";
-import { STORAGE_KEYS, readKey, watchKey } from "../platform/storage";
-import { resolveFreshHours } from "../tracker/settings";
+import { GENERIC_ERROR_MESSAGE, type TrackerErrorCode } from "@/errors";
+import { STORAGE_KEYS, readKey, watchKey } from "@/platform/storage";
+import { resolveFreshHours } from "@/tracker/settings";
 import {
   labelColour,
   toneFromColour,
   toneKey,
   type Tone,
-} from "../tracker/tone";
+} from "@/tracker/tone";
 import type { TrackerSnapshot } from "./snapshot";
 
-export type { PageHealth } from "../sites/types";
+export type { PageHealth } from "@/sites/types";
 
 /** The only tracker data a content script sees: no notes, salary, link or extra columns. */
 export interface PageSnapshot {

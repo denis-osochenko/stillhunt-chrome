@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { ICON_SIZES } from "../tools/render-icons";
+import { ICON_SIZES } from "@@/tools/render-icons";
 
 /** Width, height and the RGBA of the top-left pixel of an 8-bit RGBA PNG. */
 function inspectPng(file: string) {

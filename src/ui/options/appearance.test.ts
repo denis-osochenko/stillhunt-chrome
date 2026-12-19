@@ -2,7 +2,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { STORAGE_KEYS } from "../../platform/storage";
+import { STORAGE_KEYS } from "@/platform/storage";
 import AppearanceSection from "./AppearanceSection.svelte";
 
 // No vi.mock of ../color-scheme: with `isolate: false` an earlier file (shell, options, ...)

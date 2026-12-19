@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { PRODUCT_NAME } from "../../../config";
+  import { PRODUCT_NAME } from "@/config";
   import { focusOnMount } from "../focus";
   import type { Onboarding } from "../controller.svelte";
 

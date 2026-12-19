@@ -2,15 +2,15 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { must } from "../../../test/helpers/must";
-import { spyAnimate } from "../../../test/helpers/motion";
-import { renderSection } from "../../../test/helpers/services";
-import type { TrackerSnapshot } from "../../service/snapshot";
-import { SEED_CATEGORIES } from "../../tracker/categories";
-import { rowKey } from "../../tracker/keys";
-import { SEED_LABELS } from "../../tracker/labels";
-import { SEED_SETTINGS } from "../../tracker/settings";
-import type { TrackerRow } from "../../tracker/types";
+import { must } from "@@/test/helpers/must";
+import { spyAnimate } from "@@/test/helpers/motion";
+import { renderSection } from "@@/test/helpers/services";
+import type { TrackerSnapshot } from "@/service/snapshot";
+import { SEED_CATEGORIES } from "@/tracker/categories";
+import { rowKey } from "@/tracker/keys";
+import { SEED_LABELS } from "@/tracker/labels";
+import { SEED_SETTINGS } from "@/tracker/settings";
+import type { TrackerRow } from "@/tracker/types";
 import Board from "./Board.svelte";
 import { createPanelSize } from "./panel-size.svelte";
 

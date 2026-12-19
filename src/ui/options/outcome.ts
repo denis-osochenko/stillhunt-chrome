@@ -1,5 +1,5 @@
-import { describeError } from "../errors";
-import type { WriteOutcome } from "../../service/tracker-service";
+import { describeError } from "@/ui/errors";
+import type { WriteOutcome } from "@/service/tracker-service";
 
 /**
  * The message to show for a write's outcome, or null when it was saved.

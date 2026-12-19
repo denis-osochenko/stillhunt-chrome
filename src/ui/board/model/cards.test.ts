@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { toneFromColour } from "../../../tracker/tone";
+import { toneFromColour } from "@/tracker/tone";
 import type {
   CategoryDef,
   LabelDef,
   TrackerRow,
   TrackerSchema,
-} from "../../../tracker/types";
+} from "@/tracker/types";
 import { toCard } from "./cards";
 
 const cat = (name: string, color: string | null = null): CategoryDef => ({

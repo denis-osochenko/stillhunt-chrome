@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Draft } from "../../service/drafts";
-import type { TrackerSnapshot } from "../../service/snapshot";
-import { SEED_CATEGORIES } from "../../tracker/categories";
-import { toneFromColour } from "../../tracker/tone";
-import type { TrackerRow } from "../../tracker/types";
+import type { Draft } from "@/service/drafts";
+import type { TrackerSnapshot } from "@/service/snapshot";
+import { SEED_CATEGORIES } from "@/tracker/categories";
+import { toneFromColour } from "@/tracker/tone";
+import type { TrackerRow } from "@/tracker/types";
 import { createJobForm, rowRefOf } from "./controller.svelte";
 import type { DraftAdapter } from "./types";
-import { until } from "../../../test/helpers/until";
+import { until } from "@@/test/helpers/until";
 
 const LABELS = [
   { label: "Saved", category: "" },

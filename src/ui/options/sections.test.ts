@@ -1,19 +1,15 @@
 // @vitest-environment happy-dom
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
-import { PRODUCT_NAME } from "../../config";
-import type { TrackerSnapshot } from "../../service/snapshot";
-import { SEED_CATEGORIES } from "../../tracker/categories";
-import { SEED_LABELS } from "../../tracker/labels";
-import {
-  ABOUT,
-  fakeServices,
-  renderSection,
-} from "../../../test/helpers/services";
-import { until } from "../../../test/helpers/until";
+import { PRODUCT_NAME } from "@/config";
+import type { TrackerSnapshot } from "@/service/snapshot";
+import { SEED_CATEGORIES } from "@/tracker/categories";
+import { SEED_LABELS } from "@/tracker/labels";
+import { ABOUT, fakeServices, renderSection } from "@@/test/helpers/services";
+import { until } from "@@/test/helpers/until";
 import AboutFooter from "./AboutFooter.svelte";
 import LabelsSection from "./LabelsSection.svelte";
-import App from "../app/App.svelte";
+import App from "@/ui/app/App.svelte";
 import StatusModeSection from "./StatusModeSection.svelte";
 import StorageSection from "./StorageSection.svelte";
 

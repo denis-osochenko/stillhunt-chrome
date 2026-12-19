@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { must } from "../../../test/helpers/must";
-import { SEED_CATEGORIES } from "../../tracker/categories";
-import { ruleSpecs } from "../../tracker/colors";
-import { STANDARD_COLUMNS } from "../../tracker/columns";
-import { localDateToSerial } from "../../tracker/dates";
-import { localizeFormula, ruleFormula } from "../../tracker/formulas";
-import { SEED_LABELS as P } from "../../tracker/labels";
+import { must } from "@@/test/helpers/must";
+import { SEED_CATEGORIES } from "@/tracker/categories";
+import { ruleSpecs } from "@/tracker/colors";
+import { STANDARD_COLUMNS } from "@/tracker/columns";
+import { localDateToSerial } from "@/tracker/dates";
+import { localizeFormula, ruleFormula } from "@/tracker/formulas";
+import { SEED_LABELS as P } from "@/tracker/labels";
 import {
   CATEGORY_VALIDATION_RANGE,
   categoryFillRequests,

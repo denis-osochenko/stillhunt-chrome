@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TrackerRow } from "../../tracker/types";
+import type { TrackerRow } from "@/tracker/types";
 import { trackingSummary } from "./tracker-stats";
 
 const row = (company: string, n: number): TrackerRow => ({

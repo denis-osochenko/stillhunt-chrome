@@ -1,6 +1,6 @@
 /** chrome.storage keys and thin typed helpers. Everything stored must survive a JSON round trip. */
 import { browser } from "wxt/browser";
-import { storageKey } from "../config";
+import { storageKey } from "@/config";
 
 export const STORAGE_KEYS = {
   backend: storageKey("backend"), // storage.sync

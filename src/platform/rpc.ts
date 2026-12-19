@@ -11,7 +11,7 @@ import {
   TrackerError,
   toErrorInfo,
   type TrackerErrorInfo,
-} from "../errors";
+} from "@/errors";
 
 /** A method map: each method names its params and result types. */
 export type RpcSpec<M> = {

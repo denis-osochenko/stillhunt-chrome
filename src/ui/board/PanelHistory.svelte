@@ -1,7 +1,7 @@
 <!-- board HLD §7 Panel: the labels of the Status cell in order, each with its category dot; the last is current (PRD §7.3). -->
 <script lang="ts">
-  import type { TrackerSnapshot } from "../../service/snapshot";
-  import { toneStyle } from "../kit/tone-style";
+  import type { TrackerSnapshot } from "@/service/snapshot";
+  import { toneStyle } from "@/ui/kit/tone-style";
   import { labelTone } from "./model";
 
   let { labels, snapshot }: { labels: string[]; snapshot: TrackerSnapshot } =

@@ -8,10 +8,10 @@ import {
   within,
 } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { TrackerSnapshot } from "../../service/snapshot";
-import { PRODUCT_NAME } from "../../config";
-import { must } from "../../../test/helpers/must";
-import { toneFromColour } from "../../tracker/tone";
+import type { TrackerSnapshot } from "@/service/snapshot";
+import { PRODUCT_NAME } from "@/config";
+import { must } from "@@/test/helpers/must";
+import { toneFromColour } from "@/tracker/tone";
 import { DUPLICATE_HINT } from "./controller.svelte";
 import Popup from "./Popup.svelte";
 import type { PopupServices } from "./services";

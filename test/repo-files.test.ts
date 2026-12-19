@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { TERMS_NOTE } from "./helpers/terms-note";
 import { STORE_URL } from "./helpers/store-url";
-import { SITE_URL } from "../src/config";
+import { SITE_URL } from "@/config";
 
 const root = path.resolve(__dirname, "..");
 

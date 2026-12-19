@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
-import { PRODUCT_NAME } from "../../config";
+import { PRODUCT_NAME } from "@/config";
 import {
   cleanup,
   fireEvent,
@@ -10,10 +10,10 @@ import {
   waitFor,
 } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fakeServices } from "../../../test/helpers/services";
-import type { TrackerSnapshot } from "../../service/snapshot";
-import { SEED_CATEGORIES } from "../../tracker/categories";
-import { SEED_LABELS } from "../../tracker/labels";
+import { fakeServices } from "@@/test/helpers/services";
+import type { TrackerSnapshot } from "@/service/snapshot";
+import { SEED_CATEGORIES } from "@/tracker/categories";
+import { SEED_LABELS } from "@/tracker/labels";
 import App from "./App.svelte";
 
 beforeEach(() => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_INCLUDE, LIVE_INCLUDE } from "../vitest.include";
+import { DEFAULT_INCLUDE, LIVE_INCLUDE } from "@@/vitest.include";
 
 // Guards the test-speed setup: files without a `@vitest-environment` docblock
 // must run in plain Node, so happy-dom is only created for files that need it.

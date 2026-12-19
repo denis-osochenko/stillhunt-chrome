@@ -1,16 +1,16 @@
 <!-- The options page as one app: set-up, Board and Settings views (board HLD §5.1). -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import { PRODUCT_NAME } from "../../config";
-  import type { SiteHealth } from "../../service/site-health";
-  import type { TrackerSnapshot } from "../../service/snapshot";
-  import Board from "../board/Board.svelte";
-  import { describeError } from "../errors";
-  import BrandBar from "../kit/BrandBar.svelte";
-  import Onboarding from "../onboarding/Onboarding.svelte";
-  import Options from "../options/Options.svelte";
-  import { goTo, hashOf } from "../app-view";
-  import { setServices, type Services } from "../services";
+  import { PRODUCT_NAME } from "@/config";
+  import type { SiteHealth } from "@/service/site-health";
+  import type { TrackerSnapshot } from "@/service/snapshot";
+  import Board from "@/ui/board/Board.svelte";
+  import { describeError } from "@/ui/errors";
+  import BrandBar from "@/ui/kit/BrandBar.svelte";
+  import Onboarding from "@/ui/onboarding/Onboarding.svelte";
+  import Options from "@/ui/options/Options.svelte";
+  import { goTo, hashOf } from "@/ui/app-view";
+  import { setServices, type Services } from "@/ui/services";
   import { titleFor, unconfigured, viewFor } from "./router";
 
   type Props = {

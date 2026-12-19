@@ -1,6 +1,6 @@
-import { TrackerError, toErrorInfo, type TrackerErrorInfo } from "../errors";
-import type { TrackerPreview, WriteOp } from "../backends/types";
-import { trackerTitle } from "../tracker/title";
+import { TrackerError, toErrorInfo, type TrackerErrorInfo } from "@/errors";
+import type { TrackerPreview, WriteOp } from "@/backends/types";
+import { trackerTitle } from "@/tracker/title";
 import {
   configKey,
   readBackendConfig,
