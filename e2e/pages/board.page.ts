@@ -25,12 +25,6 @@ export class BoardPage extends ExtensionPage {
   get settingsButton(): Locator {
     return this.page.getByRole("button", { name: "Settings" });
   }
-  /** The board's column headings, in order (the collapsed strip is not a heading). */
-  get columnHeadings(): Locator {
-    return this.page
-      .getByRole("main", { name: "Board" })
-      .getByRole("heading", { level: 2 });
-  }
   /** A column by its name. */
   column(name: string): Locator {
     return this.page.getByRole("region", { name, exact: true });

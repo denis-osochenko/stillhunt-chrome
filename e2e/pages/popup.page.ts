@@ -30,22 +30,9 @@ export class PopupPage extends ExtensionPage {
   get addButton(): Locator {
     return this.page.getByRole("button", { name: "Add to tracker" });
   }
-  /** The fixed outcome line (role=status), empty while idle. */
-  get statusLine(): Locator {
-    return this.page.getByRole("status");
-  }
-  /** The notice shown when Company and Title match a tracker row. */
-  get duplicateNotice(): Locator {
-    return this.page.locator(".sh-notice", {
-      hasText: "Already in your tracker",
-    });
-  }
   /** The header icon that opens the board. */
   get openBoardButton(): Locator {
     return this.page.getByRole("button", { name: "Open board" });
-  }
-  get openSheetButton(): Locator {
-    return this.page.getByRole("button", { name: "Open sheet" });
   }
   /** The confirmation view's heading after a queued add. */
   get queuedConfirmation(): Locator {

@@ -352,6 +352,27 @@ describe("Board layout", () => {
       await screen.findByText("4 jobs · 14:05");
       expect(screen.getByRole("button", { name: /Any status/ })).toBeTruthy();
     });
+
+    it("renders a category named Other next to the built-in Other group", async () => {
+      const s = snap(base(), { unknownLabels: ["Ghosted"] });
+      const sc = s.schema;
+      if (sc === null) throw new Error("no schema");
+      sc.categories = [
+        ...sc.categories,
+        { name: "Other", color: null, meaning: "" },
+      ];
+      sc.labels = [...sc.labels, { label: "Odd", category: "Other" }];
+      sc.settings = { ...sc.settings, boardColumns: "Saved, Applied, Other" };
+      mount(s);
+      await screen.findByText("4 jobs · 14:05");
+      await fireEvent.click(screen.getByRole("button", { name: /Any status/ }));
+      const dlg = screen.getByRole("dialog", { name: "Status filter" });
+      expect(within(dlg).getByRole("checkbox", { name: "Odd" })).toBeTruthy();
+      expect(
+        within(dlg).getByRole("checkbox", { name: "Ghosted" }),
+      ).toBeTruthy();
+      expect(within(dlg).getAllByText("Other")).toHaveLength(2);
+    });
   });
 
   it("says No jobs in an empty unfiltered column", async () => {
