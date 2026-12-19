@@ -42,3 +42,28 @@ it("two reports handled concurrently both land", async () => {
     },
   });
 });
+
+it("a later ok replaces only its own site's record", async () => {
+  startWorker({
+    service: { retry: async () => {} } as never,
+    openOptions: async () => {},
+    onOnline: () => {},
+    now: () => 9,
+  });
+  await fakeBrowser.storage.local.set({
+    "sh:siteHealth": {
+      second: { state: "layout-changed", at: 1 },
+      linkedin: { state: "layout-changed", at: 2 },
+    },
+  });
+  await sendAs(CONTENT_SENDER, {
+    rpc: "site.health",
+    params: { siteId: "linkedin", state: "ok" },
+  });
+  expect(await fakeBrowser.storage.local.get("sh:siteHealth")).toEqual({
+    "sh:siteHealth": {
+      second: { state: "layout-changed", at: 1 },
+      linkedin: { state: "ok", at: 9 },
+    },
+  });
+});

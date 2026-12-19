@@ -200,28 +200,22 @@ describe("startWorker", () => {
     });
   });
 
-  it("site.health keeps other sites' records; a later ok replaces only its own site", async () => {
+  it("site.health drops the old single record on the first write", async () => {
     startWorker({
       service: fakeService(),
       openOptions: async () => {},
       onOnline: () => {},
-      now: () => 9,
+      now: () => 3,
     });
     await fakeBrowser.storage.local.set({
-      "sh:siteHealth": {
-        other: { state: "layout-changed", at: 1 },
-        linkedin: { state: "layout-changed", at: 2 },
-      },
+      "sh:siteHealth": { siteId: "linkedin", state: "ok", at: 1 },
     });
     await sendAs(CONTENT_SENDER, {
       rpc: "site.health",
-      params: { siteId: "linkedin", state: "ok" },
+      params: { siteId: "linkedin", state: "layout-changed" },
     });
     expect(await fakeBrowser.storage.local.get("sh:siteHealth")).toEqual({
-      "sh:siteHealth": {
-        other: { state: "layout-changed", at: 1 },
-        linkedin: { state: "ok", at: 9 },
-      },
+      "sh:siteHealth": { linkedin: { state: "layout-changed", at: 3 } },
     });
   });
 

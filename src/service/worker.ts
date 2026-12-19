@@ -1,5 +1,6 @@
 import { TrackerError } from "@/errors";
 import { STORAGE_KEYS, readKey, writeKey } from "@/platform/storage";
+import { SITES } from "@/sites/catalog";
 import { toPageSnapshot } from "./contract/page-snapshot";
 import { RPC_CALLERS, registerRpc } from "./contract/tracker-rpc";
 import { VALIDATORS } from "./validate";
@@ -100,12 +101,16 @@ export function startWorker({
             "local",
             STORAGE_KEYS.siteHealth,
           );
-          const all =
-            typeof stored === "object" &&
-            stored !== null &&
-            !Array.isArray(stored)
-              ? stored
-              : {};
+          // Keep catalog sites only: the old single record's keys must not survive.
+          const all = Object.fromEntries(
+            SITES.flatMap(({ id }) => {
+              const r =
+                typeof stored === "object" && stored !== null
+                  ? (stored as Record<string, unknown>)[id]
+                  : undefined;
+              return r === undefined ? [] : [[id, r]];
+            }),
+          );
           await writeKey("local", STORAGE_KEYS.siteHealth, {
             ...all,
             [siteId]: { state, at: now() },
