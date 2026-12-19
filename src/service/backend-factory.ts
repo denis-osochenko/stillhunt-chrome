@@ -15,16 +15,16 @@ function build(
   config: BackendConfig,
   readOnly = false,
 ): BackendHandle {
-  if (!config.sheetId)
+  if (!config.id)
     throw new TrackerError("NotConfigured", "Could not open the tracker.");
   return {
     backend: new SheetsBackend(
       client,
-      config.sheetId,
+      config.id,
       readOnly ? { formatOnLoad: false } : undefined,
     ),
     kind: "google-sheets",
-    source: { id: config.sheetId, name: config.sheetName ?? "" },
+    source: { id: config.id, name: config.name ?? "" },
   };
 }
 
@@ -58,12 +58,12 @@ export function createBackendFactory(deps: {
     forConfig: (config, opts) => build(client, config, opts?.readOnly === true),
     async create(opts) {
       const { spreadsheetId, name } = await createSheetsTracker(client, opts);
-      return { type: "google-sheets", sheetId: spreadsheetId, sheetName: name };
+      return { type: "google-sheets", id: spreadsheetId, name };
     },
     async moveToFolder(config, folderId) {
-      if (!config.sheetId)
+      if (!config.id)
         throw new TrackerError("NotConfigured", "Could not open the tracker.");
-      await moveToFolder(client, config.sheetId, folderId);
+      await moveToFolder(client, config.id, folderId);
     },
     // add-page HLD §4.2: Drive capabilities check for the add-page preview step.
     canEdit: (sheetId) => canEdit(client, sheetId),

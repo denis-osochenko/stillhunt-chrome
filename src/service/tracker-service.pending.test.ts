@@ -626,8 +626,8 @@ describe("pending and failed writes", () => {
     await svc.load();
     await writeBackendConfig({
       type: "google-sheets",
-      sheetId: "s1",
-      sheetName: "X",
+      id: "s1",
+      name: "X",
     });
     const q = new WriteQueue({ now: () => 0 });
     await q.push(row("Other"), "google-sheets:other");
@@ -637,6 +637,22 @@ describe("pending and failed writes", () => {
       rowKey("Mine", "T"),
     ]);
     expect((await stored()).pendingWrites).toBe(2);
+  });
+
+  it("drains an entry stamped before the neutral config against the stored sheet shape", async () => {
+    const svc = serviceFor(await seeded());
+    await svc.load();
+    await fakeBrowser.storage.sync.set({
+      "sh:backend": { type: "google-sheets", sheetId: "S", sheetName: "N" },
+    });
+    await new WriteQueue({ now: () => 0 }).push(
+      row("Legacy"),
+      "google-sheets:S",
+    );
+    await svc.retry();
+    const snap = await stored();
+    expect(snap.pending).toEqual([]);
+    expect(snap.rows.map((r) => r.company)).toEqual(["Legacy"]);
   });
 
   it("a fresh service publishes entries left by an earlier worker", async () => {

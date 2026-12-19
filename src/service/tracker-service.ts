@@ -210,9 +210,9 @@ export class TrackerService {
     this.inflight = undefined; // later loads must see this change
     return this.serial(async () => {
       const config: BackendConfig = {
-        type: "google-sheets",
-        sheetId: params.fileId,
-        sheetName: params.name,
+        type: params.type,
+        id: params.fileId,
+        name: params.name,
       };
       const discard = await this.guardPending(params.discardPending);
       const target = configKey(config) ?? "";
@@ -244,9 +244,9 @@ export class TrackerService {
     this.inflight = undefined;
     return this.serial(async () => {
       const config = await readBackendConfig();
-      if (config === null || config.sheetId === undefined)
+      if (config === null)
         throw new TrackerError(NOT_CONFIGURED.code, NOT_CONFIGURED.message);
-      const editable = await this.deps.backends.canEdit(config.sheetId);
+      const editable = await this.deps.backends.canEdit(config.id);
       await writeAccess(
         configKey(config) ?? "",
         editable ? "edit" : "read-only",

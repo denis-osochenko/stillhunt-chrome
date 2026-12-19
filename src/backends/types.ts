@@ -14,6 +14,17 @@ import type {
 } from "@/tracker/types";
 
 export type { CellValues };
+
+export const BACKEND_TYPES = ["google-sheets"] as const;
+export type BackendType = (typeof BACKEND_TYPES)[number];
+export const DEFAULT_BACKEND: BackendType = "google-sheets";
+
+/** Which tracker file a backend works on: its kind, the file's id and its display name. */
+export interface BackendConfig {
+  type: BackendType;
+  id: string;
+  name?: string;
+}
 /** Values keyed by header text (standard names or user headers); dates are LocalDate strings (board HLD §8.3). */
 export type CellChanges = CellValues;
 
