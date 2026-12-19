@@ -70,7 +70,7 @@ describe("makesDuplicate", () => {
   });
 });
 
-describe("panel-logic", () => {
+describe("pickedDate", () => {
   it("takes a picked date only when it is a real date up to today", () => {
     const today = "2026-12-18";
     expect(pickedDate("2026-12-10", today)).toBe("2026-12-10");

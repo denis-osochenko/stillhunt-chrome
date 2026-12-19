@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { dateText, footerText } from "./panel-text";
 
-describe("panel-logic", () => {
+describe("dateText", () => {
   it("formats dates", () => {
     expect(dateText("2026-11-30")).toBe("30 Nov 2026");
   });
