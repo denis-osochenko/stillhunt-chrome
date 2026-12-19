@@ -1,3 +1,4 @@
+import { screen } from "@testing-library/svelte";
 import { vi } from "vitest";
 import type { PendingWrite, TrackerSnapshot } from "@/service/snapshot";
 import type { Services } from "@/ui/services";
@@ -82,6 +83,17 @@ export function mount(s: TrackerSnapshot, extra: Record<string, unknown> = {}) {
   );
   return rpc;
 }
+
+/** The four rows the board layout and status filter tests start from. */
+export const boardRows = () => [
+  row("Acme", ["Saved"], 2, { title: "Engineer", notes: "x" }),
+  row("Globex", ["Applied"], 3),
+  row("Old Co", ["Applied"], 4, { updatedOn: "2026-11-01" }),
+  row("Done Inc", ["Rejected"], 5),
+];
+
+/** The column region by its accessible name. */
+export const column = (name: string) => screen.getByRole("region", { name });
 
 // ---- panel fixtures (panel/*.test.ts)
 
