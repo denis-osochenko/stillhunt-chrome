@@ -1,6 +1,6 @@
 <script lang="ts">
   import { MAX_NAME_LENGTH } from "@/config";
-  import { STATUS_EXAMPLES } from "@/ui/status-examples";
+  import { STATUS_EXAMPLES } from "./status-examples";
   import { focusOnMount } from "../focus";
   import AccountButton from "./AccountButton.svelte";
   import type { Onboarding } from "../controller.svelte";

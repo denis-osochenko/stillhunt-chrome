@@ -111,7 +111,7 @@ describe("PreferencesSection", () => {
 
   it("the two fields stack in one column below 720px", () => {
     const css = readFileSync(
-      "src/ui/options/PreferencesSection.svelte",
+      "src/ui/settings/sections/PreferencesSection.svelte",
       "utf8",
     );
     expect(css).toMatch(

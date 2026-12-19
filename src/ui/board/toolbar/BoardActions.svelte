@@ -2,7 +2,7 @@
 <script lang="ts">
   import type { BoardController } from "../state/controller.svelte";
   import IconButton from "@/ui/kit/IconButton.svelte";
-  import { goTo } from "@/ui/app-view";
+  import { goTo } from "@/ui/shared/app-view";
   import DateFilter from "./DateFilter.svelte";
   import StatusFilter from "./StatusFilter.svelte";
   import { countText } from "./count-text";

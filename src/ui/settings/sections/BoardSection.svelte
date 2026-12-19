@@ -11,10 +11,10 @@
     STALE_CHOICES,
   } from "@/tracker/settings";
   import { toneFromColour } from "@/tracker/tone";
-  import { canWrite } from "@/ui/access";
+  import { canWrite } from "@/ui/shared/can-write";
   import Section from "@/ui/kit/Section.svelte";
   import { toneStyle } from "@/ui/kit/tone-style";
-  import { getServices } from "@/ui/services";
+  import { getServices } from "@/ui/shared/services";
   import { createSettingPicker, withCurrent } from "./setting-picker.svelte";
 
   type Props = { snapshot: TrackerSnapshot };

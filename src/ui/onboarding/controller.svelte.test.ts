@@ -3,7 +3,7 @@ import { MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
 import type { TrackerPreview } from "@/backends/types";
 import type { TrackerSnapshot } from "@/service/snapshot";
-import type { Services } from "@/ui/services";
+import type { Services } from "@/ui/shared/services";
 import { until as poll } from "@@/test/helpers/until";
 import { createOnboarding } from "./controller.svelte";
 

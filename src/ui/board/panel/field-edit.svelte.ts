@@ -1,5 +1,5 @@
 /** board HLD §7 Panel: the save state machine of one editable cell (PRD §7.3 Conflict). */
-import { describeError } from "@/ui/errors";
+import { describeError } from "@/ui/shared/error-text";
 import type { EditResult } from "../state/edits";
 import { PANEL_DUPLICATE_HINT } from "./panel-text";
 

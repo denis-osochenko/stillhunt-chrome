@@ -2,8 +2,8 @@
 // A pick shows while its save is in flight and until the next load shows the sheet's value.
 import type { TrackerSnapshot } from "@/service/snapshot";
 import type { SettingKey } from "@/tracker/settings";
-import { describeError } from "@/ui/errors";
-import type { Services } from "@/ui/services";
+import { describeError } from "@/ui/shared/error-text";
+import type { Services } from "@/ui/shared/services";
 import { describeOutcome } from "./outcome";
 
 /** The choices with `n` added in order when it is not one of them. */

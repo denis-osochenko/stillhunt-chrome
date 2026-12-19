@@ -3,7 +3,7 @@ import { vi } from "vitest";
 import { TrackerError } from "@/errors";
 import type { TrackerSnapshot } from "@/service/snapshot";
 import { trackerTitle } from "@/tracker/title";
-import { SERVICES_KEY } from "@/ui/services";
+import { SERVICES_KEY } from "@/ui/shared/services";
 import Onboarding from "@/ui/onboarding/Onboarding.svelte";
 
 export const PICKER_COPY =

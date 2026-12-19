@@ -200,8 +200,8 @@ describe("options theme", () => {
     for (const path of [
       "src/ui/popup/Popup.svelte",
       "src/ui/job-form/JobForm.svelte",
-      "src/ui/options/StatusModeSection.svelte",
-      "src/ui/options/LabelsSection.svelte",
+      "src/ui/settings/sections/StatusModeSection.svelte",
+      "src/ui/settings/sections/LabelsSection.svelte",
     ]) {
       const src = readFileSync(path, "utf8");
       expect(src, path).not.toMatch(/\.sr-only\s*{/);

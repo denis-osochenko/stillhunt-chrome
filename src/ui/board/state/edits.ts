@@ -4,8 +4,8 @@ import type { WriteOutcome } from "@/service/outcomes";
 import type { PendingWrite } from "@/service/snapshot";
 import { fold, rowKey } from "@/tracker/keys";
 import type { TrackerRow } from "@/tracker/types";
-import { describeError } from "@/ui/errors";
-import type { Services } from "@/ui/services";
+import { describeError } from "@/ui/shared/error-text";
+import type { Services } from "@/ui/shared/services";
 import { cellText } from "./cells";
 
 export type EditResult =

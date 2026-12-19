@@ -7,8 +7,8 @@
   import { rowKey } from "@/tracker/keys";
   import { createJobForm } from "@/ui/job-form/controller.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
-  import { getServices } from "@/ui/services";
-  import { sheetUrl } from "@/ui/sheet-url";
+  import { getServices } from "@/ui/shared/services";
+  import { sheetUrl } from "@/ui/shared/sheet-url";
   import { boardDraft } from "./board-draft";
   import type { BoardController } from "./state/controller.svelte";
   import { cardEl } from "./shared/card-el";

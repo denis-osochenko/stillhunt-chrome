@@ -4,16 +4,16 @@
   import type { TrackerSnapshot } from "@/service/snapshot";
   import AppHeader from "@/ui/app/AppHeader.svelte";
   import Notice from "@/ui/kit/Notice.svelte";
-  import { getServices } from "@/ui/services";
-  import { goTo } from "@/ui/app-view";
-  import AccountSection from "./AccountSection.svelte";
-  import { sheetUrl } from "@/ui/sheet-url";
-  import AppearanceSection from "./AppearanceSection.svelte";
-  import BoardSection from "./BoardSection.svelte";
-  import PreferencesSection from "./PreferencesSection.svelte";
-  import LabelsSection from "./LabelsSection.svelte";
-  import StatusModeSection from "./StatusModeSection.svelte";
-  import StorageSection from "./StorageSection.svelte";
+  import { getServices } from "@/ui/shared/services";
+  import { goTo } from "@/ui/shared/app-view";
+  import AccountSection from "./sections/AccountSection.svelte";
+  import { sheetUrl } from "@/ui/shared/sheet-url";
+  import AppearanceSection from "./sections/AppearanceSection.svelte";
+  import BoardSection from "./sections/BoardSection.svelte";
+  import PreferencesSection from "./sections/PreferencesSection.svelte";
+  import LabelsSection from "./sections/LabelsSection.svelte";
+  import StatusModeSection from "./sections/StatusModeSection.svelte";
+  import StorageSection from "./sections/StorageSection.svelte";
   import AboutFooter from "./AboutFooter.svelte";
 
   type Props = {

@@ -12,7 +12,7 @@ import {
   type Tone,
 } from "@/tracker/tone";
 import type { RowRef } from "@/tracker/types";
-import { describeError } from "@/ui/errors";
+import { describeError } from "@/ui/shared/error-text";
 import { formatDate } from "./date";
 import {
   type DraftAdapter,

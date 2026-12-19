@@ -2,7 +2,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { PRODUCT_NAME } from "@/config";
-  import Mark from "@/ui/Mark.svelte";
+  import Mark from "@/ui/kit/Mark.svelte";
   import Ripples from "@/ui/kit/Ripples.svelte";
 
   let { subtitle, actions }: { subtitle: Snippet; actions: Snippet } = $props();

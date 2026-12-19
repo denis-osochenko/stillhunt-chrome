@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { TrackerSnapshot } from "@/service/snapshot";
-  import { describeError } from "@/ui/errors";
+  import { describeError } from "@/ui/shared/error-text";
   import Section from "@/ui/kit/Section.svelte";
-  import { getServices } from "@/ui/services";
+  import { getServices } from "@/ui/shared/services";
 
   type Props = {
     snapshot: TrackerSnapshot;

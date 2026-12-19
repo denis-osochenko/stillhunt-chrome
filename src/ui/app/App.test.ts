@@ -110,7 +110,7 @@ describe("App shell", () => {
     const bar = screen.getByRole("banner");
     expect(bar.parentElement?.classList.contains("sticky-bar")).toBe(true);
     const src = readFileSync(
-      `${process.cwd()}/src/ui/options/Options.svelte`,
+      `${process.cwd()}/src/ui/settings/Settings.svelte`,
       "utf8",
     );
     expect(src).toMatch(

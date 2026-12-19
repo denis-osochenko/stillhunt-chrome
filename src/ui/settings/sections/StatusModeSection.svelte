@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { TrackerSnapshot } from "@/service/snapshot";
   import type { StatusMode } from "@/tracker/types";
-  import { canWrite } from "@/ui/access";
-  import { describeError } from "@/ui/errors";
-  import { getServices } from "@/ui/services";
+  import { canWrite } from "@/ui/shared/can-write";
+  import { describeError } from "@/ui/shared/error-text";
+  import { getServices } from "@/ui/shared/services";
   import Section from "@/ui/kit/Section.svelte";
   import { countChains } from "./chain-count";
   import { describeOutcome } from "./outcome";

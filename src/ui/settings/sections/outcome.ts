@@ -1,4 +1,4 @@
-import { describeError } from "@/ui/errors";
+import { describeError } from "@/ui/shared/error-text";
 import type { WriteOutcome } from "@/service/tracker-service";
 
 /**

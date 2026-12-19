@@ -77,7 +77,7 @@ export default tseslint.config(
             // add-page HLD §10: the popup shares nothing with the other pages' UI.
             {
               target: "./src/ui/popup",
-              from: ["./src/ui/onboarding", "./src/ui/options"],
+              from: ["./src/ui/onboarding", "./src/ui/settings"],
             },
             // board HLD §12: the model is pure — no Svelte, no browser, no platform layer.
             {
@@ -95,7 +95,7 @@ export default tseslint.config(
             {
               target: "./src/ui/board",
               from: [
-                "./src/ui/options",
+                "./src/ui/settings",
                 "./src/ui/onboarding",
                 "./src/ui/popup",
               ],
@@ -120,8 +120,7 @@ export default tseslint.config(
                 "./src/entrypoints/background.ts",
                 "./src/entrypoints/linkedin.content.ts",
                 "./src/entrypoints/popup",
-                "./src/ui/*.ts",
-                "./src/ui/*.svelte",
+                "./src/ui/shared",
                 "./src/ui/job-form",
                 "./src/ui/onboarding",
                 "./src/ui/popup",

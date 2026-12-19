@@ -2,7 +2,7 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from "svelte";
   import { currentLabel } from "@/tracker/status";
-  import { rowUrl } from "@/ui/sheet-url";
+  import { rowUrl } from "@/ui/shared/sheet-url";
   import StatusSelect from "@/ui/kit/StatusSelect.svelte";
   import type { BoardController } from "../state/controller.svelte";
   import PanelField from "./PanelField.svelte";
