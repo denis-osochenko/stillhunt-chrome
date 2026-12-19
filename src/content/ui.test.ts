@@ -105,15 +105,15 @@ it("a badge without details has no right part", () => {
   expect(chipOf(pill).querySelector(".details")).toBeNull();
 });
 
-it("linkedin chips have no dot; company chips have a ring dot", () => {
+it("site chips have no dot; company chips have a ring dot", () => {
   const pill = createPill(document);
-  const linkedin: Badge = {
+  const siteBadge: Badge = {
     status: "Viewed on LinkedIn",
     details: "",
     tone: null,
     kind: "site",
   };
-  setPill(pill, chip("strong", "Viewed on LinkedIn", linkedin), false);
+  setPill(pill, chip("strong", "Viewed on LinkedIn", siteBadge), false);
   expect(chipOf(pill).querySelector(".dot")).toBeNull();
   expect(chipOf(pill).getAttribute("data-kind")).toBe("site");
   setPill(
@@ -344,7 +344,7 @@ it("the tone fallbacks resolve on the chip, where the tone properties are set", 
   expect(block(":host")).not.toContain("--chip-bg");
 });
 
-it("a LinkedIn-only chip is quiet: outline only, regular weight, muted text", () => {
+it("a site-only chip is quiet: outline only, regular weight, muted text", () => {
   const status = block('\\.chip\\[data-kind="site"\\] \\.status');
   expect(status).toMatch(/background:\s*transparent/);
   expect(status).toMatch(/font-weight:\s*400/);
@@ -383,7 +383,7 @@ describe("one line: clipped text fades and the full text is the tooltip", () => 
     });
   };
   const face = (pill: Element) => must(chipOf(pill).querySelector(".face"));
-  const linkedin: Badge = {
+  const siteBadge: Badge = {
     status: "Viewed on LinkedIn",
     details: "",
     tone: null,
@@ -427,9 +427,9 @@ describe("one line: clipped text fades and the full text is the tooltip", () => 
     expect(face(pill).hasAttribute("title")).toBe(false);
   });
 
-  it("a linkedin chip clips its status part", () => {
+  it("a site chip clips its status part", () => {
     const pill = attached();
-    setPill(pill, chip("strong", "Viewed on LinkedIn", linkedin), false);
+    setPill(pill, chip("strong", "Viewed on LinkedIn", siteBadge), false);
     const status = must(chipOf(pill).querySelector(".status"));
     size(status, 150, 90);
     resize();
@@ -482,7 +482,7 @@ describe("one line: clipped text fades and the full text is the tooltip", () => 
     document.body.append(a);
     const o = must(observers[0]);
     expect(o.seen.has(chipOf(a))).toBe(true);
-    a.remove(); // LinkedIn drops the card; removePill never runs
+    a.remove(); // the site drops the card; removePill never runs
     o.cb([{ target: chipOf(a) }]);
     expect(o.seen.has(chipOf(a))).toBe(false);
   });
