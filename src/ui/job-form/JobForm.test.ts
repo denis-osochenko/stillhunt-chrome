@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WriteOutcome } from "../../service/outcomes";
 import { createJobForm } from "./controller.svelte";
 import JobForm from "./JobForm.svelte";
+import { until } from "../../../test/helpers/until";
 
 afterEach(cleanup);
 
@@ -25,7 +26,7 @@ async function submitWith(outcome: WriteOutcome) {
     target: { value: "Acme" },
   });
   await fireEvent.click(screen.getByRole("button", { name: "Add to tracker" }));
-  await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
+  await until(() => expect(onDone).toHaveBeenCalled());
   return onDone;
 }
 
@@ -102,7 +103,7 @@ describe("JobForm onDone", () => {
     await fireEvent.click(
       screen.getByRole("button", { name: "Add to tracker" }),
     );
-    await vi.waitFor(() => expect(ctl.status.kind).toBe("failed"));
+    await until(() => expect(ctl.status.kind).toBe("failed"));
     expect(onDone).not.toHaveBeenCalled();
   });
 });

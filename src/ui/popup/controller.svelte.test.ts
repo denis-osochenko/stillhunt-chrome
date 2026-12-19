@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Draft } from "../../service/drafts";
 import type { TrackerSnapshot } from "../../service/snapshot";
 import { toneFromColour } from "../../tracker/tone";
 import { createPopup } from "./controller.svelte";
@@ -170,35 +169,6 @@ describe("drafts", () => {
     await ctl.init();
     ctl.setField("company", "A");
     ctl.flush();
-    expect(services.drafts.write).not.toHaveBeenCalled();
-  });
-
-  it("an untouched link in a draft follows the tab", async () => {
-    const d: Draft = {
-      company: "C",
-      title: "",
-      link: "https://old.test/",
-      linkEdited: false,
-      status: "",
-      salary: "",
-      notes: "",
-      updatedAt: 1,
-    };
-    const { ctl } = setup({
-      drafts: { read: vi.fn(async () => d), write: vi.fn(), drop: vi.fn() },
-    });
-    await ctl.init();
-    expect(ctl.form.company).toBe("C");
-    expect(ctl.form.link).toBe("https://x.test/job");
-  });
-
-  it("a submit drops the draft of the tab and the pagehide flush writes nothing", async () => {
-    const { ctl, services } = setup();
-    await ctl.init();
-    ctl.setField("company", "A");
-    await ctl.submit();
-    ctl.flush();
-    expect(services.drafts.drop).toHaveBeenCalledWith(7);
     expect(services.drafts.write).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "../config";
 import {
   darkLinkedinAdapter,
@@ -11,6 +11,15 @@ import type { TrackerRow } from "../tracker/types";
 import { startPage, type PageEnv, type PageSnapshot } from "./page";
 import { pillText, shadowOf } from "./ui";
 import type { PageHealth } from "../sites/types";
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+/** Advance the fake clock (default 0: runs zero-delay timers) and drain microtasks. */
+const flush = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 
 const ALTEN = '[componentkey="job-card-component-ref-4492027424"]';
 const altenRow = (title: string): TrackerRow => ({
@@ -148,7 +157,7 @@ it.each([
       true,
     );
     must(btn(document)).click();
-    await new Promise((r) => setTimeout(r, 5));
+    await flush();
     expect(state.opened).toBe(1);
     expect(state.loads).toEqual([false]);
   },
@@ -158,7 +167,7 @@ it("a click without an error refreshes", async () => {
   const { env, state, document } = setup(snap([]));
   await startPage(env).ready;
   must(btn(document)).click();
-  await new Promise((r) => setTimeout(r, 5));
+  await flush();
   expect(state.loads).toEqual([false, true]);
   expect(state.opened).toBe(0);
 });
@@ -263,7 +272,7 @@ it("a state is reported once, not on every pass", async () => {
   page.run();
   page.run();
   page.refresh(false);
-  await tick();
+  await flush();
   expect(state.health).toEqual(["ok"]);
 });
 
@@ -279,7 +288,7 @@ it("stays idle on pages without results, starts when the results list appears", 
   must(state.mutation)([
     { target: m, addedNodes: [m.firstElementChild], removedNodes: [] },
   ]);
-  await new Promise((r) => setTimeout(r, 20));
+  await flush();
   expect(state.loads).toEqual([false]);
   expect(btn(document)).not.toBeNull();
   expect(document.querySelector(".sh-container")).not.toBeNull();
@@ -288,11 +297,10 @@ it("stays idle on pages without results, starts when the results list appears", 
   must(state.mutation)([
     { target: document.body, addedNodes: [btn(document)], removedNodes: [] },
   ]);
-  await new Promise((r) => setTimeout(r, 20));
+  await flush();
   expect(state.loads).toEqual([false]);
 });
 
-const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 const orders = (d: Document) =>
   [...d.querySelectorAll<HTMLElement>("[style]")].filter(
     (e) => e.style.order !== "",
@@ -315,7 +323,7 @@ it("dispose disconnects the observer and removes the button, pills, classes and 
   expect(document.querySelector(".sh-fresh")).toBeNull();
   expect(orders(document)).toHaveLength(0);
   must(state.mutation)([{ target: document.body }]);
-  await tick();
+  await flush();
   expect(btn(document)).toBeNull();
 });
 
@@ -357,11 +365,11 @@ it("the button is hidden when the results list disappears and shown when it retu
   const next = list.nextSibling;
   list.remove();
   must(state.mutation)([{ target: parent }]);
-  await tick();
+  await flush();
   expect(must(btn(document)).hidden).toBe(true);
   parent.insertBefore(list, next);
   must(state.mutation)([{ target: parent }]);
-  await tick();
+  await flush();
   expect(must(btn(document)).hidden).toBe(false);
 });
 
@@ -420,7 +428,7 @@ it("a throwing adapter does not break later runs", async () => {
     expect(warn).toHaveBeenCalledTimes(1);
     boom = false;
     must(state.mutation)([{ target: document.body }]);
-    await tick();
+    await flush();
     expect(document.querySelector(".sh-reason, .sh-container")).not.toBeNull();
     expect(btn(document)).not.toBeNull();
   } finally {
@@ -489,12 +497,29 @@ it("dispose cancels a pending debounced run", async () => {
   env.debounceMs = 20;
   const page = startPage(env);
   await page.ready;
-  const target = must(env.adapter.findResultsList(document));
-  const spy = vi.spyOn(env.adapter, "findResultsList");
-  must(state.mutation)([{ target }]);
+  await flush();
+  const idle = vi.getTimerCount();
+  must(state.mutation)([
+    { target: must(env.adapter.findResultsList(document)) },
+  ]);
+  expect(vi.getTimerCount()).toBe(idle + 1);
   page.dispose();
-  await tick(60);
+  expect(vi.getTimerCount()).toBe(idle);
+});
+
+it("a mutation in the list runs only after the debounce delay", async () => {
+  const { env, state, document } = setup(snap([]));
+  env.debounceMs = 20;
+  await startPage(env).ready;
+  const spy = vi.spyOn(env.adapter, "findResultsList");
+  must(state.mutation)([
+    { target: must(env.adapter.findResultsList(document)) },
+  ]);
+  spy.mockClear();
+  await flush(19);
   expect(spy).not.toHaveBeenCalled();
+  await flush(1);
+  expect(spy).toHaveBeenCalled();
   spy.mockRestore();
 });
 
@@ -503,13 +528,13 @@ it("mutations outside the active list do not schedule a run", async () => {
   await startPage(env).ready;
   const spy = vi.spyOn(env.adapter, "findResultsList");
   must(state.mutation)([{ target: document.body }]);
-  await tick();
+  await flush();
   expect(spy).not.toHaveBeenCalled();
   must(state.mutation)([
     { target: must(env.adapter.findResultsList(document)) },
   ]);
   spy.mockClear();
-  await tick();
+  await flush();
   expect(spy).toHaveBeenCalled();
   spy.mockRestore();
 });
@@ -522,13 +547,13 @@ it("a replaced results list is found again", async () => {
   const fresh = old.cloneNode(true) as Element;
   old.replaceWith(fresh);
   must(state.mutation)([{ target: parent }]);
-  await tick();
+  await flush();
   expect(fresh.classList.contains("sh-container")).toBe(true);
   expect(fresh.querySelector(".sh-reason")).not.toBeNull();
   // later changes inside the new list schedule runs
   const spy = vi.spyOn(env.adapter, "findResultsList");
   must(state.mutation)([{ target: fresh }]);
-  await tick();
+  await flush();
   expect(spy).toHaveBeenCalled();
   spy.mockRestore();
 });
@@ -561,12 +586,6 @@ it("the accessible name contains the visible label for every state (WCAG 2.5.3)"
   page.orphan();
   expect(descr(document)).toContain("Reload page");
   expect(seen.size).toBe(4);
-});
-
-it("describes one row in the singular", async () => {
-  const { env, document } = setup(snap([altenRow("x")]));
-  await startPage(env).ready;
-  expect(descr(document)).toContain("1 row.");
 });
 
 const freshOf = (d: Document, id: string) =>

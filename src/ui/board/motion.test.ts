@@ -1,13 +1,12 @@
-// @vitest-environment happy-dom
 import { describe, it, expect, vi, afterEach } from "vitest";
 import type { TransitionConfig } from "svelte/transition";
 import {
-  MOTION_MS,
-  DRAG_MOTION_MS,
   motionMs,
   growX,
   slideInX,
   panelMotion,
+  MOTION_MS,
+  DRAG_MOTION_MS,
 } from "./motion";
 
 function cssOf(t: TransitionConfig, progress: number): string {
@@ -18,9 +17,9 @@ function cssOf(t: TransitionConfig, progress: number): string {
 afterEach(() => vi.unstubAllGlobals());
 
 function node(): Element {
-  const el = document.createElement("div");
-  el.getBoundingClientRect = () => ({ width: 200 }) as DOMRect;
-  return el;
+  return {
+    getBoundingClientRect: () => ({ width: 200 }),
+  } as unknown as Element;
 }
 
 describe("motionMs", () => {
@@ -36,8 +35,8 @@ describe("motionMs", () => {
   });
 });
 
-describe("constants", () => {
-  it("exposes durations", () => {
+describe("durations (board HLD: 180 ms ease-out, 120 ms when a drag swaps the strip)", () => {
+  it("are 180 ms and 120 ms", () => {
     expect(MOTION_MS).toBe(180);
     expect(DRAG_MOTION_MS).toBe(120);
   });

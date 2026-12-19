@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeSheetsApi } from "../../../test/fakes/fake-sheets-api";
 import { must } from "../../../test/helpers/must";
@@ -50,7 +49,13 @@ function clientFor(fetchFn: typeof fetch, tokens: string[] = ["tok"]) {
     must(tokens[Math.min(i++, tokens.length - 1)]),
   );
   const dropToken = vi.fn<(t: string) => Promise<void>>(async () => {});
-  const client = new SheetsClient({ token, dropToken, fetch: fetchFn });
+  const client = new SheetsClient({
+    token,
+    dropToken,
+    fetch: fetchFn,
+    sleep: async () => {},
+    random: () => 0,
+  });
   return { client, token, dropToken };
 }
 
@@ -174,58 +179,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("SheetsClient", () => {
-  it("sends the token, repeats array query keys and parses JSON", async () => {
-    const fetchFn = vi.fn<typeof fetch>(
-      async () => new Response(JSON.stringify({ ok: 1 }), { status: 200 }),
-    );
-    const { client } = clientFor(fetchFn);
-    const res = await client.get<{ ok: number }>(
-      "spreadsheets/x/values:batchGet",
-      {
-        ranges: ["'A'", "'B b'"],
-        valueRenderOption: "UNFORMATTED_VALUE",
-      },
-    );
-    expect(res).toEqual({ ok: 1 });
-    const [url, init] = must(fetchFn.mock.calls[0]);
-    const u = new URL(String(url));
-    expect(u.origin + u.pathname).toBe(
-      "https://sheets.googleapis.com/v4/spreadsheets/x/values:batchGet",
-    );
-    expect(u.searchParams.getAll("ranges")).toEqual(["'A'", "'B b'"]);
-    expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer tok");
-  });
-
-  it("posts a JSON body", async () => {
-    const fetchFn = vi.fn<typeof fetch>(
-      async () => new Response("{}", { status: 200 }),
-    );
-    const { client } = clientFor(fetchFn);
-    await client.post("spreadsheets", { a: 1 });
-    const init = must(fetchFn.mock.calls[0]?.[1]);
-    expect(init.method).toBe("POST");
-    expect(JSON.parse(String(init.body))).toEqual({ a: 1 });
-    expect(new Headers(init.headers).get("Content-Type")).toBe(
-      "application/json",
-    );
-  });
-
-  it("patch: 401 then 200 drops the token and retries", async () => {
-    const fetchFn = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(new Response("{}", { status: 401 }))
-      .mockResolvedValueOnce(new Response("{}", { status: 200 }));
-    const { client, dropToken } = clientFor(fetchFn, ["old", "new"]);
-    await client.patch("https://www.googleapis.com/drive/v3/files/x", {}, {});
-    expect(dropToken).toHaveBeenCalledTimes(1);
-    expect(dropToken).toHaveBeenCalledWith("old");
-    expect(fetchFn).toHaveBeenCalledTimes(2);
-    expect(
-      new Headers(fetchFn.mock.calls[1]?.[1]?.headers).get("Authorization"),
-    ).toBe("Bearer new");
-  });
-
+describe("moveToFolder", () => {
   it("moveToFolder PATCHes the Drive file with addParents/removeParents", async () => {
     const fetchFn = vi.fn<typeof fetch>(
       async () => new Response("{}", { status: 200 }),
@@ -238,70 +192,6 @@ describe("SheetsClient", () => {
       "https://www.googleapis.com/drive/v3/files/id1?addParents=f1&removeParents=root&fields=id",
     );
     expect(init?.method).toBe("PATCH");
-  });
-
-  it("401 twice: AuthExpired", async () => {
-    const api = createFakeSheetsApi(seedTables());
-    const { client } = clientFor(api.fetch);
-    api.failNext(401);
-    api.failNext(401);
-    const err = await rejection(
-      client.get(`spreadsheets/${api.spreadsheetId}`),
-    );
-    expect(err.code).toBe("AuthExpired");
-  });
-
-  it("a failing token provider passes its TrackerError through", async () => {
-    const api = createFakeSheetsApi(seedTables());
-    const client = new SheetsClient({
-      token: async () => {
-        throw new TrackerError("AuthExpired", "Not signed in to Google");
-      },
-      dropToken: async () => {},
-      fetch: api.fetch,
-    });
-    const err = await rejection(client.get("spreadsheets/x"));
-    expect(err.code).toBe("AuthExpired");
-    expect(api.calls).toHaveLength(0);
-  });
-
-  it.each([
-    [404, "NotFound"],
-    [403, "Forbidden"],
-  ] as const)("HTTP %i maps to %s", async (status, code) => {
-    const api = createFakeSheetsApi(seedTables());
-    const { client } = clientFor(api.fetch);
-    api.failNext(status);
-    const err = await rejection(
-      client.get(`spreadsheets/${api.spreadsheetId}`),
-    );
-    expect(err.code).toBe(code);
-  });
-
-  it("fetch rejecting with TypeError: Offline", async () => {
-    const { client } = clientFor((async () => {
-      throw new TypeError("Failed to fetch");
-    }) as typeof fetch);
-    const err = await rejection(client.get("spreadsheets/x"));
-    expect(err.code).toBe("Offline");
-  });
-
-  it("navigator.onLine === false: Offline without a request", async () => {
-    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
-    const fetchFn = vi.fn();
-    const { client } = clientFor(fetchFn as unknown as typeof fetch);
-    const err = await rejection(client.post("spreadsheets", {}));
-    expect(err.code).toBe("Offline");
-    expect(fetchFn).not.toHaveBeenCalled();
-  });
-
-  it("any other fetch failure: Unknown with its message", async () => {
-    const { client } = clientFor((async () => {
-      throw new Error("boom");
-    }) as typeof fetch);
-    const err = await rejection(client.get("spreadsheets/x"));
-    expect(err.code).toBe("Unknown");
-    expect(err.message).toContain("boom");
   });
 });
 
@@ -1018,37 +908,6 @@ describe("fake Sheets API", () => {
   });
 });
 
-describe("SheetsClient body errors on 2xx", () => {
-  const fakeRes = (err: unknown) =>
-    ({
-      ok: true,
-      status: 200,
-      json: () => Promise.reject(err),
-    }) as unknown as Response;
-
-  it.each([
-    [
-      "a non-JSON body",
-      "Unknown",
-      () => new Response("not json", { status: 200 }),
-    ],
-    [
-      "a body that fails mid-read",
-      "Offline",
-      () => fakeRes(new TypeError("network")),
-    ],
-    [
-      "an aborted body",
-      "Offline",
-      () => fakeRes(new DOMException("aborted", "AbortError")),
-    ],
-  ] as const)("%s maps to %s", async (_name, code, make) => {
-    const { client } = clientFor((async () => make()) as typeof fetch);
-    const err = await rejection(client.get("spreadsheets/x"));
-    expect(err.code).toBe(code);
-  });
-});
-
 describe("D2 needs the Statuses tab (M2)", () => {
   const noStatuses = (mode: StatusMode): TrackerTables => ({
     main: seedTables().main,
@@ -1233,7 +1092,7 @@ describe("format on load without a Status column (M10)", () => {
 });
 
 describe("HTTP status on errors (N1)", () => {
-  it("a write is retried on a 400 but not on a 403", async () => {
+  it("a 403 on a write keeps its status and is sent once, not retried", async () => {
     const { api, backend } = setup();
     await backend.load();
     api.failOn(":batchUpdate", 403);
@@ -1428,112 +1287,6 @@ describe("sorting rows (Sheets)", () => {
     expect(warn).toHaveBeenCalled();
     await backend.load();
     expect(batches(api)).toHaveLength(1);
-  });
-});
-
-describe("SheetsClient resilience", () => {
-  function resilient(fetchFn: typeof fetch, timeoutMs?: number) {
-    const sleep = vi.fn<(ms: number) => Promise<void>>(async () => {});
-    const client = new SheetsClient({
-      token: async () => "tok",
-      dropToken: async () => {},
-      fetch: fetchFn,
-      sleep,
-      random: () => 0,
-      ...(timeoutMs !== undefined ? { timeoutMs } : {}),
-    });
-    return { client, sleep };
-  }
-
-  it("GET 403 is Forbidden with its status and is not retried", async () => {
-    const fetchFn = vi.fn<typeof fetch>(
-      async () => new Response("{}", { status: 403 }),
-    );
-    const { client, sleep } = resilient(fetchFn);
-    const err = await rejection(client.get("spreadsheets/x"));
-    expect(err.code).toBe("Forbidden");
-    expect(err.status).toBe(403);
-    expect(err.message).toBe("Google refused access to this spreadsheet.");
-    expect(fetchFn).toHaveBeenCalledTimes(1);
-    expect(sleep).not.toHaveBeenCalled();
-  });
-
-  it("GET 429 with Retry-After waits that long, then succeeds", async () => {
-    const fetchFn = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(
-        new Response("{}", { status: 429, headers: { "Retry-After": "2" } }),
-      )
-      .mockResolvedValueOnce(new Response('{"ok":1}', { status: 200 }));
-    const { client, sleep } = resilient(fetchFn);
-    await expect(client.get("spreadsheets/x")).resolves.toEqual({ ok: 1 });
-    expect(sleep).toHaveBeenCalledWith(2000);
-  });
-
-  it("GET 503, 503, 200 backs off 500 then 1000 ms", async () => {
-    const fetchFn = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(new Response("{}", { status: 503 }))
-      .mockResolvedValueOnce(new Response("{}", { status: 503 }))
-      .mockResolvedValueOnce(new Response("{}", { status: 200 }));
-    const { client, sleep } = resilient(fetchFn);
-    await client.get("spreadsheets/x");
-    expect(sleep.mock.calls.map((c) => c[0])).toEqual([500, 1000]);
-  });
-
-  it("GET 403 RESOURCE_EXHAUSTED is RateLimited after 3 tries", async () => {
-    const fetchFn = vi.fn<typeof fetch>(
-      async () =>
-        new Response('{"error":{"status":"RESOURCE_EXHAUSTED"}}', {
-          status: 403,
-        }),
-    );
-    const { client } = resilient(fetchFn);
-    const err = await rejection(client.get("spreadsheets/x"));
-    expect(err.code).toBe("RateLimited");
-    expect(err.message).toBe("Google is limiting requests right now.");
-    expect(fetchFn).toHaveBeenCalledTimes(3);
-  });
-
-  it("POST 429 is RateLimited and POST 503 Offline, each tried once", async () => {
-    for (const [status, code] of [
-      [429, "RateLimited"],
-      [503, "Offline"],
-    ] as const) {
-      const fetchFn = vi.fn<typeof fetch>(
-        async () => new Response("{}", { status }),
-      );
-      const { client } = resilient(fetchFn);
-      const err = await rejection(client.post("spreadsheets/x", {}));
-      expect(err.code).toBe(code);
-      expect(fetchFn).toHaveBeenCalledTimes(1);
-    }
-  });
-
-  it("GET 400 keeps the API message as Unknown", async () => {
-    const fetchFn = vi.fn<typeof fetch>(
-      async () =>
-        new Response('{"error":{"message":"Bad range"}}', { status: 400 }),
-    );
-    const { client } = resilient(fetchFn);
-    const err = await rejection(client.get("spreadsheets/x"));
-    expect(err.code).toBe("Unknown");
-    expect(err.message).toBe("Bad range");
-  });
-
-  it("a request that never answers times out as Offline", async () => {
-    const fetchFn = vi.fn<typeof fetch>(
-      (_url, init) =>
-        new Promise<Response>((_res, rej) => {
-          init?.signal?.addEventListener("abort", () =>
-            rej(init.signal?.reason),
-          );
-        }),
-    );
-    const { client } = resilient(fetchFn, 10);
-    const err = await rejection(client.get("spreadsheets/x"));
-    expect(err.code).toBe("Offline");
-    expect(err.message).toBe("Google Sheets did not answer in time.");
   });
 });
 

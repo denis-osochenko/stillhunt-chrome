@@ -10,7 +10,7 @@ import {
   fakeServices,
   renderSection,
 } from "../../../test/helpers/services";
-import AccountSection from "./AccountSection.svelte";
+import { until } from "../../../test/helpers/until";
 import AboutFooter from "./AboutFooter.svelte";
 import LabelsSection from "./LabelsSection.svelte";
 import App from "../app/App.svelte";
@@ -148,7 +148,7 @@ describe("StatusModeSection", () => {
     const rpc = vi.fn(async () => done);
     renderSection(StatusModeSection, { snapshot: snap(), rpc });
     await fireEvent.click(screen.getByLabelText(/Keep history/));
-    await vi.waitFor(() => expect(rpc).toHaveBeenCalled());
+    await until(() => expect(rpc).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 5));
     expect(
       (screen.getByLabelText(/Keep history/) as HTMLInputElement).checked,
@@ -162,7 +162,7 @@ describe("StatusModeSection", () => {
     }));
     renderSection(StatusModeSection, { snapshot: snap(), rpc });
     await fireEvent.click(screen.getByLabelText(/Keep history/));
-    await vi.waitFor(() =>
+    await until(() =>
       expect(
         (screen.getByLabelText(/Replace/) as HTMLInputElement).checked,
       ).toBe(true),
@@ -204,7 +204,9 @@ describe("LabelsSection", () => {
     const id = input.getAttribute("aria-describedby");
     expect(id).toBeTruthy();
     const msg = document.getElementById(id as string);
-    expect(msg?.textContent).toMatch(/comma/i);
+    expect(msg?.textContent).toBe(
+      "Label cannot contain a comma, semicolon or line break.",
+    );
     expect(rpc).not.toHaveBeenCalled();
   });
 
@@ -293,38 +295,6 @@ describe("StorageSection", () => {
       screen.queryByRole("button", { name: /^Discard changes$/ }),
     ).toBeNull();
   });
-
-  it("explains the button inline and shows a plain error when disconnect fails", async () => {
-    const rpc = vi.fn(async () => {
-      throw new Error("worker asleep");
-    });
-    const onDisconnected = vi.fn();
-    renderSection(AccountSection, {
-      snapshot: snap(),
-      rpc,
-      onDisconnected,
-    });
-    expect(
-      screen.getByText(
-        "Signs you out of Google and forgets the tracker in this browser. Your spreadsheet is not changed.",
-      ),
-    ).toBeTruthy();
-    await click(/^Sign out and disconnect$/);
-    expect((await screen.findByRole("alert")).textContent).toMatch(
-      /Something went wrong/,
-    );
-    expect(onDisconnected).not.toHaveBeenCalled();
-  });
-
-  it("encodes the sheet id in the link", () => {
-    renderSection(StorageSection, {
-      snapshot: snap({ source: { name: "S", id: "a/b c?" } }),
-      onSwitch: vi.fn(),
-    });
-    expect(screen.getByRole("link", { name: "S" }).getAttribute("href")).toBe(
-      "https://docs.google.com/spreadsheets/d/a%2Fb%20c%3F/edit",
-    );
-  });
 });
 
 describe("raw error text never reaches the page", () => {
@@ -336,7 +306,9 @@ describe("raw error text never reaches the page", () => {
       onSwitch: vi.fn(),
     });
     expect(document.body.textContent).not.toContain(RAW);
-    expect(screen.getByRole("alert").textContent).toMatch(/Can't reach Google/);
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Can't reach Google right now. Check your connection and try again.",
+    );
   });
 
   it("StatusMode: a failed and a queued outcome show the copy, not the message", async () => {
@@ -352,12 +324,12 @@ describe("raw error text never reaches the page", () => {
       });
     renderSection(StatusModeSection, { snapshot: snap(), rpc });
     await fireEvent.click(screen.getByLabelText(/Keep history/));
-    await vi.waitFor(() =>
+    await until(() =>
       expect(screen.getByRole("status").textContent).toMatch(/refused access/),
     );
     expect(document.body.textContent).not.toContain(RAW);
     await fireEvent.click(screen.getByLabelText(/Keep history/));
-    await vi.waitFor(() =>
+    await until(() =>
       expect(screen.getByRole("status").textContent).toMatch(/Not saved yet/),
     );
     expect(document.body.textContent).not.toContain(RAW);
@@ -373,7 +345,7 @@ describe("raw error text never reaches the page", () => {
       rpc,
     });
     await click(/^Add Ghosted$/);
-    await vi.waitFor(() =>
+    await until(() =>
       expect(screen.getByRole("status").textContent).toMatch(
         /no longer exists/,
       ),

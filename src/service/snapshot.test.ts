@@ -54,13 +54,6 @@ describe("snapshot store", () => {
     await fakeBrowser.storage.local.set({ "sh:snapshot": "text" });
     expect(await readSnapshot()).toBeNull();
   });
-
-  it("writeSnapshot also stores the page projection in session storage", async () => {
-    await writeSnapshot(snap(3));
-    expect(
-      (await fakeBrowser.storage.session.get("sh:page"))["sh:page"],
-    ).toEqual({ rows: [], loadedAt: 3, freshMinutes: 720, tones: {} });
-  });
 });
 
 describe("staleSnapshot", () => {

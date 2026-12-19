@@ -11,7 +11,14 @@ export function parseHTML(html: string): Document {
   return window.document as unknown as Document;
 }
 
-/** Fresh Document parsed from an HTML file (default: the saved LinkedIn results fixture). */
+const htmlCache = new Map<string, string>();
+
+/** Fresh Document parsed from an HTML file (default: the saved LinkedIn results fixture); the file is read once. */
 export function loadFixture(file: string = FIXTURE): Document {
-  return parseHTML(fs.readFileSync(file, "utf8"));
+  let html = htmlCache.get(file);
+  if (html === undefined) {
+    html = fs.readFileSync(file, "utf8");
+    htmlCache.set(file, html);
+  }
+  return parseHTML(html);
 }

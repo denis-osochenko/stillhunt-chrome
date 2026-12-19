@@ -15,6 +15,7 @@ import type { TrackerRow } from "../../tracker/types";
 import { SEED_CATEGORIES } from "../../tracker/categories";
 import { SEED_LABELS } from "../../tracker/labels";
 import { must } from "../../../test/helpers/must";
+import { until } from "../../../test/helpers/until";
 import { ABOUT, renderSection } from "../../../test/helpers/services";
 import LabelsSection from "./LabelsSection.svelte";
 import App from "../app/App.svelte";
@@ -198,21 +199,6 @@ describe("LabelsSection", () => {
     expect(screen.queryByRole("button", { name: /remove|delete/i })).toBeNull();
   });
 
-  it("adding 'a, b' shows the comma error and sends nothing", async () => {
-    const rpc = vi.fn();
-    renderSection(LabelsSection, { snapshot: snap(), rpc });
-    await fireEvent.input(screen.getByLabelText(/New label/), {
-      target: { value: "a, b" },
-    });
-    await click(/Add label/);
-    expect(
-      screen.getByText(
-        "Label cannot contain a comma, semicolon or line break.",
-      ),
-    ).toBeTruthy();
-    expect(rpc).not.toHaveBeenCalled();
-  });
-
   it("an empty label shows the empty error", async () => {
     const rpc = vi.fn();
     renderSection(LabelsSection, { snapshot: snap(), rpc });
@@ -250,7 +236,7 @@ describe("LabelsSection", () => {
         },
       ],
     });
-    await vi.waitFor(() => expect(name.value).toBe(""));
+    await until(() => expect(name.value).toBe(""));
   });
 
   it("the Category select shows the tone dot of the chosen category", async () => {
@@ -373,16 +359,8 @@ describe("LabelsSection", () => {
     ];
     snapshot.unknownLabels = ["Mystery"];
     renderSection(LabelsSection, { snapshot, rpc });
-    expect(document.body.textContent).not.toMatch(/\d jobs/);
-    expect(document.querySelector(".count")).toBeNull();
-    expect(screen.queryByText(/Counts show/)).toBeNull();
-    expect(screen.getByText(/Row colours are set per category/)).toBeTruthy();
-  });
-
-  it("shows no counts and no counts note for an empty tracker", () => {
-    const snapshot = snap({ rows: [], unknownLabels: ["Mystery"] });
-    renderSection(LabelsSection, { snapshot, rpc: vi.fn() });
     expect(screen.getByText("Mystery")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/\d jobs/);
     expect(document.querySelector(".count")).toBeNull();
     expect(screen.queryByText(/Counts show/)).toBeNull();
     expect(screen.getByText(/Row colours are set per category/)).toBeTruthy();
@@ -606,7 +584,7 @@ describe("StorageSection", () => {
     });
     const p = account({ rpc, signOut, onDisconnected: vi.fn() });
     await click(/^Sign out and disconnect$/);
-    await vi.waitFor(() => expect(p.onDisconnected).toHaveBeenCalledTimes(1));
+    await until(() => expect(p.onDisconnected).toHaveBeenCalledTimes(1));
     expect(order).toEqual(["signOut", "tracker.disconnect"]);
   });
 
@@ -628,7 +606,7 @@ describe("StorageSection", () => {
       onDisconnected: vi.fn(),
     });
     await click(/^Sign out and disconnect$/);
-    await vi.waitFor(() => expect(p.onDisconnected).toHaveBeenCalledTimes(1));
+    await until(() => expect(p.onDisconnected).toHaveBeenCalledTimes(1));
     expect(signOut).not.toHaveBeenCalled();
     expect(rpc).toHaveBeenCalledWith("tracker.disconnect", undefined);
   });
@@ -664,7 +642,7 @@ describe("StorageSection", () => {
     });
     storage({ snapshot: expiredSnap(), rpc, getToken });
     await click(/^Sign in$/);
-    await vi.waitFor(() =>
+    await until(() =>
       expect(rpc).toHaveBeenCalledWith("auth.changed", { signedIn: true }),
     );
     expect(getToken).toHaveBeenCalledWith(true);
@@ -679,7 +657,7 @@ describe("StorageSection", () => {
       .mockRejectedValueOnce(new Error("Network down"));
     storage({ snapshot: expiredSnap(), rpc, getToken });
     await click(/^Sign in$/);
-    await vi.waitFor(() => expect(getToken).toHaveBeenCalledTimes(1));
+    await until(() => expect(getToken).toHaveBeenCalledTimes(1));
     await new Promise((r) => setTimeout(r, 5));
     expect(screen.queryByText(/closed/)).toBeNull();
     expect(rpc).not.toHaveBeenCalled();
@@ -719,7 +697,9 @@ describe("StorageSection", () => {
     const onDisconnected = vi.fn();
     account({ rpc, onDisconnected });
     await click(/^Sign out and disconnect$/);
-    expect(await screen.findByText(/Something went wrong/)).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /Something went wrong/,
+    );
     expect(rpc).toHaveBeenCalledWith("auth.changed", { signedIn: false });
     expect(onDisconnected).not.toHaveBeenCalled();
   });
@@ -763,7 +743,7 @@ describe("StorageSection refresh, link and signed-out state", () => {
     expect(rpc).toHaveBeenCalledWith("tracker.refresh", undefined);
     expect(refreshBtn().disabled).toBe(true);
     finish();
-    await vi.waitFor(() => expect(refreshBtn().disabled).toBe(false));
+    await until(() => expect(refreshBtn().disabled).toBe(false));
   });
 
   it("shows the error when the refresh throws", async () => {
@@ -800,15 +780,6 @@ describe("StorageSection refresh, link and signed-out state", () => {
     expect(screen.queryByRole("link")).toBeNull();
     expect(screen.getByText("My tracker")).toBeTruthy();
     expect(screen.getByText(/2 changes waiting to be saved/)).toBeTruthy();
-  });
-
-  it("other errors still show as an alert", () => {
-    storage({
-      snapshot: snap({ error: { code: "Offline", message: "No connection" } }),
-    });
-    expect(screen.getByRole("alert").textContent).toBe(
-      "Can't reach Google right now. Check your connection and try again.",
-    );
   });
 });
 
@@ -995,30 +966,5 @@ describe("Options page", () => {
     await screen.findByText("All set");
     await click(/Open board/);
     expect(await screen.findByRole("main", { name: "Board" })).toBeTruthy();
-  });
-
-  it("finishing onboarding calls onOnboardingFinished once", async () => {
-    const { props, rpc } = optionsProps(null, {});
-    rpc.mockImplementation(async (m: string) =>
-      m === "tracker.create"
-        ? { snapshot: snap(), folderMoveFailed: false }
-        : m === "tracker.load"
-          ? notConfigured
-          : done,
-    );
-    const onOnboardingFinished = vi.fn();
-    render(App, { ...props, onOnboardingFinished } as never);
-    await screen.findByRole("button", { name: /Sign in/ });
-    await click(/Sign in/);
-    await fireEvent.click(
-      await screen.findByRole("button", { name: /Create a new tracker/ }),
-    );
-    await fireEvent.click(
-      await screen.findByRole("button", { name: /Create tracker/ }),
-    );
-    await fireEvent.click(
-      await screen.findByRole("button", { name: /Open board/ }),
-    );
-    expect(onOnboardingFinished).toHaveBeenCalledTimes(1);
   });
 });

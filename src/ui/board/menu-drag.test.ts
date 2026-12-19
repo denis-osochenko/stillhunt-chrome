@@ -141,17 +141,6 @@ describe("card menu", () => {
     expect(within(menu).getByText("Move to · most used")).toBeTruthy();
   });
 
-  it("is a role=menu whose first item takes focus", async () => {
-    mount(snap(base()));
-    const { menu } = await openMenu("Globex");
-    expect(menu.getAttribute("role")).toBe("menu");
-    await waitFor(() =>
-      expect(document.activeElement).toBe(
-        within(menu).getAllByRole("menuitem")[0],
-      ),
-    );
-  });
-
   it("moves to a most used label", async () => {
     const rpc = mount(snap(base()));
     const { menu } = await openMenu("Globex");

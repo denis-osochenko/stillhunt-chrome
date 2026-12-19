@@ -7,6 +7,7 @@ import { toneFromColour } from "../../tracker/tone";
 import type { TrackerRow } from "../../tracker/types";
 import { createJobForm, rowRefOf } from "./controller.svelte";
 import type { DraftAdapter } from "./types";
+import { until } from "../../../test/helpers/until";
 
 const LABELS = [
   { label: "Saved", category: "" },
@@ -268,29 +269,7 @@ describe("duplicate", () => {
     expect(ctl.statusGroup("")).toBeUndefined();
   });
 
-  it("a label with no category is grouped under In progress", async () => {
-    const s = snap({ rows });
-    const schema = s.schema;
-    if (!schema) throw new Error("no schema");
-    schema.labels = [...LABELS, { label: "Phone screen", category: "" }];
-    schema.categories = [...SEED_CATEGORIES];
-    const { ctl } = setup({}, s);
-    await ctl.init();
-    expect(ctl.statusGroup("Phone screen")).toBe("In progress");
-  });
-
-  it("omits missing label and date", async () => {
-    const { ctl } = setup(
-      {},
-      snap({ rows: [row({ status: [], addedOn: undefined })] }),
-    );
-    await ctl.init();
-    ctl.setField("company", "Acme");
-    ctl.setField("title", "Dev");
-    expect(ctl.status.text).toBe("Already in tracker");
-  });
-
-  it("duplicateRow has an empty label and no tone for a row without status", async () => {
+  it("a row without status or date: duplicateRow has an empty label, no tone, no date; the line stays plain", async () => {
     const { ctl } = setup(
       {},
       snap({ rows: [row({ status: [], addedOn: undefined })] }),
@@ -299,6 +278,7 @@ describe("duplicate", () => {
     ctl.setField("company", "Acme");
     ctl.setField("title", "Dev");
     expect(ctl.duplicateRow).toEqual({ label: "", tone: null, added: "" });
+    expect(ctl.status.text).toBe("Already in tracker");
   });
 
   it("an empty title does not match a titled row", async () => {
@@ -367,7 +347,7 @@ describe("submit", () => {
     const p = ctl.submit();
     expect(ctl.status).toEqual({ kind: "adding", text: "Adding…" });
     expect(ctl.canSubmit).toBe(false);
-    await vi.waitFor(() => expect(rpcCalled).toBe(true));
+    await until(() => expect(rpcCalled).toBe(true));
     finish({ status: "done", result: null });
     await p;
     expect(ctl.status.kind).toBe("added");
@@ -484,7 +464,7 @@ describe("a finished draft never comes back", () => {
     const p = ctl.submit();
     ctl.flush();
     vi.advanceTimersByTime(500);
-    await vi.waitFor(() => expect(order).toEqual(["drop", "rpc"]));
+    await until(() => expect(order).toEqual(["drop", "rpc"]));
     ctl.flush();
     finish({ status: "done", result: null });
     await p;

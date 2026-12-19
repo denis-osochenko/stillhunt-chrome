@@ -118,17 +118,6 @@ describe("App shell", () => {
     );
   });
 
-  it("the Settings header has the subtitle and the tracker link", async () => {
-    mount();
-    const link = (await screen.findByRole("link", {
-      name: "Open sheet",
-    })) as HTMLAnchorElement;
-    expect(link.href).toBe(
-      "https://docs.google.com/spreadsheets/d/sheet1/edit",
-    );
-    expect(screen.getByRole("banner").textContent).toContain("Settings");
-  });
-
   it("loads for the shell and again when the board opens, and not more than that", async () => {
     const rpc = mount();
     await screen.findByRole("heading", { name: "Tracker" });

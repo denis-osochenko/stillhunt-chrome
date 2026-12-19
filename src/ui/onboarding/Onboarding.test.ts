@@ -5,12 +5,12 @@ import { TrackerError } from "../../errors";
 import { MAX_NAME_LENGTH, PRODUCT_NAME } from "../../config";
 import type { TrackerSnapshot } from "../../service/snapshot";
 import { trackerTitle } from "../../tracker/title";
+import { until } from "../../../test/helpers/until";
 import { SERVICES_KEY } from "../services";
 import Onboarding from "./Onboarding.svelte";
 
 const PICKER_COPY =
   "The file picker didn't load. Check your connection and try again.";
-const EXPIRED_COPY = "Your Google sign-in has expired. Sign in again.";
 const defaultTitle = trackerTitle(new Date());
 
 function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
@@ -152,7 +152,7 @@ describe("Onboarding", () => {
     });
   });
 
-  it("renders no page title (the shell owns it) and one primary action per step", async () => {
+  it("step 1: no page title, one primary action, progress, promises; step 2: two cards", async () => {
     setup();
     await screen.findByRole("button", { name: /Sign in/ });
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
@@ -163,15 +163,6 @@ describe("Onboarding", () => {
     expect(primary().map((b) => b.textContent?.trim())).toEqual([
       "Sign in with Google",
     ]);
-    await click(/Sign in/);
-    // Step 2: two equal choice cards, neither filled as primary.
-    expect(primary()).toEqual([]);
-    expect(document.querySelectorAll("button.choice").length).toBe(2);
-  });
-
-  it("shows the progress caption and decorative segments per step, and the two promises", async () => {
-    setup();
-    await screen.findByRole("button", { name: /Sign in/ });
     expect(
       screen.getByText("Step 1 of 3: connect, pick a tracker, done"),
     ).toBeTruthy();
@@ -188,7 +179,11 @@ describe("Onboarding", () => {
     expect(
       screen.getByText("It never reads your email, contacts or other files."),
     ).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/User Agreement|LinkedIn/);
     await click(/Sign in/);
+    // Step 2: two equal choice cards, neither filled as primary.
+    expect(primary()).toEqual([]);
+    expect(document.querySelectorAll("button.choice").length).toBe(2);
     expect(
       screen.getByText("Step 2 of 3: connect, pick a tracker, done"),
     ).toBeTruthy();
@@ -209,7 +204,9 @@ describe("Onboarding", () => {
       statusMode: "history",
       title: defaultTitle,
     });
-    const link = (await screen.findByRole("link")) as HTMLAnchorElement;
+    const link = (await screen.findByRole("link", {
+      name: "Open sheet",
+    })) as HTMLAnchorElement;
     expect(link.href).toBe(
       "https://docs.google.com/spreadsheets/d/sheet123/edit",
     );
@@ -225,17 +222,12 @@ describe("Onboarding", () => {
     const createCalls = (rpc: ReturnType<typeof vi.fn>) =>
       rpc.mock.calls.filter((c) => c[0] === "tracker.create");
 
-    it("defaults to Keep history: listed first and checked", async () => {
+    it("new tracker form: default mode, mode examples, Tracker file section, name cap", async () => {
       setup();
       await goToMode();
       const radios = screen.getAllByRole("radio") as HTMLInputElement[];
       expect(radios[0]?.value).toBe("history");
       expect(radios[0]?.checked).toBe(true);
-    });
-
-    it("shows an example Status cell for each mode", async () => {
-      setup();
-      await goToMode();
       const single = (await screen.findByLabelText(/One status per job/))
         .parentElement as HTMLElement;
       const history = screen.getByLabelText(/Status history/)
@@ -244,11 +236,6 @@ describe("Onboarding", () => {
       expect(history.textContent).toContain(
         "Status: Applied, Recruiter screen, Tech interview",
       );
-    });
-
-    it("shows a Tracker file section with the default name and My Drive root", async () => {
-      setup();
-      await goToMode();
       const group = await screen.findByRole("group", { name: "Tracker file" });
       const name = screen.getByLabelText("Name") as HTMLInputElement;
       expect(group.contains(name)).toBe(true);
@@ -263,12 +250,6 @@ describe("Onboarding", () => {
           true,
         );
       expect(where.classList.contains("form-label")).toBe(false);
-    });
-
-    it("the name input is capped at the validator's name length", async () => {
-      setup();
-      await goToMode();
-      const name = (await screen.findByLabelText("Name")) as HTMLInputElement;
       expect(name.maxLength).toBe(MAX_NAME_LENGTH);
     });
 
@@ -313,7 +294,7 @@ describe("Onboarding", () => {
         expect.objectContaining({ token: "tok" }),
       );
       await click(/Change/);
-      await vi.waitFor(() => expect(folder).toHaveBeenCalledTimes(2));
+      await until(() => expect(folder).toHaveBeenCalledTimes(2));
       expect(screen.getByText("Folder “Job search”")).toBeTruthy();
     });
 
@@ -588,7 +569,7 @@ describe("Onboarding", () => {
       ).toBeNull();
       expect(rpc).not.toHaveBeenCalledWith("tracker.open", expect.anything());
       await click("Pick another");
-      await vi.waitFor(() => expect(spreadsheet).toHaveBeenCalledTimes(2));
+      await until(() => expect(spreadsheet).toHaveBeenCalledTimes(2));
       await click("Back");
       expect(
         await screen.findByText(
@@ -623,45 +604,6 @@ describe("Onboarding", () => {
     expect(copy.textContent).not.toContain("the columns ;");
   });
 
-  it("a cancelled sign-in stays on the first step", async () => {
-    const rpc = vi.fn(async () => snap());
-    const interactive = vi.fn(async () => {
-      throw new TrackerError(
-        "SignInCancelled",
-        "The user did not approve access.",
-      );
-    });
-    setup({ rpc, getToken: signedOut(interactive) });
-    await click(/Sign in/);
-    await vi.waitFor(() => expect(interactive).toHaveBeenCalledTimes(1));
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Back/ })).toBeNull();
-    const again = (await screen.findByRole("button", {
-      name: /Sign in with Google/,
-    })) as HTMLButtonElement;
-    await vi.waitFor(() => expect(again.disabled).toBe(false));
-    expect(rpc).not.toHaveBeenCalled();
-  });
-
-  it("a real sign-in failure shows an error with retry, and Back returns to sign-in", async () => {
-    const interactive = vi
-      .fn()
-      .mockRejectedValueOnce(new TrackerError("AuthExpired", "Network error"))
-      .mockRejectedValueOnce(new TrackerError("AuthExpired", "Network error"))
-      .mockResolvedValue("tok");
-    setup({ getToken: signedOut(interactive) });
-    await click(/Sign in/);
-    expect(await screen.findByText(EXPIRED_COPY)).toBeTruthy();
-    await click(/Back/);
-    expect(
-      await screen.findByRole("button", { name: /Sign in with Google/ }),
-    ).toBeTruthy();
-    await click(/Sign in/);
-    expect(await screen.findByText(EXPIRED_COPY)).toBeTruthy();
-    await click(/Try again/);
-    expect(await screen.findByText(/Start a new tracker/)).toBeTruthy();
-  });
-
   it("Open an existing tracker: disables the button while the pick is in flight, then opens", async () => {
     let finish!: (v: { fileId: string; name: string }) => void;
     const spreadsheet = vi.fn(
@@ -687,16 +629,6 @@ describe("Onboarding", () => {
       fileId: "f1",
       name: "Mine",
     });
-  });
-
-  it("a cancelled pick goes back to the choice step", async () => {
-    setup({ spreadsheet: vi.fn(async () => null) });
-    await click(/Sign in/);
-    await click(/Open an existing tracker/);
-    const button = (await screen.findByRole("button", {
-      name: /Open an existing tracker/,
-    })) as HTMLButtonElement;
-    expect(button.disabled).toBe(false);
   });
 
   it("a picker load failure shows the message with retry", async () => {
@@ -779,22 +711,7 @@ describe("Onboarding", () => {
     await click(/Create a new tracker/);
     await click(/Create tracker/);
     expect(await screen.findByText(/No connection to Google/)).toBeTruthy();
-    expect(screen.queryByText("All set")).toBeNull();
-  });
-
-  it("the done step does not say All set for a stale snapshot without an error", async () => {
-    setup({
-      rpc: vi.fn(async (method: string) => {
-        const s = snap({ stale: true });
-        return method === "tracker.create"
-          ? { snapshot: s, folderMoveFailed: false }
-          : s;
-      }),
-    });
-    await click(/Sign in/);
-    await click(/Create a new tracker/);
-    await click(/Create tracker/);
-    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("alert")).toBeTruthy();
     expect(screen.queryByText("All set")).toBeNull();
   });
 
@@ -810,15 +727,6 @@ describe("Onboarding", () => {
     await screen.findByText("All set");
     await click(/Open board/);
     expect(onFinished).toHaveBeenCalledTimes(1);
-  });
-
-  it("the done step links to the sheet as Open sheet", async () => {
-    setup();
-    await click(/Sign in/);
-    await click(/Create a new tracker/);
-    await click(/Create tracker/);
-    await screen.findByText("All set");
-    expect(screen.getByRole("link", { name: "Open sheet" })).toBeTruthy();
   });
 
   it("open with pending writes offers the discard and retries with the same file", async () => {
@@ -869,12 +777,6 @@ describe("Onboarding", () => {
     ).toBe(false);
   });
   describe("steps", () => {
-    it("the sign-in step carries no note about LinkedIn's terms", async () => {
-      setup();
-      await screen.findByRole("button", { name: /Sign in/ });
-      expect(document.body.textContent).not.toMatch(/User Agreement|LinkedIn/);
-    });
-
     it("focus moves to the step heading and the title follows", async () => {
       setup();
       await click(/Sign in/);
@@ -971,7 +873,7 @@ describe("Onboarding", () => {
       ).toBeTruthy();
     });
 
-    it("step 2 shows two choice cards named by their titles and described by their text", async () => {
+    it("step 2: choice cards with descriptions; account link placement", async () => {
       setup({ getToken: signedIn() });
       for (const [name, desc] of [
         ["Create a new tracker", /new Google Sheet, set up and ready/],
@@ -983,13 +885,8 @@ describe("Onboarding", () => {
         const id = card.getAttribute("aria-describedby") ?? "";
         expect(document.getElementById(id)?.textContent).toMatch(desc);
       }
-    });
-
-    it("is a quiet link: in the footer of the choice, at the end of the actions row on the form", async () => {
-      setup({ getToken: signedIn() });
       const link = () =>
         screen.getByRole("button", { name: "Use another account" });
-      await screen.findByRole("button", { name: /Create a new tracker/ });
       expect(link().classList.contains("link")).toBe(true);
       expect(link().classList.contains("danger")).toBe(false);
       expect(link().closest(".footer")).not.toBeNull();

@@ -5,6 +5,7 @@ import { TrackerError, unsentError } from "../errors";
 import { SheetsClient } from "../backends/google-sheets/client";
 import { createFakeSheetsApi } from "../../test/fakes/fake-sheets-api";
 import { must } from "../../test/helpers/must";
+import { until } from "../../test/helpers/until";
 import { STANDARD_COLUMNS } from "../tracker/columns";
 import { createBackendFactory } from "./backend-factory";
 import { fixedFactory } from "../../test/helpers/fixed-factory";
@@ -800,7 +801,7 @@ describe("TrackerService create/open (Sheets)", () => {
       });
       const loading = service.load();
       const p = service.write(insert);
-      await vi.waitFor(async () =>
+      await until(async () =>
         expect(await new WriteQueue({ now: () => 1 }).load()).toHaveLength(1),
       );
       const [queued] = await new WriteQueue({ now: () => 1 }).load();
@@ -820,7 +821,7 @@ describe("TrackerService create/open (Sheets)", () => {
       });
       const loading = service.load();
       const p = service.write(insert);
-      await vi.waitFor(async () =>
+      await until(async () =>
         expect(await new WriteQueue({ now: () => 1 }).load()).toHaveLength(1),
       );
       await new WriteQueue({ now: () => 1 }).clear();
@@ -992,7 +993,7 @@ describe("TrackerService robustness (T19)", () => {
     const svc = serviceFor(b, now);
     const loading = svc.load();
     const stuck = svc.write(insert("Stuck"));
-    await vi.waitFor(async () => expect(await queueLen()).toBe(1));
+    await until(async () => expect(await queueLen()).toBe(1));
     const [entry] = await new WriteQueue({ now: () => 1 }).load();
     await prep(must(entry).id);
     const next = svc.write(insert("Next"));

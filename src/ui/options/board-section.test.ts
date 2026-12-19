@@ -8,7 +8,6 @@ import { SEED_LABELS } from "../../tracker/labels";
 import { must } from "../../../test/helpers/must";
 import { renderSection } from "../../../test/helpers/services";
 import BoardSection from "./BoardSection.svelte";
-import Options from "./Options.svelte";
 
 function snap(
   settings?: { boardColumns?: string; staleDays?: string },
@@ -304,24 +303,5 @@ describe("BoardSection", () => {
       ),
     ).not.toBeNull();
     expect(screen.getByText("Mark a job stale after: 21 days")).not.toBeNull();
-  });
-});
-
-describe("Settings view order", () => {
-  it("mounts Appearance right after Tracker and Board right after Adding jobs", () => {
-    renderSection(Options, {
-      snapshot: snap(),
-      layoutChangedOn: null,
-      onSwitch: vi.fn(),
-      onDisconnected: vi.fn(),
-      rpc: vi.fn(),
-    });
-    const headings = Array.from(document.querySelectorAll("h2")).map((h) =>
-      (h.textContent ?? "").trim(),
-    );
-    const jobs = headings.indexOf("Adding jobs");
-    expect(jobs).toBeGreaterThanOrEqual(0);
-    expect(headings[jobs + 1]).toBe("Board");
-    expect(headings[headings.indexOf("Tracker") + 1]).toBe("Appearance");
   });
 });

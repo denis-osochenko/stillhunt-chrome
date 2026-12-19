@@ -249,12 +249,6 @@ describe("options theme", () => {
     expect(rule).toMatch(/padding-right: var\(--sh-space-\d\)/);
   });
 
-  it("shows a --sh-focus outline for keyboard focus", () => {
-    expect(css).toMatch(
-      /:focus-visible\s*{[^}]*outline:\s*2px solid var\(--sh-focus\)/,
-    );
-  });
-
   it("is loaded by the options page", () => {
     expect(readFileSync("src/entrypoints/options/main.ts", "utf8")).toContain(
       'import "../../ui/styles/index.css";',

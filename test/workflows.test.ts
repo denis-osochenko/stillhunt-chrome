@@ -106,11 +106,60 @@ describe("ci workflow", () => {
     );
   });
 
-  it("ci runs coverage and the e2e job", () => {
-    const ci = wf("ci.yml");
-    expect(ci).toContain("run: npm run coverage");
-    expect(ci).not.toMatch(/run: npm test\b/);
-    const e2e = job(ci, "e2e");
+  it("ci has the jobs checks, unit, ci (gate) and e2e", () => {
+    expect(jobNames(wf("ci.yml"))).toEqual(["checks", "unit", "ci", "e2e"]);
+  });
+
+  it("checks runs the static checks and no build or tests", () => {
+    const checks = job(wf("ci.yml"), "checks");
+    for (const cmd of [
+      "npm ci",
+      "npm audit --omit=dev --audit-level=high",
+      "npm run typecheck",
+      "npm run lint",
+      "npm run format:check",
+    ]) {
+      expect(checks).toContain(`run: ${cmd}\n`);
+    }
+    expect(checks).not.toMatch(/coverage|npm run build|npm test/);
+  });
+
+  it("unit builds, then runs coverage, perf and the bundle check, then uploads the build", () => {
+    const unit = job(wf("ci.yml"), "unit");
+    const at = (s: string) => unit.indexOf(s);
+    expect(unit).toContain("WXT_PICKER_URL: https://picker.invalid/");
+    expect(unit).not.toMatch(/run: npm test\b/);
+    const order = [
+      "run: npm ci",
+      "run: npm run build",
+      "run: npm run coverage",
+      "run: npm run perf",
+      "run: npm run check:bundle",
+      "actions/upload-artifact@",
+    ].map(at);
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((x, y) => x - y));
+    expect(unit).toContain("name: extension");
+    expect(unit).toContain("path: .output/chrome-mv3");
+    expect(unit).not.toMatch(/npm audit|typecheck|lint/);
+  });
+
+  it("ci is a fail-closed gate over checks and unit", () => {
+    const gate = job(wf("ci.yml"), "ci");
+    expect(gate).toMatch(/needs: \[checks, unit\]/);
+    expect(gate).toMatch(/^ {4}if: always\(\)$/m);
+    expect(gate).not.toMatch(/actions\/checkout|setup-node|npm /);
+    expect(gate).toContain("CHECKS: ${{ needs.checks.result }}");
+    expect(gate).toContain("UNIT: ${{ needs.unit.result }}");
+    expect(gate).toMatch(/"\$CHECKS" = success/);
+    expect(gate).toMatch(/"\$UNIT" = success/);
+    expect(gate).toMatch(/exit 1/);
+    // results reach the script through env, never inline
+    expect(gate.match(/run:[\s\S]*?(?=\n {8}env:)/)?.[0]).not.toContain("${{");
+  });
+
+  it("e2e builds and runs the Playwright suite", () => {
+    const e2e = job(wf("ci.yml"), "e2e");
     expect(e2e).toContain("npm run build");
     expect(e2e).toContain("WXT_PICKER_URL: https://picker.invalid/");
     expect(e2e).toContain("npx playwright install --with-deps chromium");

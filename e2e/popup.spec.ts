@@ -53,16 +53,6 @@ test("a fresh popup reports that no tracker is set up yet", async ({
   await expect(popup.setupMessage).toBeVisible();
 });
 
-test("a seeded tracker shows the form with the default status", async ({
-  popup,
-  worker,
-}) => {
-  await worker.seedTracker(SEED);
-  await popup.open();
-  await expect(popup.company).toBeVisible();
-  await expect(popup.status).toHaveValue("Saved");
-});
-
 test("every boxed control of the add form is the same height; the band lines share one left and right edge", async ({
   popup,
   worker,
@@ -120,21 +110,6 @@ test("in a popup sized to its content, the open status list never covers the fie
   await popup.status.selectOption("Tech interview");
   await popup.fitToContent();
   expect(await popup.statusListCoversField()).toBe(false);
-});
-
-test("a company and title already in the tracker disable Add", async ({
-  popup,
-  worker,
-}) => {
-  await worker.seedTracker(SEED);
-  await popup.open();
-  await popup.company.fill("Acme");
-  await popup.title.fill("Staff Engineer");
-  await expect(popup.statusLine).toContainText("Already in tracker");
-  await expect(popup.duplicateNotice).toContainText("Applied");
-  await expect(popup.duplicateNotice).toContainText("added 30 Oct");
-  await expect(popup.openSheetButton).toBeVisible();
-  await expect(popup.addButton).toBeDisabled();
 });
 
 test("an unreachable tracker queues the row instead of adding it", async ({

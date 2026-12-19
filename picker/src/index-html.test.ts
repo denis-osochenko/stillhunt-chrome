@@ -1,11 +1,11 @@
-// @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { parseHTML } from "../../test/helpers/dom";
 
 const html = readFileSync("picker/index.html", "utf8");
 
 function metaCsp(): string | null {
-  const doc = new DOMParser().parseFromString(html, "text/html");
+  const doc = parseHTML(html);
   return (
     doc
       .querySelector('meta[http-equiv="Content-Security-Policy"]')
@@ -30,14 +30,14 @@ describe("picker/index.html CSP", () => {
   });
 
   it("loads the TypeScript entry module", () => {
-    const doc = new DOMParser().parseFromString(html, "text/html");
+    const doc = parseHTML(html);
     expect(
       doc.querySelector('script[type="module"]')?.getAttribute("src"),
     ).toBe("./src/main.ts");
   });
 
   it("does not set a referrer policy (the API key is referrer-restricted)", () => {
-    const doc = new DOMParser().parseFromString(html, "text/html");
+    const doc = parseHTML(html);
     expect(doc.querySelector('meta[name="referrer"]')).toBeNull();
     expect(metaCsp()).not.toContain("referrer");
   });
@@ -46,7 +46,7 @@ describe("picker/index.html CSP", () => {
 const css = readFileSync("picker/src/picker.css", "utf8");
 
 describe("picker styles", () => {
-  const doc = () => new DOMParser().parseFromString(html, "text/html");
+  const doc = () => parseHTML(html);
 
   it("takes its styles from the stylesheet the entry module imports, not from the page", () => {
     expect(doc().querySelector("style")).toBeNull();

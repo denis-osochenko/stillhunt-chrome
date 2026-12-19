@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
+import { tick } from "svelte";
 import {
   cleanup,
   fireEvent,
@@ -18,6 +19,8 @@ import { SEED_LABELS } from "../../tracker/labels";
 import { SEED_SETTINGS } from "../../tracker/settings";
 import type { TrackerRow } from "../../tracker/types";
 import Board from "./Board.svelte";
+import type { BoardController } from "./controller.svelte";
+import NoticeLine from "./NoticeLine.svelte";
 
 const NOW = new Date(2026, 11, 18, 14, 5).getTime();
 const LOADED = new Date(2026, 11, 18, 14, 5).getTime();
@@ -148,6 +151,7 @@ describe("Board layout", () => {
   it("keeps the last column collapsed, expands it and remembers the choice", async () => {
     mount(snap(base()));
     const strip = await screen.findByRole("button", { name: /Expand Closed/ });
+    expect(screen.queryByText("Done Inc")).toBeNull();
     await fireEvent.click(strip);
     expect(within(column("Closed")).getByText("Done Inc")).toBeTruthy();
     await waitFor(async () => {
@@ -369,15 +373,6 @@ describe("Board layout", () => {
       ).toBeTruthy();
       expect(within(dlg).getAllByText("Other")).toHaveLength(2);
     });
-
-    it("a malformed stored statuses field reads as no filter", async () => {
-      await fakeBrowser.storage.local.set({
-        "sh:board": { date: { kind: "any" }, statuses: "Applied" },
-      });
-      mount(snap(base()));
-      await screen.findByText("4 jobs · 14:05");
-      expect(screen.getByRole("button", { name: /Any status/ })).toBeTruthy();
-    });
   });
 
   it("says No jobs in an empty unfiltered column", async () => {
@@ -438,6 +433,11 @@ describe("Board layout", () => {
       }),
     );
     await screen.findByText(/is view-only/);
+    expect(
+      [...document.querySelectorAll('[role="status"]')].some((el) =>
+        el.textContent?.includes("is view-only"),
+      ),
+    ).toBe(true);
     expect(screen.queryByText(/waiting to be saved/)).toBeNull();
     await fireEvent.click(
       within(document.querySelector(".notice") as HTMLElement).getByRole(
@@ -448,19 +448,11 @@ describe("Board layout", () => {
     expect(location.hash).toBe("#settings");
   });
 
-  it("announces the notice line", async () => {
-    mount(snap(base(), { readOnly: true }));
-    await screen.findByText(/is view-only/);
-    expect(
-      [...document.querySelectorAll('[role="status"]')].some((el) =>
-        el.textContent?.includes("is view-only"),
-      ),
-    ).toBe(true);
-  });
-
   it("shows the waiting-changes notice", async () => {
     mount(snap(base(), { pendingWrites: 2, waitingWrites: 2 }));
     await screen.findByText(/2 changes waiting to be saved/);
+    const notice = document.querySelector(".notice") as HTMLElement;
+    expect(within(notice).queryByRole("button")).toBeNull();
   });
 
   it("hides Add job on a view-only tracker", async () => {
@@ -646,5 +638,94 @@ describe("before and after the first load", () => {
     await screen.findByText("4 jobs · 14:05");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(rpc.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+const must = <T>(v: T | undefined | null, what: string): T => {
+  if (v == null) throw new Error(`missing ${what}`);
+  return v;
+};
+
+function mountFailing(error: unknown, props: Record<string, unknown> = {}) {
+  const rpc = vi.fn(async () => {
+    throw error;
+  });
+  renderSection(Board as never, props, {
+    rpc: rpc as never,
+    snapshots: { read: async () => null, subscribe: () => () => {} } as never,
+  });
+  return rpc;
+}
+
+describe("board first-load failure (PRD §4)", () => {
+  it("NotConfigured shows nothing: the shell switches to set-up", async () => {
+    const rpc = mountFailing({ code: "NotConfigured", message: "x" });
+    await waitFor(() => expect(rpc).toHaveBeenCalled());
+    await must(rpc.mock.results[0], "rpc call").value.catch(() => {});
+    await tick();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(document.querySelectorAll(".outline").length).toBeGreaterThan(0);
+  });
+
+  it("onunconfigured is called once for NotConfigured and not for Offline", async () => {
+    const some = vi.fn();
+    const rpc = mountFailing(
+      { code: "NotConfigured", message: "x" },
+      { onunconfigured: some },
+    );
+    await waitFor(() => expect(some).toHaveBeenCalledTimes(1));
+    await must(rpc.mock.results[0], "rpc call").value.catch(() => {});
+    await tick();
+    expect(some).toHaveBeenCalledTimes(1);
+    cleanup();
+    const other = vi.fn();
+    const rpc2 = mountFailing(
+      { code: "Offline", message: "x" },
+      { onunconfigured: other },
+    );
+    await screen.findByRole("alert");
+    await must(rpc2.mock.results[0], "rpc call").value.catch(() => {});
+    await tick();
+    expect(other).not.toHaveBeenCalled();
+  });
+});
+
+describe("NoticeLine", () => {
+  const ctl = (over: object) =>
+    ({
+      snapshot: null,
+      notice: null,
+      loadError: null,
+      refresh: vi.fn(),
+      ...over,
+    }) as unknown as BoardController;
+
+  it("does not throw for a load error that is undefined", () => {
+    renderSection(NoticeLine, {
+      ctl: ctl({ loadError: undefined }),
+      rpc: vi.fn(),
+    });
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+});
+
+describe("duplicate rows", () => {
+  it("a column with two Acme / Engineer rows renders both cards and the count 2", async () => {
+    const dup = (n: number) =>
+      row("Acme", ["Saved"], n, {
+        ref: { key: rowKey("Acme", "Engineer"), rowNumber: n },
+        title: "Engineer",
+        updatedOn: "2026-12-16",
+      });
+    mount(snap([dup(2), dup(3)], { mainTabId: 7 }));
+    const col = await screen.findByRole("region", { name: "Saved" });
+    expect(within(col).getAllByText("Acme")).toHaveLength(2);
+    expect(col.querySelector("header .n")?.textContent).toBe("2");
+    const notes = within(col).getAllByText("Duplicate row");
+    expect(notes).toHaveLength(2);
+    expect(notes[0]?.getAttribute("title")).toBe(
+      "Two rows share this company and title. Edit one of them in the sheet.",
+    );
   });
 });

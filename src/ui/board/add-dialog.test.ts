@@ -9,6 +9,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { renderSection } from "../../../test/helpers/services";
+import { until } from "../../../test/helpers/until";
 import { STORAGE_KEYS } from "../../platform/storage";
 import type { TrackerSnapshot } from "../../service/snapshot";
 import { SEED_CATEGORIES } from "../../tracker/categories";
@@ -197,12 +198,12 @@ describe("AddDialog", () => {
       within(dialog).getByRole("button", { name: "Add to tracker" }),
     );
     try {
-      await vi.waitFor(() => expect(dialog.hasAttribute("open")).toBe(false));
+      await until(() => expect(dialog.hasAttribute("open")).toBe(false));
       expect(rpc).toHaveBeenCalledWith(
         "tracker.insertRow",
         expect.objectContaining({ company: "Newco", status: "Saved" }),
       );
-      await vi.waitFor(() => {
+      await until(() => {
         const card = document.querySelector(
           `[data-key="${rowKey("Newco", "")}"]`,
         );

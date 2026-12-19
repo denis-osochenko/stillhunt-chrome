@@ -138,6 +138,11 @@ describe("statusOptions with a selection", () => {
     );
     expect(kinds).toContain("category:Other");
     expect(kinds).toContain("other:Other");
+    const groups = statusOptions(s, ["Ghost"], false);
+    expect(
+      groups.find((g) => g.kind === "category" && g.group === "Other")?.labels,
+    ).toContain("Odd");
+    expect(groups.find((g) => g.kind === "other")?.labels).toEqual(["Ghost"]);
   });
 });
 

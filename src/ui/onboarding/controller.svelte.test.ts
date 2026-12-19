@@ -4,6 +4,7 @@ import { TrackerError } from "../../errors";
 import type { TrackerPreview } from "../../backends/types";
 import type { TrackerSnapshot } from "../../service/snapshot";
 import type { Services } from "../services";
+import { until as poll } from "../../../test/helpers/until";
 import { createOnboarding } from "./controller.svelte";
 
 function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
@@ -83,8 +84,8 @@ function signedOutToken() {
   });
 }
 
-const settle = () => vi.waitFor(() => {});
-const until = (f: () => boolean) => vi.waitFor(() => expect(f()).toBe(true));
+const settle = () => poll(() => {});
+const until = (f: () => boolean) => poll(() => expect(f()).toBe(true));
 
 async function toChoice(over: Partial<Fakes> = {}, opts = {}) {
   const s = setup({ getToken: signedOutToken(), ...over }, opts);
@@ -122,7 +123,7 @@ describe("onboarding controller", () => {
   });
 
   it("a cancelled sign-in stays put without an error", async () => {
-    const { ctl } = setup({
+    const { ctl, rpc } = setup({
       getToken: vi.fn(async (i: boolean) => {
         throw new TrackerError(i ? "SignInCancelled" : "AuthExpired", "x");
       }),
@@ -131,11 +132,16 @@ describe("onboarding controller", () => {
     await ctl.signIn();
     expect(ctl.step).toBe("signIn");
     expect(ctl.error).toBeNull();
+    expect(ctl.signingIn).toBe(false);
+    expect(rpc).not.toHaveBeenCalled();
   });
 
-  it("a sign-in failure shows friendly copy and Back returns to signIn", async () => {
+  it("a sign-in failure shows friendly copy; Back returns to signIn and Try again signs in", async () => {
+    let failures = 2;
     const getToken = vi.fn(async (i: boolean) => {
-      throw new TrackerError(i ? "Offline" : "AuthExpired", "raw");
+      if (!i) throw new TrackerError("AuthExpired", "raw");
+      if (failures-- > 0) throw new TrackerError("Offline", "raw");
+      return "tok";
     });
     const { ctl } = setup({ getToken });
     await until(() => !ctl.checking);
@@ -144,6 +150,10 @@ describe("onboarding controller", () => {
     expect(ctl.error?.copy.message).toMatch(/Can't reach Google/);
     ctl.back();
     expect(ctl.step).toBe("signIn");
+    await ctl.signIn();
+    expect(ctl.step).toBe("error");
+    await ctl.retry();
+    expect(ctl.step).toBe("newOrExisting");
   });
 
   it("chooseNew goes to statusMode with the defaults; back returns", async () => {
