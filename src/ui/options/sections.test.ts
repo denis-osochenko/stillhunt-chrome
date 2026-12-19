@@ -403,6 +403,30 @@ describe("Storage discard confirm", () => {
   });
 });
 
+describe("Storage discard confirm with nothing waiting", () => {
+  it("closes when the waiting count drops to zero while a write is pending", async () => {
+    const rpc = vi.fn(async () => undefined);
+    const { rerender } = renderSection(StorageSection, {
+      snapshot: snap({ pendingWrites: 1, waitingWrites: 1 }),
+      rpc,
+      onSwitch: vi.fn(),
+    });
+    await click(/^Discard$/);
+    expect(
+      screen.getByRole("button", { name: /^Discard changes$/ }),
+    ).toBeTruthy();
+    await rerender({
+      snapshot: snap({ pendingWrites: 1, waitingWrites: 0 }),
+    } as never);
+    expect(screen.queryByText(/Discard them\?/)).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /^Discard changes$/ }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Discard$/ })).toBeNull();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+});
+
 describe("AboutFooter", () => {
   it("the footer shows the version and both links", () => {
     renderSection(AboutFooter, {});

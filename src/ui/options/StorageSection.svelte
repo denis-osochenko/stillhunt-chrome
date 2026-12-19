@@ -51,9 +51,10 @@
   let confirmingDiscard = $state(false);
   // Errors of the buttons below; the snapshot's own error is shown when this is empty.
   let problem = $state("");
-  // Nothing left to discard: the confirm goes away.
+  // Nothing waiting to discard: the confirm goes away (a first-try write is not offered for discard).
   $effect(() => {
-    if (snapshot.pendingWrites === 0) confirmingDiscard = false;
+    if (snapshot.pendingWrites === 0 || waiting === 0)
+      confirmingDiscard = false;
   });
   const alertText = $derived(
     problem ||
