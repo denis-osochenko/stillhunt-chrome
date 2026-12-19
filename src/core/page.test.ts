@@ -497,13 +497,14 @@ it("dispose cancels a pending debounced run", async () => {
   env.debounceMs = 20;
   const page = startPage(env);
   await page.ready;
-  const target = must(env.adapter.findResultsList(document));
-  const spy = vi.spyOn(env.adapter, "findResultsList");
-  must(state.mutation)([{ target }]);
+  await flush();
+  const idle = vi.getTimerCount();
+  must(state.mutation)([
+    { target: must(env.adapter.findResultsList(document)) },
+  ]);
+  expect(vi.getTimerCount()).toBe(idle + 1);
   page.dispose();
-  await flush(60);
-  expect(spy).not.toHaveBeenCalled();
-  spy.mockRestore();
+  expect(vi.getTimerCount()).toBe(idle);
 });
 
 it("a mutation in the list runs only after the debounce delay", async () => {
