@@ -59,7 +59,9 @@ function fakeQueue(length = 0) {
   return { q, queue: q as unknown as WriteQueue };
 }
 
-async function setup(opts: { canEdit?: boolean; queued?: number } = {}) {
+async function setup(
+  opts: { canEdit?: boolean; queued?: number; createFails?: boolean } = {},
+) {
   const backend = new MemoryBackend(undefined, { today: () => "2026-11-19" });
   const made: BackendConfig = { type: "google-sheets", id: "new1", name: "N" };
   const handleFor = (config: BackendConfig): BackendHandle => ({
@@ -73,7 +75,10 @@ async function setup(opts: { canEdit?: boolean; queued?: number } = {}) {
   const backends: BackendFactory = {
     current: async () => null,
     forConfig,
-    create: async () => made,
+    create: async () => {
+      if (opts.createFails) throw new TrackerError("Offline");
+      return made;
+    },
     moveToFolder: async () => {},
     inspect: () => Promise.reject(new TrackerError("NotConfigured")),
     canEdit: async () => opts.canEdit ?? true,
@@ -207,5 +212,36 @@ describe("TrackerConnection", () => {
     await t.conn.reconnect();
     expect(t.mem.state().access?.access).toBe("read-only");
     expect(t.invalidate).toHaveBeenCalled();
+  });
+
+  it("a failed open keeps the queued writes", async () => {
+    const t = await setup({ queued: 1 });
+    t.forConfig.mockImplementation((c) => ({
+      backend: {
+        ensureSchema: () => Promise.reject(new TrackerError("Offline")),
+      } as never,
+      kind: "google-sheets",
+      config: c,
+      source: { name: "Mem", id: c.id },
+    }));
+    await expect(
+      t.conn.open({
+        type: "google-sheets",
+        fileId: "f1",
+        name: "F",
+        discardPending: true,
+      }),
+    ).rejects.toMatchObject({ code: "Offline" });
+    expect(t.q.clear).not.toHaveBeenCalled();
+    expect(t.mem.state().config).toBeNull();
+  });
+
+  it("a failed create keeps the queued writes", async () => {
+    const t = await setup({ queued: 1, createFails: true });
+    await expect(
+      t.conn.create({ statusMode: "tracker", discardPending: true } as never),
+    ).rejects.toMatchObject({ code: "Offline" });
+    expect(t.q.clear).not.toHaveBeenCalled();
+    expect(t.mem.state().config).toBeNull();
   });
 });

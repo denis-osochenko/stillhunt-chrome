@@ -23,6 +23,7 @@ import type { BackendHandle, TrackerServiceDeps } from "./types";
 export interface DrainContext {
   queue: WriteQueue;
   deps: TrackerServiceDeps;
+  /** The resolved storage seam (`deps.stores` may be unset); use this one. */
   stores: ServiceStores;
   handle(): Promise<BackendHandle | null>;
   access(): Promise<Access>;

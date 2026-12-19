@@ -5,7 +5,7 @@ import { readSnapshot, writeSnapshot } from "./contract/snapshot";
 import type { TrackerSnapshot } from "./contract/snapshot";
 import { failedStore } from "./published";
 
-/** Everything the service keeps in storage, except the queue, behind one seam. */
+/** Everything the service keeps in storage, except the queue, behind one seam. The config lives in storage.sync, the rest in storage.local (the snapshot also gets a storage.session copy for pages). */
 export interface ServiceStores {
   config: {
     read(): Promise<BackendConfig | null>;
