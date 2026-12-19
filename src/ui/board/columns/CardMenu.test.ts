@@ -8,42 +8,16 @@ import {
 } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { mount, NOW, row, tabSnap } from "@@/test/helpers/board";
+import {
+  card,
+  columnRows,
+  dt,
+  mount,
+  NOW,
+  tabSnap,
+} from "@@/test/helpers/board";
 import { reduceMotion } from "@@/test/helpers/motion";
 import { rowKey } from "@/tracker/keys";
-import { allowDrop, beginDrag } from "./drag";
-
-const base = () => [
-  row("Acme", ["Saved"], 2, { link: "https://acme.test/job" }),
-  row("Globex", ["Applied"], 3, { link: "ftp://globex.test" }),
-  row("Initech", ["Applied"], 4),
-  row("Umbrella", ["Applied"], 5),
-  row("Hooli", ["Rejected"], 6),
-  row("Pied Piper", ["Rejected"], 7),
-  row("Stark", ["Offer"], 8),
-  row("Nameless", [], 9),
-];
-
-const dt = () => ({
-  setData: vi.fn(),
-  setDragImage: vi.fn(),
-  effectAllowed: "",
-  dropEffect: "",
-});
-
-const zone = (col: string, label: string) =>
-  within(column(col)).getByRole("button", { name: label });
-const zonesIn = (col: string) =>
-  [...column(col).querySelectorAll<HTMLElement>(".zone")].map((z) =>
-    z.getAttribute("aria-label"),
-  );
-const noZones = () => expect(document.querySelector(".zone")).toBeNull();
-/** happy-dom's dragover is a plain Event without coordinates; a MouseEvent carries clientX. */
-const over = (el: HTMLElement, clientX: number) =>
-  el.dispatchEvent(new MouseEvent("dragover", { clientX, bubbles: true }));
-const column = (name: string) => screen.getByRole("region", { name });
-const card = (name: string) =>
-  screen.getByText(name).closest("article") as HTMLElement;
 
 async function openMenu(name: string) {
   await screen.findByText(name);
@@ -67,7 +41,7 @@ afterEach(() => {
 
 describe("card menu", () => {
   it("lists the most used labels with counts, without the card's own", async () => {
-    mount(tabSnap(base()));
+    mount(tabSnap(columnRows()));
     const { menu } = await openMenu("Globex");
     const items = within(menu)
       .getAllByRole("menuitem")
@@ -78,7 +52,7 @@ describe("card menu", () => {
   });
 
   it("moves to a most used label", async () => {
-    const rpc = mount(tabSnap(base()));
+    const rpc = mount(tabSnap(columnRows()));
     const { menu } = await openMenu("Globex");
     await fireEvent.click(within(menu).getByText("Rejected"));
     await waitFor(() =>
@@ -90,7 +64,7 @@ describe("card menu", () => {
   });
 
   it("All statuses opens every label by category and marks the current one", async () => {
-    mount(tabSnap(base()));
+    mount(tabSnap(columnRows()));
     const { menu } = await openMenu("Globex");
     await fireEvent.click(
       within(menu).getByRole("menuitem", { name: /All statuses/ }),
@@ -110,7 +84,7 @@ describe("card menu", () => {
   });
 
   it("opens the link only for http(s) and the row in the sheet via rowUrl", async () => {
-    mount(tabSnap(base()));
+    mount(tabSnap(columnRows()));
     const a = await openMenu("Acme");
     expect(
       within(a.menu).getByRole("menuitem", { name: "Open link ↗" }),
@@ -128,7 +102,7 @@ describe("card menu", () => {
   });
 
   it("Open details selects the card", async () => {
-    mount(tabSnap(base()));
+    mount(tabSnap(columnRows()));
     const { menu } = await openMenu("Acme");
     await fireEvent.click(
       within(menu).getByRole("menuitem", { name: "Open details" }),
@@ -138,7 +112,7 @@ describe("card menu", () => {
   });
 
   it("view-only: only the Open items", async () => {
-    mount(tabSnap(base(), { readOnly: true }));
+    mount(tabSnap(columnRows(), { readOnly: true }));
     const { menu } = await openMenu("Acme");
     expect(
       within(menu)
@@ -148,7 +122,7 @@ describe("card menu", () => {
   });
 
   it("arrow keys move inside the menu, wrapping; right/left open and close the submenu", async () => {
-    mount(tabSnap(base()));
+    mount(tabSnap(columnRows()));
     const { menu } = await openMenu("Globex");
     const list = within(menu).getAllByRole("menuitem");
     await waitFor(() => expect(document.activeElement).toBe(list[0]));
@@ -173,7 +147,7 @@ describe("card menu", () => {
   });
 
   it("Esc closes the menu and returns focus to the ⋮ button", async () => {
-    mount(tabSnap(base()));
+    mount(tabSnap(columnRows()));
     const { more, menu } = await openMenu("Globex");
     await fireEvent.keyDown(menu, { key: "Escape" });
     expect(within(card("Globex")).queryByRole("menu")).toBeNull();
@@ -181,119 +155,10 @@ describe("card menu", () => {
   });
 
   it("a click outside closes the menu", async () => {
-    mount(tabSnap(base()));
+    mount(tabSnap(columnRows()));
     await openMenu("Globex");
     await fireEvent.pointerDown(card("Acme"));
     expect(within(card("Globex")).queryByRole("menu")).toBeNull();
-  });
-});
-
-describe("drag to a status", () => {
-  async function start(name: string) {
-    await screen.findByText(name);
-    const source = card(name);
-    await fireEvent.dragStart(source, { dataTransfer: dt() });
-    await waitFor(() => expect(document.querySelector(".zone")).not.toBeNull());
-    return source;
-  }
-
-  it("dragstart turns every target column, the collapsed one too, into zones", async () => {
-    mount(tabSnap(base()));
-    await screen.findByText("Globex");
-    expect(screen.queryByRole("region", { name: "Closed" })).toBeNull();
-    const source = await start("Globex");
-    expect(zonesIn("Saved")).toEqual(["Saved"]);
-    expect(zonesIn("Applied")).toEqual(["Applied", "Contacted by Recruiter"]);
-    expect(zonesIn("Closed")).toHaveLength(5);
-    expect(zone("Closed", "Rejected")).toBeTruthy();
-    // the source card stays mounted (hidden), so the browser keeps the drag
-    expect(source.isConnected).toBe(true);
-    expect(source.closest(".list")?.classList.contains("away")).toBe(true);
-    // No status is not a drop target
-    expect(zonesIn("No status")).toEqual([]);
-    expect(column("No status").querySelector(".list.away")).toBeNull();
-  });
-
-  it("drop on a zone moves to exactly that label", async () => {
-    const rpc = mount(tabSnap(base()));
-    await start("Globex");
-    const z = zone("Closed", "Withdrawn");
-    await fireEvent.dragOver(z, { dataTransfer: dt() });
-    expect(z.classList.contains("hot")).toBe(true);
-    await fireEvent.drop(z, { dataTransfer: dt() });
-    await waitFor(() =>
-      expect(rpc).toHaveBeenCalledWith(
-        "tracker.setStatus",
-        expect.objectContaining({ label: "Withdrawn" }),
-      ),
-    );
-    noZones();
-  });
-
-  it("drop on the current label changes nothing", async () => {
-    const rpc = mount(tabSnap(base()));
-    await start("Globex");
-    await fireEvent.drop(zone("Applied", "Applied"), { dataTransfer: dt() });
-    expect(rpc).not.toHaveBeenCalledWith(
-      "tracker.setStatus",
-      expect.anything(),
-    );
-    noZones();
-  });
-
-  it("Esc ends the drag without a move", async () => {
-    const rpc = mount(tabSnap(base()));
-    await start("Globex");
-    await fireEvent.keyDown(document.body, { key: "Escape" });
-    noZones();
-    expect(rpc).not.toHaveBeenCalledWith(
-      "tracker.setStatus",
-      expect.anything(),
-    );
-  });
-
-  it("dragend, and a drop outside any zone, end the drag", async () => {
-    const rpc = mount(tabSnap(base()));
-    const source = await start("Globex");
-    await fireEvent.dragEnd(source);
-    noZones();
-    await start("Globex");
-    await fireEvent.drop(document.body, { dataTransfer: dt() });
-    noZones();
-    expect(rpc).not.toHaveBeenCalledWith(
-      "tracker.setStatus",
-      expect.anything(),
-    );
-  });
-
-  it("a view-only card is not draggable", async () => {
-    mount(tabSnap(base(), { readOnly: true }));
-    await screen.findByText("Globex");
-    expect(card("Globex").getAttribute("draggable")).toBeNull();
-  });
-
-  it("dragover near the board's edge scrolls it sideways, only during a drag", async () => {
-    mount(tabSnap(base()));
-    await screen.findByText("Globex");
-    const board = screen.getByRole("main", { name: "Board" });
-    board.getBoundingClientRect = () =>
-      ({ left: 0, right: 1000, top: 0, bottom: 500 }) as DOMRect;
-    let left = 300; // happy-dom has no layout to clamp or apply scrolling
-    Object.defineProperty(board, "scrollLeft", {
-      get: () => left,
-      set: (v: number) => (left = v),
-    });
-    over(board, 995);
-    expect(board.scrollLeft).toBe(300);
-    await start("Globex");
-    over(board, 995);
-    expect(board.scrollLeft).toBeGreaterThan(300);
-    const after = board.scrollLeft;
-    over(board, 5);
-    expect(board.scrollLeft).toBeLessThan(after);
-    const mid = board.scrollLeft;
-    over(board, 500);
-    expect(board.scrollLeft).toBe(mid);
   });
 });
 
@@ -331,7 +196,7 @@ describe("card menu layer and fly-out", () => {
 
   it("is position fixed, placed from the ⋮ button, and the card stops clipping", async () => {
     rects({});
-    mount(tabSnap(base()));
+    mount(tabSnap(columnRows()));
     const { menu } = await openMenu("Globex");
     expect(card("Globex").classList.contains("open")).toBe(true);
     expect(menu.style.left).toBe("500px");
@@ -345,14 +210,14 @@ describe("card menu layer and fly-out", () => {
     window.innerWidth = 600;
     window.innerHeight = 260;
     rects({});
-    mount(tabSnap(base()));
+    mount(tabSnap(columnRows()));
     const { menu } = await openMenu("Globex");
     expect(menu.style.left).toBe("352px"); // 600 - 240 - 8
     expect(menu.style.top).toBe("52px"); // above does not fit: clamped to 260-200-8
   });
 
   it("closes when the board scrolls, the window resizes or the user clicks outside, without taking focus", async () => {
-    mount(tabSnap(base()));
+    mount(tabSnap(columnRows()));
     for (const act of [
       () => window.dispatchEvent(new Event("scroll")),
       () => window.dispatchEvent(new Event("resize")),
@@ -368,7 +233,7 @@ describe("card menu layer and fly-out", () => {
   });
 
   it("All statuses is a fly-out next to the main menu, no Back row", async () => {
-    mount(tabSnap(base()));
+    mount(tabSnap(columnRows()));
     const { menu } = await openMenu("Globex");
     const all = within(menu).getByRole("menuitem", { name: /All statuses/ });
     expect(all.getAttribute("aria-expanded")).toBe("false");
@@ -393,7 +258,7 @@ describe("card menu layer and fly-out", () => {
     window.innerWidth = 700;
     window.innerHeight = 900;
     rects({});
-    mount(tabSnap(base()));
+    mount(tabSnap(columnRows()));
     const { menu } = await openMenu("Globex");
     const all = within(menu).getByRole("menuitem", { name: /All statuses/ });
     await fireEvent.pointerEnter(all);
@@ -405,7 +270,7 @@ describe("card menu layer and fly-out", () => {
   });
 
   it("click keeps a fly-out opened by hover; hovering another item closes it", async () => {
-    mount(tabSnap(base()));
+    mount(tabSnap(columnRows()));
     const { menu } = await openMenu("Globex");
     const all = within(menu).getByRole("menuitem", { name: /All statuses/ });
     await fireEvent.pointerEnter(all);
@@ -423,7 +288,7 @@ describe("card menu layer and fly-out", () => {
   });
 
   it("Esc closes the fly-out first, then the menu", async () => {
-    mount(tabSnap(base()));
+    mount(tabSnap(columnRows()));
     const { menu } = await openMenu("Globex");
     const all = within(menu).getByRole("menuitem", { name: /All statuses/ });
     await fireEvent.click(all);
@@ -439,7 +304,7 @@ describe("card menu layer and fly-out", () => {
 
   it("Open link follows a waiting Link edit", async () => {
     mount(
-      tabSnap(base(), {
+      tabSnap(columnRows(), {
         pending: [
           {
             id: "p1",
@@ -501,66 +366,5 @@ describe("card menu layer and fly-out", () => {
     expect(ctl.drag).toBeNull();
     expect(remove).toHaveBeenCalledWith("keydown", expect.anything(), true);
     expect(remove).toHaveBeenCalledWith("dragend", expect.anything(), true);
-  });
-});
-
-describe("beginDrag", () => {
-  const ctlOf = () => {
-    const ctl = { drag: null as { key: string } | null };
-    return ctl as never as Parameters<typeof beginDrag>[3] & {
-      drag: { key: string } | null;
-    };
-  };
-  const evt = () => {
-    const d = dt();
-    return { e: { dataTransfer: d } as unknown as DragEvent, d };
-  };
-
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-
-  it("stores the key, sets the drag image and defers ctl.drag by a tick", () => {
-    const ctl = ctlOf();
-    const el = document.createElement("div");
-    const { e, d } = evt();
-    const cancel = beginDrag(e, el, "k1", ctl);
-    expect(d.setData).toHaveBeenCalledWith("text/plain", "k1");
-    expect(d.setDragImage).toHaveBeenCalledWith(
-      el,
-      expect.any(Number),
-      expect.any(Number),
-    );
-    expect(ctl.drag).toBeNull();
-    vi.advanceTimersByTime(1);
-    expect(ctl.drag).toEqual({ key: "k1" });
-    cancel();
-    expect(ctl.drag).toBeNull();
-  });
-
-  it("a dragend before the tick means the drag never shows", () => {
-    const ctl = ctlOf();
-    const cancel = beginDrag(evt().e, document.createElement("div"), "k1", ctl);
-    cancel();
-    vi.advanceTimersByTime(5);
-    expect(ctl.drag).toBeNull();
-  });
-
-  it("removes its document listeners when the drag ends", () => {
-    const ctl = ctlOf();
-    const add = vi.spyOn(document, "addEventListener");
-    const remove = vi.spyOn(document, "removeEventListener");
-    beginDrag(evt().e, document.createElement("div"), "k1", ctl)();
-    expect(remove).toHaveBeenCalledTimes(add.mock.calls.length);
-    add.mockRestore();
-    remove.mockRestore();
-  });
-
-  it("allowDrop cancels dragover and shows a move cursor", () => {
-    const d = dt();
-    const preventDefault = vi.fn();
-    allowDrop({ preventDefault, dataTransfer: d } as never);
-    expect(preventDefault).toHaveBeenCalled();
-    expect(d.dropEffect).toBe("move");
   });
 });
