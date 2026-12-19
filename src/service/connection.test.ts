@@ -72,13 +72,15 @@ async function setup(
   });
   const invalidate = vi.fn();
   const forConfig = vi.fn((c: BackendConfig) => handleFor(c));
+  const createBackend = vi.fn(async (...args: [string, unknown]) => {
+    void args;
+    if (opts.createFails) throw new TrackerError("Offline");
+    return made;
+  });
   const backends: BackendFactory = {
     current: async () => null,
     forConfig,
-    create: async () => {
-      if (opts.createFails) throw new TrackerError("Offline");
-      return made;
-    },
+    create: createBackend as unknown as BackendFactory["create"],
     moveToFolder: async () => {},
     inspect: () => Promise.reject(new TrackerError("NotConfigured")),
     canEdit: async () => opts.canEdit ?? true,
@@ -113,6 +115,7 @@ async function setup(
     loadNow,
     invalidate,
     forConfig,
+    createBackend,
   };
 }
 
@@ -133,6 +136,12 @@ describe("TrackerConnection", () => {
     expect(t.dropInflight).toHaveBeenCalled();
     expect(t.q.clearDropped).toHaveBeenCalled();
     expect(t.mem.failedClear).toHaveBeenCalled();
+  });
+
+  it("create passes the requested backend type to the factory", async () => {
+    const t = await setup();
+    await t.conn.create({ type: "memory", statusMode: "tracker" } as never);
+    expect(t.createBackend.mock.calls[0]?.[0]).toBe("memory");
   });
 
   it("create refuses with PendingWrites and stores nothing", async () => {

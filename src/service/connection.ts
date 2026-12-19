@@ -1,5 +1,4 @@
 import { TrackerError } from "@/errors";
-import { DEFAULT_BACKEND } from "@/backends/types";
 import { trackerTitle } from "@/tracker/title";
 import { configKey, type BackendConfig } from "./backend-config";
 import { requireTracker } from "./access";
@@ -68,7 +67,7 @@ export class TrackerConnection {
     c.dropInflight();
     return c.serial(async () => {
       const discard = await this.guardPending(params.discardPending);
-      const config = await c.backends.create(DEFAULT_BACKEND, {
+      const config = await c.backends.create(params.type, {
         title: params.title ?? trackerTitle(new Date(c.now())),
         statusMode: params.statusMode,
       });
