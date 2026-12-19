@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { toneFromColour } from "../src/tracker/tone";
+import { SEED_CATEGORIES } from "../src/tracker/categories";
 
 // The homepage demo panel is an illustration: its colours must be what the extension renders.
 const root = path.resolve(__dirname, "..");
@@ -95,5 +96,87 @@ describe("site demo chips", () => {
     expect(doc).toMatch(/<figure class="demo">/);
     expect(doc).toMatch(/<figcaption class="sr-only">/);
     expect(doc.match(/class="job[^"]*" aria-hidden="true"/g)?.length).toBe(4);
+  });
+});
+
+describe("site product drawings", () => {
+  const illusCss = read("site/illus.css");
+  const shotLight = block(illusCss, ".shot");
+  const shotDark = block(
+    illusCss,
+    ".shot",
+    illusCss.indexOf("@media (prefers-color-scheme: dark)"),
+  );
+  const doc = read("site/index.html");
+  const seed = (name: string) =>
+    SEED_CATEGORIES.find((c) => c.name === name)?.color ?? null;
+
+  for (const [key, category] of [
+    ["sv", "Saved"],
+    ["ip", "In progress"],
+  ] as const) {
+    it(`${key} tones are the ${category} seed colour's tones`, () => {
+      const tone = toneFromColour(seed(category));
+      expect(tone).not.toBeNull();
+      for (const [theme, b] of [
+        ["light", shotLight],
+        ["dark", shotDark],
+      ] as const)
+        for (const part of ["bg", "ink", "dot"] as const)
+          expect(
+            prop(b, `illus-${key}-${part}`),
+            `${key} ${theme} ${part}`,
+          ).toBe(tone?.[theme][part]);
+    });
+  }
+
+  it("column squares and sheet rows use the seed categories' colours", () => {
+    for (const [key, category] of [
+      ["sv", "Saved"],
+      ["ip", "In progress"],
+      ["of", "Offer"],
+      ["cl", "Closed"],
+    ] as const)
+      expect(prop(shotLight, `illus-${key}-sq`)).toBe(
+        seed(category)?.toLowerCase(),
+      );
+  });
+
+  it("the column ground is the board's", () => {
+    const board = read("src/ui/board/Board.svelte");
+    const col = /--col-bg:\s*([^;]+);/.exec(board)?.[1];
+    expect(col).toBeDefined();
+    expect(prop(shotLight, "illus-col")).toBe(norm(col));
+  });
+
+  it("the hero shows the board, and the LinkedIn panel sits in its optional section", () => {
+    const hero = doc.slice(0, doc.indexOf("<main"));
+    expect(hero).toMatch(/<figure class="board shot">/);
+    expect(hero).not.toContain('<figure class="demo">');
+    const optional = doc.slice(doc.indexOf("<h2>Optional:"));
+    const at = optional.indexOf('<figure class="demo">');
+    expect(at).toBeGreaterThan(0);
+    expect(at).toBeLessThan(optional.indexOf("</section>"));
+  });
+
+  it("every drawing is hidden from screen readers or carries a caption with hidden content", () => {
+    const figures = [
+      ...doc.matchAll(
+        /\n( *)<figure class="([^"]*shot[^"]*)"([^>]*)>([\s\S]*?)\n\1<\/figure>/g,
+      ),
+    ];
+    expect(figures.length).toBe(7);
+    for (const [, indent = "", cls = "", attrs = "", body = ""] of figures) {
+      if (attrs.includes('aria-hidden="true"')) continue;
+      expect(body, cls).toContain('<figcaption class="sr-only">');
+      const children = [
+        ...body.matchAll(
+          new RegExp(`\\n${indent}  <(div|table)\\b([^>]*)>`, "g"),
+        ),
+      ];
+      expect(children.length, cls).toBeGreaterThan(0);
+      for (const c of children)
+        expect(c[2], `${cls} child`).toContain('aria-hidden="true"');
+    }
   });
 });

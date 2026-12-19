@@ -160,7 +160,7 @@ Concept: **a still pond seen from above**, drawn as a rounded square in `brand-i
 
 - Extension pages use Atkinson Hyperlegible Next, bundled with the extension (400, 600 and 700, latin subset), so nothing is downloaded at run time. It is chosen for legibility: distinct letterforms keep small text readable. The system UI font stack is the fallback.
 - Sizes: 28 px page heading, 18 px section title and company, 15 px body and fields, 14 px buttons and descriptions, 13 px labels and captions. Line height 1.5, 1.2 for headings.
-- The website's hero heading is 40 px (`--sh-text-display`).
+- The website's hero heading grows with the window from 40 px (`--sh-text-display`) to 64 px. The hero is centred on large ripples drawn from the mark, spreading from the store button, which carries the dawn dot.
 - The website and the Picker page use the same tokens and the same bundled font as the extension pages: their stylesheets import `src/ui/styles/tokens.css` and `fonts.css`. A page with no script follows the OS colour scheme.
 - The wordmark "Stillhunt" is set in the same family at bold weight.
 

@@ -92,13 +92,16 @@ describe("site pages", () => {
     expect(html).not.toMatch(/class="footer">\s*Effective/);
   });
 
-  it("the homepage describes the chip and keeps the support note", () => {
+  it("the homepage describes the chip and says LinkedIn is the first supported site", () => {
     const t = text(read("index.html"));
     expect(t).toContain(
       "Labels each dimmed card with a chip: your status in the colour you gave its category in the sheet, and when you added it.",
     );
     expect(t).toContain(
-      "Source-available. LinkedIn is the first supported site; ask for yours or add it yourself.",
+      "LinkedIn is the first supported site. This view is off until you turn it on",
+    );
+    expect(t).toContain(
+      "Your job site isn't listed? Ask for it or add it yourself.",
     );
     expect(t).not.toContain("reason");
   });
@@ -116,17 +119,112 @@ describe("site pages", () => {
     ].map((m) => m[1]);
     expect(links).toEqual(["home.css"]);
     expect(read("home.css")).toMatch(
-      /^\/\*[^]*?\*\/\s*@import "\.\/site\.css";/,
+      /^\/\*[^]*?\*\/\s*@import "\.\/site\.css";\s*@import "\.\/illus\.css";\s*@import "\.\/tour\.css";/,
     );
   });
 
-  it("the phone layout of the hero comes after its desktop rules, so it wins", () => {
+  it("the narrow layouts come after the desktop hero rules, so they win", () => {
     const css = read("home.css");
-    const phone = css.lastIndexOf("@media (max-width: 719px)");
-    expect(phone).toBeGreaterThan(css.indexOf(".demo-layer {"));
-    const block = css.slice(phone);
-    for (const sel of [".top {", ".hero-copy {", ".demo-layer {"])
-      expect(block).toContain(sel);
+    const desktop = css.indexOf(".hero {");
+    expect(desktop).toBeGreaterThan(0);
+    for (const q of ["@media (max-width: 999px)", "@media (max-width: 719px)"])
+      expect(css.indexOf(q), q).toBeGreaterThan(desktop);
+    expect(css.slice(css.lastIndexOf("@media (max-width: 719px)"))).toContain(
+      ".hero {",
+    );
+  });
+
+  it("the homepage leads with the board and adding a job; the job-site view comes after the sheet", () => {
+    const heads = [...read("index.html").matchAll(/<h2>([^<]+)<\/h2>/g)].map(
+      (m) => (m[1] ?? "").replace(/\s+/g, " "),
+    );
+    expect(heads).toEqual([
+      "How a job gets on your board",
+      "Work from the board",
+      "The sheet stays yours",
+      "Optional: your tracker on LinkedIn",
+      "Is it safe?",
+    ]);
+  });
+
+  it("the homepage follows a job in four numbered steps, from the posting to the board", () => {
+    const html = read("index.html");
+    const ol = html.slice(
+      html.indexOf('<ol class="journey">'),
+      html.indexOf("</ol>"),
+    );
+    expect(ol.match(/<li>/g)?.length).toBe(4);
+    const t = text(ol);
+    for (const step of [
+      "Open the posting, on any job site.",
+      "Click Stillhunt in the toolbar.",
+      "Add to tracker writes a new row to your sheet.",
+      "The job is a card on your board",
+    ])
+      expect(t).toContain(step);
+    expect(text(html)).toContain(
+      "On the board, + Add job opens the same form.",
+    );
+  });
+
+  it("the homepage describes moving and editing jobs on the board", () => {
+    const t = text(read("index.html"));
+    expect(t).toContain(
+      "See every application on a board and move it along in a click; the sheet stays yours.",
+    );
+    expect(t).toContain("Drag a card onto the exact status.");
+    expect(t).toContain("Open a card to edit any field.");
+    expect(t).toContain("It never deletes a row.");
+  });
+
+  it("the hero is the headline, one sentence and the button, centred on the pond ripples", () => {
+    const html = read("index.html");
+    const hero = html.slice(
+      html.indexOf('<div class="container hero">'),
+      html.indexOf("</header>"),
+    );
+    expect(hero).toContain("<h1>");
+    expect(text(hero)).toContain(
+      "Stillhunt keeps your tracker in your own Google Sheet and shows it as a board you work from.",
+    );
+    const cta = hero.slice(hero.indexOf('<div class="cta">'));
+    expect(cta).toMatch(/<span class="pond" aria-hidden="true"/);
+    expect(cta).toContain('id="store-link"');
+    expect(hero).not.toContain("hero-note");
+    // The rings centre on the dot: its left offset is the button's left padding plus half the dot.
+    const css = read("home.css");
+    const store = /\n\.store \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const dot = /\n\.store::before \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const ring = /\n\.pond i \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(store).toMatch(/padding: 0 var\(--sh-space-5\)/);
+    expect(dot).toMatch(/width: 10px/);
+    expect(ring).toMatch(/left: calc\(var\(--sh-space-5\) \+ 5px\)/);
+    for (const h of [
+      "The sheet stays yours",
+      "Optional: your tracker on LinkedIn",
+      "Is it safe?",
+    ]) {
+      const sec = html.slice(html.indexOf(`<h2>${h}</h2>`));
+      expect(sec, h).toMatch(/^<h2>[^<]*<\/h2>\s*<div class="prose cols/);
+    }
+  });
+
+  it("the homepage says there are no servers and links the source and the policy", () => {
+    const t = text(read("index.html"));
+    expect(t).toContain(
+      "There are no servers: the extension runs entirely in your browser and talks only to your own Google Sheet.",
+    );
+    expect(t).toContain("Dimmed cards stay readable and clickable");
+  });
+
+  it("both pages draw the mark from brand/icon.svg, as a block so it has a size", () => {
+    for (const page of ["index.html", "privacy.html"])
+      expect(read(page), page).toContain(
+        '<span class="mark" aria-hidden="true"></span>',
+      );
+    const mark = /\n\.mark \{([^}]*)\}/.exec(read("site.css"))?.[1] ?? "";
+    expect(mark).toContain('url("../brand/icon.svg")');
+    expect(mark).toMatch(/display:\s*block/);
   });
 
   it("the homepage carries the not-affiliated line", () => {
@@ -176,6 +274,29 @@ describe("site pages", () => {
     expect(t.toLowerCase()).not.toContain("user agreement");
   });
 
+  it("the privacy policy sums up each section in a margin note, before the Google API and contact sections", () => {
+    const html = read("privacy.html");
+    const sections = html.split('<section class="section">').slice(1);
+    const noted = sections.filter((s) => s.includes('<p class="in-short">'));
+    expect(noted.length).toBe(7);
+    for (const s of noted) {
+      // The note is the section's last child, after the policy text.
+      expect(s.indexOf('<p class="in-short">')).toBeGreaterThan(
+        s.indexOf('<div class="prose">'),
+      );
+      expect(s.slice(s.indexOf('<p class="in-short">'))).toMatch(
+        /^<p class="in-short">[^<]+<\/p>\s*<\/section>/,
+      );
+    }
+    for (const h of ["Google API Services", "Contact"])
+      expect(sections.find((s) => s.includes(`<h2>${h}</h2>`))).not.toContain(
+        "in-short",
+      );
+    expect(text(html)).toContain(
+      "Read only on sites you turn on, and never sent anywhere.",
+    );
+  });
+
   it("the privacy policy says job sites are off until turned on", () => {
     expect(text(read("privacy.html"))).toContain(
       "unless you turn that site on",
@@ -183,7 +304,14 @@ describe("site pages", () => {
   });
 
   it("no page has a script tag or an http(s) resource other than links", () => {
-    for (const file of ["index.html", "privacy.html", "site.css", "home.css"]) {
+    for (const file of [
+      "index.html",
+      "privacy.html",
+      "site.css",
+      "home.css",
+      "illus.css",
+      "tour.css",
+    ]) {
       const content = read(file);
       expect(content, `${file}: no script tags`).not.toMatch(/<script/i);
       // Every http(s) URL must live inside an <a href="...">; strip anchors

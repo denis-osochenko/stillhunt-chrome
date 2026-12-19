@@ -14,227 +14,306 @@
     <title>Stillhunt – job search tracker in Google Sheets</title>
     <link rel="stylesheet" href="home.css" />
   </head>
-  <body>
-    <div class="top">
-      <header class="bar">
-        <div class="container">
-          <nav class="bar-row" aria-label="Site">
-            <a class="brand" href="index.html">
-              <span class="mark-wrap">
-                <span class="ripple r1" aria-hidden="true"></span>
-                <span class="ripple r2" aria-hidden="true"></span>
-                <span class="ripple r3" aria-hidden="true"></span>
-                <span class="ripple r4" aria-hidden="true"></span>
-                <svg
-                  class="mark"
-                  width="36"
-                  height="36"
-                  viewBox="0 0 32 32"
-                  aria-hidden="true"
-                  focusable="false"
-                >
-                  <rect
-                    width="32"
-                    height="32"
-                    rx="8"
-                    style="fill: var(--sh-ink)"
-                  />
-                  <circle
-                    cx="13"
-                    cy="18"
-                    r="10"
-                    style="fill: none; stroke: var(--sh-paper)"
-                    stroke-opacity=".35"
-                    stroke-width="1.5"
-                  />
-                  <circle
-                    cx="13"
-                    cy="18"
-                    r="5.5"
-                    style="fill: none; stroke: var(--sh-paper)"
-                    stroke-opacity=".75"
-                    stroke-width="1.5"
-                  />
-                  <circle
-                    cx="13"
-                    cy="18"
-                    r="2.25"
-                    style="fill: var(--sh-dawn)"
-                  />
-                </svg>
-              </span>
-              Stillhunt
-            </a>
-            <ul class="bar-links">
-              <li><a href="privacy.html">Privacy</a></li>
-              <li>
-                <a href="https://github.com/denis-osochenko/stillhunt-chrome"
-                  >GitHub</a
-                >
-              </li>
-            </ul>
-          </nav>
-        </div>
-        <div class="container">
-          <div class="hero-copy">
-            <h1>Your job search, in a sheet you own.</h1>
-            <p class="lede">
-              Stillhunt keeps your tracker in your own Google Sheet and shows
-              each job's status right on LinkedIn, so you skip what you've
-              already handled.
-            </p>
-            <a
-              id="store-link"
-              href="https://chromewebstore.google.com/detail/stillhunt/gkmmglekedfpmfdjdlphpmkbogbcehjo"
-              class="store"
-              >Add to Chrome</a
-            >
-            <p class="hero-note">
-              Source-available. LinkedIn is the first supported site; ask for
-              yours or add it yourself.
-            </p>
-          </div>
-        </div>
-      </header>
-      <div class="demo-layer container">
-        <figure class="demo">
-          <figcaption class="sr-only">
-            Illustration: four LinkedIn-style job cards. Three are dimmed and
-            carry a chip with the tracker status (Interviewing, Saved) or
-            LinkedIn's own Viewed mark. One fresh posting has a green
-            background.
-          </figcaption>
-          <div class="job dim" aria-hidden="true">
-            <div class="logo"></div>
-            <div class="job-body">
-              <div class="job-text">
-                <div class="job-title">Senior Product Designer</div>
-                <div class="job-meta">Northwind Labs · Berlin</div>
-              </div>
-              <div class="chip-row">
-                <span class="chip interviewing"
-                  ><span class="chip-status"
-                    ><span class="chip-dot"></span>Interviewing</span
-                  ><span class="chip-details">added 3 Dec</span></span
-                >
-              </div>
-            </div>
-          </div>
-          <div class="job fresh" aria-hidden="true">
-            <div class="logo"></div>
-            <div class="job-body">
-              <div class="job-text">
-                <div class="job-title">Product Designer</div>
-                <div class="job-meta">Adventure Works · Hamburg</div>
-              </div>
-              <p class="posted">Posted 3 hours ago</p>
-            </div>
-          </div>
-          <div class="job dim" aria-hidden="true">
-            <div class="logo"></div>
-            <div class="job-body">
-              <div class="job-text">
-                <div class="job-title">Design Systems Lead</div>
-                <div class="job-meta">Fabrikam · Remote</div>
-              </div>
-              <div class="chip-row">
-                <span class="chip saved"
-                  ><span class="chip-status"
-                    ><span class="chip-dot"></span>Saved</span
-                  ><span class="chip-details"
-                    >added 11 Dec · Viewed on LinkedIn</span
-                  ></span
-                >
-              </div>
-            </div>
-          </div>
-          <div class="job dim" aria-hidden="true">
-            <div class="logo"></div>
-            <div class="job-body">
-              <div class="job-text">
-                <div class="job-title">UX Engineer</div>
-                <div class="job-meta">Contoso · Amsterdam</div>
-              </div>
-              <div class="chip-row">
-                <span class="chip quiet"
-                  ><span class="chip-status">Viewed on LinkedIn</span></span
-                >
-              </div>
-            </div>
-          </div>
-        </figure>
-      </div>
-    </div>
-    <main class="container home-main">
-      <section class="section">
-        <h2>Optional: your tracker on LinkedIn</h2>
-        <div class="prose">
-          <p>
-            Off until you turn it on: Stillhunt has no access to LinkedIn until
-            you do.
-          </p>
-          <ul>
+  <body class="home">
+    <header class="bar">
+      <div class="container">
+        <nav class="bar-row" aria-label="Site">
+          <a class="brand" href="index.html">
+            <span class="mark-wrap">
+              <span class="ripple r1" aria-hidden="true"></span>
+              <span class="ripple r2" aria-hidden="true"></span>
+              <span class="ripple r3" aria-hidden="true"></span>
+              <span class="ripple r4" aria-hidden="true"></span>
+              <span class="mark" aria-hidden="true"></span>
+            </span>
+            Stillhunt
+          </a>
+          <ul class="bar-links">
+            <li><a href="privacy.html">Privacy</a></li>
             <li>
-              <strong>Strongly dims</strong> postings you've already dealt with:
-              LinkedIn shows "Viewed", "Saved" or "Applied", or your tracker has
-              a row with the same Company and Title.
-            </li>
-            <li>
-              <strong>Lightly dims</strong> postings from companies already in
-              your tracker under a different title.
-            </li>
-            <li>
-              Labels each dimmed card with a <strong>chip</strong>: your status
-              in the colour you gave its category in the sheet, and when you
-              added it.
-            </li>
-            <li>
-              <strong>Sorts</strong> each results page by posting time, newest
-              first.
-            </li>
-            <li>
-              Gives postings <strong>under 12 hours old</strong> a green
-              background.
+              <a href="https://github.com/denis-osochenko/stillhunt-chrome"
+                >GitHub</a
+              >
             </li>
           </ul>
+        </nav>
+      </div>
+      <div class="container hero">
+        <h1>Your job search, in a sheet you own.</h1>
+        <p class="lede">
+          Stillhunt keeps your tracker in your own Google Sheet and shows it as
+          a board you work from.
+        </p>
+        <div class="cta">
+          <span class="pond" aria-hidden="true"
+            ><i></i><i></i><i></i><i></i><i></i><i></i
+          ></span>
+          <a
+            id="store-link"
+            href="https://chromewebstore.google.com/detail/stillhunt/gkmmglekedfpmfdjdlphpmkbogbcehjo"
+            class="store"
+            >Add to Chrome</a
+          >
         </div>
+      </div>
+    </header>
+    <div class="container hero-shot">
+      <!-- prettier-ignore -->
+      <figure class="board shot">
+        <figcaption class="sr-only">Illustration: the Stillhunt board. Columns Saved, Applied, In progress and Offer hold job cards with the company, the title, the status and the days since the last change; Tailspin has an amber mark for 21 days without a change. The Closed column is folded into a strip with 22 jobs.</figcaption>
+        <div class="b-head" aria-hidden="true"><b>Stillhunt</b><span class="b-search">Search company, title, link, notes</span><span class="b-filter">Any date</span><span class="b-add">+ Add job</span></div>
+        <div class="b-cols" aria-hidden="true">
+          <div class="col">
+            <h3><i class="sq sv"></i>Saved <span>2</span></h3>
+            <div class="k"><b>Wingtip Toys</b><span>Brand Designer</span><small><em>today</em></small></div>
+            <div class="k"><b>Fabrikam</b><span>Design Systems Lead</span><small><em>9d</em></small></div>
+          </div>
+          <div class="col">
+            <h3><i class="sq"></i>Applied <span>3</span></h3>
+            <div class="k"><b>Coho Winery</b><span>UX Engineer</span><small><i class="pill">Contacted by Recruiter</i><em>2d</em></small></div>
+            <div class="k"><b>Proseware</b><span>Product Designer</span><small><i class="pill">Applied</i><em>9d</em></small></div>
+            <div class="k"><b>Tailspin</b><span>Product Designer</span><small><i class="pill">Applied</i><em class="stale">⚠ 21d</em></small></div>
+          </div>
+          <div class="col">
+            <h3><i class="sq ip"></i>In progress <span>3</span></h3>
+            <div class="k"><b>Northwind Labs</b><span>Senior Product Designer</span><small><i class="pill ip">Final interview</i><em>today</em></small></div>
+            <div class="k"><b>Woodgrove</b><span>Staff Designer</span><small><i class="pill ip">Recruiter screen</i><em>1d</em></small></div>
+            <div class="k"><b>Litware</b><span>Design Lead</span><small><i class="pill ip">Tech interview</i><em>4d</em></small></div>
+          </div>
+          <div class="col">
+            <h3><i class="sq of"></i>Offer <span>1</span></h3>
+            <div class="k"><b>Trey Research</b><span>Principal Designer</span><small><em>3d</em></small></div>
+          </div>
+          <div class="strip"><i class="sq cl"></i>Closed 22</div>
+        </div>
+      </figure>
+    </div>
+    <main class="container home-main">
+      <section class="band">
+        <h2>How a job gets on your board</h2>
+        <p class="band-lede">
+          Add any job page to your tracker from the toolbar: paste the company
+          and title, and Stillhunt adds the row. On the board, + Add job opens
+          the same form.
+        </p>
+        <!-- prettier-ignore -->
+        <ol class="journey">
+          <li>
+            <figure class="shot j-page" aria-hidden="true">
+              <div class="j-chrome"><span class="j-url">careers.northwind.example/jobs/88</span><span class="j-icon"></span></div>
+              <div class="j-post"><b>Senior Product Designer</b><span>Northwind Labs · Berlin · Full-time</span><i></i><i></i><i class="short"></i></div>
+            </figure>
+            <p>Open the posting, on any job site.</p>
+          </li>
+          <li>
+            <figure class="shot j-pop" aria-hidden="true">
+              <div class="pd-band"><div class="pd-line pd-company">Northwind Labs</div><div class="pd-line">Senior Product Designer</div><div class="pd-line pd-link">careers.northwind.example/jobs/88</div></div>
+              <div class="pd-body"><span class="pd-status">Saved</span><span class="pd-btn primary">Add to tracker</span></div>
+            </figure>
+            <p>Click Stillhunt in the toolbar. The link is filled in; paste the company and title.</p>
+          </li>
+          <li>
+            <figure class="shot j-sheet" aria-hidden="true">
+              <table class="grid">
+                <tr><th>Company</th><th>Title</th><th>Status</th></tr>
+                <tr class="new sv"><td>Northwind Labs</td><td>Senior Product Designer</td><td>Saved</td></tr>
+                <tr><td>Tailspin</td><td>Product Designer</td><td>Applied</td></tr>
+                <tr><td>Lucerne</td><td>Design Manager</td><td>Applied</td></tr>
+              </table>
+            </figure>
+            <p>Add to tracker writes a new row to your sheet.</p>
+          </li>
+          <li>
+            <figure class="shot j-card" aria-hidden="true">
+              <div class="col">
+                <h3><i class="sq sv"></i>Saved <span>1</span></h3>
+                <div class="k new"><b>Northwind Labs</b><span>Senior Product Designer</span><small><em>today</em></small></div>
+              </div>
+            </figure>
+            <p>The job is a card on your board, ready to move along.</p>
+          </li>
+        </ol>
+      </section>
+      <section class="band">
+        <h2>Work from the board</h2>
+        <p class="band-lede">
+          See every application on a board and move it along in a click; the
+          sheet stays yours.
+        </p>
+        <!-- prettier-ignore -->
+        <div class="annotated">
+          <figure class="board shot work">
+            <figcaption class="sr-only">Illustration: Northwind Labs dragged onto the Final interview zone of the In progress column, Tailspin with an amber 21-day mark, and the open Northwind Labs card with its status, salary, notes and status history.</figcaption>
+            <div class="w-cols" aria-hidden="true">
+              <div class="col">
+                <h3><i class="sq"></i>Applied <span>2</span></h3>
+                <div class="k"><b>Coho Winery</b><span>UX Engineer</span><small><i class="pill">Contacted by Recruiter</i><em>2d</em></small></div>
+                <div class="k"><b>Tailspin</b><span>Product Designer</span><small><i class="pill">Applied</i><em class="stale">⚠ 21d</em></small></div>
+              </div>
+              <div class="col zones">
+                <h3><i class="sq ip"></i>In progress</h3>
+                <span class="zone"><i class="pill ip">Recruiter screen</i></span>
+                <span class="zone"><i class="pill ip">Tech interview</i></span>
+                <div class="zone on">
+                  <i class="pill ip">Final interview</i>
+                  <div class="k drag"><b>Northwind Labs</b><span>Senior Product Designer</span><small><em>4d</em></small></div>
+                </div>
+                <span class="zone"><i class="pill ip">References</i></span>
+              </div>
+            </div>
+            <div class="panel" aria-hidden="true">
+              <div class="pd-band"><div class="pd-head"><span>In progress</span><span>Open row in sheet ↗</span></div><div class="pd-line pd-company">Northwind Labs</div><div class="pd-line">Senior Product Designer</div></div>
+              <div class="pd-body"><div class="pd-row"><span class="pd-status ip">Tech interview</span><span class="pd-field">€85k</span></div><div class="pd-notes">Panel with the design director on Friday. Bring the case study.</div><div class="pd-history">Saved, Applied, Recruiter screen, <b>Tech interview</b></div></div>
+              <div class="pd-meta"><span>Added 3 Dec · Updated 16 Dec</span><span>✓ Saved</span></div>
+            </div>
+          </figure>
+          <p class="note n-drag">Drag a card onto the exact status. Stillhunt writes it and today's date to the row; Undo puts it back.</p>
+          <p class="note n-stale">No status change for two weeks? The card gets an amber mark. You set how long.</p>
+          <p class="note n-panel">Open a card to edit any field. Each change saves to the sheet.</p>
+        </div>
+        <p class="band-foot">
+          Search by company, title, link, notes or salary, and filter by date or
+          status. If a row changed in the sheet meanwhile, Stillhunt shows the
+          new value instead of writing over it. It never deletes a row.
+        </p>
       </section>
       <section class="section">
-        <h2>A board for your applications</h2>
-        <div class="prose">
+        <h2>The sheet stays yours</h2>
+        <div class="prose cols">
           <p>
-            See every application on a board and move it along in a click; the
-            sheet stays yours.
+            Every job is a row in a Google Sheet in your Drive, coloured by its
+            status. Edit it by hand whenever you like; the board picks the
+            change up.
           </p>
-        </div>
-      </section>
-      <section class="section">
-        <h2>Add jobs from the toolbar</h2>
-        <div class="prose">
           <p>
-            Add any job page to your tracker from the toolbar: paste the company
-            and title, and Stillhunt adds the row.
-          </p>
-        </div>
-      </section>
-      <section class="section">
-        <h2>Nothing is hidden</h2>
-        <div class="prose">
-          <p>
-            Dimmed cards stay readable and clickable. The code is
+            There are no servers: the extension runs entirely in your browser
+            and talks only to your own Google Sheet. The code is
             source-available on
             <a href="https://github.com/denis-osochenko/stillhunt-chrome"
               >GitHub</a
-            >
-            — read every line. There are no servers: the extension runs entirely
-            in your browser and talks only to your own Google Sheet. See the
-            <a href="privacy.html">privacy policy</a>.
+            >, and the <a href="privacy.html">privacy policy</a> lists
+            everything it stores.
           </p>
+          <!-- prettier-ignore -->
+          <figure class="shot sheet" aria-hidden="true">
+            <table class="grid">
+              <tr><th>Company</th><th>Title</th><th>Status</th><th>Added on</th><th>Updated on</th></tr>
+              <tr class="ip"><td>Northwind Labs</td><td>Senior Product Designer</td><td>Saved, Applied, Recruiter screen, Tech interview, Final interview</td><td>3 Dec</td><td>20 Dec</td></tr>
+              <tr class="sv"><td>Wingtip Toys</td><td>Brand Designer</td><td>Saved</td><td>20 Dec</td><td>20 Dec</td></tr>
+              <tr class="ip"><td>Woodgrove</td><td>Staff Designer</td><td>Applied, Recruiter screen</td><td>12 Dec</td><td>19 Dec</td></tr>
+              <tr class="of"><td>Trey Research</td><td>Principal Designer</td><td>Applied, Offer</td><td>20 Nov</td><td>17 Dec</td></tr>
+              <tr><td>Tailspin</td><td>Product Designer</td><td>Applied</td><td>29 Nov</td><td>29 Nov</td></tr>
+              <tr class="cl"><td>Lucerne</td><td>Design Manager</td><td>Applied, No response</td><td>2 Nov</td><td>28 Nov</td></tr>
+            </table>
+            <div class="tabs"><span class="on">Tracker</span><span>Statuses</span><span>Categories</span><span>Settings</span></div>
+          </figure>
+        </div>
+      </section>
+      <section class="section">
+        <h2>Optional: your tracker on LinkedIn</h2>
+        <div class="prose cols">
+          <div>
+            <p>
+              LinkedIn is the first supported site. This view is off until you
+              turn it on: Stillhunt has no access to LinkedIn until you do.
+            </p>
+            <ul>
+              <li>
+                <strong>Strongly dims</strong> postings you've already dealt
+                with: LinkedIn shows "Viewed", "Saved" or "Applied", or your
+                tracker has a row with the same Company and Title.
+              </li>
+              <li>
+                <strong>Lightly dims</strong> postings from companies already in
+                your tracker under a different title.
+              </li>
+              <li>
+                Labels each dimmed card with a <strong>chip</strong>: your
+                status in the colour you gave its category in the sheet, and
+                when you added it.
+              </li>
+              <li>
+                <strong>Sorts</strong> each results page by posting time, newest
+                first.
+              </li>
+              <li>
+                Gives postings <strong>under 12 hours old</strong> a green
+                background.
+              </li>
+            </ul>
+            <p>Dimmed cards stay readable and clickable: nothing is hidden.</p>
+          </div>
+          <figure class="demo">
+            <figcaption class="sr-only">
+              Illustration: four LinkedIn-style job cards. Three are dimmed and
+              carry a chip with the tracker status (Final interview, Saved) or
+              LinkedIn's own Viewed mark. One fresh posting has a green
+              background.
+            </figcaption>
+            <div class="job dim" aria-hidden="true">
+              <div class="logo"></div>
+              <div class="job-body">
+                <div class="job-text">
+                  <div class="job-title">Senior Product Designer</div>
+                  <div class="job-meta">Northwind Labs · Berlin</div>
+                </div>
+                <div class="chip-row">
+                  <span class="chip interviewing"
+                    ><span class="chip-status"
+                      ><span class="chip-dot"></span>Final interview</span
+                    ><span class="chip-details">added 3 Dec</span></span
+                  >
+                </div>
+              </div>
+            </div>
+            <div class="job fresh" aria-hidden="true">
+              <div class="logo"></div>
+              <div class="job-body">
+                <div class="job-text">
+                  <div class="job-title">Product Designer</div>
+                  <div class="job-meta">Adventure Works · Hamburg</div>
+                </div>
+                <p class="posted">Posted 3 hours ago</p>
+              </div>
+            </div>
+            <div class="job dim" aria-hidden="true">
+              <div class="logo"></div>
+              <div class="job-body">
+                <div class="job-text">
+                  <div class="job-title">Design Systems Lead</div>
+                  <div class="job-meta">Fabrikam · Remote</div>
+                </div>
+                <div class="chip-row">
+                  <span class="chip saved"
+                    ><span class="chip-status"
+                      ><span class="chip-dot"></span>Saved</span
+                    ><span class="chip-details"
+                      >added 11 Dec · Viewed on LinkedIn</span
+                    ></span
+                  >
+                </div>
+              </div>
+            </div>
+            <div class="job dim" aria-hidden="true">
+              <div class="logo"></div>
+              <div class="job-body">
+                <div class="job-text">
+                  <div class="job-title">UX Engineer</div>
+                  <div class="job-meta">Contoso · Amsterdam</div>
+                </div>
+                <div class="chip-row">
+                  <span class="chip quiet"
+                    ><span class="chip-status">Viewed on LinkedIn</span></span
+                  >
+                </div>
+              </div>
+            </div>
+          </figure>
         </div>
       </section>
       <section class="section">
         <h2>Is it safe?</h2>
-        <div class="prose">
+        <div class="prose cols safe">
           <p>
             Job sites may not welcome extensions that change how their pages
             look. Many extensions do exactly that on LinkedIn, and Stillhunt is
@@ -245,7 +324,7 @@
             use such tools, so the decision is yours. You can turn it off at any
             time.
           </p>
-          <p>
+          <p class="aside">
             Your job site isn't listed?
             <a
               href="https://github.com/denis-osochenko/stillhunt-chrome/issues/new?template=job_site_request.yml"
