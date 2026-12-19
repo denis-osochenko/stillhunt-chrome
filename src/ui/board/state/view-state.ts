@@ -1,7 +1,7 @@
 /** The part of BoardView kept under sh:board (board HLD §9.3); the search text is never stored (PRD §8.1). */
 import { STORAGE_KEYS, readKey, writeKey } from "@/platform/storage";
-import { PRESETS } from "./model/types";
-import type { BoardView, DateFilter, Preset } from "./model/types";
+import { PRESETS } from "../model/types";
+import type { BoardView, DateFilter, Preset } from "../model/types";
 
 export type ViewState = Pick<BoardView, "date" | "statuses" | "lastExpanded">;
 

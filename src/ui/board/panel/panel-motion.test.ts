@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { TransitionConfig } from "svelte/transition";
-import { growX, slideInX } from "./motion";
+import { growX, slideInX } from "../shared/motion";
 import { panelMotion } from "./panel-motion";
 
 function cssOf(t: TransitionConfig, progress: number): string {

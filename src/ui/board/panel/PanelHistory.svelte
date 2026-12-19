@@ -2,7 +2,7 @@
 <script lang="ts">
   import type { TrackerSnapshot } from "@/service/snapshot";
   import { toneStyle } from "@/ui/kit/tone-style";
-  import { labelTone } from "./model";
+  import { labelTone } from "../model";
 
   let { labels, snapshot }: { labels: string[]; snapshot: TrackerSnapshot } =
     $props();

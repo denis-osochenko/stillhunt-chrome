@@ -16,7 +16,7 @@ import { rowKey } from "@/tracker/keys";
 import { SEED_LABELS } from "@/tracker/labels";
 import { SEED_SETTINGS } from "@/tracker/settings";
 import type { TrackerRow } from "@/tracker/types";
-import Board from "./Board.svelte";
+import Board from "../Board.svelte";
 import { allowDrop, beginDrag } from "./drag";
 
 const NOW = new Date(2026, 11, 18, 14, 5).getTime();

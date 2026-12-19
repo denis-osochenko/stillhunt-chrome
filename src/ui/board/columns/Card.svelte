@@ -2,10 +2,10 @@
 <script lang="ts">
   import StatusPill from "@/ui/kit/StatusPill.svelte";
   import CardMenu from "./CardMenu.svelte";
-  import type { BoardController } from "./controller.svelte";
+  import type { BoardController } from "../state/controller.svelte";
   import { beginDrag } from "./drag";
   import { cardAge } from "./card-text";
-  import type { Card } from "./model";
+  import type { Card } from "../model";
 
   let { card, ctl }: { card: Card; ctl: BoardController } = $props();
 

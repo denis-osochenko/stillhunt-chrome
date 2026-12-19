@@ -1,8 +1,8 @@
 <!-- board HLD §7, PRD §8.2: the date filter button and its popover. -->
 <script lang="ts">
   import { resolveStaleDays } from "@/tracker/settings";
-  import type { BoardController } from "./controller.svelte";
-  import { claimEscape } from "./escape";
+  import type { BoardController } from "../state/controller.svelte";
+  import { claimEscape } from "../shared/escape";
   import {
     buildBoard,
     filterLabel,
@@ -12,7 +12,7 @@
     rangeOf,
     type DateFilter,
     type Preset,
-  } from "./model";
+  } from "../model";
 
   let { ctl }: { ctl: BoardController } = $props();
 

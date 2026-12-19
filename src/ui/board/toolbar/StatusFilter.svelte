@@ -3,9 +3,9 @@
   import { fold } from "@/tracker/keys";
   import { toneFromColour } from "@/tracker/tone";
   import { toneStyle } from "@/ui/kit/tone-style";
-  import type { BoardController } from "./controller.svelte";
-  import { claimEscape } from "./escape";
-  import { statusFilterLabel, statusOptions } from "./model";
+  import type { BoardController } from "../state/controller.svelte";
+  import { claimEscape } from "../shared/escape";
+  import { statusFilterLabel, statusOptions } from "../model";
 
   let { ctl }: { ctl: BoardController } = $props();
 

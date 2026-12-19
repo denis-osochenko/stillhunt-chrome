@@ -70,7 +70,7 @@ describe("perf run", () => {
   });
 
   it("covers the board perf test and excludes it from the default run", () => {
-    expect(PERF_INCLUDE).toEqual(["src/**/perf.test.ts"]);
+    expect(PERF_INCLUDE).toEqual(["src/**/*.perf.test.ts"]);
     // The glob matches the perf test's path: `**` spans directories, `*` one.
     const globToRegExp = (glob: string): RegExp =>
       new RegExp(
@@ -82,9 +82,9 @@ describe("perf run", () => {
       );
     expect(
       PERF_INCLUDE.some((g) =>
-        globToRegExp(g).test("src/ui/board/perf.test.ts"),
+        globToRegExp(g).test("src/ui/board/Board.perf.test.ts"),
       ),
     ).toBe(true);
-    expect(DEFAULT_EXCLUDE).toContain("src/**/perf.test.ts");
+    expect(DEFAULT_EXCLUDE).toContain("src/**/*.perf.test.ts");
   });
 });

@@ -5,7 +5,7 @@
   import type { TrackerSnapshot } from "@/service/snapshot";
   import type { LocalDate, TrackerRow } from "@/tracker/types";
   import { MIN_UPDATED, canSetUpdated, pickedDate } from "./cell-rules";
-  import { claimEscape } from "./escape";
+  import { claimEscape } from "../shared/escape";
   import { dateText } from "./panel-text";
 
   let {

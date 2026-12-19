@@ -3,7 +3,7 @@
   import StatusPill from "@/ui/kit/StatusPill.svelte";
   import type { Tone } from "@/tracker/tone";
   import { allowDrop } from "./drag";
-  import type { Column } from "./model";
+  import type { Column } from "../model";
 
   interface Props {
     column: Column;

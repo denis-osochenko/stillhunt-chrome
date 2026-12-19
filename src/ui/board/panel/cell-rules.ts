@@ -2,7 +2,7 @@
 import type { TrackerSnapshot } from "@/service/snapshot";
 import { fold, rowKey } from "@/tracker/keys";
 import { labelCategory } from "@/tracker/tone";
-import { labelTone } from "./model";
+import { labelTone } from "../model";
 import { toLocalDate } from "@/tracker/dates";
 import type { LocalDate, TrackerRow } from "@/tracker/types";
 

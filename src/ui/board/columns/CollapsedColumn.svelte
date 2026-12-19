@@ -1,7 +1,7 @@
 <!-- board HLD §7, PRD §5.3: the last column as a 48 px strip with its name and count. -->
 <script lang="ts">
-  import type { Column } from "./model";
-  import { DRAG_MOTION_MS, growX, MOTION_MS, motionMs } from "./motion";
+  import type { Column } from "../model";
+  import { DRAG_MOTION_MS, growX, MOTION_MS, motionMs } from "../shared/motion";
 
   let {
     column,

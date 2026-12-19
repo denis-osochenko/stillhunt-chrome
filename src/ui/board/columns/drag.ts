@@ -1,4 +1,4 @@
-import type { BoardController } from "./controller.svelte";
+import type { BoardController } from "../state/controller.svelte";
 
 /**
  * board HLD §7 Drag: the drag helpers of a card. The edge auto-scroll itself is `edge-scroll.ts`,
