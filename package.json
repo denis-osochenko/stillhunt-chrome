@@ -1,7 +1,7 @@
 {
   "name": "stillhunt",
   "private": true,
-  "version": "0.1.1",
+  "version": "1.0.0",
   "type": "module",
   "description": "Chrome extension that organises your job search in a Google Sheet and shows its statuses on job sites (LinkedIn so far)",
   "license": "PolyForm-Noncommercial-1.0.0",
