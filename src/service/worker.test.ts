@@ -12,7 +12,8 @@ import {
 import { rowKey } from "@/tracker/keys";
 import { callRpc } from "./contract/tracker-rpc";
 import type { TrackerSnapshot } from "./contract/snapshot";
-import { TrackerService, type WriteOutcome } from "./tracker-service";
+import type { WriteOutcome } from "./contract/outcomes";
+import { TrackerService } from "./tracker-service";
 import { fixedFactory } from "@@/test/helpers/fixed-factory";
 import { startWorker } from "./worker";
 

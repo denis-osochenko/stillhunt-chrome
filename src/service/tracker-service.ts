@@ -27,7 +27,6 @@ import {
   type WriteOutcome,
 } from "./contract/outcomes";
 
-export type { CreateParams, CreateResult, OpenParams, WriteOutcome };
 import { formatQuietly, runDrain, type DrainContext } from "./drain";
 import { WriteQueue, type QueueEntry } from "./queue";
 import { failedStore, publishedQueue, toFailedWrite } from "./published";
