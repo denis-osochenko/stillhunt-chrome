@@ -109,7 +109,7 @@ describe("PreferencesSection", () => {
     ).toBeNull();
   });
 
-  it("the two fields stack in one column below 720px", () => {
+  it("the fields stack in one column below 720px", () => {
     const css = readFileSync(
       "src/ui/settings/sections/PreferencesSection.svelte",
       "utf8",
@@ -117,6 +117,12 @@ describe("PreferencesSection", () => {
     expect(css).toMatch(
       /@media \(max-width: 719px\)\s*{\s*\.fields\s*{\s*grid-template-columns: minmax\(0, 1fr\)/,
     );
+  });
+
+  it("no longer shows Fresh posts", () => {
+    renderSection(PreferencesSection, { snapshot: snap(), rpc: vi.fn() });
+    expect(screen.queryByText("Fresh posts")).toBeNull();
+    expect(screen.queryByRole("combobox", { name: /Fresh posts/ })).toBeNull();
   });
 
   it("default status select lists labels and None; value is the resolved label", () => {
@@ -155,52 +161,9 @@ describe("PreferencesSection", () => {
     expect(sel(/Default status/).value).toBe("");
   });
 
-  it("fresh select has the presets; default is 12 hours", () => {
-    renderSection(PreferencesSection, { snapshot: snap(), rpc: vi.fn() });
-    const s = sel(/Fresh posts/);
-    expect(opts(s)).toEqual([
-      ["6", "6 hours"],
-      ["12", "12 hours"],
-      ["24", "24 hours"],
-      ["48", "48 hours"],
-      ["72", "72 hours"],
-      ["168", "7 days"],
-    ]);
-    expect(s.value).toBe("12");
-  });
-
-  it("a valid non-preset value is an extra option", () => {
-    renderSection(PreferencesSection, {
-      snapshot: snap({ freshHours: "30" }),
-      rpc: vi.fn(),
-    });
-    const s = sel(/Fresh posts/);
-    expect(opts(s)).toContainEqual(["30", "30 hours"]);
-    expect(s.value).toBe("30");
-  });
-
-  it("an invalid stored window shows the note and uses 12", () => {
-    renderSection(PreferencesSection, {
-      snapshot: snap({ freshHours: "abc" }),
-      rpc: vi.fn(),
-    });
-    expect(
-      screen.getByText(
-        '"abc" in the Settings tab is not a number of hours from 1 to 168; using 12.',
-      ),
-    ).not.toBeNull();
-    expect(sel(/Fresh posts/).value).toBe("12");
-  });
-
-  it("changing a select sends tracker.setSetting", async () => {
+  it("changing the select sends tracker.setSetting", async () => {
     const rpc = vi.fn(async () => done);
     renderSection(PreferencesSection, { snapshot: snap(), rpc });
-    fireEvent.change(sel(/Fresh posts/), { target: { value: "24" } });
-    expect(rpc).toHaveBeenCalledWith("tracker.setSetting", {
-      key: "freshHours",
-      value: "24",
-    });
-    await waitFor(() => expect(sel(/Fresh posts/).disabled).toBe(false));
     fireEvent.change(sel(/Default status/), { target: { value: "" } });
     expect(rpc).toHaveBeenCalledWith("tracker.setSetting", {
       key: "defaultStatus",
@@ -214,13 +177,13 @@ describe("PreferencesSection", () => {
       error: { code: "ReadOnly", message: "This spreadsheet is view-only." },
     }));
     renderSection(PreferencesSection, { snapshot: snap(), rpc });
-    fireEvent.change(sel(/Fresh posts/), { target: { value: "24" } });
+    fireEvent.change(sel(/Default status/), { target: { value: "Offer" } });
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toContain(
         "Could not save: This spreadsheet is view-only.",
       ),
     );
-    expect(sel(/Fresh posts/).value).toBe("12");
+    expect(sel(/Default status/).value).toBe("Saved");
   });
 
   it("a queued write says it will be saved later and keeps the value", async () => {
@@ -229,13 +192,13 @@ describe("PreferencesSection", () => {
       error: { code: "Network", message: "offline" },
     }));
     renderSection(PreferencesSection, { snapshot: snap(), rpc });
-    fireEvent.change(sel(/Fresh posts/), { target: { value: "24" } });
+    fireEvent.change(sel(/Default status/), { target: { value: "Offer" } });
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toContain(
         "will be saved when the tracker is reachable",
       ),
     );
-    expect(sel(/Fresh posts/).value).toBe("24");
+    expect(sel(/Default status/).value).toBe("Offer");
   });
 
   it("read-only shows plain text and no selects", () => {
@@ -245,7 +208,7 @@ describe("PreferencesSection", () => {
     });
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.getByText("Default status: Saved")).not.toBeNull();
-    expect(screen.getByText("Fresh posts: 12 hours")).not.toBeNull();
+    expect(screen.queryByText(/Fresh posts/)).toBeNull();
   });
 
   it("read-only shows None for an empty default", () => {
@@ -254,25 +217,6 @@ describe("PreferencesSection", () => {
       rpc: vi.fn(),
     });
     expect(screen.getByText("Default status: None")).not.toBeNull();
-  });
-
-  it("a pick follows later snapshots and does not outlive a tracker switch", async () => {
-    const rpc = vi.fn(async () => done);
-    const r = renderSection(PreferencesSection, { snapshot: snap(), rpc });
-    fireEvent.change(sel(/Fresh posts/), { target: { value: "24" } });
-    await waitFor(() => expect(sel(/Fresh posts/).disabled).toBe(false));
-    expect(sel(/Fresh posts/).value).toBe("24");
-    await r.rerender({
-      snapshot: snap({ freshHours: "48" }, { loadedAt: 2 }),
-    } as never);
-    expect(sel(/Fresh posts/).value).toBe("48");
-    await r.rerender({
-      snapshot: snap(undefined, {
-        loadedAt: 3,
-        source: { name: "Other", id: "sheet2" },
-      }),
-    } as never);
-    expect(sel(/Fresh posts/).value).toBe("12");
   });
 
   it("a pick stays while the save is in flight", async () => {
@@ -288,6 +232,6 @@ describe("PreferencesSection", () => {
       snapshot: snap({ defaultStatus: "Offer" }, { loadedAt: 2 }),
     } as never);
     expect(sel(/Default status/).value).toBe("Offer");
-    expect(sel(/Fresh posts/).value).toBe("12");
+    expect(screen.queryByText(/Fresh posts/)).toBeNull();
   });
 });

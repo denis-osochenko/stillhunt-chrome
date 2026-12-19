@@ -12,6 +12,10 @@ describe("checkReleaseEnv", () => {
   it("a complete env has no problems", () => {
     expect(checkReleaseEnv(ok)).toEqual([]);
   });
+  it("reports WXT_E2E_GRANT_SITES", () => {
+    const p = checkReleaseEnv({ ...ok, WXT_E2E_GRANT_SITES: "1" });
+    expect(p).toEqual(["WXT_E2E_GRANT_SITES must not be set for a release."]);
+  });
   it("reports a missing client id", () => {
     const p = checkReleaseEnv({ ...ok, WXT_GOOGLE_CLIENT_ID: undefined });
     expect(p).toHaveLength(1);

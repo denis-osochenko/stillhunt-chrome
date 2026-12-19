@@ -32,6 +32,8 @@ describe("platform storage", () => {
       board: "sh:board",
       boardDraft: "sh:board-draft",
       failed: "sh:failed",
+      sites: "sh:sites",
+      siteOn: "sh:siteOn",
     });
   });
 
@@ -103,6 +105,18 @@ describe("platform storage", () => {
       expect(await readKey("local", STORAGE_KEYS.version)).toBe(
         STORAGE_VERSION,
       );
+    });
+
+    it("a version mismatch keeps the site choices", async () => {
+      await writeKey("local", STORAGE_KEYS.sites, { a: { seen: "On" } });
+      await writeKey("session", STORAGE_KEYS.siteOn, { a: true });
+      await migrateStorage();
+      expect(await readKey("local", STORAGE_KEYS.sites)).toEqual({
+        a: { seen: "On" },
+      });
+      expect(await readKey("session", STORAGE_KEYS.siteOn)).toEqual({
+        a: true,
+      });
     });
 
     it("a missing version counts as a mismatch", async () => {

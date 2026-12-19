@@ -20,6 +20,9 @@
 {#if ctl.result?.folderMoveFailed && folder}
   <p class="muted">Couldn't move it to {folder.name}; it's in My Drive.</p>
 {/if}
+{#if ctl.sites.names.length > 0}
+  <p>Showing your tracker on {ctl.sites.names.join(" and ")}.</p>
+{/if}
 {#if ctl.sheetUrl}
   <p>
     <a href={ctl.sheetUrl} target="_blank" rel="noreferrer"> Open sheet </a>

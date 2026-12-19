@@ -67,6 +67,11 @@ export class ExtensionWorker {
     );
   }
 
+  /** Writes the per-browser site switches (`sh:siteOn`, storage.session), as the worker does on a revoke. */
+  async setSiteOn(record: Record<string, boolean>): Promise<void> {
+    await this.set("session", "sh:siteOn", record);
+  }
+
   /**
    * Seeds a configured tracker: the snapshot into storage.local and a Google
    * Sheets backend into storage.sync, so the worker accepts writes against it.

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, screen } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { NOW } from "@@/test/helpers/board";
@@ -36,5 +36,29 @@ describe("NoticeLine", () => {
       rpc: vi.fn(),
     });
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("site nudge: Allow grants, Not here dismisses", async () => {
+    const allowSite = vi.fn(async () => {});
+    const siteNotHere = vi.fn(async () => {});
+    renderSection(NoticeLine, {
+      ctl: ctl({
+        notice: {
+          kind: "siteNudge",
+          text: "LinkedIn is on in your tracker. Allow it in this browser?",
+          action: "Allow",
+          secondary: "Not here",
+          siteId: "linkedin",
+        },
+        allowSite,
+        siteNotHere,
+      }),
+      rpc: vi.fn(),
+    });
+    expect(screen.getByText(/LinkedIn is on in your tracker/)).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    expect(allowSite).toHaveBeenCalledWith("linkedin");
+    await fireEvent.click(screen.getByRole("button", { name: "Not here" }));
+    expect(siteNotHere).toHaveBeenCalledWith("linkedin");
   });
 });

@@ -13,7 +13,7 @@ import { SEED_SETTINGS } from "@/tracker/settings";
 import type { TrackerRow } from "@/tracker/types";
 import Board from "@/ui/board/Board.svelte";
 import { must } from "./must";
-import { renderSection } from "./services";
+import { fakeSiteServices, renderSection } from "./services";
 
 /** The fake "now" of the board tests: 18 Dec 2026, 14:05 local. */
 export const NOW = new Date(2026, 11, 18, 14, 5).getTime();
@@ -342,6 +342,7 @@ export function createControllerSetup() {
           return () => {};
         }),
       },
+      sites: fakeSiteServices(),
     } as unknown as Services;
     const ctl = createBoard(services, { now: () => state.now() });
     made.push(ctl);

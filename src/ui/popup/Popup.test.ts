@@ -14,6 +14,8 @@ import { must } from "@@/test/helpers/must";
 import { toneFromColour } from "@/tracker/tone";
 import { DUPLICATE_HINT } from "./controller.svelte";
 import Popup from "./Popup.svelte";
+import { until } from "@@/test/helpers/until";
+import { fakeSiteServices } from "@@/test/helpers/services";
 import type { PopupServices } from "./services";
 
 afterEach(() => {
@@ -55,6 +57,7 @@ function mountPopup(
   const services: PopupServices = {
     rpc: vi.fn(async () => ({ status: "done", result: null })) as never,
     snapshots: { read: vi.fn(async () => s), subscribe: () => () => {} },
+    sites: fakeSiteServices(),
     activeTab: async () => ({ id: 1, url: "https://x.test/j" }),
     drafts: {
       read: async () => null,
@@ -685,4 +688,55 @@ describe("popup footer", () => {
       expect(footer).not.toMatch(/class="quiet"/);
     },
   );
+});
+
+describe("Popup site nudge", () => {
+  const onSnap = () => {
+    const s = snap();
+    return {
+      ...s,
+      schema: { ...must(s.schema), settings: { linkedinPages: "On" } },
+    };
+  };
+
+  it("shows above the form; Allow grants, Not here dismisses", async () => {
+    const sites = fakeSiteServices({ grant: vi.fn(async () => true) });
+    mountPopup(onSnap(), { sites });
+    expect(
+      await screen.findByText(/LinkedIn is on in your tracker/),
+    ).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    expect(sites.grant).toHaveBeenCalledWith("linkedin");
+    await until(() =>
+      expect(screen.queryByText(/LinkedIn is on in your tracker/)).toBeNull(),
+    );
+  });
+
+  it("Not here records the dismissal and hides the line", async () => {
+    const sites = fakeSiteServices();
+    mountPopup(onSnap(), { sites });
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Not here" }),
+    );
+    expect(sites.dismiss).toHaveBeenCalledWith("linkedin");
+    await until(() =>
+      expect(screen.queryByText(/LinkedIn is on in your tracker/)).toBeNull(),
+    );
+  });
+
+  it("is hidden when the site is already allowed, off, or the view is not the form", async () => {
+    mountPopup(onSnap(), {
+      sites: fakeSiteServices({ granted: vi.fn(async () => true) }),
+    });
+    await screen.findByRole("button", { name: "Clear" });
+    expect(screen.queryByText(/LinkedIn is on in your tracker/)).toBeNull();
+    cleanup();
+    mountPopup(snap());
+    await screen.findByRole("button", { name: "Clear" });
+    expect(screen.queryByText(/LinkedIn is on in your tracker/)).toBeNull();
+    cleanup();
+    mountPopup({ ...onSnap(), readOnly: true });
+    await until(() => expect(screen.getByText(/view-only/)).toBeTruthy());
+    expect(screen.queryByText(/LinkedIn is on in your tracker/)).toBeNull();
+  });
 });

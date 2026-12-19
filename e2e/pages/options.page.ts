@@ -65,4 +65,25 @@ export class OptionsPage extends ExtensionPage {
       .getByRole("list", { name: "Column order" })
       .evaluate((el) => Math.round(el.getBoundingClientRect().width));
   }
+
+  /** The Job sites section: one switch per site, the safety note and the two GitHub links. */
+  get jobSites(): {
+    heading: Locator;
+    linkedinSwitch: Locator;
+    safetyNote: Locator;
+    requestLink: Locator;
+    addLink: Locator;
+  } {
+    return {
+      heading: this.section("Job sites"),
+      linkedinSwitch: this.page.getByRole("switch", { name: "LinkedIn" }),
+      safetyNote: this.page.getByText("Is it safe?"),
+      requestLink: this.page.locator(
+        'a[href*="issues/new?template=job_site_request.yml"]',
+      ),
+      addLink: this.page.locator(
+        'a[href*="CONTRIBUTING.md#adding-a-job-site"]',
+      ),
+    };
+  }
 }

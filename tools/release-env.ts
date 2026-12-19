@@ -28,6 +28,8 @@ export function checkReleaseEnv(
     problems.push(`WXT_PICKER_URL must be https (got ${url.protocol}).`);
   else if (url.hostname === "localhost" || url.hostname.endsWith(".invalid"))
     problems.push(`WXT_PICKER_URL must be a real host (got ${url.hostname}).`);
+  if (get("WXT_E2E_GRANT_SITES"))
+    problems.push("WXT_E2E_GRANT_SITES must not be set for a release.");
   return problems;
 }
 

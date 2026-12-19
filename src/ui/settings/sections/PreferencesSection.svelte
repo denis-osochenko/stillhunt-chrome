@@ -1,20 +1,17 @@
 <script lang="ts">
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
-  import { resolveDefaultStatus, resolveFreshHours } from "@/tracker/settings";
+  import { resolveDefaultStatus } from "@/tracker/settings";
   import { labelCategory, labelColour, toneFromColour } from "@/tracker/tone";
   import { canWrite } from "@/ui/shared/can-write";
   import Section from "@/ui/kit/Section.svelte";
   import StatusSelect from "@/ui/kit/StatusSelect.svelte";
   import { getServices } from "@/ui/shared/services";
-  import { createSettingPicker, withCurrent } from "./setting-picker.svelte";
+  import { createSettingPicker } from "./setting-picker.svelte";
 
-  // add-page HLD §8: Default status and Fresh posts window.
+  // add-page HLD §8: Default status.
   type Props = { snapshot: TrackerSnapshot };
   let { snapshot }: Props = $props();
   const { rpc } = getServices();
-
-  const PRESETS = [6, 12, 24, 48, 72, 168];
-  const hoursText = (n: number) => (n === 168 ? "7 days" : `${n} hours`);
 
   const writable = $derived(canWrite(snapshot));
   const labels = $derived(snapshot.schema?.labels ?? []);
@@ -32,19 +29,16 @@
       ...(group(l.label) !== undefined && { group: group(l.label) }),
     })),
   ]);
-  const fresh = $derived(resolveFreshHours(snapshot.schema));
-  const freshOptions = $derived(withCurrent(PRESETS, fresh.hours));
 
   const picker = createSettingPicker({
     rpc,
     snapshot: () => snapshot,
-    keys: ["defaultStatus", "freshHours"],
+    keys: ["defaultStatus"],
   });
   const busy = $derived(picker.busy);
   const statusValue = $derived(
     picker.picked.defaultStatus ?? status.label ?? "",
   );
-  const freshValue = $derived(picker.picked.freshHours ?? String(fresh.hours));
 </script>
 
 <Section
@@ -67,38 +61,13 @@
           Status of a job you add from the popup.
         </span>
       </div>
-      <div class="field">
-        <label for="fresh-hours">Fresh posts</label>
-        <select
-          id="fresh-hours"
-          aria-describedby="fresh-hours-hint"
-          disabled={busy}
-          value={freshValue}
-          onchange={(e) =>
-            void picker.save("freshHours", e.currentTarget.value)}
-        >
-          {#each freshOptions as n (n)}
-            <option value={String(n)}>{hoursText(n)}</option>
-          {/each}
-        </select>
-        <span id="fresh-hours-hint" class="muted">
-          Posts newer than this stand out on LinkedIn.
-        </span>
-      </div>
     </div>
   {:else}
     <p>Default status: {status.label ?? "None"}</p>
-    <p>Fresh posts: {hoursText(fresh.hours)}</p>
   {/if}
   {#if status.invalid !== undefined}
     <p class="muted">
       "{status.invalid}" in the Settings tab is not a status label.
-    </p>
-  {/if}
-  {#if fresh.invalid !== undefined}
-    <p class="muted">
-      "{fresh.invalid}" in the Settings tab is not a number of hours from 1 to
-      168; using 12.
     </p>
   {/if}
   <p role="status">{picker.message}</p>
@@ -119,11 +88,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--sh-space-2);
-  }
-  .field label {
-    font-size: var(--sh-text-xs);
-    font-weight: var(--sh-weight-semibold);
-    color: var(--sh-label);
   }
   .field .muted {
     font-size: var(--sh-text-xs);

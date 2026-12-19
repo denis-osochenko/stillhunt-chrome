@@ -12,6 +12,7 @@ import {
   PICKER_COPY,
   setup,
   snap,
+  skipSites,
 } from "@@/test/helpers/onboarding";
 
 afterEach(() => {
@@ -67,7 +68,7 @@ describe("Onboarding", () => {
         target: { value: "  Search 2027  " },
       });
       await click(/Create tracker/);
-      await screen.findByText("All set");
+      await skipSites();
       expect(createCalls(rpc)[0]?.[1]).toEqual({
         type: "google-sheets",
         statusMode: "single",
@@ -109,7 +110,7 @@ describe("Onboarding", () => {
       await goToMode();
       await fireEvent.click(screen.getByLabelText(/One status per job/));
       await click(/Create tracker/);
-      await screen.findByText("All set");
+      await skipSites();
       expect(screen.queryByRole("alert")).toBeNull();
       expect(createCalls(rpc)[0]?.[1]).toEqual({
         type: "google-sheets",
@@ -136,7 +137,7 @@ describe("Onboarding", () => {
       await click(/Create tracker/);
       await screen.findByText(/Can't reach Google/);
       await click(/Try again/);
-      await screen.findByText("All set");
+      await skipSites();
       const calls = createCalls(rpc);
       expect(calls).toHaveLength(2);
       expect(calls[1]?.[1]).toEqual(calls[0]?.[1]);
@@ -163,7 +164,7 @@ describe("Onboarding", () => {
       await click(/Create tracker/);
       await screen.findByText("Discard 1 pending writes?");
       await click(/Discard and continue/);
-      await screen.findByText("All set");
+      await skipSites();
       expect(rpc).toHaveBeenLastCalledWith("tracker.create", {
         type: "google-sheets",
         statusMode: "single",
@@ -189,7 +190,7 @@ describe("Onboarding", () => {
         await click(/Change/);
         await screen.findByText("Folder “Job search”");
         await click(/Create tracker/);
-        await screen.findByText("All set");
+        await skipSites();
         const note = screen.queryByText(
           "Couldn't move it to Job search; it's in My Drive.",
         );

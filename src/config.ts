@@ -24,3 +24,5 @@ export const SITE_URL: string =
   import.meta.env?.WXT_SITE_URL ||
   "https://denis-osochenko.github.io/stillhunt-chrome/";
 export const REPO_URL = "https://github.com/denis-osochenko/stillhunt-chrome";
+export const SITE_REQUEST_URL = `${REPO_URL}/issues/new?template=job_site_request.yml`;
+export const ADD_SITE_URL = `${REPO_URL}/blob/main/CONTRIBUTING.md#adding-a-job-site`;

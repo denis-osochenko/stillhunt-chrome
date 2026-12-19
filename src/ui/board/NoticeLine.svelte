@@ -37,6 +37,9 @@
     if (notice?.action === "Settings") goTo("settings");
     else if (notice?.action === "Sign in") void signIn();
     else if (notice?.action === "Try again") void ctl.refresh();
+    // permissions.request must be the click's first call.
+    else if (notice?.action === "Allow" && notice.siteId)
+      void ctl.allowSite(notice.siteId);
   }
 </script>
 
@@ -50,6 +53,11 @@
     <span>{problem || notice.text}</span>
     {#if notice.action}
       <button onclick={act}>{notice.action}</button>
+    {/if}
+    {#if notice.secondary && notice.siteId}
+      <button onclick={() => void ctl.siteNotHere(notice.siteId ?? "")}>
+        {notice.secondary}
+      </button>
     {/if}
   </div>
 {/if}

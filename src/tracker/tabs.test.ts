@@ -161,6 +161,47 @@ describe("tabs", () => {
       staleDays: "21",
     });
   });
+  it("reads the LinkedIn page changes row as trimmed raw text", () => {
+    expect(
+      parseSettings([
+        ["Key", "Value"],
+        ["LinkedIn page changes", "On"],
+      ]),
+    ).toEqual({ statusMode: "single", linkedinPages: "On" });
+    expect(
+      parseSettings([
+        ["Key", "Value"],
+        ["LINKEDIN   PAGE CHANGES", " off "],
+      ]),
+    ).toEqual({ statusMode: "single", linkedinPages: "off" });
+    expect(
+      parseSettings([
+        ["Key", "Value"],
+        ["LinkedIn page changes", ""],
+      ]),
+    ).toEqual({ statusMode: "single", linkedinPages: "" });
+  });
+  it("writes the LinkedIn page changes row after the other settings", () => {
+    expect(
+      settingsTable({
+        statusMode: "single",
+        freshHours: "12",
+        staleDays: "14",
+        linkedinPages: "On",
+      }),
+    ).toEqual([
+      ["Key", "Value"],
+      ["Status mode", "Single"],
+      ["Fresh posts window (hours)", "12"],
+      ["Stale after (days)", "14"],
+      ["LinkedIn page changes", "On"],
+    ]);
+    expect(
+      parseSettings(
+        settingsTable({ statusMode: "single", linkedinPages: "Off" }),
+      ),
+    ).toStrictEqual({ statusMode: "single", linkedinPages: "Off" });
+  });
   it("the same settings key twice keeps the last row, existing keys included", () => {
     expect(
       parseSettings([

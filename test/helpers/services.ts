@@ -2,12 +2,29 @@ import { render } from "@testing-library/svelte";
 import type { Component } from "svelte";
 import { vi } from "vitest";
 import { SERVICES_KEY, type Services } from "@/ui/shared/services";
+import type { SiteServices } from "@/ui/shared/site-access";
 
 export const ABOUT = {
   version: "1.2.3",
   privacyUrl: "https://example.test/privacy.html",
   issuesUrl: "https://example.test/issues",
 };
+
+/** Fake site services: nothing granted, empty record, choose done; every method is a recording vi.fn. */
+export function fakeSiteServices(
+  over: Partial<SiteServices> = {},
+): SiteServices {
+  return {
+    grant: vi.fn(async () => false),
+    granted: vi.fn(async () => false),
+    watchGrants: vi.fn(() => () => {}),
+    read: vi.fn(async () => ({})),
+    watch: vi.fn(() => () => {}),
+    choose: vi.fn(async () => ({ status: "done" as const, result: null })),
+    dismiss: vi.fn(async () => {}),
+    ...over,
+  };
+}
 
 /** A Services object whose pieces can be replaced one by one. */
 export function fakeServices(over: Partial<Services> = {}): Services {
@@ -26,6 +43,7 @@ export function fakeServices(over: Partial<Services> = {}): Services {
       read: vi.fn(async () => null),
       subscribe: vi.fn(() => () => {}),
     },
+    sites: fakeSiteServices(),
     about: ABOUT,
     ...over,
   };

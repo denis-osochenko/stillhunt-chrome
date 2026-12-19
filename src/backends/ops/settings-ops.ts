@@ -5,6 +5,7 @@ import type { Cell } from "@/tracker/parse";
 import {
   formatList,
   isValidFreshHours,
+  isValidSiteSetting,
   isValidStaleDays,
   parseList,
   SEED_SETTINGS,
@@ -77,6 +78,11 @@ export function normalizeSetting(
         "The stale threshold must be a whole number of days from 1 to 365.",
       );
     return v;
+  }
+  if (key === "linkedinPages") {
+    if (!isValidSiteSetting(v))
+      throw new TrackerError("SchemaInvalid", "Use On or Off.");
+    return v.trim().toLowerCase() === "on" ? "On" : "Off";
   }
   if (!isValidFreshHours(v))
     throw new TrackerError(

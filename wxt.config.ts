@@ -1,6 +1,8 @@
 import { defineConfig } from "wxt";
 import { resolvePickerUrl } from "./tools/picker-url";
 import { checkReleaseEnv, extensionKey, isRelease } from "./tools/release-env";
+import { applySiteOrigins } from "./tools/site-permissions";
+import { SITES } from "./src/sites/catalog";
 import { GOOGLE_SCOPES, PRODUCT_NAME, SITE_URL } from "./src/config";
 
 // WXT loads .env / .env.local into process.env before it evaluates the manifest function.
@@ -26,6 +28,12 @@ export default defineConfig({
     // The popup page's <title> would become the tooltip; the product name is the tooltip (add-page HLD §5).
     "build:manifestGenerated": (_wxt, manifest) => {
       if (manifest.action) manifest.action.default_title = PRODUCT_NAME;
+      // Site access is optional: granted at runtime. The e2e build keeps it granted up front.
+      applySiteOrigins(
+        manifest as Parameters<typeof applySiteOrigins>[0],
+        SITES.flatMap((s) => s.origins),
+        process.env.WXT_E2E_GRANT_SITES === "1",
+      );
     },
   },
   manifest: () => {
@@ -34,12 +42,12 @@ export default defineConfig({
     return {
       name: PRODUCT_NAME,
       description:
-        "Organise your job search in a Google Sheet you own and see each job's status on job sites. Works with LinkedIn for now.",
+        "Organise your job search in a Google Sheet you own. Optionally, see each job's status on job sites like LinkedIn.",
       action: { default_title: PRODUCT_NAME },
       // storage.local and storage.sync accept setAccessLevel from Chrome 140 (earlier releases allow it on storage.session only); that is the newest API in use.
       minimum_chrome_version: "140",
       homepage_url: SITE_URL,
-      permissions: ["storage", "identity", "activeTab"],
+      permissions: ["storage", "identity", "activeTab", "scripting"],
       host_permissions: [
         "https://sheets.googleapis.com/*",
         "https://www.googleapis.com/drive/v3/files/*",

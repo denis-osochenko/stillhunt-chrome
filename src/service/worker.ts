@@ -1,7 +1,11 @@
+import { TrackerError } from "@/errors";
 import { STORAGE_KEYS, writeKey } from "@/platform/storage";
 import { toPageSnapshot } from "./contract/page-snapshot";
 import { RPC_CALLERS, registerRpc } from "./contract/tracker-rpc";
 import { VALIDATORS } from "./validate";
+import type { SiteGrants } from "@/platform/site-grants";
+import type { TrackerSnapshot } from "./contract/snapshot";
+import type { SiteAccess } from "./site-access";
 import type { TrackerService } from "./tracker-service";
 
 export interface WorkerDeps {
@@ -28,7 +32,17 @@ export interface WorkerDeps {
   ready?: () => Promise<void>;
   /** Clock for the site health stamp; defaults to Date.now. */
   now?: () => number;
+  /** Opt-in job sites; without it the site RPCs refuse. */
+  siteAccess?: SiteAccess;
+  /** Grant events (browser.permissions), registered at start. */
+  grants?: Pick<SiteGrants, "onAdded" | "onRemoved">;
+  /** Subscribes to snapshot writes; returns an unsubscribe. */
+  onSnapshot?: (cb: (s: TrackerSnapshot) => void) => () => void;
 }
+
+const noSites = (): never => {
+  throw new TrackerError("BadRequest", "Not available");
+};
 
 /** Background wiring: RPC handlers delegate to the service; retry on start and when back online. */
 export function startWorker({
@@ -38,7 +52,24 @@ export function startWorker({
   onOnline,
   ready,
   now = Date.now,
+  siteAccess,
+  grants,
+  onSnapshot,
 }: WorkerDeps): void {
+  // Listeners are added now (MV3: first tick); handlers wait for storage setup.
+  const afterReady = (what: string, fn: (a: SiteAccess) => Promise<void>) => {
+    if (!siteAccess) return;
+    const run = async (): Promise<void> => {
+      await ready?.();
+      await fn(siteAccess);
+    };
+    run().catch((e: unknown) => console.warn(`Site access ${what} failed`, e));
+  };
+  grants?.onAdded((o) => afterReady("grant", (a) => a.onGranted(o)));
+  grants?.onRemoved((o) => afterReady("revoke", (a) => a.onRevoked(o)));
+  onSnapshot?.((s) => afterReady("snapshot", (a) => a.onSnapshot(s)));
+  afterReady("sync", (a) => a.sync());
+
   const retryQuietly = (): void => {
     (ready ? ready().then(() => service.retry()) : service.retry()).catch(
       (e: unknown) => console.warn("Retry failed", e),
@@ -55,6 +86,12 @@ export function startWorker({
       "tracker.refresh": () => reload(0),
       "page.load": async ({ force }) =>
         toPageSnapshot(await reload(force ? 0 : 30_000)),
+      "site.choose": ({ siteId, on }) =>
+        siteAccess ? siteAccess.choose(siteId, on) : noSites(),
+      "site.dismiss": async ({ siteId }) => {
+        if (!siteAccess) return noSites();
+        await siteAccess.dismiss(siteId);
+      },
       "site.health": async ({ siteId, state }) => {
         await writeKey("local", STORAGE_KEYS.siteHealth, {
           siteId,
@@ -63,7 +100,15 @@ export function startWorker({
         });
       },
       "tracker.inspect": (params) => service.inspect(params),
-      "tracker.disconnect": () => service.disconnect(),
+      "tracker.disconnect": async () => {
+        const snapshot = await service.disconnect();
+        try {
+          await siteAccess?.disconnect();
+        } catch (e) {
+          console.warn("Site access disconnect failed", e);
+        }
+        return snapshot;
+      },
       "tracker.reconnect": () => service.reconnect(),
       "tracker.setSetting": ({ key, value }) =>
         service.write({ type: "setSetting", key, value }),

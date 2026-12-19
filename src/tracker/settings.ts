@@ -3,7 +3,11 @@ import { findLabel } from "./labels";
 import type { CategoryDef, TrackerSchema } from "./types";
 
 export type SettingKey =
-  "defaultStatus" | "freshHours" | "boardColumns" | "staleDays";
+  | "defaultStatus"
+  | "freshHours"
+  | "boardColumns"
+  | "staleDays"
+  | "linkedinPages";
 
 /** Canonical Settings-tab row names for the stored settings (add-page HLD §6, board HLD §9.1). */
 export const SETTING_KEYS: Record<SettingKey, string> = {
@@ -11,12 +15,16 @@ export const SETTING_KEYS: Record<SettingKey, string> = {
   freshHours: "Fresh posts window (hours)",
   boardColumns: "Board columns",
   staleDays: "Stale after (days)",
+  linkedinPages: "LinkedIn page changes",
 };
 
 export const DEFAULT_STALE_DAYS = 14;
 
 /** Rows written to a new tracker so the defaults are visible and editable (board HLD §9.1). */
-export const SEED_SETTINGS: Record<SettingKey, string> = {
+export const SEED_SETTINGS: Record<
+  Exclude<SettingKey, "linkedinPages">,
+  string
+> = {
   defaultStatus: "Saved",
   freshHours: "12",
   boardColumns: "Saved, Applied, In progress, Offer, Closed",
@@ -169,4 +177,26 @@ export function resolveFreshHours(
   return isValidFreshHours(raw)
     ? { hours: Number(raw) }
     : { hours: DEFAULT_FRESH_HOURS, invalid: raw };
+}
+
+/** True for "on" or "off" in any case, with surrounding spaces ignored. */
+export function isValidSiteSetting(v: string): boolean {
+  const t = v.trim().toLowerCase();
+  return t === "on" || t === "off";
+}
+
+/**
+ * The On/Off site setting: absent or empty means unset; any other text
+ * falls back to "Off" and is reported as `invalid` so the caller can warn.
+ */
+export function resolveSiteSetting(
+  schema: Pick<TrackerSchema, "settings"> | null,
+  key: "linkedinPages",
+): { value: "On" | "Off" | null; invalid?: string } {
+  const raw = schema?.settings?.[key];
+  if (raw === undefined || raw === "") return { value: null };
+  const t = raw.trim().toLowerCase();
+  if (t === "on") return { value: "On" };
+  if (t === "off") return { value: "Off" };
+  return { value: "Off", invalid: raw };
 }

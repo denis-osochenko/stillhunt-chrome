@@ -10,6 +10,8 @@ import {
   PROD_PICKER_URL,
   PRODUCT_NAME,
   REPO_URL,
+  SITE_REQUEST_URL,
+  ADD_SITE_URL,
   SITE_URL,
 } from "@/config";
 
@@ -21,6 +23,14 @@ describe("config", () => {
     expect(SITE_URL).toMatch(/^https:\/\//);
     expect(REPO_URL).toBe(
       "https://github.com/denis-osochenko/stillhunt-chrome",
+    );
+  });
+  it("links the job site request form and the contributor guide", () => {
+    expect(SITE_REQUEST_URL).toBe(
+      `${REPO_URL}/issues/new?template=job_site_request.yml`,
+    );
+    expect(ADD_SITE_URL).toBe(
+      `${REPO_URL}/blob/main/CONTRIBUTING.md#adding-a-job-site`,
     );
   });
   it("has the Google scope and Picker settings with defaults", () => {

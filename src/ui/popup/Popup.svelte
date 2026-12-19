@@ -41,6 +41,18 @@
   />
 
   {#if ctl.view === "form"}
+    {#if ctl.nudge}
+      {@const n = ctl.nudge}
+      <div class="nudge sh-notice" role="status">
+        <span>{n.name} is on in your tracker. Allow it in this browser?</span>
+        <button type="button" onclick={() => void ctl.allowSite(n.siteId)}>
+          Allow
+        </button>
+        <button type="button" onclick={() => void ctl.siteNotHere(n.siteId)}>
+          Not here
+        </button>
+      </div>
+    {/if}
     <JobForm ctl={ctl.jobForm} onOpenSheet={() => void ctl.openSheet()} />
   {:else if ctl.view === "added"}
     <AddedView {ctl} />
@@ -82,6 +94,20 @@
   main > :global(header),
   main :global(.pp-footer) {
     flex: none;
+  }
+  .nudge {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sh-space-2);
+    flex: none;
+    border-radius: 0;
+    border-width: 0 0 1px;
+    padding: var(--sh-space-2) var(--sh-space-4);
+    font-size: var(--sh-text-sm);
+  }
+  .nudge span {
+    flex: 1 1 100%;
   }
   .body {
     padding: var(--sh-space-5) var(--sh-space-4) var(--sh-space-4);

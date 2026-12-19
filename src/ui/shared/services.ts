@@ -5,6 +5,7 @@ import type { pickFolder, pickSpreadsheet } from "@/platform/picker-client";
 import type { callRpc } from "@/service/contract/tracker-rpc";
 import type { SiteHealth } from "@/service/contract/site-health";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import type { SiteServices } from "./site-access";
 
 export interface Services {
   rpc: typeof callRpc;
@@ -19,6 +20,7 @@ export interface Services {
     read: () => Promise<SiteHealth | null>;
     subscribe: (cb: (h: SiteHealth | null) => void) => () => void;
   };
+  sites: SiteServices;
   about: { version: string; privacyUrl: string; issuesUrl: string };
 }
 

@@ -72,6 +72,11 @@ export interface RpcMap {
     params: { siteId: string; state: PageHealth };
     result: undefined;
   };
+  "site.choose": {
+    params: { siteId: string; on: boolean };
+    result: WriteOutcome;
+  };
+  "site.dismiss": { params: { siteId: string }; result: undefined };
   "tracker.inspect": { params: { fileId: string }; result: TrackerPreview };
   "tracker.disconnect": { params: undefined; result: TrackerSnapshot };
 }
@@ -84,6 +89,8 @@ export const RPC_CALLERS: Record<keyof RpcMap, readonly Caller[]> = {
   "page.load": ANY,
   "site.health": ANY,
   "ui.openOptions": ANY,
+  "site.choose": PAGE_ONLY,
+  "site.dismiss": PAGE_ONLY,
   "tracker.load": PAGE_ONLY,
   "tracker.refresh": PAGE_ONLY,
   "tracker.insertRow": PAGE_ONLY,

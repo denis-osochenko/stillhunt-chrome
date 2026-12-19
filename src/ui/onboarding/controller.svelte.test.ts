@@ -3,8 +3,10 @@ import { MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
 import type { TrackerPreview } from "@/backends/types";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import type { SiteServices } from "@/ui/shared/site-access";
 import type { Services } from "@/ui/shared/services";
 import { until as poll } from "@@/test/helpers/until";
+import { fakeSiteServices } from "@@/test/helpers/services";
 import { createOnboarding } from "./controller.svelte";
 
 function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
@@ -35,6 +37,7 @@ function preview(over: Partial<TrackerPreview> = {}): TrackerPreview {
 }
 
 type Fakes = {
+  sites: SiteServices;
   rpc: ReturnType<typeof vi.fn>;
   getToken: ReturnType<typeof vi.fn>;
   spreadsheet: ReturnType<typeof vi.fn>;
@@ -56,6 +59,7 @@ function setup(
             ? preview()
             : snap(),
       ),
+    sites: over.sites ?? fakeSiteServices(),
     getToken: over.getToken ?? vi.fn(async () => "tok"),
     spreadsheet: over.spreadsheet ?? vi.fn(),
     folder: over.folder ?? vi.fn(),
@@ -66,6 +70,7 @@ function setup(
     auth: { getToken: fakes.getToken, signOut: fakes.signOut },
     pick: { spreadsheet: fakes.spreadsheet, folder: fakes.folder },
     snapshots: { read: vi.fn(), subscribe: vi.fn() },
+    sites: fakes.sites,
   } as unknown as Services;
   const ctl = createOnboarding(services, opts);
   return { ctl, ...fakes };
@@ -180,7 +185,7 @@ describe("onboarding controller", () => {
       statusMode: "history",
       title: "Search 2027",
     });
-    expect(ctl.step).toBe("done");
+    expect(ctl.step).toBe("sites");
     expect(ctl.result?.snapshot.source?.id).toBe("sheet123");
     expect(ctl.sheetUrl).toBe(
       "https://docs.google.com/spreadsheets/d/sheet123/edit",
@@ -221,7 +226,7 @@ describe("onboarding controller", () => {
       fileId: "f1",
       name: "Mine",
     });
-    expect(ctl.step).toBe("done");
+    expect(ctl.step).toBe("sites");
   });
 
   it("opening truncates a Drive file name to the validator's cap", async () => {
@@ -234,7 +239,7 @@ describe("onboarding controller", () => {
       fileId: "f1",
       name: "n".repeat(MAX_NAME_LENGTH),
     });
-    expect(ctl.step).toBe("done");
+    expect(ctl.step).toBe("sites");
   });
 
   describe("inspect before open", () => {
@@ -268,7 +273,7 @@ describe("onboarding controller", () => {
         fileId: "f1",
         name: "Mine",
       });
-      expect(ctl.step).toBe("done");
+      expect(ctl.step).toBe("sites");
     });
 
     it("Pick another returns to the choice and opens nothing", async () => {
@@ -286,7 +291,7 @@ describe("onboarding controller", () => {
       const { ctl } = await toChoice({ rpc, spreadsheet: picked() });
       await ctl.chooseExisting();
       expect(opened(rpc)).toBe(true);
-      expect(ctl.step).toBe("done");
+      expect(ctl.step).toBe("sites");
     });
 
     describe("view-only spreadsheet", () => {
@@ -307,7 +312,7 @@ describe("onboarding controller", () => {
           fileId: "f1",
           name: "Mine",
         });
-        expect(ctl.step).toBe("done");
+        expect(ctl.step).toBe("sites");
       });
 
       it("Pick another on the confirm step returns to the choice", async () => {
@@ -384,7 +389,7 @@ describe("onboarding controller", () => {
           name: "Mine",
           discardPending: true,
         });
-        expect(ctl.step).toBe("done");
+        expect(ctl.step).toBe("sites");
       });
     });
 
@@ -422,7 +427,7 @@ describe("onboarding controller", () => {
       const inspects = rpc.mock.calls.filter(([m]) => m === "tracker.inspect");
       expect(inspects).toHaveLength(2);
       expect(opened(rpc)).toBe(true);
-      expect(ctl.step).toBe("done");
+      expect(ctl.step).toBe("sites");
     });
 
     it("a ReadOnly refusal from open shows its own text", async () => {
@@ -450,7 +455,7 @@ describe("onboarding controller", () => {
       expect(ctl.step).toBe("error");
       expect(opened(rpc)).toBe(false);
       await ctl.retry();
-      expect(ctl.step).toBe("done");
+      expect(ctl.step).toBe("sites");
     });
   });
 
@@ -550,7 +555,7 @@ describe("onboarding controller", () => {
     expect(ctl.error?.backTo).toBe("newOrExisting");
     expect(ctl.error?.copy.message).toMatch(/picker didn't load/);
     await ctl.retry();
-    expect(ctl.step).toBe("done");
+    expect(ctl.step).toBe("sites");
     expect(spreadsheet).toHaveBeenCalledTimes(2);
   });
 
@@ -567,7 +572,7 @@ describe("onboarding controller", () => {
     await ctl.chooseExisting();
     expect(ctl.step).toBe("error");
     await ctl.retry();
-    expect(ctl.step).toBe("done");
+    expect(ctl.step).toBe("sites");
     expect(spreadsheet).toHaveBeenCalledTimes(1);
     const calls = rpc.mock.calls as unknown[][];
     const opensSent = calls.filter((c) => c[0] === "tracker.open");
@@ -613,7 +618,7 @@ describe("onboarding controller", () => {
       expect(ctl.step).toBe("discard");
       expect(ctl.discard?.count).toBe(3);
       await ctl.discardAndContinue();
-      expect(ctl.step).toBe("done");
+      expect(ctl.step).toBe("sites");
       expect(ctl.discard).toBeNull();
       expect(rpc).toHaveBeenLastCalledWith("tracker.open", {
         type: "google-sheets",
@@ -654,7 +659,7 @@ describe("onboarding controller", () => {
       const { ctl } = await toChoice({ rpc });
       ctl.chooseNew();
       await ctl.create();
-      expect(ctl.step).toBe("done");
+      expect(ctl.step).toBe("sites");
       const calls = rpc.mock.calls as unknown[][];
       const creates = calls.filter((c) => c[0] === "tracker.create");
       expect(creates).toHaveLength(2);
@@ -687,6 +692,7 @@ describe("onboarding controller", () => {
     await ctl.create();
     expect(ctl.result?.folderMoveFailed).toBe(true);
     expect(ctl.loadProblem).toBe("The tracker could not be loaded.");
+    ctl.continueFromSites();
     expect(ctl.heading).toBe("Connected, but not loaded");
   });
 
@@ -703,6 +709,10 @@ describe("onboarding controller", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
     ctl.chooseNew();
     await ctl.create();
+    expect(setTitle).toHaveBeenLastCalledWith(
+      expect.stringMatching(/ – Show your tracker on job sites$/),
+    );
+    ctl.continueFromSites();
     expect(setTitle).toHaveBeenLastCalledWith(
       expect.stringMatching(/ – All set$/),
     );

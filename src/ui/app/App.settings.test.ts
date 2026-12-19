@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "@/config";
 import { TrackerError } from "@/errors";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
-import { ABOUT } from "@@/test/helpers/services";
+import { ABOUT, fakeSiteServices } from "@@/test/helpers/services";
 import {
   clickButton,
   doneOutcome,
@@ -39,6 +39,7 @@ function optionsProps(first: TrackerSnapshot | null, over = {}) {
     pick: { spreadsheet: vi.fn(), folder: vi.fn() },
     health: { read: async () => null, subscribe: () => () => {} },
     about: ABOUT,
+    sites: fakeSiteServices(),
     snapshots: {
       read: vi.fn(async () => first),
       subscribe: vi.fn((cb: (s: TrackerSnapshot) => void) => {
@@ -158,6 +159,7 @@ describe("Options page", () => {
     await clickButton(/Open an existing tracker/);
     await screen.findByRole("button", { name: /Discard and continue/ });
     await clickButton(/Discard and continue/);
+    await clickButton("Continue");
     await screen.findByText("All set");
     await clickButton(/Open board/);
     expect(await screen.findByRole("main", { name: "Board" })).toBeTruthy();

@@ -6,12 +6,14 @@ import {
   DEFAULT_FRESH_HOURS,
   DEFAULT_STALE_DAYS,
   isValidFreshHours,
+  isValidSiteSetting,
   formatList,
   isValidStaleDays,
   parseList,
   resolveBoardColumns,
   resolveDefaultStatus,
   resolveFreshHours,
+  resolveSiteSetting,
   resolveStaleDays,
   SEED_SETTINGS,
   SETTING_KEYS,
@@ -191,6 +193,57 @@ describe("resolveStaleDays", () => {
   });
 });
 
+describe("resolveSiteSetting", () => {
+  it("a null schema, a missing row and an empty value are unset", () => {
+    expect(resolveSiteSetting(null, "linkedinPages")).toEqual({ value: null });
+    expect(resolveSiteSetting({ settings: {} }, "linkedinPages")).toEqual({
+      value: null,
+    });
+    expect(
+      resolveSiteSetting({ settings: { linkedinPages: "" } }, "linkedinPages"),
+    ).toEqual({ value: null });
+    const r = resolveSiteSetting(
+      { settings: { linkedinPages: "" } },
+      "linkedinPages",
+    );
+    expect(Object.hasOwn(r, "invalid")).toBe(false);
+  });
+  it("reads on/off in any case, trimming spaces", () => {
+    expect(
+      resolveSiteSetting(
+        { settings: { linkedinPages: "on" } },
+        "linkedinPages",
+      ),
+    ).toEqual({ value: "On" });
+    expect(
+      resolveSiteSetting(
+        { settings: { linkedinPages: " OFF " } },
+        "linkedinPages",
+      ),
+    ).toEqual({ value: "Off" });
+    expect(
+      resolveSiteSetting(
+        { settings: { linkedinPages: "Off" } },
+        "linkedinPages",
+      ),
+    ).toEqual({ value: "Off" });
+  });
+  it("other text falls back to Off and is reported invalid", () => {
+    expect(
+      resolveSiteSetting(
+        { settings: { linkedinPages: "yes" } },
+        "linkedinPages",
+      ),
+    ).toEqual({ value: "Off", invalid: "yes" });
+    expect(
+      resolveSiteSetting(
+        { settings: { linkedinPages: "maybe" } },
+        "linkedinPages",
+      ),
+    ).toEqual({ value: "Off", invalid: "maybe" });
+  });
+});
+
 describe("parseList / formatList", () => {
   it("takes a quoted part whole", () => {
     expect(parseList('Applied, "Rejected, ghosted", Offer')).toEqual([
@@ -231,6 +284,7 @@ describe("setting constants", () => {
       freshHours: "Fresh posts window (hours)",
       boardColumns: "Board columns",
       staleDays: "Stale after (days)",
+      linkedinPages: "LinkedIn page changes",
     });
   });
   it("seed and default", () => {
@@ -261,6 +315,17 @@ describe("setting constants", () => {
     ]);
     expect(
       ["0", "169", "12.0", "abc", "-3", "", " 12"].map(isValidFreshHours),
+    ).toEqual([false, false, false, false, false, false, false]);
+  });
+  it("isValidSiteSetting accepts on/off in any case only", () => {
+    expect(["on", "OFF", " Off ", "oN"].map(isValidSiteSetting)).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(
+      ["yes", "no", "1", "0", "", "  ", "onions"].map(isValidSiteSetting),
     ).toEqual([false, false, false, false, false, false, false]);
   });
   it("isValidStaleDays accepts 1..365 whole numbers only", () => {

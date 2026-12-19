@@ -3,6 +3,8 @@ import { vi } from "vitest";
 import { TrackerError } from "@/errors";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { trackerTitle } from "@/tracker/title";
+import type { SiteServices } from "@/ui/shared/site-access";
+import { fakeSiteServices } from "@@/test/helpers/services";
 import { SERVICES_KEY } from "@/ui/shared/services";
 import Onboarding from "@/ui/onboarding/Onboarding.svelte";
 
@@ -41,6 +43,7 @@ export type Setup = {
   spreadsheet?: ReturnType<typeof vi.fn>;
   folder?: ReturnType<typeof vi.fn>;
   signOut?: ReturnType<typeof vi.fn>;
+  sites?: SiteServices;
   extra?: Record<string, unknown>;
 };
 
@@ -70,7 +73,9 @@ export function setup(over: Setup = {}) {
   const spreadsheet = over.spreadsheet ?? vi.fn();
   const folder = over.folder ?? vi.fn();
   const signOut = over.signOut ?? vi.fn(async () => {});
+  const sites = over.sites ?? fakeSiteServices();
   const services = {
+    sites,
     rpc,
     auth: { getToken, signOut },
     pick: { spreadsheet, folder },
@@ -80,8 +85,14 @@ export function setup(over: Setup = {}) {
     props: { ...over.extra },
     context: new Map([[SERVICES_KEY, services]]),
   } as never);
-  return { rpc, getToken, spreadsheet, folder, signOut, unmount };
+  return { rpc, getToken, spreadsheet, folder, signOut, sites, unmount };
 }
 
 export const click = async (name: RegExp | string) =>
   fireEvent.click(await screen.findByRole("button", { name }));
+
+/** Passes the job sites step (shown after create/open) and waits for the done step. */
+export const skipSites = async () => {
+  await click("Continue");
+  await screen.findByText(/All set|Connected, but not loaded/);
+};

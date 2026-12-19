@@ -246,6 +246,16 @@ export const VALIDATORS: Validators = {
     signedIn: bool(obj(p, "params")["signedIn"], "signedIn"),
   }),
   "page.load": (p) => ({ force: bool(obj(p, "params")["force"], "force") }),
+  "site.choose": (p) => {
+    const o = obj(p, "params");
+    return {
+      siteId: str(o["siteId"], "siteId", 40, 1),
+      on: bool(o["on"], "on"),
+    };
+  },
+  "site.dismiss": (p) => ({
+    siteId: str(obj(p, "params")["siteId"], "siteId", 40, 1),
+  }),
   "site.health": (p) => {
     const o = obj(p, "params");
     const state = o["state"];

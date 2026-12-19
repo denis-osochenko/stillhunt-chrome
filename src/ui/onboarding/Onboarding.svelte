@@ -12,6 +12,7 @@
   import NewTrackerStep from "./steps/NewTrackerStep.svelte";
   import ReadOnlyConfirmStep from "./steps/ReadOnlyConfirmStep.svelte";
   import ReadOnlyRefusedStep from "./steps/ReadOnlyRefusedStep.svelte";
+  import SitesStep from "./steps/SitesStep.svelte";
   import SignInStep from "./steps/SignInStep.svelte";
   import WorkingStep from "./steps/WorkingStep.svelte";
 
@@ -63,6 +64,8 @@
     <ReadOnlyRefusedStep {ctl} />
   {:else if ctl.step === "discard"}
     <DiscardStep {ctl} />
+  {:else if ctl.step === "sites"}
+    <SitesStep {ctl} />
   {:else if ctl.step === "done"}
     <DoneStep {ctl} />
   {:else}
