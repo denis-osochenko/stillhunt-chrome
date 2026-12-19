@@ -58,17 +58,17 @@ Lint zones in `eslint.config.js`, proved by `test/guards/lint-rules.test.ts`:
 src/
   config.ts  errors.ts  svelte.d.ts
   entrypoints/      WXT entrypoints: background.ts, linkedin.content.ts, the options and popup pages
-  tracker/          pure format logic: columns, column-names, labels, categories, status, colors, tone, formulas, sort, keys, dates, tabs, parse, rows, settings, title, types
-  platform/         generic rpc, storage keys, auth, picker client, app page, install hook
-  sites/            types.ts, registry.ts, and one folder per site (linkedin/)
+  tracker/          pure format logic: columns, column-names, labels, categories, status, colors, tone, formulas, sort, keys, dates, tabs, parse, rows, settings, title, types, page-view (the page's view of the tracker)
+  platform/         generic rpc, storage keys, auth, picker client, app page (the view table), install hook, site grants, start-once
+  sites/            types.ts, registry.ts, catalog.ts, and one folder per site (linkedin/)
   backends/
     types.ts  memory.ts
     ops/            table-ops  row-ops  settings-ops  formula-cells
-    google-sheets/  client, api-types, requests, mapping, move-rows, sheet-state, side-tabs, formatting, sorting, inspect, provision, access, backend
+    google-sheets/  client, api-types, requests, format-requests, mapping, move-rows, sheet-state, side-tabs, formatting, sorting, inspect, provision, access, backend, provider
   service/
-    contract/       tracker-rpc  snapshot  page-snapshot  outcomes  site-health  drafts
-    (root)          tracker-service  stale-snapshot  drain  queue  published  access  validate  worker  backend-factory  backend-config  storage-init  draft-cleanup  types
-  content/          site-independent page logic of the content script: classify, time, decorate, observe, page, ui
+    contract/       tracker-rpc  snapshot  page-snapshot  page-services  outcomes  site-health  sites  drafts
+    (root)          tracker-service  connection  stores  stale-snapshot  drain  queue  published  access  validate  worker  backend-factory  backend-config  storage-init  draft-cleanup  types
+  content/          site-independent page logic of the content script: start-site, classify, time, decorate, observe, page, ui
   ui/               the pages' views, in the tree below
 ```
 
@@ -80,7 +80,7 @@ ui/board/
   state/     controller.svelte.ts  overlay.svelte.ts  edits.ts  cells.ts  view-state.ts  midnight.ts  notice.ts  toast-queue.svelte.ts
   model/     pure board rules: cards, columns, dates, menu, pending, search, statuses, types, index (buildBoard)
   columns/   Column.svelte  CollapsedColumn.svelte  DropZones.svelte  Card.svelte  CardMenu.svelte  drag.ts  card-text.ts
-  panel/     CardPanel.svelte  PanelField.svelte  PanelHistory.svelte  UpdatedOn.svelte  field-edit.svelte.ts  panel-size.svelte.ts  panel-motion.ts  focus-return.ts  panel-text.ts  cell-rules.ts  focus-trap.ts
+  panel/     CardPanel.svelte  PanelBand.svelte  PanelField.svelte  PanelHistory.svelte  UpdatedOn.svelte  field-edit.svelte.ts  panel-size.svelte.ts  panel-motion.ts  focus-return.ts  panel-text.ts  cell-rules.ts  focus-trap.ts
   toolbar/   BoardActions.svelte  DateFilter.svelte  StatusFilter.svelte  count-text.ts
   shared/    escape.ts  motion.ts  card-el.ts  http-link.ts
 ```
@@ -94,7 +94,7 @@ ui/
   settings/
     Settings.svelte  AboutFooter.svelte
     sections/  AccountSection.svelte  AppearanceSection.svelte  BoardSection.svelte  LabelsSection.svelte  PreferencesSection.svelte  StatusModeSection.svelte  StorageSection.svelte  setting-picker.svelte.ts  outcome.ts  chain-count.ts  tracker-stats.ts
-  onboarding/  Onboarding.svelte, its controller and progress; steps/ holds one component per step and status-examples.ts
+  onboarding/  Onboarding.svelte, its controller (the step machine), google-steps.ts (sign-in, account and Picker steps), progress, the sites step state and status-examples.ts; steps/ holds one component per step
   popup/       the toolbar popup: Popup.svelte, its controller, header and added view
   job-form/    JobForm.svelte and the form logic the popup and the board's add dialog share
   kit/         shared components: BrandBar, IconButton, Mark, Notice, Ripples, Section, StatusPill, StatusSelect, and tone-style.ts
@@ -109,9 +109,9 @@ test/
   setup.ts
   guards/     rules about the repo and product: file-size  folder-size  test-names  import-style  no-nul  lint-rules  repo-files  workflows  package-scripts  config-imports  polling  product-name  style-guard  manifest  icons
   env/        the test environment checking itself: environment  setup  svelte-setup  rune-env
-  contracts/  the backend and site-adapter contract suites
-  fakes/      the fake Sheets API
-  fixtures/   saved page HTML
+  contracts/  site-adapter.ts, and backend/: harness, one file per operation group, suite
+  fakes/      sheets/ (the fake Sheets API: model, apply-request, api) and the fake site grants
+  fixtures/   saved page HTML, one folder per site (linkedin/default.html, ...)
   helpers/    shared test setup, one file per feature
   live/       opt-in tests against the real API
 site/         site.test.ts and site-demo.test.ts, beside the pages they check
