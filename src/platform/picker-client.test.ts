@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { pickSpreadsheet, pickFolder, READY_TIMEOUT_MS } from "./picker-client";
-import { TrackerError } from "../errors";
+import { TrackerError } from "@/errors";
 
 const URL_ = "http://localhost:5174/";
 const ORIGIN = "http://localhost:5174";

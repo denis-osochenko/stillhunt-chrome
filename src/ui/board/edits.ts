@@ -1,11 +1,11 @@
 /** board HLD §8.3: panel edits through `tracker.updateCells`, with conflicts kept for "use mine". */
-import type { TrackerErrorInfo } from "../../errors";
-import type { WriteOutcome } from "../../service/outcomes";
-import type { PendingWrite } from "../../service/snapshot";
-import { fold, rowKey } from "../../tracker/keys";
-import type { TrackerRow } from "../../tracker/types";
-import { describeError } from "../errors";
-import type { Services } from "../services";
+import type { TrackerErrorInfo } from "@/errors";
+import type { WriteOutcome } from "@/service/outcomes";
+import type { PendingWrite } from "@/service/snapshot";
+import { fold, rowKey } from "@/tracker/keys";
+import type { TrackerRow } from "@/tracker/types";
+import { describeError } from "@/ui/errors";
+import type { Services } from "@/ui/services";
 import { cellText } from "./cells";
 
 export type EditResult =

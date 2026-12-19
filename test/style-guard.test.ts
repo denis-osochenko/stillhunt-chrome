@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { findStyleViolations } from "../tools/style-rules";
+import { findStyleViolations } from "@@/tools/style-rules";
 
 // branding.md §4: UI styles use design tokens; tokens.css and fonts.css define them.
 const root = path.resolve(__dirname, "..");

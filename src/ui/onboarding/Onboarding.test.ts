@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TrackerError } from "../../errors";
-import { MAX_NAME_LENGTH, PRODUCT_NAME } from "../../config";
-import type { TrackerSnapshot } from "../../service/snapshot";
-import { trackerTitle } from "../../tracker/title";
-import { until } from "../../../test/helpers/until";
-import { SERVICES_KEY } from "../services";
+import { TrackerError } from "@/errors";
+import { MAX_NAME_LENGTH, PRODUCT_NAME } from "@/config";
+import type { TrackerSnapshot } from "@/service/snapshot";
+import { trackerTitle } from "@/tracker/title";
+import { until } from "@@/test/helpers/until";
+import { SERVICES_KEY } from "@/ui/services";
 import Onboarding from "./Onboarding.svelte";
 
 const PICKER_COPY =

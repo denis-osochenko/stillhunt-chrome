@@ -1,6 +1,6 @@
 /** The notice line of PRD §5.2: the first condition that applies. */
-import { PRODUCT_NAME } from "../../config";
-import type { TrackerSnapshot } from "../../service/snapshot";
+import { PRODUCT_NAME } from "@/config";
+import type { TrackerSnapshot } from "@/service/snapshot";
 
 export interface Notice {
   kind: "readOnly" | "signIn" | "readFailed" | "pending";

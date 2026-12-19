@@ -3,14 +3,9 @@
  * under sh:access. A record for another tracker, a malformed one, or none
  * reads as `edit`.
  */
-import { PRODUCT_NAME } from "../config";
-import { TrackerError, type TrackerErrorInfo } from "../errors";
-import {
-  STORAGE_KEYS,
-  readKey,
-  removeKey,
-  writeKey,
-} from "../platform/storage";
+import { PRODUCT_NAME } from "@/config";
+import { TrackerError, type TrackerErrorInfo } from "@/errors";
+import { STORAGE_KEYS, readKey, removeKey, writeKey } from "@/platform/storage";
 import type { QueueEntry, WriteQueue } from "./queue";
 import type { BackendHandle } from "./types";
 

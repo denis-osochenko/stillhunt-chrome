@@ -1,11 +1,11 @@
-import { PRODUCT_NAME } from "../config";
+import { PRODUCT_NAME } from "@/config";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { SheetsClient } from "../backends/google-sheets/client";
-import { MemoryBackend } from "../backends/memory";
-import { createFakeSheetsApi } from "../../test/fakes/fake-sheets-api";
-import { fixedFactory } from "../../test/helpers/fixed-factory";
-import { STANDARD_COLUMNS } from "../tracker/columns";
+import { SheetsClient } from "@/backends/google-sheets/client";
+import { MemoryBackend } from "@/backends/memory";
+import { createFakeSheetsApi } from "@@/test/fakes/fake-sheets-api";
+import { fixedFactory } from "@@/test/helpers/fixed-factory";
+import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { readAccess, writeAccess } from "./access";
 import { createBackendFactory } from "./backend-factory";
 import { WriteQueue } from "./queue";

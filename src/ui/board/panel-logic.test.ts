@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { must } from "../../../test/helpers/must";
-import type { TrackerSnapshot } from "../../service/snapshot";
-import { SEED_CATEGORIES } from "../../tracker/categories";
-import { rowKey } from "../../tracker/keys";
-import { SEED_LABELS } from "../../tracker/labels";
-import { SEED_SETTINGS } from "../../tracker/settings";
-import type { TrackerRow, TrackerSchema } from "../../tracker/types";
+import { must } from "@@/test/helpers/must";
+import type { TrackerSnapshot } from "@/service/snapshot";
+import { SEED_CATEGORIES } from "@/tracker/categories";
+import { rowKey } from "@/tracker/keys";
+import { SEED_LABELS } from "@/tracker/labels";
+import { SEED_SETTINGS } from "@/tracker/settings";
+import type { TrackerRow, TrackerSchema } from "@/tracker/types";
 import {
   canSetUpdated,
   dateText,

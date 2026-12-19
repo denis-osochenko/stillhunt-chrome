@@ -1,12 +1,12 @@
 <!-- add-page HLD §5, board HLD §8.5, §10: the add form: job band, body (scrolls) and a fixed footer. -->
 <script lang="ts">
   import { tick } from "svelte";
-  import Notice from "../kit/Notice.svelte";
-  import StatusPill from "../kit/StatusPill.svelte";
-  import StatusSelect from "../kit/StatusSelect.svelte";
-  import type { WriteOutcome } from "../../service/outcomes";
-  import { FIELD_LIMITS } from "../../tracker/rows";
-  import type { RowRef } from "../../tracker/types";
+  import Notice from "@/ui/kit/Notice.svelte";
+  import StatusPill from "@/ui/kit/StatusPill.svelte";
+  import StatusSelect from "@/ui/kit/StatusSelect.svelte";
+  import type { WriteOutcome } from "@/service/outcomes";
+  import { FIELD_LIMITS } from "@/tracker/rows";
+  import type { RowRef } from "@/tracker/types";
   import { rowRefOf } from "./controller.svelte";
   import { DUPLICATE_HINT, type Field, type JobFormController } from "./types";
 

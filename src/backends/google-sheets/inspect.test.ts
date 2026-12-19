@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createFakeSheetsApi } from "../../../test/fakes/fake-sheets-api";
-import { STANDARD_COLUMNS } from "../../tracker/columns";
+import { createFakeSheetsApi } from "@@/test/fakes/fake-sheets-api";
+import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { SheetsClient } from "./client";
 import { inspectSpreadsheet } from "./inspect";
 

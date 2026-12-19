@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { fireEvent, screen, waitFor } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
-import type { TrackerSnapshot } from "../../service/snapshot";
-import { SEED_CATEGORIES } from "../../tracker/categories";
-import { toneFromColour } from "../../tracker/tone";
-import { SEED_LABELS } from "../../tracker/labels";
-import { must } from "../../../test/helpers/must";
-import { renderSection } from "../../../test/helpers/services";
+import type { TrackerSnapshot } from "@/service/snapshot";
+import { SEED_CATEGORIES } from "@/tracker/categories";
+import { toneFromColour } from "@/tracker/tone";
+import { SEED_LABELS } from "@/tracker/labels";
+import { must } from "@@/test/helpers/must";
+import { renderSection } from "@@/test/helpers/services";
 import BoardSection from "./BoardSection.svelte";
 
 function snap(

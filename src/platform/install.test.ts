@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { must } from "../../test/helpers/must";
-import { until } from "../../test/helpers/until";
+import { must } from "@@/test/helpers/must";
+import { until } from "@@/test/helpers/until";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { onInstalled } from "./install";
 

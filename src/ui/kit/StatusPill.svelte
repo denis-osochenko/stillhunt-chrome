@@ -1,6 +1,6 @@
 <!-- A status label chip; sh-pill carries the look, the tone (from the sheet colour) its colours; null is neutral. -->
 <script lang="ts">
-  import type { Tone } from "../../tracker/tone";
+  import type { Tone } from "@/tracker/tone";
   import { toneStyle } from "./tone-style";
 
   let {

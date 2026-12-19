@@ -1,10 +1,6 @@
-import { fold } from "../../../tracker/keys";
-import { labelCategory } from "../../../tracker/tone";
-import type {
-  LabelDef,
-  TrackerRow,
-  TrackerSchema,
-} from "../../../tracker/types";
+import { fold } from "@/tracker/keys";
+import { labelCategory } from "@/tracker/tone";
+import type { LabelDef, TrackerRow, TrackerSchema } from "@/tracker/types";
 
 /**
  * The labels most jobs hold as their current status, for the card menu's "Move to" list

@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import fs from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
-import { FIXTURE, parseHTML } from "../../../test/helpers/dom";
-import { must } from "../../../test/helpers/must";
-import { runAdapterContract } from "../../../test/contracts/site-adapter";
+import { FIXTURE, parseHTML } from "@@/test/helpers/dom";
+import { must } from "@@/test/helpers/must";
+import { runAdapterContract } from "@@/test/contracts/site-adapter";
 import { linkedinAdapter } from "./adapter";
 
 const html = fs.readFileSync(FIXTURE, "utf8");

@@ -1,4 +1,4 @@
-import type { TrackerErrorCode } from "../errors";
+import type { TrackerErrorCode } from "@/errors";
 
 export interface ErrorCopy {
   message: string;

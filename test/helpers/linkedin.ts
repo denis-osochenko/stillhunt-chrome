@@ -1,5 +1,5 @@
-import type { SiteAdapter } from "../../src/sites/types";
-import { linkedinAdapter as real } from "../../src/sites/linkedin/adapter";
+import type { SiteAdapter } from "@/sites/types";
+import { linkedinAdapter as real } from "@/sites/linkedin/adapter";
 
 const theme =
   (dark: boolean): SiteAdapter["theme"] =>

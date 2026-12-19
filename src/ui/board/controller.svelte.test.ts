@@ -2,19 +2,19 @@
 import { types } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { STORAGE_KEYS } from "../../platform/storage";
+import { STORAGE_KEYS } from "@/platform/storage";
 import type {
   FailedWrite,
   PendingWrite,
   TrackerSnapshot,
-} from "../../service/snapshot";
-import { SEED_CATEGORIES } from "../../tracker/categories";
-import { rowKey } from "../../tracker/keys";
-import { SEED_LABELS } from "../../tracker/labels";
-import { SEED_SETTINGS } from "../../tracker/settings";
-import type { TrackerRow } from "../../tracker/types";
-import type { Services } from "../services";
-import { VALIDATORS } from "../../service/validate";
+} from "@/service/snapshot";
+import { SEED_CATEGORIES } from "@/tracker/categories";
+import { rowKey } from "@/tracker/keys";
+import { SEED_LABELS } from "@/tracker/labels";
+import { SEED_SETTINGS } from "@/tracker/settings";
+import type { TrackerRow } from "@/tracker/types";
+import type { Services } from "@/ui/services";
+import { VALIDATORS } from "@/service/validate";
 import { createBoard } from "./controller.svelte";
 
 const DAY = 86_400_000;

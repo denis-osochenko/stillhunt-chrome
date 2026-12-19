@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { parseHTML } from "../../test/helpers/dom";
-import { must } from "../../test/helpers/must";
+import { parseHTML } from "@@/test/helpers/dom";
+import { must } from "@@/test/helpers/must";
 import { isOwnMutation, debounce } from "./observe";
 
 it("isOwnMutation recognises extension nodes only", () => {

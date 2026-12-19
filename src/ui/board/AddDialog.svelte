@@ -1,14 +1,14 @@
 <!-- board HLD §8.5, PRD §7.4: the popup's form in a modal dialog, with its own draft. -->
 <script lang="ts">
   import { onDestroy, tick } from "svelte";
-  import { PRODUCT_NAME } from "../../config";
-  import type { WriteOutcome } from "../../service/outcomes";
-  import type { NewRow } from "../../tracker/rows";
-  import { rowKey } from "../../tracker/keys";
-  import { createJobForm } from "../job-form/controller.svelte";
-  import JobForm from "../job-form/JobForm.svelte";
-  import { getServices } from "../services";
-  import { sheetUrl } from "../sheet-url";
+  import { PRODUCT_NAME } from "@/config";
+  import type { WriteOutcome } from "@/service/outcomes";
+  import type { NewRow } from "@/tracker/rows";
+  import { rowKey } from "@/tracker/keys";
+  import { createJobForm } from "@/ui/job-form/controller.svelte";
+  import JobForm from "@/ui/job-form/JobForm.svelte";
+  import { getServices } from "@/ui/services";
+  import { sheetUrl } from "@/ui/sheet-url";
   import { boardDraft } from "./board-draft";
   import type { BoardController } from "./controller.svelte";
   import { cardEl, claimEscape } from "./panel-logic";

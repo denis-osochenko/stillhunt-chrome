@@ -1,9 +1,9 @@
 <!-- The 56 px pine row of the Board and Settings views (board HLD §5.2). Set-up keeps BrandBar. -->
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { PRODUCT_NAME } from "../../config";
-  import Mark from "../Mark.svelte";
-  import Ripples from "../kit/Ripples.svelte";
+  import { PRODUCT_NAME } from "@/config";
+  import Mark from "@/ui/Mark.svelte";
+  import Ripples from "@/ui/kit/Ripples.svelte";
 
   let { subtitle, actions }: { subtitle: Snippet; actions: Snippet } = $props();
 </script>

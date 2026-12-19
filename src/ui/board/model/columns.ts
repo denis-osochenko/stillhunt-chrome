@@ -1,12 +1,8 @@
-import { IN_PROGRESS } from "../../../tracker/categories";
-import { fold } from "../../../tracker/keys";
-import { resolveBoardColumns } from "../../../tracker/settings";
-import { labelCategory } from "../../../tracker/tone";
-import type {
-  CategoryDef,
-  TrackerRow,
-  TrackerSchema,
-} from "../../../tracker/types";
+import { IN_PROGRESS } from "@/tracker/categories";
+import { fold } from "@/tracker/keys";
+import { resolveBoardColumns } from "@/tracker/settings";
+import { labelCategory } from "@/tracker/tone";
+import type { CategoryDef, TrackerRow, TrackerSchema } from "@/tracker/types";
 
 /**
  * The board's columns as category definitions, in the `Board columns` order

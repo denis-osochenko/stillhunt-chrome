@@ -2,8 +2,8 @@ import {
   MONTHS_SHORT,
   localDateToSerial,
   serialToLocalDate,
-} from "../../../tracker/dates";
-import type { LocalDate } from "../../../tracker/types";
+} from "@/tracker/dates";
+import type { LocalDate } from "@/tracker/types";
 import type { DateFilter, Preset } from "./types";
 
 // Board HLD §6: the date presets are pure; every computation runs on UTC

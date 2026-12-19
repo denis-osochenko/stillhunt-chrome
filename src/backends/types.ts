@@ -1,5 +1,5 @@
-import type { NewRow } from "../tracker/rows";
-import type { SettingKey } from "../tracker/settings";
+import type { NewRow } from "@/tracker/rows";
+import type { SettingKey } from "@/tracker/settings";
 import type {
   CellValues,
   LabelDef,
@@ -11,7 +11,7 @@ import type {
   TrackerRow,
   TrackerSchema,
   UndoRecord,
-} from "../tracker/types";
+} from "@/tracker/types";
 
 export type { CellValues };
 /** Values keyed by header text (standard names or user headers); dates are LocalDate strings (board HLD §8.3). */

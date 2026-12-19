@@ -1,10 +1,7 @@
-import {
-  categoriesNamesTable,
-  SEED_CATEGORIES,
-} from "../../tracker/categories";
-import { SEED_LABELS } from "../../tracker/labels";
-import type { Cell } from "../../tracker/parse";
-import { statusesTable } from "../../tracker/tabs";
+import { categoriesNamesTable, SEED_CATEGORIES } from "@/tracker/categories";
+import { SEED_LABELS } from "@/tracker/labels";
+import type { Cell } from "@/tracker/parse";
+import { statusesTable } from "@/tracker/tabs";
 import * as ops from "../table-ops";
 import type { SheetProperties } from "./mapping";
 import {

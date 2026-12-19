@@ -1,4 +1,4 @@
-import { TrackerError } from "../../errors";
+import { TrackerError } from "@/errors";
 
 export const SHEETS_BASE = "https://sheets.googleapis.com/v4/";
 

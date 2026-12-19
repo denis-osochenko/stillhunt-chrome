@@ -530,6 +530,35 @@ describe("the board model takes only types from the service", () => {
   });
 });
 
+describe("the @/ and @@/ aliases", () => {
+  it("zones hold for @/ imports", async () => {
+    expect(await zoneErrors("src/core/a.ts", "import '@/service/queue';")).toBe(
+      1,
+    );
+    expect(
+      await zoneErrors(
+        "src/ui/popup/a.ts",
+        "import '@/ui/board/model/search';",
+      ),
+    ).toBe(1);
+  });
+
+  it("test code stays out of production code through @@/", async () => {
+    expect(
+      await testImportErrors("src/core/a.ts", "import '@@/test/helpers/must';"),
+    ).toBe(1);
+  });
+
+  it("the board model takes only types from the service through @/", async () => {
+    expect(
+      await serviceImportErrors(
+        "src/ui/board/model/a.ts",
+        "import { readSnapshot } from '@/service/snapshot';",
+      ),
+    ).toBe(1);
+  });
+});
+
 describe("typescript-eslint strict preset", () => {
   it.each([
     ["@typescript-eslint/no-non-null-assertion", "export const x = [1][0]!;\n"],

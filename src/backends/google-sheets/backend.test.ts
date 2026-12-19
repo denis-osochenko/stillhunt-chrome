@@ -1,26 +1,26 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createFakeSheetsApi } from "../../../test/fakes/fake-sheets-api";
-import { must } from "../../../test/helpers/must";
+import { createFakeSheetsApi } from "@@/test/fakes/fake-sheets-api";
+import { must } from "@@/test/helpers/must";
 import {
   categoriesNamesTable,
   normalizeHex,
   SEED_CATEGORIES,
-} from "../../tracker/categories";
-import type { CategoryDef } from "../../tracker/types";
-import { formattingVersion, ruleSpecs } from "../../tracker/colors";
-import { STANDARD_COLUMNS } from "../../tracker/columns";
-import { isOurFormula } from "../../tracker/formulas";
-import { rowKey } from "../../tracker/keys";
-import { SEED_LABELS } from "../../tracker/labels";
-import type { TrackerTables } from "../../tracker/parse";
-import { settingsTable, statusesTable } from "../../tracker/tabs";
-import type { StatusMode } from "../../tracker/types";
+} from "@/tracker/categories";
+import type { CategoryDef } from "@/tracker/types";
+import { formattingVersion, ruleSpecs } from "@/tracker/colors";
+import { STANDARD_COLUMNS } from "@/tracker/columns";
+import { isOurFormula } from "@/tracker/formulas";
+import { rowKey } from "@/tracker/keys";
+import { SEED_LABELS } from "@/tracker/labels";
+import type { TrackerTables } from "@/tracker/parse";
+import { settingsTable, statusesTable } from "@/tracker/tabs";
+import type { StatusMode } from "@/tracker/types";
 import {
   normTable,
   runBackendContract,
   settingAt,
-} from "../../../test/contracts/backend";
-import { TrackerError } from "../../errors";
+} from "@@/test/contracts/backend";
+import { TrackerError } from "@/errors";
 import {
   createSheetsTracker,
   DRIVE_FILES,

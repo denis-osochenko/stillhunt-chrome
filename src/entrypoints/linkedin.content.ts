@@ -1,9 +1,9 @@
-import "../core/style.css";
-import { PRODUCT_NAME } from "../config";
-import { isContextInvalidated, startPage, type PageHandle } from "../core/page";
-import { callRpc } from "../service/rpc";
-import { onPageSnapshot, readPageSnapshot } from "../service/page-snapshot";
-import { adapterFor } from "../sites/registry";
+import "@/core/style.css";
+import { PRODUCT_NAME } from "@/config";
+import { isContextInvalidated, startPage, type PageHandle } from "@/core/page";
+import { callRpc } from "@/service/rpc";
+import { onPageSnapshot, readPageSnapshot } from "@/service/page-snapshot";
+import { adapterFor } from "@/sites/registry";
 
 export default defineContentScript({
   matches: ["https://www.linkedin.com/*"],

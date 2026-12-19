@@ -1,6 +1,6 @@
 <!-- board HLD §7, PRD §6: one card. Click opens the panel; the menu button opens the card menu. -->
 <script lang="ts">
-  import StatusPill from "../kit/StatusPill.svelte";
+  import StatusPill from "@/ui/kit/StatusPill.svelte";
   import CardMenu from "./CardMenu.svelte";
   import type { BoardController } from "./controller.svelte";
   import { beginDrag } from "./drag";

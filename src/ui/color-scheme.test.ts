@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { STORAGE_KEYS } from "../platform/storage";
+import { STORAGE_KEYS } from "@/platform/storage";
 import {
   currentScheme,
   initScheme,

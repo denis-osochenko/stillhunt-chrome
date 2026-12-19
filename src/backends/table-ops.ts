@@ -3,27 +3,27 @@
  * returns a new document and never mutates its input; failures throw
  * TrackerError and produce no document.
  */
-import { categoriesTable, SEED_CATEGORIES } from "../tracker/categories";
+import { categoriesTable, SEED_CATEGORIES } from "@/tracker/categories";
 import {
   formattingVersion,
   headerWidth,
   ruleSpecs,
   type RuleSpec,
-} from "../tracker/colors";
-import { mapHeader, STANDARD_COLUMNS } from "../tracker/columns";
-import { rowKey } from "../tracker/keys";
-import { SEED_LABELS, findLabel, validateLabel } from "../tracker/labels";
+} from "@/tracker/colors";
+import { mapHeader, STANDARD_COLUMNS } from "@/tracker/columns";
+import { rowKey } from "@/tracker/keys";
+import { SEED_LABELS, findLabel, validateLabel } from "@/tracker/labels";
 import {
   parseTracker,
   SchemaError,
   type Cell,
   type TrackerTables,
-} from "../tracker/parse";
-import { resolveRow, rowToCells, type NewRow } from "../tracker/rows";
-import { SETTING_KEYS, type SettingKey } from "../tracker/settings";
-import { sortOrder } from "../tracker/sort";
-import { sameChain, setStatusTransition } from "../tracker/status";
-import { statusesTable } from "../tracker/tabs";
+} from "@/tracker/parse";
+import { resolveRow, rowToCells, type NewRow } from "@/tracker/rows";
+import { SETTING_KEYS, type SettingKey } from "@/tracker/settings";
+import { sortOrder } from "@/tracker/sort";
+import { sameChain, setStatusTransition } from "@/tracker/status";
+import { statusesTable } from "@/tracker/tabs";
 import type {
   LabelDef,
   LocalDate,
@@ -31,8 +31,8 @@ import type {
   StandardColumn,
   StatusMode,
   TrackerRow,
-} from "../tracker/types";
-import { TrackerError } from "../errors";
+} from "@/tracker/types";
+import { TrackerError } from "@/errors";
 import {
   isBlankTable,
   normalizeSetting,

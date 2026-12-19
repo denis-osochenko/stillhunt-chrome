@@ -1,11 +1,11 @@
 /** board HLD §7, §8.3: the pure parts of the card panel. */
-import type { TrackerSnapshot } from "../../service/snapshot";
-import { fold, rowKey } from "../../tracker/keys";
-import { FIELD_LIMITS } from "../../tracker/rows";
-import { labelCategory } from "../../tracker/tone";
+import type { TrackerSnapshot } from "@/service/snapshot";
+import { fold, rowKey } from "@/tracker/keys";
+import { FIELD_LIMITS } from "@/tracker/rows";
+import { labelCategory } from "@/tracker/tone";
 import { labelTone } from "./model";
-import { formatDay, toLocalDate } from "../../tracker/dates";
-import type { LocalDate, TrackerRow } from "../../tracker/types";
+import { formatDay, toLocalDate } from "@/tracker/dates";
+import type { LocalDate, TrackerRow } from "@/tracker/types";
 
 /** Field limits as in the popup (PRD §7.3); a user column takes up to 5000. */
 export const LIMITS = {

@@ -8,15 +8,15 @@ import {
 } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { renderSection } from "../../../test/helpers/services";
-import { until } from "../../../test/helpers/until";
-import { STORAGE_KEYS } from "../../platform/storage";
-import type { TrackerSnapshot } from "../../service/snapshot";
-import { SEED_CATEGORIES } from "../../tracker/categories";
-import { rowKey } from "../../tracker/keys";
-import { SEED_LABELS } from "../../tracker/labels";
-import { SEED_SETTINGS } from "../../tracker/settings";
-import type { TrackerRow } from "../../tracker/types";
+import { renderSection } from "@@/test/helpers/services";
+import { until } from "@@/test/helpers/until";
+import { STORAGE_KEYS } from "@/platform/storage";
+import type { TrackerSnapshot } from "@/service/snapshot";
+import { SEED_CATEGORIES } from "@/tracker/categories";
+import { rowKey } from "@/tracker/keys";
+import { SEED_LABELS } from "@/tracker/labels";
+import { SEED_SETTINGS } from "@/tracker/settings";
+import type { TrackerRow } from "@/tracker/types";
 import Board from "./Board.svelte";
 
 const row = (company: string, n: number): TrackerRow => ({

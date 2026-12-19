@@ -1,12 +1,12 @@
-import { TrackerError } from "../errors";
+import { TrackerError } from "@/errors";
 import {
   SheetsBackend,
   createSheetsTracker,
   moveToFolder,
-} from "../backends/google-sheets/backend";
-import type { SheetsClient } from "../backends/google-sheets/client";
-import { canEdit } from "../backends/google-sheets/access";
-import { inspectSpreadsheet } from "../backends/google-sheets/inspect";
+} from "@/backends/google-sheets/backend";
+import type { SheetsClient } from "@/backends/google-sheets/client";
+import { canEdit } from "@/backends/google-sheets/access";
+import { inspectSpreadsheet } from "@/backends/google-sheets/inspect";
 import { readBackendConfig, type BackendConfig } from "./backend-config";
 import type { BackendFactory, BackendHandle } from "./types";
 

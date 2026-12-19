@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { TrackerSnapshot } from "../../service/snapshot";
-import { toneFromColour } from "../../tracker/tone";
+import type { TrackerSnapshot } from "@/service/snapshot";
+import { toneFromColour } from "@/tracker/tone";
 import { createPopup } from "./controller.svelte";
 import type { PopupServices } from "./services";
 

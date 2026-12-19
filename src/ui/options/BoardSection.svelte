@@ -1,20 +1,20 @@
 <script lang="ts">
   // board HLD §9.2: the column order list and the stale threshold; both are
   // written to the sheet's Settings tab with the whole value at once.
-  import type { TrackerSnapshot } from "../../service/snapshot";
-  import { fold } from "../../tracker/keys";
+  import type { TrackerSnapshot } from "@/service/snapshot";
+  import { fold } from "@/tracker/keys";
   import {
     formatList,
     parseList,
     resolveBoardColumns,
     resolveStaleDays,
     STALE_CHOICES,
-  } from "../../tracker/settings";
-  import { toneFromColour } from "../../tracker/tone";
-  import { canWrite } from "../access";
-  import Section from "../kit/Section.svelte";
-  import { toneStyle } from "../kit/tone-style";
-  import { getServices } from "../services";
+  } from "@/tracker/settings";
+  import { toneFromColour } from "@/tracker/tone";
+  import { canWrite } from "@/ui/access";
+  import Section from "@/ui/kit/Section.svelte";
+  import { toneStyle } from "@/ui/kit/tone-style";
+  import { getServices } from "@/ui/services";
   import { createSettingPicker, withCurrent } from "./setting-picker.svelte";
 
   type Props = { snapshot: TrackerSnapshot };

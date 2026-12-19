@@ -1,7 +1,7 @@
 <!-- board HLD §10: the popup header: brand bar with the tracker name and the one Open board icon. -->
 <script lang="ts">
-  import { PRODUCT_NAME } from "../../config";
-  import BrandBar from "../kit/BrandBar.svelte";
+  import { PRODUCT_NAME } from "@/config";
+  import BrandBar from "@/ui/kit/BrandBar.svelte";
 
   let { tracker, onopenboard }: { tracker: string; onopenboard: () => void } =
     $props();

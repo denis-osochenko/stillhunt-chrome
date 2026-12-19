@@ -1,9 +1,4 @@
-import {
-  STORAGE_KEYS,
-  readKey,
-  removeKey,
-  writeKey,
-} from "../platform/storage";
+import { STORAGE_KEYS, readKey, removeKey, writeKey } from "@/platform/storage";
 
 /** HLD §10: stored in storage.sync under sh:backend. */
 export interface BackendConfig {

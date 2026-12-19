@@ -1,5 +1,5 @@
-import { TrackerError } from "../../src/errors";
-import type { BackendFactory, BackendHandle } from "../../src/service/types";
+import { TrackerError } from "@/errors";
+import type { BackendFactory, BackendHandle } from "@/service/types";
 
 /** A factory that always yields `handle` (null: nothing configured). */
 export function fixedFactory(

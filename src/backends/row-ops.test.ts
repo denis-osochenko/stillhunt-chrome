@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { categoriesTable } from "../tracker/categories";
-import { localDateToSerial } from "../tracker/dates";
-import { rowKey } from "../tracker/keys";
-import { SEED_LABELS } from "../tracker/labels";
-import { settingsTable, statusesTable } from "../tracker/tabs";
-import { TrackerError, type TrackerErrorCode } from "../errors";
+import { categoriesTable } from "@/tracker/categories";
+import { localDateToSerial } from "@/tracker/dates";
+import { rowKey } from "@/tracker/keys";
+import { SEED_LABELS } from "@/tracker/labels";
+import { settingsTable, statusesTable } from "@/tracker/tabs";
+import { TrackerError, type TrackerErrorCode } from "@/errors";
 import { undoStatus, updateCells } from "./row-ops";
-import type { Cell } from "../tracker/parse";
+import type { Cell } from "@/tracker/parse";
 import { parseDocument, type TrackerDocument } from "./table-ops";
 
 function makeDoc(

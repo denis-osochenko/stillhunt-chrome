@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { MAX_NAME_LENGTH } from "../../config";
-import { TrackerError } from "../../errors";
-import type { TrackerPreview } from "../../backends/types";
-import type { TrackerSnapshot } from "../../service/snapshot";
-import type { Services } from "../services";
-import { until as poll } from "../../../test/helpers/until";
+import { MAX_NAME_LENGTH } from "@/config";
+import { TrackerError } from "@/errors";
+import type { TrackerPreview } from "@/backends/types";
+import type { TrackerSnapshot } from "@/service/snapshot";
+import type { Services } from "@/ui/services";
+import { until as poll } from "@@/test/helpers/until";
 import { createOnboarding } from "./controller.svelte";
 
 function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {

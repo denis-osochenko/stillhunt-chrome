@@ -1,15 +1,15 @@
-import type { TrackerErrorInfo } from "../errors";
+import type { TrackerErrorInfo } from "@/errors";
 import {
   STORAGE_KEYS,
   readKey,
   removeKey,
   watchKey,
   writeKey,
-} from "../platform/storage";
+} from "@/platform/storage";
 import { toPageSnapshot } from "./page-snapshot";
 import type { BackendHandle } from "./types";
-import type { NewRow } from "../tracker/rows";
-import type { LocalDate, TrackerRow, TrackerSchema } from "../tracker/types";
+import type { NewRow } from "@/tracker/rows";
+import type { LocalDate, TrackerRow, TrackerSchema } from "@/tracker/types";
 
 /** The fields every queue entry shows the pages. */
 interface PendingBase {

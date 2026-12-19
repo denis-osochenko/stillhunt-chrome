@@ -1,7 +1,7 @@
 import { render } from "@testing-library/svelte";
 import type { Component } from "svelte";
 import { vi } from "vitest";
-import { SERVICES_KEY, type Services } from "../../src/ui/services";
+import { SERVICES_KEY, type Services } from "@/ui/services";
 
 export const ABOUT = {
   version: "1.2.3",

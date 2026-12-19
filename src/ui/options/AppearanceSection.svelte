@@ -1,8 +1,8 @@
 <script lang="ts">
   // board HLD §9.2: theme System / Light / Dark. System (no stored choice) follows the OS;
   // the choice is stored per browser and every extension page follows it.
-  import { setScheme, storedScheme, type ColorScheme } from "../color-scheme";
-  import Section from "../kit/Section.svelte";
+  import { setScheme, storedScheme, type ColorScheme } from "@/ui/color-scheme";
+  import Section from "@/ui/kit/Section.svelte";
 
   type Theme = ColorScheme | null;
   const THEMES: ReadonlyArray<{ value: Theme; label: string }> = [

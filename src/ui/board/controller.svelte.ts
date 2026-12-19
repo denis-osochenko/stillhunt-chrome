@@ -1,19 +1,19 @@
 /** board HLD §7, §8.1–8.2, §8.4: the board's state, its writes and its freshness. The components only render it. */
-import type { TrackerErrorInfo } from "../../errors";
-import type { WriteOutcome } from "../../service/outcomes";
-import type { TrackerSnapshot } from "../../service/snapshot";
-import { todayLocal } from "../../tracker/dates";
-import { currentLabel, formatChain, splitStatus } from "../../tracker/status";
+import type { TrackerErrorInfo } from "@/errors";
+import type { WriteOutcome } from "@/service/outcomes";
+import type { TrackerSnapshot } from "@/service/snapshot";
+import { todayLocal } from "@/tracker/dates";
+import { currentLabel, formatChain, splitStatus } from "@/tracker/status";
 import type {
   LocalDate,
   RowRef,
   TrackerRow,
   UndoRecord,
-} from "../../tracker/types";
-import { describeError } from "../errors";
-import type { Services } from "../services";
+} from "@/tracker/types";
+import { describeError } from "@/ui/errors";
+import type { Services } from "@/ui/services";
 import { createEdits, failedSaveText, send } from "./edits";
-import { fold } from "../../tracker/keys";
+import { fold } from "@/tracker/keys";
 import { buildBoard, cardPlace, type Board, type BoardView } from "./model";
 import { msToNextMidnight } from "./midnight";
 import { noticeOf } from "./notice";

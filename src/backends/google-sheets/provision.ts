@@ -1,8 +1,8 @@
-import { SEED_LABELS } from "../../tracker/labels";
-import { STANDARD_COLUMNS } from "../../tracker/columns";
-import { SEED_SETTINGS } from "../../tracker/settings";
-import { settingsTable } from "../../tracker/tabs";
-import type { StatusMode } from "../../tracker/types";
+import { SEED_LABELS } from "@/tracker/labels";
+import { STANDARD_COLUMNS } from "@/tracker/columns";
+import { SEED_SETTINGS } from "@/tracker/settings";
+import { settingsTable } from "@/tracker/tabs";
+import type { StatusMode } from "@/tracker/types";
 import type { SheetsClient } from "./client";
 import type { CreateResponse } from "./api-types";
 import { findSheet, pickMainSheet, STATUSES_TITLE } from "./mapping";

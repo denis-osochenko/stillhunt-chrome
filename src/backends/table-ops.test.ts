@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { SEED_CATEGORIES as D, categoriesTable } from "../tracker/categories";
-import { formattingVersion, ruleSpecs, type RuleSpec } from "../tracker/colors";
-import { localDateToSerial } from "../tracker/dates";
-import { rowKey } from "../tracker/keys";
-import { SEED_LABELS } from "../tracker/labels";
-import { STANDARD_COLUMNS } from "../tracker/columns";
-import { settingsTable, statusesTable } from "../tracker/tabs";
-import { TrackerError, type TrackerErrorCode } from "../errors";
+import { SEED_CATEGORIES as D, categoriesTable } from "@/tracker/categories";
+import { formattingVersion, ruleSpecs, type RuleSpec } from "@/tracker/colors";
+import { localDateToSerial } from "@/tracker/dates";
+import { rowKey } from "@/tracker/keys";
+import { SEED_LABELS } from "@/tracker/labels";
+import { STANDARD_COLUMNS } from "@/tracker/columns";
+import { settingsTable, statusesTable } from "@/tracker/tabs";
+import { TrackerError, type TrackerErrorCode } from "@/errors";
 import { normalizeSetting, seededSettings } from "./settings-ops";
 import {
   addLabels,

@@ -2,9 +2,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { createPopup } from "./controller.svelte";
-  import { DUPLICATE_HINT } from "../job-form/types";
+  import { DUPLICATE_HINT } from "@/ui/job-form/types";
   import AddedView from "./AddedView.svelte";
-  import JobForm from "../job-form/JobForm.svelte";
+  import JobForm from "@/ui/job-form/JobForm.svelte";
   import PopupHeader from "./PopupHeader.svelte";
   import type { PopupServices } from "./services";
 

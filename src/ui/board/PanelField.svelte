@@ -9,7 +9,7 @@
     isHttp,
     TYPED_NOTE,
   } from "./panel-logic";
-  import Notice from "../kit/Notice.svelte";
+  import Notice from "@/ui/kit/Notice.svelte";
 
   let {
     label,

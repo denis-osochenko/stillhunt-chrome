@@ -1,5 +1,5 @@
-import { fold } from "../../../tracker/keys";
-import type { TrackerRow } from "../../../tracker/types";
+import { fold } from "@/tracker/keys";
+import type { TrackerRow } from "@/tracker/types";
 
 /**
  * `fold` (initial §4.2) followed by NFD with the combining marks stripped, so

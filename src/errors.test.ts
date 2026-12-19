@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { SchemaError } from "./tracker/parse";
-import { RETRYABLE, TrackerError, toErrorInfo } from "./errors";
+import { SchemaError } from "@/tracker/parse";
+import { RETRYABLE, TrackerError, toErrorInfo } from "@/errors";
 
 describe("TrackerError", () => {
   it("carries code, message and current", () => {

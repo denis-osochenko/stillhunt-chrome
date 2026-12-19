@@ -1,12 +1,12 @@
-import { SheetsClient } from "../backends/google-sheets/client";
-import { openAppPage } from "../platform/app-page";
-import { dropToken, getToken } from "../platform/auth";
-import { onInstalled } from "../platform/install";
-import { registerDraftCleanup } from "../service/draft-cleanup";
-import { createStorageInit } from "../service/storage-init";
-import { createBackendFactory } from "../service/backend-factory";
-import { TrackerService } from "../service/tracker-service";
-import { startWorker } from "../service/worker";
+import { SheetsClient } from "@/backends/google-sheets/client";
+import { openAppPage } from "@/platform/app-page";
+import { dropToken, getToken } from "@/platform/auth";
+import { onInstalled } from "@/platform/install";
+import { registerDraftCleanup } from "@/service/draft-cleanup";
+import { createStorageInit } from "@/service/storage-init";
+import { createBackendFactory } from "@/service/backend-factory";
+import { TrackerService } from "@/service/tracker-service";
+import { startWorker } from "@/service/worker";
 
 function defaultSheetsClient(): SheetsClient {
   return new SheetsClient({ token: getToken, dropToken });

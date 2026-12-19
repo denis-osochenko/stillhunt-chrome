@@ -1,11 +1,6 @@
 /** board HLD §8.5: the add dialog's one draft in storage.local under sh:board-draft; no tab id. */
-import {
-  STORAGE_KEYS,
-  readKey,
-  removeKey,
-  writeKey,
-} from "../../platform/storage";
-import type { DraftAdapter, Draft } from "../job-form/types";
+import { STORAGE_KEYS, readKey, removeKey, writeKey } from "@/platform/storage";
+import type { DraftAdapter, Draft } from "@/ui/job-form/types";
 
 const STRINGS = ["company", "title", "link", "status", "salary", "notes"];
 

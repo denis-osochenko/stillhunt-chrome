@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TrackerRow } from "../../../tracker/types";
+import type { TrackerRow } from "@/tracker/types";
 import { matches, searchText } from "./search";
 
 const row = (over: Partial<TrackerRow> = {}): TrackerRow => ({

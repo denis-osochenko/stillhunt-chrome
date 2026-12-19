@@ -1,7 +1,7 @@
 <!-- board HLD §7, PRD §7.1: a column's drop zones during a drag, one per label in Statuses order. -->
 <script lang="ts">
-  import StatusPill from "../kit/StatusPill.svelte";
-  import type { Tone } from "../../tracker/tone";
+  import StatusPill from "@/ui/kit/StatusPill.svelte";
+  import type { Tone } from "@/tracker/tone";
   import { allowDrop } from "./drag";
   import type { Column } from "./model";
 

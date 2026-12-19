@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { PRODUCT_NAME } from "../../config";
+  import { PRODUCT_NAME } from "@/config";
   import { trackingSummary } from "./tracker-stats";
-  import Notice from "../kit/Notice.svelte";
-  import Section from "../kit/Section.svelte";
-  import { sheetUrl as sheetLink } from "../sheet-url";
-  import { canWrite } from "../access";
-  import { describeError } from "../errors";
-  import { getServices } from "../services";
-  import type { TrackerSnapshot } from "../../service/snapshot";
+  import Notice from "@/ui/kit/Notice.svelte";
+  import Section from "@/ui/kit/Section.svelte";
+  import { sheetUrl as sheetLink } from "@/ui/sheet-url";
+  import { canWrite } from "@/ui/access";
+  import { describeError } from "@/ui/errors";
+  import { getServices } from "@/ui/services";
+  import type { TrackerSnapshot } from "@/service/snapshot";
 
   type Props = {
     snapshot: TrackerSnapshot;

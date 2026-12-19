@@ -1,13 +1,13 @@
 <!-- The Settings view body (board HLD §5.1); the page shell in src/ui/app/App.svelte owns loading and routing. -->
 <script lang="ts">
-  import { PRODUCT_NAME } from "../../config";
-  import type { TrackerSnapshot } from "../../service/snapshot";
-  import AppHeader from "../app/AppHeader.svelte";
-  import Notice from "../kit/Notice.svelte";
-  import { getServices } from "../services";
-  import { goTo } from "../app-view";
+  import { PRODUCT_NAME } from "@/config";
+  import type { TrackerSnapshot } from "@/service/snapshot";
+  import AppHeader from "@/ui/app/AppHeader.svelte";
+  import Notice from "@/ui/kit/Notice.svelte";
+  import { getServices } from "@/ui/services";
+  import { goTo } from "@/ui/app-view";
   import AccountSection from "./AccountSection.svelte";
-  import { sheetUrl } from "../sheet-url";
+  import { sheetUrl } from "@/ui/sheet-url";
   import AppearanceSection from "./AppearanceSection.svelte";
   import BoardSection from "./BoardSection.svelte";
   import PreferencesSection from "./PreferencesSection.svelte";

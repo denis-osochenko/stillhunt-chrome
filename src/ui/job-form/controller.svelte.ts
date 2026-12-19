@@ -1,18 +1,18 @@
 /** add-page HLD §5, board HLD §8.5, §10: the add form's state, validation, duplicate check, draft and submit. */
-import type { callRpc } from "../../service/rpc";
-import type { TrackerSnapshot } from "../../service/snapshot";
-import type { WriteOutcome } from "../../service/outcomes";
-import { resolveDefaultStatus } from "../../tracker/settings";
-import { findRow, type NewRow } from "../../tracker/rows";
-import { currentLabel } from "../../tracker/status";
+import type { callRpc } from "@/service/rpc";
+import type { TrackerSnapshot } from "@/service/snapshot";
+import type { WriteOutcome } from "@/service/outcomes";
+import { resolveDefaultStatus } from "@/tracker/settings";
+import { findRow, type NewRow } from "@/tracker/rows";
+import { currentLabel } from "@/tracker/status";
 import {
   labelCategory,
   labelColour,
   toneFromColour,
   type Tone,
-} from "../../tracker/tone";
-import type { RowRef } from "../../tracker/types";
-import { describeError } from "../errors";
+} from "@/tracker/tone";
+import type { RowRef } from "@/tracker/types";
+import { describeError } from "@/ui/errors";
 import { formatDate } from "./date";
 import {
   type DraftAdapter,

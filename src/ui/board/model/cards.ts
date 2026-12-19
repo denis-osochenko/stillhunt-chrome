@@ -1,11 +1,7 @@
-import { localDateToSerial } from "../../../tracker/dates";
-import { fold } from "../../../tracker/keys";
-import { labelColour, toneFromColour, type Tone } from "../../../tracker/tone";
-import type {
-  LocalDate,
-  TrackerRow,
-  TrackerSchema,
-} from "../../../tracker/types";
+import { localDateToSerial } from "@/tracker/dates";
+import { fold } from "@/tracker/keys";
+import { labelColour, toneFromColour, type Tone } from "@/tracker/tone";
+import type { LocalDate, TrackerRow, TrackerSchema } from "@/tracker/types";
 import type { Card } from "./types";
 
 /** What a card needs from its column: the column's labels and whether it is the last one. */

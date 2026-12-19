@@ -10,7 +10,7 @@ import {
   removeKey,
   watchKey,
   writeKey,
-} from "../platform/storage";
+} from "@/platform/storage";
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 

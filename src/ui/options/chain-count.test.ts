@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TrackerRow } from "../../tracker/types";
+import type { TrackerRow } from "@/tracker/types";
 import { countChains } from "./chain-count";
 
 const row = (status: string[], n = 0): TrackerRow => ({

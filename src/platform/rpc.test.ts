@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import { must } from "../../test/helpers/must";
-import { TrackerError } from "../errors";
+import { must } from "@@/test/helpers/must";
+import { TrackerError } from "@/errors";
 import {
   CONTENT_SENDER,
   PAGE_SENDER,
   sendAs,
   sendMessagesAs,
-} from "../../test/helpers/rpc";
+} from "@@/test/helpers/rpc";
 import { createRpc, type Caller } from "./rpc";
 
 interface TestMap {

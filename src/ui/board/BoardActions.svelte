@@ -1,8 +1,8 @@
 <!-- board HLD §7, PRD §5.1: search, date filter, status filter, Clear, count with load time and refresh, + Add job, settings. -->
 <script lang="ts">
   import type { BoardController } from "./controller.svelte";
-  import IconButton from "../kit/IconButton.svelte";
-  import { goTo } from "../app-view";
+  import IconButton from "@/ui/kit/IconButton.svelte";
+  import { goTo } from "@/ui/app-view";
   import DateFilter from "./DateFilter.svelte";
   import StatusFilter from "./StatusFilter.svelte";
   import { countText } from "./format";

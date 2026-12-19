@@ -1,4 +1,4 @@
-import type { JobCard, SiteAdapter } from "../sites/types";
+import type { JobCard, SiteAdapter } from "@/sites/types";
 import { classify, type Badge, type PageRow, type Tones } from "./classify";
 import { FRESH_MINUTES, isFresh, sortCards } from "./time";
 import { chipKey, createPill, pillKey, removePill, setPill } from "./ui";

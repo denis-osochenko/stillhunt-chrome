@@ -1,5 +1,5 @@
-import { fold } from "../../tracker/keys";
-import type { TrackerRow } from "../../tracker/types";
+import { fold } from "@/tracker/keys";
+import type { TrackerRow } from "@/tracker/types";
 
 const plural = (n: number, one: string, many: string): string =>
   `${n} ${n === 1 ? one : many}`;

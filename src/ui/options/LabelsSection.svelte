@@ -1,16 +1,16 @@
 <script lang="ts">
-  import type { TrackerSnapshot } from "../../service/snapshot";
-  import { fold } from "../../tracker/keys";
-  import { findLabel, validateLabel } from "../../tracker/labels";
-  import { toneFromColour } from "../../tracker/tone";
-  import type { LabelDef } from "../../tracker/types";
-  import { canWrite } from "../access";
-  import { describeError } from "../errors";
-  import Section from "../kit/Section.svelte";
-  import StatusPill from "../kit/StatusPill.svelte";
-  import StatusSelect from "../kit/StatusSelect.svelte";
-  import { toneStyle } from "../kit/tone-style";
-  import { getServices } from "../services";
+  import type { TrackerSnapshot } from "@/service/snapshot";
+  import { fold } from "@/tracker/keys";
+  import { findLabel, validateLabel } from "@/tracker/labels";
+  import { toneFromColour } from "@/tracker/tone";
+  import type { LabelDef } from "@/tracker/types";
+  import { canWrite } from "@/ui/access";
+  import { describeError } from "@/ui/errors";
+  import Section from "@/ui/kit/Section.svelte";
+  import StatusPill from "@/ui/kit/StatusPill.svelte";
+  import StatusSelect from "@/ui/kit/StatusSelect.svelte";
+  import { toneStyle } from "@/ui/kit/tone-style";
+  import { getServices } from "@/ui/services";
   import { describeOutcome } from "./outcome";
 
   type Props = { snapshot: TrackerSnapshot };

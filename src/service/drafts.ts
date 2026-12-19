@@ -4,12 +4,7 @@
  * so no content script can read a draft. Entries that do not match the Draft
  * shape are ignored on read.
  */
-import {
-  STORAGE_KEYS,
-  readKey,
-  removeKey,
-  writeKey,
-} from "../platform/storage";
+import { STORAGE_KEYS, readKey, removeKey, writeKey } from "@/platform/storage";
 
 export interface Draft {
   company: string;

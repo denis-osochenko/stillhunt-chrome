@@ -1,10 +1,10 @@
 <!-- board HLD §7: the view root. Owns the controller; header actions, notice line, columns, panel, dialog and toasts. -->
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { sheetUrl } from "../sheet-url";
-  import { getServices } from "../services";
+  import { sheetUrl } from "@/ui/sheet-url";
+  import { getServices } from "@/ui/services";
   import AddDialog from "./AddDialog.svelte";
-  import AppHeader from "../app/AppHeader.svelte";
+  import AppHeader from "@/ui/app/AppHeader.svelte";
   import BoardActions from "./BoardActions.svelte";
   import CardPanel from "./CardPanel.svelte";
   import { edgeScroll } from "./edge-scroll";

@@ -1,5 +1,5 @@
-import { STORAGE_KEYS, readKey, watchKey } from "../platform/storage";
-import { PAGE_HEALTH_STATES, type PageHealth } from "../sites/types";
+import { STORAGE_KEYS, readKey, watchKey } from "@/platform/storage";
+import { PAGE_HEALTH_STATES, type PageHealth } from "@/sites/types";
 
 /** What the worker's "site.health" handler stores in storage.local. */
 export interface SiteHealth {

@@ -4,7 +4,7 @@ import type {
   LabelDef,
   TrackerRow,
   TrackerSchema,
-} from "../../../tracker/types";
+} from "@/tracker/types";
 import { allStatuses, mostUsed } from "./menu";
 
 const row = (status: string[], n = 0): TrackerRow => ({

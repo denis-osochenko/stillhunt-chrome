@@ -1,18 +1,11 @@
 <script lang="ts">
-  import type { TrackerSnapshot } from "../../service/snapshot";
-  import {
-    resolveDefaultStatus,
-    resolveFreshHours,
-  } from "../../tracker/settings";
-  import {
-    labelCategory,
-    labelColour,
-    toneFromColour,
-  } from "../../tracker/tone";
-  import { canWrite } from "../access";
-  import Section from "../kit/Section.svelte";
-  import StatusSelect from "../kit/StatusSelect.svelte";
-  import { getServices } from "../services";
+  import type { TrackerSnapshot } from "@/service/snapshot";
+  import { resolveDefaultStatus, resolveFreshHours } from "@/tracker/settings";
+  import { labelCategory, labelColour, toneFromColour } from "@/tracker/tone";
+  import { canWrite } from "@/ui/access";
+  import Section from "@/ui/kit/Section.svelte";
+  import StatusSelect from "@/ui/kit/StatusSelect.svelte";
+  import { getServices } from "@/ui/services";
   import { createSettingPicker, withCurrent } from "./setting-picker.svelte";
 
   // add-page HLD §8: Default status and Fresh posts window.

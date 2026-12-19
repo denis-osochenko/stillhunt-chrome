@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import type { TrackerErrorInfo } from "../../../errors";
-import type { PendingWrite, TrackerSnapshot } from "../../../service/snapshot";
-import { SEED_CATEGORIES } from "../../../tracker/categories";
-import { rowKey } from "../../../tracker/keys";
-import { SEED_LABELS } from "../../../tracker/labels";
-import { SEED_SETTINGS } from "../../../tracker/settings";
-import type { TrackerRow, TrackerSchema } from "../../../tracker/types";
+import type { TrackerErrorInfo } from "@/errors";
+import type { PendingWrite, TrackerSnapshot } from "@/service/snapshot";
+import { SEED_CATEGORIES } from "@/tracker/categories";
+import { rowKey } from "@/tracker/keys";
+import { SEED_LABELS } from "@/tracker/labels";
+import { SEED_SETTINGS } from "@/tracker/settings";
+import type { TrackerRow, TrackerSchema } from "@/tracker/types";
 import { buildBoard, cardPlace } from "./index";
 import * as search from "./search";
 import type { BoardView } from "./types";

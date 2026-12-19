@@ -1,7 +1,7 @@
 /** Settings-tab operations (add-page HLD §6), shared by table-ops. Pure; no imports from table-ops. */
-import { fold } from "../tracker/keys";
-import { findLabel } from "../tracker/labels";
-import type { Cell } from "../tracker/parse";
+import { fold } from "@/tracker/keys";
+import { findLabel } from "@/tracker/labels";
+import type { Cell } from "@/tracker/parse";
 import {
   formatList,
   isValidFreshHours,
@@ -9,10 +9,10 @@ import {
   parseList,
   SEED_SETTINGS,
   type SettingKey,
-} from "../tracker/settings";
-import { settingsTable } from "../tracker/tabs";
-import type { TrackerSchema } from "../tracker/types";
-import { TrackerError } from "../errors";
+} from "@/tracker/settings";
+import { settingsTable } from "@/tracker/tabs";
+import type { TrackerSchema } from "@/tracker/types";
+import { TrackerError } from "@/errors";
 
 export const isBlankTable = (t: Cell[][]): boolean =>
   t.every((r) => r.every((c) => String(c ?? "").trim() === ""));

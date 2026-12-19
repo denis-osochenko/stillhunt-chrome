@@ -2,20 +2,20 @@ import {
   CATEGORIES_TITLE,
   categoriesNamesTable,
   SEED_CATEGORIES,
-} from "../../tracker/categories";
-import type { RuleSpec } from "../../tracker/colors";
-import { STANDARD_COLUMNS } from "../../tracker/columns";
-import { localDateToSerial } from "../../tracker/dates";
+} from "@/tracker/categories";
+import type { RuleSpec } from "@/tracker/colors";
+import { STANDARD_COLUMNS } from "@/tracker/columns";
+import { localDateToSerial } from "@/tracker/dates";
 import {
   type ArgSeparator,
   columnLetter,
   isOurFormula,
   localizeFormula,
   ruleFormula,
-} from "../../tracker/formulas";
-import type { Cell } from "../../tracker/parse";
-import { statusesTable } from "../../tracker/tabs";
-import type { CategoryDef, LabelDef } from "../../tracker/types";
+} from "@/tracker/formulas";
+import type { Cell } from "@/tracker/parse";
+import { statusesTable } from "@/tracker/tabs";
+import type { CategoryDef, LabelDef } from "@/tracker/types";
 import { STATUSES_TITLE } from "./mapping";
 
 const DATE_FORMAT = { type: "DATE", pattern: "yyyy-mm-dd" } as const;

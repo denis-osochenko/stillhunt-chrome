@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { contrast } from "../../test/helpers/contrast";
+import { contrast } from "@@/test/helpers/contrast";
 
 const tokens = readFileSync("src/ui/styles/tokens.css", "utf8");
 const base = readFileSync("src/ui/styles/base.css", "utf8");
@@ -251,7 +251,7 @@ describe("options theme", () => {
 
   it("is loaded by the options page", () => {
     expect(readFileSync("src/entrypoints/options/main.ts", "utf8")).toContain(
-      'import "../../ui/styles/index.css";',
+      'import "@/ui/styles/index.css";',
     );
     expect(
       readFileSync("src/entrypoints/options/index.html", "utf8"),

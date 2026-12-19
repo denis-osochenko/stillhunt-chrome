@@ -1,6 +1,6 @@
-import { fold } from "../../tracker/keys";
-import { CATEGORIES_TITLE } from "../../tracker/categories";
-import type { Cell, TrackerTables } from "../../tracker/parse";
+import { fold } from "@/tracker/keys";
+import { CATEGORIES_TITLE } from "@/tracker/categories";
+import type { Cell, TrackerTables } from "@/tracker/parse";
 
 export const MAIN_TITLE = "Tracker";
 export const STATUSES_TITLE = "Statuses";

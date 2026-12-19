@@ -7,24 +7,20 @@
  * missing trailing cells.
  */
 import { describe, expect, it } from "vitest";
-import { categoriesTable, SEED_CATEGORIES } from "../../src/tracker/categories";
-import {
-  ruleSpecs,
-  formattingVersion,
-  headerWidth,
-} from "../../src/tracker/colors";
-import { toLocalDate } from "../../src/tracker/dates";
-import { rowKey } from "../../src/tracker/keys";
-import { SEED_LABELS } from "../../src/tracker/labels";
-import type { Cell, TrackerTables } from "../../src/tracker/parse";
-import type { NewRow } from "../../src/tracker/rows";
-import { SEED_SETTINGS } from "../../src/tracker/settings";
-import { settingsTable, statusesTable } from "../../src/tracker/tabs";
-import type { LocalDate, RowRef } from "../../src/tracker/types";
-import { TrackerError, type TrackerErrorCode } from "../../src/errors";
-import type { TrackerBackend } from "../../src/backends/types";
-import { updateCells } from "../../src/backends/row-ops";
-import { setStatus, type CellEdit } from "../../src/backends/table-ops";
+import { categoriesTable, SEED_CATEGORIES } from "@/tracker/categories";
+import { ruleSpecs, formattingVersion, headerWidth } from "@/tracker/colors";
+import { toLocalDate } from "@/tracker/dates";
+import { rowKey } from "@/tracker/keys";
+import { SEED_LABELS } from "@/tracker/labels";
+import type { Cell, TrackerTables } from "@/tracker/parse";
+import type { NewRow } from "@/tracker/rows";
+import { SEED_SETTINGS } from "@/tracker/settings";
+import { settingsTable, statusesTable } from "@/tracker/tabs";
+import type { LocalDate, RowRef } from "@/tracker/types";
+import { TrackerError, type TrackerErrorCode } from "@/errors";
+import type { TrackerBackend } from "@/backends/types";
+import { updateCells } from "@/backends/row-ops";
+import { setStatus, type CellEdit } from "@/backends/table-ops";
 
 export interface ContractSeed {
   /** Initial stored tables; `statuses`/`settings` absent means empty or missing. */

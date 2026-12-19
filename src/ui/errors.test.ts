@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { TrackerErrorCode } from "../errors";
-import { TrackerError } from "../errors";
+import type { TrackerErrorCode } from "@/errors";
+import { TrackerError } from "@/errors";
 import { describeError } from "./errors";
 
 const GENERIC = "Something went wrong. Try again.";

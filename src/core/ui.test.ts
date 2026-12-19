@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { contrast } from "../../test/helpers/contrast";
-import { must } from "../../test/helpers/must";
+import { contrast } from "@@/test/helpers/contrast";
+import { must } from "@@/test/helpers/must";
 import type { Badge } from "./classify";
-import { toneFromColour } from "../tracker/tone";
+import { toneFromColour } from "@/tracker/tone";
 import { isOwnMutation } from "./observe";
 import {
   createButton,
