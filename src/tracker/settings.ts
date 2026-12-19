@@ -21,7 +21,10 @@ export const SETTING_KEYS: Record<SettingKey, string> = {
 export const DEFAULT_STALE_DAYS = 14;
 
 /** Rows written to a new tracker so the defaults are visible and editable (board HLD §9.1). */
-export const SEED_SETTINGS: Record<Exclude<SettingKey, "linkedinPages">, string> = {
+export const SEED_SETTINGS: Record<
+  Exclude<SettingKey, "linkedinPages">,
+  string
+> = {
   defaultStatus: "Saved",
   freshHours: "12",
   boardColumns: "Saved, Applied, In progress, Offer, Closed",
