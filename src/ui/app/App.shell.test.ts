@@ -10,31 +10,11 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "@/config";
 import type { TrackerSnapshot } from "@/service/snapshot";
-import { SEED_CATEGORIES } from "@/tracker/categories";
-import { SEED_LABELS } from "@/tracker/labels";
 import { fakeServices } from "@@/test/helpers/services";
-import App from "@/ui/app/App.svelte";
+import { settingsSnap } from "@@/test/helpers/settings";
+import App from "./App.svelte";
 
 afterEach(cleanup);
-
-const snap = (over: Partial<TrackerSnapshot> = {}): TrackerSnapshot => ({
-  backend: "google-sheets",
-  source: { name: "My tracker", id: "sheet1" },
-  schema: {
-    columns: {},
-    extraHeaders: [],
-    statusMode: "single",
-    labels: [...SEED_LABELS],
-    categories: [...SEED_CATEGORIES],
-  },
-  rows: [],
-  unknownLabels: [],
-  loadedAt: 1,
-  stale: false,
-  pendingWrites: 0,
-  readOnly: false,
-  ...over,
-});
 
 function page(first: TrackerSnapshot | null, forceOnboarding = false) {
   const services = fakeServices({
@@ -46,7 +26,7 @@ function page(first: TrackerSnapshot | null, forceOnboarding = false) {
 
 describe("Options shell", () => {
   it("shows the settings title and an Open sheet link in the bar", async () => {
-    page(snap());
+    page(settingsSnap());
     const link = (await screen.findByRole("link", {
       name: "Open sheet",
     })) as HTMLAnchorElement;
@@ -62,7 +42,7 @@ describe("Options shell", () => {
   });
 
   it("shows exactly the sections Tracker, Appearance, Statuses, Status history, Adding jobs, Board, Account, in order", async () => {
-    page(snap());
+    page(settingsSnap());
     await screen.findByRole("heading", { name: "Tracker" });
     const names = screen
       .getAllByRole("heading", { level: 2 })
@@ -79,7 +59,7 @@ describe("Options shell", () => {
   });
 
   it("renders the footer as the contentinfo landmark outside main", async () => {
-    page(snap());
+    page(settingsSnap());
     const footer = await screen.findByRole("contentinfo");
     expect(screen.getByRole("main").contains(footer)).toBe(false);
     expect(
@@ -88,7 +68,7 @@ describe("Options shell", () => {
   });
 
   it("Sign out disabled while Reconnect runs", async () => {
-    const view = snap({ readOnly: true });
+    const view = settingsSnap({ readOnly: true });
     let release: (s: TrackerSnapshot) => void = () => {};
     const services = fakeServices({
       rpc: vi.fn((m: string) =>
