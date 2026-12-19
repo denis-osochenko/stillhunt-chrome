@@ -1,8 +1,9 @@
 import { defineConfig } from "vitest/config";
 import { LIVE_INCLUDE } from "./vitest.include";
 
-// Opt-in suite against the real Google APIs (see test/live/README.md). Never
-// part of `npm test` or CI: vitest.config.ts does not include test/live.
+// Opt-in suite against the real Google APIs (see test/live/README.md). Not part
+// of `npm test` or the CI workflow: vitest.config.ts does not include
+// test/live. Only scheduled.yml (weekly) runs it.
 if ((process.env.SH_LIVE_TOKEN ?? "") === "")
   console.warn(
     "SH_LIVE_TOKEN is not set: live Sheets tests are skipped (see test/live/README.md).",

@@ -242,6 +242,11 @@ describe("scheduled workflow", () => {
     }
   });
 
+  it("every job has a 15 minute time limit", () => {
+    for (const job of Object.values(scheduled().jobs))
+      expect(job.raw["timeout-minutes"]).toBe(15);
+  });
+
   it("shuffle runs the shuffled suite with no secret", () => {
     const shuffle = jobOf(scheduled(), "shuffle");
     expect(shuffle.steps.map((s) => s.run ?? "")).toContain(

@@ -8,6 +8,7 @@ permissions:
 jobs:
   shuffle:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -20,6 +21,7 @@ jobs:
       - run: npm run test:shuffle
   live:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
