@@ -20,7 +20,10 @@ export interface SiteServices {
   dismiss(siteId: string): Promise<void>;
 }
 
-export function browserSiteServices(): SiteServices {
+/** `rpc` is injectable so tests need no module mock (vitest runs with isolate: false). */
+export function browserSiteServices(
+  rpc: typeof callRpc = callRpc,
+): SiteServices {
   return {
     grant(siteId) {
       // No await before request(): the click's user activation must survive.
@@ -43,9 +46,9 @@ export function browserSiteServices(): SiteServices {
     },
     read: readSites,
     watch: watchSites,
-    choose: (siteId, on) => callRpc("site.choose", { siteId, on }),
+    choose: (siteId, on) => rpc("site.choose", { siteId, on }),
     dismiss: async (siteId) => {
-      await callRpc("site.dismiss", { siteId });
+      await rpc("site.dismiss", { siteId });
     },
   };
 }

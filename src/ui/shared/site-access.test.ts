@@ -1,21 +1,28 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { browser } from "wxt/browser";
+import type { callRpc as CallRpc } from "@/service/contract/tracker-rpc";
+import { browserSiteServices as build } from "./site-access";
 
-const perms = vi.hoisted(() => ({
+// No vi.mock: with isolate: false a mocked "wxt/browser" leaks into later files.
+// The shared fake browser gets a permissions stub that afterEach removes.
+const perms = {
   request: vi.fn(),
   contains: vi.fn(),
   onAdded: { addListener: vi.fn(), removeListener: vi.fn() },
   onRemoved: { addListener: vi.fn(), removeListener: vi.fn() },
-}));
-const callRpc = vi.hoisted(() => vi.fn());
-
-vi.mock("wxt/browser", () => ({ browser: { permissions: perms } }));
-vi.mock("@/service/contract/tracker-rpc", () => ({ callRpc }));
-
-import { browserSiteServices } from "./site-access";
-
+};
+const callRpc = vi.fn();
+const b = browser as unknown as Record<string, unknown>;
+let saved: unknown;
 beforeEach(() => {
   vi.clearAllMocks();
+  saved = b["permissions"];
+  b["permissions"] = perms;
 });
+afterEach(() => {
+  b["permissions"] = saved;
+});
+const browserSiteServices = () => build(callRpc as unknown as typeof CallRpc);
 
 describe("browserSiteServices", () => {
   it("grant calls permissions.request synchronously", async () => {
