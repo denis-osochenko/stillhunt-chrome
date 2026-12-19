@@ -6,8 +6,9 @@ import { trackedFiles } from "../helpers/source-files";
 
 const root = path.resolve(__dirname, "../..");
 
-// Static imports and re-exports must start a line: fixture strings embedding
-// import text (lint-rules.test.ts) start with a quote, not with the keyword.
+// Only matches Prettier-formatted imports: double-quoted specifier, `import` or
+// `export` at line start. That is also why lint-rules.test.ts fixtures pass:
+// most specifiers are single-quoted; two are double-quoted but not at line start.
 const STATIC = /^[ \t]*(?:import|export)\b[^"';]*?"([^"]+)"/gm;
 // import("x"), vi.mock("x"), vi.importActual("x"), vi.doMock("x")
 const DYNAMIC =
