@@ -33,6 +33,9 @@ describe("package metadata", () => {
     expect(pkg.license).toBe("PolyForm-Noncommercial-1.0.0");
     expect(pkg.engines.node).toBe(">=22.9");
     expect(pkg.scripts.zip).toBe("WXT_RELEASE=1 wxt zip");
+    expect(pkg.scripts["release:preview"]).toBe(
+      "git-cliff --unreleased --bump --strip all",
+    );
     expect(pkg.scripts.coverage).toBe("vitest run --coverage");
     expect(pkg.scripts.e2e).toBe("playwright test");
     expect(pkg.scripts["test:live"]).toBe(

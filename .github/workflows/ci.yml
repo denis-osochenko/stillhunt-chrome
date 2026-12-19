@@ -3,6 +3,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch: # release HLD §6: the bump PR runs CI by dispatch
 permissions:
   contents: read
 concurrency:
@@ -24,6 +25,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run format:check
+      - name: Lint workflows and scripts
+        run: .github/scripts/lint-workflows.sh
   unit:
     runs-on: ubuntu-latest
     steps:

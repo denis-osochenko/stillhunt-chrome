@@ -1,33 +1,55 @@
+# One-click release. Design: docs/hlds/2026-12-19-release.md ("release HLD §n").
 name: Release
 on:
-  push:
-    tags:
-      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Explicit version X.Y.Z (empty: computed from commits)"
+        type: string
+        default: ""
+      dry_run:
+        description: "Build and gate only; no release, store upload or bump PR"
+        type: boolean
+        default: false
+      store:
+        description: "Submit to the Chrome Web Store (staged publish)"
+        type: boolean
+        default: true
 permissions:
   contents: read
+# release HLD §7: two releases never overlap.
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
+      - name: Refuse refs other than main
+        run: test "$GITHUB_REF" = refs/heads/main || { echo "::error::Release runs only from main, not $GITHUB_REF"; exit 1; }
       - uses: actions/checkout@v7
         with:
+          # Full history and tags for git-cliff and the last-tag lookup.
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Tag must equal v + package.json version
-        run: |
-          version="$(node -p "require('./package.json').version")"
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match package.json version v$version" >&2
-            exit 1
-          fi
       - run: npm ci
+      # release HLD §3: explicit or computed version, stamped in the runner only.
+      - name: Version
+        id: version
+        run: .github/scripts/release-version.sh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+      - name: Stamp the version
+        run: npm version "$VERSION" --no-git-tag-version --allow-same-version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm run lint
@@ -43,24 +65,110 @@ jobs:
           WXT_PICKER_API_KEY: ${{ secrets.WXT_PICKER_API_KEY }}
           WXT_PICKER_APP_ID: ${{ secrets.WXT_PICKER_APP_ID }}
           WXT_PICKER_URL: ${{ vars.WXT_PICKER_URL }}
+      # release HLD §4: notes from commit subjects, written after the build
+      # because the build rewrites .output/.
+      - name: Release notes
+        run: mkdir -p .output && .github/scripts/release-notes.sh "$VERSION" .output/notes.md
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
       - uses: actions/upload-artifact@v7
         with:
-          name: extension-zip
-          path: .output/*-chrome.zip
+          name: release
+          path: |
+            .output/*-chrome.zip
+            .output/notes.md
           # .output/ is a dot-folder, which upload-artifact skips by default.
           include-hidden-files: true
           if-no-files-found: error
+  # release HLD §2: tag on the built commit plus the Release; no checkout, no npm.
   release:
     needs: build
+    if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: extension-zip
+          name: release
           path: dist
       - name: Create GitHub Release
-        run: gh release create "$GITHUB_REF_NAME" dist/*-chrome.zip --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+        run: gh release create "v$VERSION" dist/*-chrome.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file dist/notes.md
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+  # release HLD §5: keyless sign-in, staged publish; the owner clicks Publish.
+  store:
+    needs: [build, release]
+    if: ${{ inputs.store && !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # No install scripts: this job holds an OIDC token (release HLD §7).
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: dist
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        id: auth
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+      - name: Submit to the Chrome Web Store
+        run: npx publish-extension --chrome-zip dist/*-chrome.zip
+        env:
+          CHROME_API_VERSION: v2
+          CHROME_PUBLISH_TYPE: STAGED_PUBLISH
+          CHROME_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID }}
+          CHROME_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CHROME_SERVICE_ACCOUNT_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+  # release HLD §6: version bump PR on the latest main, signed by GitHub; no npm here.
+  bump-pr:
+    needs: [build, release]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Set version fields
+        run: .github/scripts/bump-version.sh "$VERSION"
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        id: cpr
+        with:
+          sign-commits: true
+          branch: release/v${{ needs.build.outputs.version }}
+          base: main
+          title: "chore(release): v${{ needs.build.outputs.version }}"
+          commit-message: "chore(release): v${{ needs.build.outputs.version }}"
+          body: "Sets the version to ${{ needs.build.outputs.version }} after the release."
+          add-paths: |
+            package.json
+            package-lock.json
+          delete-branch: true
+      # A PR opened with GITHUB_TOKEN gets no CI run without approval, so dispatch it (release HLD §6).
+      - name: Run ci on the bump branch
+        if: ${{ steps.cpr.outputs.pull-request-head-sha != '' }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "release/v$VERSION"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
