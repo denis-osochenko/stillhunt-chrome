@@ -32,10 +32,8 @@ export default defineBackground(() => {
       service.write({ type: "setSetting", key, value }),
   });
   browser.runtime.onInstalled.addListener((details) => {
+    // startWorker already syncs site scripts once storage is protected.
     onInstalled(details);
-    ready()
-      .then(() => siteAccess.sync())
-      .catch((e: unknown) => console.warn("Site sync failed", e));
   });
   registerDraftCleanup({
     tabRemoved: browser.tabs.onRemoved,

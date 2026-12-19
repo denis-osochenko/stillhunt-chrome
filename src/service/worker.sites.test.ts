@@ -153,6 +153,14 @@ describe("startWorker site access", () => {
     expect(access.onGranted).toHaveBeenCalled();
   });
 
+  it("sync and grant events do not run while ready() is false", async () => {
+    const { access, grants } = start({ ready: async () => false });
+    grants.grant(["https://a/*"]);
+    await flush();
+    expect(access.sync).not.toHaveBeenCalled();
+    expect(access.onGranted).not.toHaveBeenCalled();
+  });
+
   it("a failing sync is logged, not thrown", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const access = fakeAccess();
