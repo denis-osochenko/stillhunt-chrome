@@ -47,7 +47,7 @@ describe("startOnce", () => {
     await startOnce(d);
     expect(d.start).not.toHaveBeenCalled();
     expect(d.watchSiteOn).not.toHaveBeenCalled();
-    expect(d.flagHolder.__shPage).toBe(true);
+    expect(d.flagHolder.__shPage).toBe(false);
   });
 
   it("absent key: starts and keeps running", async () => {
