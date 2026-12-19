@@ -11,6 +11,7 @@ export interface ParsedSettings {
   freshHours?: string;
   boardColumns?: string; // board HLD §9.1
   staleDays?: string; // board HLD §9.1
+  linkedinPages?: string;
 }
 
 const str = (c: Cell | undefined): string => String(c ?? "").trim();
@@ -43,6 +44,7 @@ export function parseSettings(table: Cell[][]): ParsedSettings {
   let freshHours: string | undefined;
   let boardColumns: string | undefined;
   let staleDays: string | undefined;
+  let linkedinPages: string | undefined;
   for (const row of table) {
     const key = fold(str(row[0]));
     const val = str(row[1]);
@@ -57,6 +59,7 @@ export function parseSettings(table: Cell[][]): ParsedSettings {
     else if (key === fold(SETTING_KEYS.freshHours)) freshHours = val;
     else if (key === fold(SETTING_KEYS.boardColumns)) boardColumns = val;
     else if (key === fold(SETTING_KEYS.staleDays)) staleDays = val;
+    else if (key === fold(SETTING_KEYS.linkedinPages)) linkedinPages = val;
   }
   const out: ParsedSettings = { statusMode };
   if (formattingVersion !== undefined)
@@ -65,6 +68,7 @@ export function parseSettings(table: Cell[][]): ParsedSettings {
   if (freshHours !== undefined) out.freshHours = freshHours;
   if (boardColumns !== undefined) out.boardColumns = boardColumns;
   if (staleDays !== undefined) out.staleDays = staleDays;
+  if (linkedinPages !== undefined) out.linkedinPages = linkedinPages;
   return out;
 }
 
@@ -80,6 +84,8 @@ export function settingsTable(s: ParsedSettings): string[][] {
   if (s.boardColumns !== undefined)
     t.push([SETTING_KEYS.boardColumns, s.boardColumns]);
   if (s.staleDays !== undefined) t.push([SETTING_KEYS.staleDays, s.staleDays]);
+  if (s.linkedinPages !== undefined)
+    t.push([SETTING_KEYS.linkedinPages, s.linkedinPages]);
   if (s.formattingVersion !== undefined)
     t.push(["Formatting version", s.formattingVersion]);
   return t;

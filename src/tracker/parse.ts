@@ -47,12 +47,14 @@ export function parseTracker(t: TrackerTables): {
     freshHours?: string;
     boardColumns?: string;
     staleDays?: string;
+    linkedinPages?: string;
   } = {};
   for (const key of [
     "defaultStatus",
     "freshHours",
     "boardColumns",
     "staleDays",
+    "linkedinPages",
   ] as const) {
     const v = parsedSettings[key];
     if (v !== undefined) settings[key] = v;

@@ -629,6 +629,27 @@ describe("optional Title and setSetting (add-page HLD §6)", () => {
     );
   });
 
+  it("normalizeSetting canonicalizes linkedinPages to On or Off", () => {
+    const schema = { labels: [], categories: [] };
+    expect(normalizeSetting("linkedinPages", "on", schema)).toBe("On");
+    expect(normalizeSetting("linkedinPages", " OFF ", schema)).toBe("Off");
+  });
+
+  it("linkedinPages refuses anything but On or Off", () => {
+    expect(() =>
+      normalizeSetting("linkedinPages", "maybe", { labels: [], categories: [] }),
+    ).toThrowError(expect.objectContaining({ message: "Use On or Off." }));
+    expect(() => setSetting(seeded(), "linkedinPages", "yes")).toThrowError(
+      expect.objectContaining({ code: "SchemaInvalid" }),
+    );
+  });
+
+  it("seededSettings holds no LinkedIn page changes row", () => {
+    expect(
+      seededSettings().every((r) => r[0] !== "LinkedIn page changes"),
+    ).toBe(true);
+  });
+
   it("setSetting on a blank Settings tab seeds first", () => {
     const d = empty();
     d.tables.main = [[...STANDARD_COLUMNS]];

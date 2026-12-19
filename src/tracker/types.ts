@@ -36,6 +36,7 @@ export interface TrackerSchema {
     freshHours?: string;
     boardColumns?: string;
     staleDays?: string;
+    linkedinPages?: string;
   };
 }
 export interface TrackerRow {
