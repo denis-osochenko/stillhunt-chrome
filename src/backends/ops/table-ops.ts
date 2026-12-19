@@ -39,7 +39,7 @@ import {
   seededSettings,
   upsertSetting,
 } from "./settings-ops";
-import type { StatusResult } from "./types";
+import type { StatusResult } from "../types";
 
 /** One cell write, 0-based with the header at row 0. A date's value is a LocalDate string. */
 export interface CellEdit {

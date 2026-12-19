@@ -9,10 +9,10 @@ import type {
 } from "@/tracker/types";
 import type { SettingKey } from "@/tracker/settings";
 import { TrackerError, type TrackerErrorCode } from "@/errors";
-import { typedCells, withFormulas, withTyped } from "./formula-cells";
-import * as rowOps from "./row-ops";
-import * as ops from "./table-ops";
-import type { TrackerDocument } from "./table-ops";
+import { typedCells, withFormulas, withTyped } from "./ops/formula-cells";
+import * as rowOps from "./ops/row-ops";
+import * as ops from "./ops/table-ops";
+import type { TrackerDocument } from "./ops/table-ops";
 import type {
   CellChanges,
   CellValues,

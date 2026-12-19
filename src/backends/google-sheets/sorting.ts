@@ -1,6 +1,6 @@
 import { sortOrder } from "@/tracker/sort";
-import * as ops from "../table-ops";
-import type { TrackerDocument } from "../table-ops";
+import * as ops from "../ops/table-ops";
+import type { TrackerDocument } from "../ops/table-ops";
 import { applyOrder, moveRowsRequests } from "./move-rows";
 import type { SheetSession, State } from "./sheet-state";
 

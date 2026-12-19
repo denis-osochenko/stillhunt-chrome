@@ -1,7 +1,7 @@
 import { CATEGORIES_TITLE } from "@/tracker/categories";
 import { headerWidth, ruleSpecs } from "@/tracker/colors";
 import { argSeparator, columnLetter } from "@/tracker/formulas";
-import * as ops from "../table-ops";
+import * as ops from "../ops/table-ops";
 import { FORMAT_FIELDS, VALIDATION_FIELDS } from "./api-types";
 import type { FormatsResponse, ValidationResponse } from "./api-types";
 import { quoteTitle, STATUSES_TITLE, type SheetProperties } from "./mapping";
