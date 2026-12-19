@@ -9,8 +9,8 @@ import {
   categoryValidationRequest,
   headerStyleRequests,
   statusValidationRequest,
-  writeRowsRequest,
-} from "./requests";
+} from "./format-requests";
+import { writeRowsRequest } from "./requests";
 import { SIDE_TITLES, text, type SideTab, type State } from "./sheet-state";
 
 /** Requests for side-tab work, plus what it added; `State` is never mutated (see `withAdded`). */

@@ -20,7 +20,7 @@ import {
   STATUS_COL,
 } from "@@/test/helpers/sheets-backend";
 import { FORMAT_FIELDS } from "./api-types";
-import { statusValidationRequest } from "./requests";
+import { statusValidationRequest } from "./format-requests";
 
 afterEach(() => {
   vi.restoreAllMocks();

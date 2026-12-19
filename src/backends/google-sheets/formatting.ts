@@ -7,12 +7,11 @@ import type { FormatsResponse, ValidationResponse } from "./api-types";
 import { quoteTitle, STATUSES_TITLE, type SheetProperties } from "./mapping";
 import {
   categoryValidationRequest,
-  CATEGORY_COLUMN,
   conditionalFormatRequests,
-  FIRST_DATA_ROW,
   isDriftedValidation,
   statusValidationRequest,
-} from "./requests";
+} from "./format-requests";
+import { CATEGORY_COLUMN, FIRST_DATA_ROW } from "./requests";
 import {
   d2Requests,
   seedCategoriesRequests,
