@@ -62,6 +62,19 @@ describe("package scripts", () => {
   });
 });
 
+describe("shuffle run", () => {
+  it("has its own script and a config that shuffles files and tests", () => {
+    expect(pkg.scripts["test:shuffle"]).toBe(
+      "vitest run --config vitest.shuffle.config.ts",
+    );
+    const cfg = fs.readFileSync(
+      path.resolve(__dirname, "..", "..", "vitest.shuffle.config.ts"),
+      "utf8",
+    );
+    expect(cfg).toContain("shuffle: { files: true, tests: true }");
+  });
+});
+
 describe("perf run", () => {
   // The perf budget fails by a few ms on a busy machine, so it runs on purpose
   // (`npm run perf`), never in the default run or coverage. Assert on the

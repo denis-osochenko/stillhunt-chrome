@@ -1,0 +1,50 @@
+name: Scheduled
+on:
+  schedule:
+    - cron: "0 5 * * 1" # Mondays 05:00 UTC
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shuffle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:shuffle
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Mint a live access token
+        id: mint
+        env:
+          LIVE_GOOGLE_CLIENT_ID: ${{ secrets.LIVE_GOOGLE_CLIENT_ID }}
+          LIVE_GOOGLE_CLIENT_SECRET: ${{ secrets.LIVE_GOOGLE_CLIENT_SECRET }}
+          LIVE_GOOGLE_REFRESH_TOKEN: ${{ secrets.LIVE_GOOGLE_REFRESH_TOKEN }}
+        run: |
+          if [ -z "$LIVE_GOOGLE_REFRESH_TOKEN" ]; then
+            echo "::notice::LIVE_GOOGLE_REFRESH_TOKEN is not set: live tests skipped."
+            exit 0
+          fi
+          token=$(node --experimental-strip-types tools/live-token.ts)
+          echo "::add-mask::$token"
+          echo "token=$token" >> "$GITHUB_OUTPUT"
+      - name: Run live tests
+        if: steps.mint.outputs.token != ''
+        run: npm run test:live
+        env:
+          SH_LIVE_TOKEN: ${{ steps.mint.outputs.token }}

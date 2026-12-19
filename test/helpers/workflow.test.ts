@@ -15,7 +15,12 @@ const jobOf = (w: Workflow, name: string): Job => {
 
 describe("workflow helper", () => {
   it("lists every workflow file", () => {
-    expect(workflowFiles()).toEqual(["ci.yml", "pages.yml", "release.yml"]);
+    expect(workflowFiles()).toEqual([
+      "ci.yml",
+      "pages.yml",
+      "release.yml",
+      "scheduled.yml",
+    ]);
   });
 
   it("reads the name and the on block, keeping the on key", () => {

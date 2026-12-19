@@ -1,6 +1,6 @@
 # Live Sheets tests
 
-An opt-in suite that runs the extension's own Sheets code against the real Google Sheets and Drive APIs. It checks what the fake API only assumes, above all the formula argument separator of each spreadsheet locale. It is never part of `npm test` or CI.
+An opt-in suite that runs the extension's own Sheets code against the real Google Sheets and Drive APIs. It checks what the fake API only assumes, above all the formula argument separator of each spreadsheet locale. It is never part of `npm test` or the PR checks. A weekly scheduled workflow runs it (see below).
 
 ## Get a token
 
@@ -24,3 +24,7 @@ Without `SH_LIVE_TOKEN` every test is skipped with a message and the command exi
 - Adds labels with non-ASCII letters (`Співбесіда`, `Größe`).
 - Deletes the `Statuses` tab and checks that the extension re-creates it.
 - Deletes the spreadsheet through Drive at the end, even when a test fails. If that call fails, a warning names the spreadsheet id: delete it by hand.
+
+## Weekly CI run
+
+`.github/workflows/scheduled.yml` runs this suite every Monday 05:00 UTC (and on manual dispatch). It mints an access token from a long-lived refresh token with `tools/live-token.ts` and masks it in the log. Repository secrets: `LIVE_GOOGLE_CLIENT_ID`, `LIVE_GOOGLE_CLIENT_SECRET`, `LIVE_GOOGLE_REFRESH_TOKEN` (a `drive.file` refresh token of a throwaway Google account, for an OAuth client that allows it). While `LIVE_GOOGLE_REFRESH_TOKEN` is empty the job prints a notice and skips.
