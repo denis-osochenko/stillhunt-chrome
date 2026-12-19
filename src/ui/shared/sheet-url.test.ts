@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TrackerSnapshot } from "@/service/snapshot";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { rowUrl, sheetUrl, sheetUrlOf } from "./sheet-url";
 
 const base = {

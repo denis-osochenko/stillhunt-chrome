@@ -44,7 +44,7 @@ async function serviceImportErrors(
 
 // Import targets must exist for the resolver, so create temporary stub modules.
 const stubs = [
-  "src/core/mod.ts",
+  "src/content/mod.ts",
   "src/sites/linkedin/mod.ts",
   "src/sites/other/mod.ts",
   "src/backends/mod.ts",
@@ -86,25 +86,28 @@ afterAll(() => {
 describe("import zones", () => {
   it("core may not import sites, backends or service", async () => {
     expect(
-      await zoneErrors("src/core/a.ts", "import '../tracker/b';\nexport {};"),
+      await zoneErrors(
+        "src/content/a.ts",
+        "import '../tracker/b';\nexport {};",
+      ),
     ).toBe(0);
     expect(
-      await zoneErrors("src/core/a.ts", "import '../sites/linkedin/mod';"),
+      await zoneErrors("src/content/a.ts", "import '../sites/linkedin/mod';"),
     ).toBe(1);
-    expect(await zoneErrors("src/core/a.ts", "import '../backends/mod';")).toBe(
-      1,
-    );
-    expect(await zoneErrors("src/core/a.ts", "import '../service/mod';")).toBe(
-      1,
-    );
+    expect(
+      await zoneErrors("src/content/a.ts", "import '../backends/mod';"),
+    ).toBe(1);
+    expect(
+      await zoneErrors("src/content/a.ts", "import '../service/mod';"),
+    ).toBe(1);
   });
 
   it("core may import only the sites types module", async () => {
-    expect(await zoneErrors("src/core/a.ts", "import '../sites/types';")).toBe(
-      0,
-    );
     expect(
-      await zoneErrors("src/core/a.ts", "import '../sites/registry';"),
+      await zoneErrors("src/content/a.ts", "import '../sites/types';"),
+    ).toBe(0);
+    expect(
+      await zoneErrors("src/content/a.ts", "import '../sites/registry';"),
     ).toBe(1);
   });
 
@@ -122,7 +125,10 @@ describe("import zones", () => {
       ),
     ).toBe(1);
     expect(
-      await zoneErrors("src/sites/linkedin/a.ts", "import '../../core/mod';"),
+      await zoneErrors(
+        "src/sites/linkedin/a.ts",
+        "import '../../content/mod';",
+      ),
     ).toBe(0);
   });
 
@@ -177,9 +183,9 @@ describe("import zones", () => {
         "import '../tracker/b';\nimport '../config';",
       ),
     ).toBe(0);
-    expect(await zoneErrors("src/backends/a.ts", "import '../core/mod';")).toBe(
-      1,
-    );
+    expect(
+      await zoneErrors("src/backends/a.ts", "import '../content/mod';"),
+    ).toBe(1);
     expect(
       await zoneErrors(
         "src/backends/google-sheets/a.ts",
@@ -461,7 +467,7 @@ describe("import zones", () => {
   });
 
   it("the content script cannot import the full snapshot or the queue", async () => {
-    for (const mod of ["snapshot", "queue"])
+    for (const mod of ["contract/snapshot", "queue"])
       expect(
         await zoneErrors(
           "src/entrypoints/linkedin.content.ts",
@@ -471,13 +477,13 @@ describe("import zones", () => {
     expect(
       await zoneErrors(
         "src/entrypoints/linkedin.content.ts",
-        "import '../service/page-snapshot';",
+        "import '../service/contract/page-snapshot';",
       ),
     ).toBe(0);
     expect(
       await zoneErrors(
         "src/entrypoints/options/main.ts",
-        "import '../../service/snapshot';",
+        "import '../../service/contract/snapshot';",
       ),
     ).toBe(0);
   });
@@ -500,7 +506,9 @@ describe("import zones", () => {
 
 describe("test code stays out of production code", () => {
   it("non-test files in src may not import vitest or test/", async () => {
-    expect(await testImportErrors("src/core/a.ts", "import 'vitest';")).toBe(1);
+    expect(await testImportErrors("src/content/a.ts", "import 'vitest';")).toBe(
+      1,
+    );
     expect(
       await testImportErrors(
         "src/entrypoints/a.ts",
@@ -509,7 +517,7 @@ describe("test code stays out of production code", () => {
     ).toBe(1);
     expect(
       await testImportErrors(
-        "src/core/a.ts",
+        "src/content/a.ts",
         "import '../../test/helpers/must';",
       ),
     ).toBe(1);
@@ -518,7 +526,7 @@ describe("test code stays out of production code", () => {
   it("test files may import vitest and test/", async () => {
     expect(
       await testImportErrors(
-        "src/core/a.test.ts",
+        "src/content/a.test.ts",
         "import 'vitest';\nimport '../../test/helpers/must';",
       ),
     ).toBe(0);
@@ -527,7 +535,7 @@ describe("test code stays out of production code", () => {
 
 async function ruleIds(code: string): Promise<string[]> {
   const results = await eslint.lintText(code, {
-    filePath: path.join(cwd, "src/core/strict-probe.ts"),
+    filePath: path.join(cwd, "src/content/strict-probe.ts"),
   });
   return results.flatMap((r) => r.messages.map((m) => m.ruleId ?? ""));
 }
@@ -546,7 +554,7 @@ describe("the board model takes only types from the service", () => {
     expect(
       await serviceImportErrors(
         "src/ui/board/model/x.ts",
-        'import type { TrackerSnapshot } from "../../../service/snapshot";\nexport type Snap = TrackerSnapshot;\n',
+        'import type { TrackerSnapshot } from "../../../service/contract/snapshot";\nexport type Snap = TrackerSnapshot;\n',
       ),
     ).toBe(0);
   });
@@ -554,9 +562,9 @@ describe("the board model takes only types from the service", () => {
 
 describe("the @/ and @@/ aliases", () => {
   it("zones hold for @/ imports", async () => {
-    expect(await zoneErrors("src/core/a.ts", "import '@/service/queue';")).toBe(
-      1,
-    );
+    expect(
+      await zoneErrors("src/content/a.ts", "import '@/service/queue';"),
+    ).toBe(1);
     expect(
       await zoneErrors(
         "src/ui/popup/a.ts",
@@ -567,7 +575,10 @@ describe("the @/ and @@/ aliases", () => {
 
   it("test code stays out of production code through @@/", async () => {
     expect(
-      await testImportErrors("src/core/a.ts", "import '@@/test/helpers/must';"),
+      await testImportErrors(
+        "src/content/a.ts",
+        "import '@@/test/helpers/must';",
+      ),
     ).toBe(1);
   });
 
@@ -575,7 +586,7 @@ describe("the @/ and @@/ aliases", () => {
     expect(
       await serviceImportErrors(
         "src/ui/board/model/a.ts",
-        "import { readSnapshot } from '@/service/snapshot';",
+        "import { readSnapshot } from '@/service/contract/snapshot';",
       ),
     ).toBe(1);
   });

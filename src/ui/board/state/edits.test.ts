@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { TrackerErrorInfo } from "@/errors";
-import type { WriteOutcome } from "@/service/outcomes";
+import type { WriteOutcome } from "@/service/contract/outcomes";
 import { rowKey } from "@/tracker/keys";
 import type { TrackerRow } from "@/tracker/types";
 import type { Services } from "@/ui/shared/services";

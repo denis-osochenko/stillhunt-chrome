@@ -6,7 +6,7 @@ import { settingsTable, statusesTable } from "@/tracker/tabs";
 import { runBackendContract } from "@@/test/contracts/backend";
 import { TrackerError } from "@/errors";
 import { MemoryBackend } from "./memory";
-import type { TrackerDocument } from "./table-ops";
+import type { TrackerDocument } from "./ops/table-ops";
 import type { RowRef } from "@/tracker/types";
 import { runOp } from "./types";
 

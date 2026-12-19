@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
-import type { TrackerSnapshot } from "@/service/snapshot";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { fakeServices } from "@@/test/helpers/services";
 import { clickButton, settingsSnap } from "@@/test/helpers/settings";
 import App from "./App.svelte";

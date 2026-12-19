@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures";
 import { E2E_SHEET_ID, E2E_SHEET_NAME } from "./pages/extension-worker";
-import type { TrackerSnapshot } from "../src/service/snapshot";
+import type { TrackerSnapshot } from "../src/service/contract/snapshot";
 import type { TrackerRow } from "../src/tracker/types";
 
 const row = (n: number, company: string, title: string, label: string) =>

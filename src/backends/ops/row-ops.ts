@@ -17,7 +17,7 @@ import {
   type CellEdit,
   type TrackerDocument,
 } from "./table-ops";
-import type { CellChanges, CellValues } from "./types";
+import type { CellChanges, CellValues } from "../types";
 
 const text = (c: Cell | undefined): string => String(c ?? "").trim();
 const isDateName = (name: string): boolean =>

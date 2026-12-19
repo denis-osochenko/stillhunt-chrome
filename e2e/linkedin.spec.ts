@@ -1,5 +1,5 @@
 import { must } from "../test/helpers/must";
-import type { TrackerSnapshot } from "../src/service/snapshot";
+import type { TrackerSnapshot } from "../src/service/contract/snapshot";
 import { toneFromColour } from "../src/tracker/tone";
 import { expect, test } from "./fixtures";
 import {

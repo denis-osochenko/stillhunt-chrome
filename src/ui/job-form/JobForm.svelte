@@ -4,7 +4,7 @@
   import Notice from "@/ui/kit/Notice.svelte";
   import StatusPill from "@/ui/kit/StatusPill.svelte";
   import StatusSelect from "@/ui/kit/StatusSelect.svelte";
-  import type { WriteOutcome } from "@/service/outcomes";
+  import type { WriteOutcome } from "@/service/contract/outcomes";
   import { FIELD_LIMITS } from "@/tracker/rows";
   import type { RowRef } from "@/tracker/types";
   import { rowRefOf } from "./controller.svelte";

@@ -1,4 +1,4 @@
-import type { TrackerSnapshot } from "@/service/snapshot";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
 
 /** The edit URL of one sheet, id encoded; the one place the sheet URL shape lives. */
 export const sheetUrlOf = (id: string) =>

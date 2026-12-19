@@ -12,7 +12,7 @@ import { rowKey } from "@/tracker/keys";
 import { createBackendFactory } from "./backend-factory";
 import { writeBackendConfig } from "./backend-config";
 import { WriteQueue } from "./queue";
-import type { FailedWrite, TrackerSnapshot } from "./snapshot";
+import type { FailedWrite, TrackerSnapshot } from "./contract/snapshot";
 import { TrackerService } from "./tracker-service";
 
 const stored = async (): Promise<TrackerSnapshot> =>

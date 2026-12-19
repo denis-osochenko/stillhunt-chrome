@@ -17,7 +17,7 @@ import type {
   CreateResult,
   OpenParams,
   WriteOutcome,
-} from "./tracker-service";
+} from "./outcomes";
 
 export interface RpcMap {
   "tracker.load": { params: undefined; result: TrackerSnapshot };

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 // @vitest-environment happy-dom
 import { fireEvent, screen } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { TrackerSnapshot } from "@/service/snapshot";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { TrackerRow } from "@/tracker/types";
 import { SEED_CATEGORIES } from "@/tracker/categories";
 import { SEED_LABELS } from "@/tracker/labels";

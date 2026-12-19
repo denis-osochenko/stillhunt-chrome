@@ -1,6 +1,6 @@
 /**
  * Typed request/response over runtime messaging. Generic over the method map so
- * this module stays low-level; the tracker's map lives in src/service/rpc.ts.
+ * this module stays low-level; the tracker's map lives in src/service/contract/tracker-rpc.ts.
  *
  * Envelope: request `{ rpc: method, params }`, response
  * `{ ok: true, value } | { ok: false, error: TrackerErrorInfo }`.

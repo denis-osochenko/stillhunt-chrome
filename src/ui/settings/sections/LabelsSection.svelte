@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { TrackerSnapshot } from "@/service/snapshot";
+  import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import { fold } from "@/tracker/keys";
   import { findLabel, validateLabel } from "@/tracker/labels";
   import { toneFromColour } from "@/tracker/tone";

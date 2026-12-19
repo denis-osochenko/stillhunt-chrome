@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { TrackerSnapshot } from "@/service/snapshot";
+  import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import { describeError } from "@/ui/shared/error-text";
   import Section from "@/ui/kit/Section.svelte";
   import { getServices } from "@/ui/shared/services";

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { browser } from "wxt/browser";
-  import { callRpc } from "@/service/rpc";
-  import { dropDraft, readDraft, writeDraft } from "@/service/drafts";
-  import { onSnapshot, readSnapshot } from "@/service/snapshot";
+  import { callRpc } from "@/service/contract/tracker-rpc";
+  import { dropDraft, readDraft, writeDraft } from "@/service/contract/drafts";
+  import { onSnapshot, readSnapshot } from "@/service/contract/snapshot";
   import { openAppPage } from "@/platform/app-page";
   import Popup from "@/ui/popup/Popup.svelte";
   import type { PopupServices } from "@/ui/popup/services";

@@ -14,7 +14,10 @@ import {
   queued,
   transition,
 } from "@@/test/helpers/board";
-import type { PendingWrite, TrackerSnapshot } from "@/service/snapshot";
+import type {
+  PendingWrite,
+  TrackerSnapshot,
+} from "@/service/contract/snapshot";
 import { rowKey } from "@/tracker/keys";
 import { VALIDATORS } from "@/service/validate";
 

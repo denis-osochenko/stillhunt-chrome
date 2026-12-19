@@ -2,7 +2,7 @@
 <script lang="ts">
   import { onDestroy, tick } from "svelte";
   import { PRODUCT_NAME } from "@/config";
-  import type { WriteOutcome } from "@/service/outcomes";
+  import type { WriteOutcome } from "@/service/contract/outcomes";
   import type { NewRow } from "@/tracker/rows";
   import { rowKey } from "@/tracker/keys";
   import { createJobForm } from "@/ui/job-form/controller.svelte";

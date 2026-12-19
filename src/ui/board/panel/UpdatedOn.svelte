@@ -2,7 +2,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { todayLocal } from "@/tracker/dates";
-  import type { TrackerSnapshot } from "@/service/snapshot";
+  import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import type { LocalDate, TrackerRow } from "@/tracker/types";
   import { MIN_UPDATED, canSetUpdated, pickedDate } from "./cell-rules";
   import { claimEscape } from "../shared/escape";
