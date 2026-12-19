@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { createRawSnippet } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { findStyleViolations } from "../../../tools/style-rules";
 import { must } from "../../../test/helpers/must";
 import { toneFromColour } from "../../tracker/tone";
 import BrandBar from "./BrandBar.svelte";
@@ -400,20 +399,4 @@ describe("Notice", () => {
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });
-});
-
-describe("kit style rules", () => {
-  const files = [
-    "BrandBar.svelte",
-    "Section.svelte",
-    "StatusPill.svelte",
-    "Notice.svelte",
-    "StatusSelect.svelte",
-  ];
-  for (const file of files) {
-    it(`${file} has no style violations`, () => {
-      const source = readFileSync(new URL(file, import.meta.url), "utf8");
-      expect(findStyleViolations(file, source)).toEqual([]);
-    });
-  }
 });

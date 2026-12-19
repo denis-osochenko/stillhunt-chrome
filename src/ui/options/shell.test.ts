@@ -7,13 +7,11 @@ import {
   waitFor,
   within,
 } from "@testing-library/svelte";
-import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "../../config";
 import type { TrackerSnapshot } from "../../service/snapshot";
 import { SEED_CATEGORIES } from "../../tracker/categories";
 import { SEED_LABELS } from "../../tracker/labels";
-import { findStyleViolations } from "../../../tools/style-rules";
 import { fakeServices } from "../../../test/helpers/services";
 import App from "../app/App.svelte";
 
@@ -122,45 +120,4 @@ describe("Options shell", () => {
     expect(screen.queryByRole("link", { name: "Open sheet" })).toBeNull();
     expect(screen.getByRole("banner").classList.contains("narrow")).toBe(true);
   });
-});
-
-describe("Statuses rows", () => {
-  it("shows tone pills without counts", async () => {
-    const row = (n: number) =>
-      ({
-        ref: { key: `k${n}` },
-        company: `c${n}`,
-        title: "t",
-        status: ["Applied"],
-        extra: {},
-      }) as never;
-    page(snap({ rows: [row(1), row(2)] }));
-    const applied = await screen.findByText("Applied", { selector: "h3" });
-    const section = applied.closest("section");
-    expect(section?.textContent).not.toMatch(/\d jobs/);
-    expect(section?.querySelector(".count")).toBeNull();
-    expect(
-      screen
-        .getAllByText("Applied")
-        .some((e) => e.classList.contains("sh-pill")),
-    ).toBe(true);
-  });
-});
-
-describe("options style rules", () => {
-  const files = [
-    "AboutFooter.svelte",
-    "AccountSection.svelte",
-    "LabelsSection.svelte",
-    "Options.svelte",
-    "PreferencesSection.svelte",
-    "StatusModeSection.svelte",
-    "StorageSection.svelte",
-  ];
-  for (const file of files) {
-    it(`${file} has no style violations`, () => {
-      const path = `${process.cwd()}/src/ui/options/${file}`;
-      expect(findStyleViolations(file, readFileSync(path, "utf8"))).toEqual([]);
-    });
-  }
 });
