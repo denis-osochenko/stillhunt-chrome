@@ -172,11 +172,35 @@ describe("onSnapshot", () => {
   it("pending choice wins", async () => {
     record = { linkedin: { seen: "Off", choice: "On" } };
     grants.granted.add(ORIGIN);
-    await access.onSnapshot(snap("Off"));
+    // The write is still queued.
+    await access.onSnapshot({ ...snap("Off"), pendingWrites: 1 });
     expect(count("remove")).toBe(0);
     expect(record).toEqual({ linkedin: { seen: "Off", choice: "On" } });
     await access.onSnapshot(snap("On"));
     expect(record).toEqual({ linkedin: { seen: "On" } });
+    expect(count("remove")).toBe(0);
+  });
+
+  it("a write that failed, was cancelled or went to another tracker drops the choice", async () => {
+    // Editable tracker, nothing queued: the sheet's value is final.
+    record = { linkedin: { seen: "Off", choice: "On" } };
+    grants.granted.add(ORIGIN);
+    await access.onSnapshot(snap("Off"));
+    expect(record).toEqual({ linkedin: { seen: "Off" } });
+    expect(count("remove")).toBe(0);
+    // Later sheet changes act again: another device turns it on, then off.
+    await access.onSnapshot(snap("On"));
+    await access.onSnapshot(snap("Off"));
+    expect(count("remove")).toBe(1);
+  });
+
+  it("a view-only tracker keeps the choice; once editable it is dropped", async () => {
+    record = { linkedin: { seen: null, choice: "On" } };
+    grants.granted.add(ORIGIN);
+    await access.onSnapshot({ ...snap(), readOnly: true });
+    expect(record.linkedin?.choice).toBe("On");
+    await access.onSnapshot(snap());
+    expect(record).toEqual({ linkedin: { seen: null } });
     expect(count("remove")).toBe(0);
   });
 

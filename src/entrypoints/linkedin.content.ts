@@ -12,7 +12,7 @@ import {
 } from "@/service/contract/page-snapshot";
 import { readSiteOn, watchSiteOn } from "@/service/contract/sites";
 import { adapterFor } from "@/sites/registry";
-import { startOnce } from "@/platform/start-once";
+import { onContextGone, startOnce } from "@/platform/start-once";
 
 export default defineContentScript({
   matches: ["https://www.linkedin.com/*"],
@@ -58,7 +58,12 @@ export default defineContentScript({
             }),
         });
         handle.page = page;
-        ctx.onInvalidated(() => page.orphan());
+        ctx.onInvalidated(
+          onContextGone(
+            () => browser.runtime?.id !== undefined,
+            () => page.orphan(),
+          ),
+        );
         return page;
       },
       siteId: adapter.id,

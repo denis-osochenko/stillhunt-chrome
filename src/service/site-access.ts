@@ -122,8 +122,12 @@ export function createSiteAccess(d: SiteAccessDeps): SiteAccess {
           const had = record[site.id];
           const entry: SiteLocal = had ? { ...had } : { seen: null };
           if (entry.choice) {
-            // The local choice wins until the sheet has it.
-            if (value !== entry.choice) continue;
+            // The local choice wins until the sheet has it, while its write is
+            // queued or the tracker is view-only. An editable tracker with an
+            // empty queue is final (the write failed, was cancelled, or this
+            // is another tracker): re-baseline on the sheet without acting.
+            const waiting = s.readOnly || s.pendingWrites > 0;
+            if (value !== entry.choice && waiting) continue;
             delete entry.choice;
             entry.seen = value;
           } else if (value !== entry.seen) {

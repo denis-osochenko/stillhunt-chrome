@@ -15,7 +15,15 @@ export interface StartDeps {
 export async function startOnce(d: StartDeps): Promise<void> {
   if (d.flagHolder.__shPage) return;
   d.flagHolder.__shPage = true;
-  const siteOn = await d.readSiteOn();
+  let siteOn: Record<string, boolean>;
+  try {
+    siteOn = await d.readSiteOn();
+  } catch {
+    // Storage unreadable (e.g. the extension was just updated): start nothing,
+    // and leave the tab free for a later injection.
+    d.flagHolder.__shPage = false;
+    return;
+  }
   // An absent key means keep running; only an explicit false stops the page.
   if (siteOn[d.siteId] === false) {
     d.flagHolder.__shPage = false;
@@ -30,4 +38,20 @@ export async function startOnce(d: StartDeps): Promise<void> {
       d.flagHolder.__shPage = false;
     }
   });
+}
+
+/**
+ * The content script context's invalidation handler. WXT also invalidates the
+ * older context when a newer copy of the same script arrives in the tab (the
+ * runtime registration and an injection can both land). Only a real update or
+ * removal of the extension (`alive()` false) should orphan the running page;
+ * otherwise it keeps running and the newer copy stops at the once guard.
+ */
+export function onContextGone(
+  alive: () => boolean,
+  orphan: () => void,
+): () => void {
+  return () => {
+    if (!alive()) orphan();
+  };
 }

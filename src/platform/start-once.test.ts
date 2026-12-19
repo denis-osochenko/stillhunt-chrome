@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { startOnce, type StartDeps } from "./start-once";
+import { onContextGone, startOnce, type StartDeps } from "./start-once";
 
 interface Fakes {
   d: StartDeps;
@@ -82,5 +82,30 @@ describe("startOnce", () => {
     emit({ linkedin: false });
     await startOnce(d);
     expect(d.start).toHaveBeenCalledTimes(2);
+  });
+
+  it("a failing siteOn read leaves the tab free for a later start", async () => {
+    const { d } = fakes({
+      readSiteOn: async () => {
+        throw new Error("Extension context invalidated.");
+      },
+    });
+    await startOnce(d);
+    expect(d.start).not.toHaveBeenCalled();
+    expect(d.flagHolder.__shPage).toBe(false);
+  });
+});
+
+describe("onContextGone", () => {
+  it("a newer copy of the script in the tab does not orphan the running page", () => {
+    const orphan = vi.fn();
+    onContextGone(() => true, orphan)();
+    expect(orphan).not.toHaveBeenCalled();
+  });
+
+  it("an extension update or removal orphans it", () => {
+    const orphan = vi.fn();
+    onContextGone(() => false, orphan)();
+    expect(orphan).toHaveBeenCalledTimes(1);
   });
 });
