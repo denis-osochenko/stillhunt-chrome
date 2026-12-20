@@ -4,9 +4,21 @@ import os from "node:os";
 import path from "node:path";
 
 // Throwaway git repos for the release tests. The developer's global git config
-// signs commits; the tests must not inherit it (nor write to it).
+// signs commits; the tests must not inherit it (nor write to it). Nor the
+// runner's command files: the release scripts would append the fixture notes
+// to the live job's step summary.
+const RUNNER_FILES = new Set([
+  "GITHUB_STEP_SUMMARY",
+  "GITHUB_OUTPUT",
+  "GITHUB_ENV",
+  "GITHUB_PATH",
+  "GITHUB_STATE",
+]);
+
 export const GIT_ENV: NodeJS.ProcessEnv = {
-  ...process.env,
+  ...Object.fromEntries(
+    Object.entries(process.env).filter(([k]) => !RUNNER_FILES.has(k)),
+  ),
   GIT_CONFIG_GLOBAL: "/dev/null",
   GIT_CONFIG_NOSYSTEM: "1",
 };
