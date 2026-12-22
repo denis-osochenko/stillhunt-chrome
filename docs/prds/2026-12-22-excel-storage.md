@@ -274,3 +274,46 @@ What a throwaway test showed (Chromium 161 on a Mac; the restart also in the own
 | "Allow on every visit" is offered to an extension and lasts across restarts | Remove that advice from §4.5 and §7.1. |
 | With the file open in Excel, on Windows and on a Mac, a read or save by Stillhunt either works or shows the state of §7.2, and never damages the file | Fix before release. Changes overwritten by using both at once are accepted; the user is warned. |
 | A file created by Stillhunt keeps its colours, dropdowns and filter in Excel and in Google Sheets, and after being edited and saved by each | Fix before release. |
+
+## 14. Acceptance
+
+How the finished feature is checked: in a browser, against the built extension, through what the user sees and through the file itself. How it is built inside is free, except for the names and browser calls in §14.2 and §14.3.
+
+### 14.1 Must-have and nice-to-have
+
+The feature is accepted when every must-have holds.
+
+| # | Must-have | From |
+| --- | --- | --- |
+| M1 | Set-up starts with the storage choice. A new Excel tracker is created without a Google sign-in, in both status modes. | §4.1–§4.3 |
+| M2 | The new file is a valid `.xlsx` with the four tabs, the seed, header style, filter, dropdowns and colour rules. | §9, initial §5 |
+| M3 | Closing a file dialog changes nothing and returns to the step before it. | §4.3, §4.4 |
+| M4 | An existing tracker file opens at once, with its labels, colours and settings. A file without `Company` and `Title` is previewed, and nothing is written before **Use this file**. | §4.4 |
+| M5 | A password-protected file and a file that is not a readable `.xlsx` are refused with their message and stay byte for byte the same. | §4.4 |
+| M6 | Adding a job from the popup and from the board, moving a card and editing a job are saved to the file at once, with the right row, dates and status history. | §5, board PRD, add-page PRD |
+| M7 | Every read sorts the rows, updates the colours and adds missing tabs. A file with nothing out of place is not written. | §5 |
+| M8 | A save keeps what is not Stillhunt's: extra tabs and columns, formulas, cell formats, comments, links and the user's own conditional formatting. A file that has these is opened, not refused. Charts, named ranges and references to moved rows are kept right, or the file is refused with the message of §4.4; they are never damaged. | §3, §5 |
+| M9 | A change made to the file by another program is picked up, and is not overwritten by the next save. A change that conflicts with it is refused and reported. | §3, §5, §8.2 |
+| M10 | Several changes made quickly one after another are all saved, in order. | §3, §5 |
+| M11 | Withdrawn access: the last good copy is shown read-only with **Allow**, and one click brings editing back. In the popup, **Add to tracker** asks as part of the click; if access is refused, what was typed is kept. | §7.1 |
+| M12 | Any other file problem: read-only, the reason, and **Set up again**. A later successful read makes Stillhunt editable again. A failed save leaves the file as it was and is reported. | §7.2 |
+| M13 | The tracker is still there after a browser restart. | §7.1 |
+| M14 | No request goes to Google while an Excel tracker is used. | §1, §10 |
+| M15 | Google Sheets works as before. | §1, §6 |
+
+Everything else in this file is nice-to-have for acceptance, though still part of the feature. That includes the save time of §3, the exact wording of §8.2, hiding every link of §8.1, the disabled card of §4.1, switching and disconnecting (§6), another computer (§7.3) and the public text (§10).
+
+### 14.2 Names on screen
+
+- A control's accessible name is its text in this file, for example "Choose where to save", "Use this file", "Allow", "Set up again" and "Disconnect". The two storage cards are buttons whose names start with "Excel file" and "Google Sheets". The name field is labelled "File name" and its value has no `.xlsx`.
+- Notices and errors have the role `alert` or `status`.
+- Controls that exist today keep their role and name: the choices of §4.2, the status modes, the popup's fields and buttons, the board's columns, cards and card menu, and the Settings sections. The exceptions are the texts this file changes.
+- The addresses stay: `options.html?onboarding=1`, `options.html#board`, `options.html#settings` and `popup.html`.
+
+### 14.3 Browser calls
+
+A test cannot click through the system's file dialogs, so it replaces the browser's functions with ones that return a test file. For this to work:
+
+- Files are chosen only with `window.showSaveFilePicker` and `window.showOpenFilePicker`, looked up at the moment of the click. The proposed name goes in `suggestedName`. If the functions do not exist, the browser is one that does not let extensions open files (§4.1).
+- The file is read and written only through the handle these return, with its standard methods: `getFile`, `createWritable`, `queryPermission` and `requestPermission`. The handle's `name` is the file name.
+- The product has no switch, setting or special build for tests.
