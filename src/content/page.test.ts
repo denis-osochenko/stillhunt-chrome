@@ -80,6 +80,8 @@ function setup(
     reload: () => {
       state.reloads++;
     },
+    href: () => "https://www.linkedin.com/jobs/search-results/",
+    navigate: () => {},
     openOptions: () => {
       state.opened++;
     },

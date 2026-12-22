@@ -3,6 +3,16 @@ import { parseHTML } from "@@/test/helpers/dom";
 import { must } from "@@/test/helpers/must";
 import { isOwnMutation, debounce } from "./observe";
 
+it("isOwnMutation covers the added date choices", () => {
+  const document = parseHTML(
+    '<ul id="l"><li class="sh-date-option"><b>x</b></li></ul>',
+  );
+  const list = must(document.getElementById("l"));
+  const row = must(document.querySelector(".sh-date-option"));
+  expect(isOwnMutation({ target: list, addedNodes: [row] })).toBe(true);
+  expect(isOwnMutation({ target: must(row.querySelector("b")) })).toBe(true);
+});
+
 it("isOwnMutation recognises extension nodes only", () => {
   const document = parseHTML(
     '<div id="c"><div class="sh-reason">x</div><p id="p">y</p><button class="sh-refresh">r</button></div>',

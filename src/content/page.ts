@@ -3,6 +3,7 @@ import { PRODUCT_NAME } from "@/config";
 import type { PageSnapshot, PageTones } from "@/tracker/page-view";
 import { buildIndex, siteText } from "./classify";
 import { FRESH_MINUTES } from "./time";
+import { addDateOptions, removeDateOptions } from "./date-options";
 import { createMemory, decorate, undecorate } from "./decorate";
 import { debounce, isOwnMutation, type MutationLike } from "./observe";
 import { createButton, setButton, type ButtonState } from "./ui";
@@ -23,6 +24,9 @@ export interface PageEnv {
   load: (force: boolean) => Promise<PageSnapshot>;
   /** location.reload in production. */
   reload: () => void;
+  /** location.href and location.assign in production. */
+  href: () => string;
+  navigate: (url: string) => void;
   openOptions: () => void;
   reportHealth: (state: PageHealth) => void;
   formatTime: (ms: number) => string;
@@ -242,6 +246,12 @@ export function startPage(env: PageEnv): PageHandle {
     await refresh(false);
   }
 
+  function fillDateMenu(): void {
+    if (state !== "live" || !adapter.languageSupported(document)) return;
+    const menu = adapter.dateMenu?.(document, env.href());
+    if (menu) addDateOptions(menu, env.navigate);
+  }
+
   let activating: Promise<void> | null = null;
   function run(): void {
     if (state !== "live") return;
@@ -268,6 +278,8 @@ export function startPage(env: PageEnv): PageHandle {
   const schedule = debounce(run, env.debounceMs ?? DEBOUNCE_MS, MAX_WAIT_MS);
   const observer = new env.MutationObserver((records) => {
     if (records.every(isOwnMutation)) return;
+    // Not debounced: the choices must be there when the dropdown is first painted.
+    guarded(fillDateMenu);
     if (activeList?.isConnected) {
       // Only changes inside the results list matter; a replaced list is found through its parent.
       const list = activeList;
@@ -316,9 +328,11 @@ export function startPage(env: PageEnv): PageHandle {
     stop();
     button?.remove();
     button = null;
+    removeDateOptions(document);
     undecorate(adapter, document);
   }
 
+  guarded(fillDateMenu);
   run();
   const ready = (activating ?? Promise.resolve()).catch(() => {});
   return { run, refresh, dispose, orphan, ready };

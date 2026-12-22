@@ -1,7 +1,11 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import type { CDPSession, Locator, Page } from "@playwright/test";
 
 /** The search results URL; the fixture's network rule serves a local copy and aborts everything else. */
-export const SEARCH_URL = "https://www.linkedin.com/jobs/search/";
+export const SEARCH_URL = "https://www.linkedin.com/jobs/search-results/";
+
+const DATE_MENU = path.resolve("test/fixtures/linkedin/date-menu.html");
 
 /** One badge as the user sees it, read through the closed shadow root. */
 export interface ChipInfo {
@@ -62,9 +66,32 @@ export class LinkedInJobsPage {
     private readonly pageErrors: string[],
   ) {}
 
-  /** Navigates to the search results URL. */
-  async goto(): Promise<void> {
-    await this.page.goto(SEARCH_URL);
+  /** Navigates to the search results URL, with an optional query string. */
+  async goto(query = ""): Promise<void> {
+    await this.page.goto(SEARCH_URL + query);
+  }
+
+  /** The query string of the search now open. */
+  get search(): URLSearchParams {
+    return new URL(this.page.url()).searchParams;
+  }
+
+  /** Puts LinkedIn's saved "Date posted" dropdown on the page, as opening the filter does. */
+  async openDateFilter(): Promise<void> {
+    await this.page.evaluate(
+      (html) => {
+        const saved = new DOMParser().parseFromString(html, "text/html");
+        const popover = saved.querySelector("[popover]") as HTMLElement;
+        document.body.append(popover);
+        popover.showPopover();
+      },
+      readFileSync(DATE_MENU, "utf8"),
+    );
+  }
+
+  /** The choices in the open date filter, top to bottom. */
+  get dateChoices(): Locator {
+    return this.page.locator("[popover] p");
   }
 
   /** Console and page errors collected since the page opened. */

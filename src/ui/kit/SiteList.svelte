@@ -22,7 +22,7 @@
     extra?: Snippet<[SiteEntry]>;
   } = $props();
 
-  const NOTE = `Job sites may not welcome extensions that change how their pages look. Many extensions do exactly that on LinkedIn, and ${PRODUCT_NAME} is built to stay on the quiet side: it never automates anything, never sends requests to LinkedIn and never copies LinkedIn data anywhere. It only dims, labels and sorts job cards in your own browser. We believe that is safe, but LinkedIn may still restrict accounts that use such tools, so the decision is yours. You can turn it off at any time.`;
+  const NOTE = `Job sites may not welcome extensions that change how their pages look. Many extensions do exactly that on LinkedIn, and ${PRODUCT_NAME} is built to stay on the quiet side: it never automates anything, never sends requests to LinkedIn on its own and never copies LinkedIn data anywhere. It only dims, labels and sorts job cards and adds two choices to the date filter, in your own browser. We believe that is safe, but LinkedIn may still restrict accounts that use such tools, so the decision is yours. You can turn it off at any time.`;
 </script>
 
 <div class="sites">

@@ -222,3 +222,23 @@ test("in a grid column sized by its content (LinkedIn), a long chip stays inside
     "Senior Manager, Software Engineering",
   );
 });
+
+test("the date filter offers 3 and 2 days, and a click opens that search", async ({
+  linkedin,
+}) => {
+  await linkedin.goto("?keywords=cto&currentJobId=1&f_TPR=r86400");
+  await expect(linkedin.refreshButton).toBeVisible();
+  await linkedin.openDateFilter();
+  await expect(linkedin.dateChoices).toHaveText([
+    "Past month",
+    "Past week",
+    "Past 3 days",
+    "Past 2 days",
+    "Past 24 hours",
+  ]);
+  await linkedin.dateChoices.getByText("Past 2 days").click();
+  await expect
+    .poll(() => Object.fromEntries(linkedin.search))
+    .toEqual({ keywords: "cto", f_TPR: "r172800" });
+  await expect(linkedin.refreshButton).toBeVisible();
+});

@@ -1,4 +1,4 @@
-const OWN = ".sh-reason, .sh-refresh";
+const OWN = ".sh-reason, .sh-refresh, .sh-date-option";
 
 function isOwnNode(node: Node | null | undefined): boolean {
   const el =

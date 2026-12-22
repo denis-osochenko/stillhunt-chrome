@@ -19,3 +19,23 @@ export function canonicalUrl(url: string): string | null {
     view?.[1] ?? /^\d+$/.exec(u.searchParams.get("currentJobId") ?? "")?.[0];
   return id ? `${JOB_URL_PREFIX}${id}/` : null;
 }
+
+const RESULTS_PATH = /^\/jobs\/search-results\/?$/;
+const DAY_SECONDS = 86_400;
+
+/** The results page `href` limited to jobs posted in the last `days`; null on any other page. */
+export function searchWithin(href: string, days: number): string | null {
+  let u: URL;
+  try {
+    u = new URL(href);
+  } catch {
+    return null;
+  }
+  if (!isLinkedInHost(u.hostname) || !RESULTS_PATH.test(u.pathname))
+    return null;
+  // The open job and the page number belong to the old result list.
+  u.searchParams.delete("currentJobId");
+  u.searchParams.delete("start");
+  u.searchParams.set("f_TPR", `r${days * DAY_SECONDS}`);
+  return u.href;
+}

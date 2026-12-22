@@ -13,11 +13,13 @@ LinkedIn is the first supported site. After you turn LinkedIn on, the LinkedIn J
 - **Am I already talking to this company about another role?** The card is lightly dimmed, with the reason (for example `In tracker: HR screening · added 30 Oct`).
 - **What is new?** Cards are sorted newest first, and postings under 12 hours old get a green background.
 
+It also adds **Past 3 days** and **Past 2 days** to LinkedIn's **Date posted** filter. Picking one opens the same search with that window straight away; there is no need to press **Show results**.
+
 Nothing is hidden. Dimmed cards stay readable and clickable.
 
 ## Is it safe?
 
-Job sites may not welcome extensions that change how their pages look. Many extensions do exactly that on LinkedIn, and Stillhunt is built to stay on the quiet side: it never automates anything, never sends requests to LinkedIn and never copies LinkedIn data anywhere. It only dims, labels and sorts job cards in your own browser. We believe that is safe, but LinkedIn may still restrict accounts that use such tools, so the decision is yours. You can turn it off at any time.
+Job sites may not welcome extensions that change how their pages look. Many extensions do exactly that on LinkedIn, and Stillhunt is built to stay on the quiet side: it never automates anything, never sends requests to LinkedIn on its own and never copies LinkedIn data anywhere. It only dims, labels and sorts job cards and adds two choices to the date filter, in your own browser. We believe that is safe, but LinkedIn may still restrict accounts that use such tools, so the decision is yours. You can turn it off at any time.
 
 Your job site isn't listed? [Ask for it](https://github.com/denis-osochenko/stillhunt-chrome/issues/new?template=job_site_request.yml) or [add it yourself](https://github.com/denis-osochenko/stillhunt-chrome/blob/main/CONTRIBUTING.md#adding-a-job-site).
 

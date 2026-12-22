@@ -20,7 +20,7 @@ export const SITES: readonly SiteEntry[] = [
     script: "content-scripts/linkedin.js",
     css: ["content-scripts/linkedin.css"],
     blurb:
-      "Dims jobs from your tracker, labels them with their status, sorts results newest first and highlights fresh posts.",
+      "Dims jobs from your tracker, labels them with their status, sorts results newest first, highlights fresh posts and adds 2 and 3 days to the date filter.",
   },
 ];
 
