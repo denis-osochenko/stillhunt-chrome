@@ -47,8 +47,6 @@ export function startSite(opts: {
         onSnapshot: services.onSnapshot,
         load: (force) => guard(() => services.load(force)),
         reload: () => location.reload(),
-        href: () => location.href,
-        navigate: (url) => location.assign(url),
         openOptions: () => {
           guard(services.openOptions).catch(() => {});
         },

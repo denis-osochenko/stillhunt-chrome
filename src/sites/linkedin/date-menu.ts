@@ -1,7 +1,16 @@
-import type { DateMenu } from "../types";
 import { DAY_LABEL, WINDOWS } from "./strings";
 import { DATE_RADIO, DROPDOWN } from "./selectors";
 import { searchWithin } from "./url";
+
+/** The open date filter and the choices the extension adds to it. */
+export interface DateMenu {
+  /** Every row in the dropdown, top to bottom. */
+  options: { label: string; row: Element }[];
+  /** The added choices, in display order; `url` is the search each one opens. */
+  choices: { label: string; url: string }[];
+  /** The row the added choices go before; null = at the end. */
+  before: Element | null;
+}
 
 const labelOf = (radio: Element): string =>
   radio.getAttribute("aria-label") ?? "";

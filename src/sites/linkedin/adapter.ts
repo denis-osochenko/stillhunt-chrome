@@ -18,7 +18,7 @@ import {
   isEnglish,
   slotOf,
 } from "./selectors";
-import { findDateMenu } from "./date-menu";
+import { extendDateFilter } from "./date-options";
 import { parseAgeMinutes } from "./time";
 import { canonicalUrl } from "./url";
 
@@ -133,7 +133,7 @@ export const linkedinAdapter: SiteAdapter = {
   },
   reorder,
   resetOrder,
-  dateMenu: findDateMenu,
+  extendPage: (doc) => extendDateFilter(doc),
   theme() {
     const style = getComputedStyle(document.body);
     const lum = luminance(style.backgroundColor);

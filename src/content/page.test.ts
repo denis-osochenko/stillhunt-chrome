@@ -80,8 +80,6 @@ function setup(
     reload: () => {
       state.reloads++;
     },
-    href: () => "https://www.linkedin.com/jobs/search-results/",
-    navigate: () => {},
     openOptions: () => {
       state.opened++;
     },
@@ -672,4 +670,30 @@ it("the snapshot's tones tint the chip; absent tones leave it neutral", async ()
   const plain = setup(snap([altenRow("Other")]));
   await startPage(plain.env).ready;
   expect(bgOf(plain.document)).toBe("");
+});
+
+it("the adapter's page extension runs once and is removed when the site is turned off", async () => {
+  const { env } = setup(snap([]));
+  const remove = vi.fn();
+  const extendPage = vi.fn(() => remove);
+  const page = startPage({ ...env, adapter: { ...env.adapter, extendPage } });
+  await page.ready;
+  page.run();
+  expect(extendPage).toHaveBeenCalledExactlyOnceWith(env.document);
+  expect(remove).not.toHaveBeenCalled();
+  page.dispose();
+  expect(remove).toHaveBeenCalledTimes(1);
+});
+
+it("a failing page extension does not stop the decorations", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const { env, document } = setup(snap([altenRow("AI Tech Lead")]));
+  const extendPage = () => {
+    throw new Error("boom");
+  };
+  await startPage({ ...env, adapter: { ...env.adapter, extendPage } }).ready;
+  expect(
+    must(document.querySelector(ALTEN)).classList.contains("sh-dim-strong"),
+  ).toBe(true);
+  warn.mockRestore();
 });

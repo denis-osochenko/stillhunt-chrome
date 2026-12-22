@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import { linkedinAdapter } from "@@/test/helpers/linkedin";
 import {
   dateLabels,
   dateMenuPage,
@@ -7,16 +6,14 @@ import {
   RESULTS_URL,
 } from "@@/test/helpers/date-menu";
 import { must } from "@@/test/helpers/must";
-import { addDateOptions, removeDateOptions } from "./date-options";
+import { findDateMenu } from "./date-menu";
+import { addDateOptions, extendDateFilter } from "./date-options";
 
 function open(ticked?: string) {
   const doc = dateMenuPage(ticked);
   const navigate = vi.fn();
   const add = () =>
-    addDateOptions(
-      must(linkedinAdapter.dateMenu?.(doc, RESULTS_URL)),
-      navigate,
-    );
+    addDateOptions(must(findDateMenu(doc, RESULTS_URL)), navigate);
   add();
   return { doc, navigate, add };
 }
@@ -102,8 +99,53 @@ describe("addDateOptions", () => {
   });
 });
 
-it("removeDateOptions leaves LinkedIn's own dropdown", () => {
-  const { doc } = open();
-  removeDateOptions(doc);
-  expect(dateLabels(doc)).toEqual(["Past month", "Past week", "Past 24 hours"]);
+describe("extendDateFilter", () => {
+  /** A page whose dropdown is not in the document until `openMenu()`. */
+  function setup(lang = "en") {
+    const doc = dateMenuPage();
+    doc.documentElement.setAttribute("lang", lang);
+    const popover = must(doc.querySelector("[popover]"));
+    const host = must(popover.parentElement);
+    popover.remove();
+    const go = vi.fn();
+    const stop = extendDateFilter(doc, { href: () => RESULTS_URL, go });
+    const openMenu = async () => {
+      host.append(popover);
+      await new Promise((r) => setTimeout(r, 0));
+    };
+    return { doc, popover, go, stop, openMenu };
+  }
+
+  it("fills the dropdown every time it opens", async () => {
+    const { doc, popover, openMenu } = setup();
+    await openMenu();
+    expect(dateLabels(doc)).toHaveLength(5);
+    popover.remove();
+    await openMenu();
+    expect(dateLabels(doc)).toHaveLength(5);
+  });
+
+  it("a click goes to the new search", async () => {
+    const { doc, go, openMenu } = setup();
+    await openMenu();
+    input(doc, "Past 2 days").click();
+    expect(go).toHaveBeenCalledWith(expect.stringContaining("f_TPR=r172800"));
+  });
+
+  it("stopping leaves LinkedIn's own dropdown, now and later", async () => {
+    const { doc, popover, stop, openMenu } = setup();
+    await openMenu();
+    stop();
+    const native = ["Past month", "Past week", "Past 24 hours"];
+    expect(dateLabels(doc)).toEqual(native);
+    popover.remove();
+    await openMenu();
+    expect(dateLabels(doc)).toEqual(native);
+  });
+
+  it("leaves a page in another language alone", async () => {
+    const { doc, openMenu } = setup("fr");
+    await openMenu();
+    expect(dateLabels(doc)).toHaveLength(3);
+  });
 });

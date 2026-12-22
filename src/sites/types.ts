@@ -18,16 +18,6 @@ export const PAGE_HEALTH_STATES = [
 ] as const;
 export type PageHealth = (typeof PAGE_HEALTH_STATES)[number];
 
-/** A site's open date filter and the choices the extension adds to it. */
-export interface DateMenu {
-  /** Every row in the dropdown, top to bottom. */
-  options: { label: string; row: Element }[];
-  /** The added choices, in display order; `url` is the search each one opens. */
-  choices: { label: string; url: string }[];
-  /** The row the added choices go before; null = at the end. */
-  before: Element | null;
-}
-
 export interface SiteAdapter {
   id: string;
   name: string;
@@ -50,7 +40,7 @@ export interface SiteAdapter {
   reorder?(list: Element, cards: Element[]): void;
   /** Undo `reorder`: restore the page's own order. */
   resetOrder?(list: Element): void;
-  /** The date filter if it is open on the page at `href`, else null. */
-  dateMenu?(doc: Document, href: string): DateMenu | null;
+  /** Site-only additions to the page while the site is on; returns the function that removes them. */
+  extendPage?(doc: Document): () => void;
   theme(): { dark: boolean; font: string; secondaryText: string };
 }
