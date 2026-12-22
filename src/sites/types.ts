@@ -40,5 +40,7 @@ export interface SiteAdapter {
   reorder?(list: Element, cards: Element[]): void;
   /** Undo `reorder`: restore the page's own order. */
   resetOrder?(list: Element): void;
+  /** Site-only additions to the page while the site is on; returns the function that removes them. */
+  extendPage?(doc: Document): () => void;
   theme(): { dark: boolean; font: string; secondaryText: string };
 }

@@ -69,6 +69,7 @@ export function startPage(env: PageEnv): PageHandle {
   let state: "live" | "orphaned" | "disposed" = "live";
   let warned = false;
   let unsubscribe: (() => void) | null = null;
+  let unextend: (() => void) | undefined;
 
   const notConfigured = (): boolean => snap?.error?.code === "NotConfigured";
   // Sheets sign-in lapsed (for example after Sign out); only the options page can sign in again.
@@ -290,6 +291,7 @@ export function startPage(env: PageEnv): PageHandle {
       () => observer.disconnect(),
       () => schedule.cancel(),
       () => unsub?.(),
+      () => unextend?.(),
     ];
     for (const step of steps) {
       try {
@@ -319,6 +321,9 @@ export function startPage(env: PageEnv): PageHandle {
     undecorate(adapter, document);
   }
 
+  guarded(() => {
+    unextend = adapter.extendPage?.(document);
+  });
   run();
   const ready = (activating ?? Promise.resolve()).catch(() => {});
   return { run, refresh, dispose, orphan, ready };

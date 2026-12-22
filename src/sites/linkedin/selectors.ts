@@ -15,6 +15,10 @@ export function findContainer(root: ParentNode): HTMLElement | null {
   return null;
 }
 
+/** Filter dropdowns are popovers; the "All filters" panel is not. */
+export const DROPDOWN = "[popover]";
+export const DATE_RADIO = 'input[type="radio"][aria-label^="Past "]';
+
 const CANDIDATE = '[componentkey*="job-card"], a[href*="/jobs/view/"]';
 
 /** List children that look like job cards (by key or job link), readable or not. */
