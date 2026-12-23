@@ -51,7 +51,7 @@
     "@wxt-dev/module-svelte": "2.0.5",
     "eslint": "^10.17.0",
     "eslint-import-resolver-typescript": "^4.4.6",
-    "eslint-plugin-import-x": "^4.20.3",
+    "eslint-plugin-import-x": "^4.20.4",
     "eslint-plugin-svelte": "3.24.1",
     "git-cliff": "2.14.2",
     "happy-dom": "^21.0.4",
