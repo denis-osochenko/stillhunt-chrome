@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import { APP_VIEWS } from "@/platform/app-page";
-import { goTo, hashOf, viewOfHash } from "./app-view";
+import { SETUP_HASH, goTo, goToSetup, hashOf, viewOfHash } from "./app-view";
 
 afterEach(() => {
   location.hash = "";
@@ -38,6 +38,23 @@ describe("viewOfHash", () => {
 describe("APP_VIEWS round-trip", () => {
   it.each(APP_VIEWS)("the $id view survives hashOf/viewOfHash", ({ id }) => {
     expect(viewOfHash(hashOf(id))).toBe(id);
+  });
+});
+
+describe("SETUP_HASH", () => {
+  it("is the set-up hash of the options page", () => {
+    expect(SETUP_HASH).toBe("#setup");
+  });
+
+  it("is not a view of the page table, so no view claims it", () => {
+    expect(APP_VIEWS.map((v) => hashOf(v.id))).not.toContain(SETUP_HASH);
+  });
+});
+
+describe("goToSetup", () => {
+  it("points the page at the set-up hash", () => {
+    goToSetup();
+    expect(location.hash).toBe(SETUP_HASH);
   });
 });
 

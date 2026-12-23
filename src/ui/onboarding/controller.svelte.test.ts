@@ -3,11 +3,12 @@ import { MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
 import type { TrackerPreview } from "@/backends/types";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
-import type { SiteServices } from "@/ui/shared/site-access";
-import type { Services } from "@/ui/shared/services";
 import { until as poll } from "@@/test/helpers/until";
-import { fakeSiteServices } from "@@/test/helpers/services";
-import { createOnboarding } from "./controller.svelte";
+import {
+  controllerSetup as setup,
+  signedOutToken,
+  type Fakes,
+} from "@@/test/helpers/onboarding";
 
 function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
   return {
@@ -36,74 +37,25 @@ function preview(over: Partial<TrackerPreview> = {}): TrackerPreview {
   };
 }
 
-type Fakes = {
-  sites: SiteServices;
-  rpc: ReturnType<typeof vi.fn>;
-  getToken: ReturnType<typeof vi.fn>;
-  spreadsheet: ReturnType<typeof vi.fn>;
-  folder: ReturnType<typeof vi.fn>;
-  signOut: ReturnType<typeof vi.fn>;
-};
-
-function setup(
-  over: Partial<Fakes> = {},
-  opts: Parameters<typeof createOnboarding>[1] = {},
-) {
-  const fakes: Fakes = {
-    rpc:
-      over.rpc ??
-      vi.fn(async (method: string) =>
-        method === "tracker.create"
-          ? { snapshot: snap(), folderMoveFailed: false }
-          : method === "tracker.inspect"
-            ? preview()
-            : snap(),
-      ),
-    sites: over.sites ?? fakeSiteServices(),
-    getToken: over.getToken ?? vi.fn(async () => "tok"),
-    spreadsheet: over.spreadsheet ?? vi.fn(),
-    folder: over.folder ?? vi.fn(),
-    signOut: over.signOut ?? vi.fn(async () => {}),
-  };
-  const services = {
-    rpc: fakes.rpc,
-    auth: { getToken: fakes.getToken, signOut: fakes.signOut },
-    pick: { spreadsheet: fakes.spreadsheet, folder: fakes.folder },
-    snapshots: { read: vi.fn(), subscribe: vi.fn() },
-    sites: fakes.sites,
-  } as unknown as Services;
-  const ctl = createOnboarding(services, opts);
-  return { ctl, ...fakes };
-}
-
-/** Signed out until the interactive call succeeds, like the real auth. */
-function signedOutToken() {
-  let signedIn = false;
-  return vi.fn(async (interactive: boolean) => {
-    if (interactive) {
-      signedIn = true;
-      return "tok";
-    }
-    if (!signedIn) throw new TrackerError("AuthExpired", "Signed out");
-    return "tok";
-  });
-}
-
 const settle = () => poll(() => {});
 const until = (f: () => boolean) => poll(() => expect(f()).toBe(true));
 
 async function toChoice(over: Partial<Fakes> = {}, opts = {}) {
   const s = setup({ getToken: signedOutToken(), ...over }, opts);
-  await until(() => !s.ctl.checking);
+  await s.ctl.chooseGoogle();
   await s.ctl.signIn();
   return s;
 }
 
 describe("onboarding controller", () => {
-  it("starts on a silent check and skips sign-in when a token is cached", async () => {
+  it("starts on the storage choice; Google Sheets checks the cached token and skips sign-in", async () => {
     const { ctl, getToken, rpc } = setup();
+    expect(ctl.step).toBe("storage");
+    expect(getToken).not.toHaveBeenCalled();
+    const choice = ctl.chooseGoogle();
     expect(ctl.checking).toBe(true);
-    await until(() => !ctl.checking);
+    await choice;
+    expect(ctl.checking).toBe(false);
     expect(getToken).toHaveBeenCalledWith(false);
     expect(ctl.step).toBe("newOrExisting");
     expect(rpc).not.toHaveBeenCalled();
@@ -115,7 +67,7 @@ describe("onboarding controller", () => {
         throw new Error("boom");
       }),
     });
-    await until(() => !ctl.checking);
+    await ctl.chooseGoogle();
     expect(ctl.step).toBe("signIn");
     expect(ctl.error).toBeNull();
   });
@@ -133,7 +85,7 @@ describe("onboarding controller", () => {
         throw new TrackerError(i ? "SignInCancelled" : "AuthExpired", "x");
       }),
     });
-    await until(() => !ctl.checking);
+    await ctl.chooseGoogle();
     await ctl.signIn();
     expect(ctl.step).toBe("signIn");
     expect(ctl.error).toBeNull();
@@ -149,7 +101,7 @@ describe("onboarding controller", () => {
       return "tok";
     });
     const { ctl } = setup({ getToken });
-    await until(() => !ctl.checking);
+    await ctl.chooseGoogle();
     await ctl.signIn();
     expect(ctl.step).toBe("error");
     expect(ctl.error?.copy.message).toMatch(/Can't reach Google/);
@@ -467,7 +419,7 @@ describe("onboarding controller", () => {
     });
     const spreadsheet = vi.fn(async () => null);
     const { ctl } = setup({ getToken, spreadsheet });
-    await until(() => !ctl.checking); // consumes "cached"
+    await ctl.chooseGoogle(); // consumes "cached"
     await ctl.chooseExisting();
     expect(spreadsheet).toHaveBeenCalledWith(
       expect.objectContaining({ token: "fresh" }),
@@ -480,7 +432,7 @@ describe("onboarding controller", () => {
     const getToken = vi.fn(async () => tokens.shift() as string);
     const folder = vi.fn(async () => null);
     const { ctl } = setup({ getToken, folder });
-    await until(() => !ctl.checking);
+    await ctl.chooseGoogle();
     ctl.chooseNew();
     await ctl.changeFolder();
     expect(folder).toHaveBeenCalledWith(
@@ -496,7 +448,7 @@ describe("onboarding controller", () => {
     });
     const spreadsheet = vi.fn();
     const { ctl } = setup({ getToken, spreadsheet });
-    await until(() => !ctl.checking);
+    await ctl.chooseGoogle();
     ctl.form.name = "Mine";
     ctl.form.statusMode = "history";
     await ctl.chooseExisting();
@@ -519,7 +471,7 @@ describe("onboarding controller", () => {
     });
     const folder = vi.fn();
     const { ctl } = setup({ getToken, folder });
-    await until(() => !ctl.checking);
+    await ctl.chooseGoogle();
     ctl.chooseNew();
     ctl.form.name = "Mine";
     ctl.form.statusMode = "history";
@@ -538,7 +490,7 @@ describe("onboarding controller", () => {
       { getToken: vi.fn(async () => Promise.reject(new Error("x"))) },
       { setTitle },
     );
-    await until(() => !ctl.checking);
+    await ctl.chooseGoogle();
     expect(setTitle).toHaveBeenLastCalledWith(
       expect.stringMatching(/ – Connect your Google account$/),
     );
@@ -701,7 +653,7 @@ describe("onboarding controller", () => {
     const onFinished = vi.fn();
     const onCancel = vi.fn();
     const { ctl } = setup({}, { setTitle, onFinished, onCancel });
-    await until(() => !ctl.checking);
+    await ctl.chooseGoogle();
     expect(setTitle).toHaveBeenLastCalledWith(
       expect.stringMatching(/ – Start a new tracker/),
     );
@@ -730,7 +682,7 @@ describe("onboarding controller", () => {
         : Promise.reject(new TrackerError("AuthExpired", "x")),
     );
     const { ctl } = setup({ getToken });
-    await until(() => !ctl.checking);
+    await ctl.chooseGoogle();
     const a = ctl.signIn();
     void ctl.signIn();
     expect(getToken.mock.calls.filter((c) => c[0] === true)).toHaveLength(1);
@@ -776,7 +728,7 @@ describe("onboarding controller", () => {
         return snap();
       });
       const s = setup({ getToken: vi.fn(async () => "tok"), rpc });
-      await until(() => !s.ctl.checking);
+      await s.ctl.chooseGoogle();
       await s.ctl.switchAccount();
       expect(s.ctl.step).toBe("signIn");
       expect(s.ctl.error).toBeNull();

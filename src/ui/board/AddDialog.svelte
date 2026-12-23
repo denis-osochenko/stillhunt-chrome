@@ -9,6 +9,10 @@
   import JobForm from "@/ui/job-form/JobForm.svelte";
   import { getServices } from "@/ui/shared/services";
   import { sheetUrl } from "@/ui/shared/sheet-url";
+  import {
+    DIALOG_DUPLICATE_HINT_EXCEL,
+    isExcel,
+  } from "@/ui/shared/excel-tracker";
   import { boardDraft } from "./board-draft";
   import type { BoardController } from "./state/controller.svelte";
   import { cardEl } from "./shared/card-el";
@@ -112,7 +116,8 @@
       <JobForm
         ctl={form}
         onDone={(o, r) => void done(o, r)}
-        onOpenSheet={openSheet}
+        hint={isExcel(ctl.snapshot) ? DIALOG_DUPLICATE_HINT_EXCEL : undefined}
+        onOpenSheet={isExcel(ctl.snapshot) ? undefined : openSheet}
       />
     {/if}
   {/if}

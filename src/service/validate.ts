@@ -245,6 +245,20 @@ export const VALIDATORS: Validators = {
   "tracker.inspect": (p) => ({
     fileId: id(obj(p, "params")["fileId"], "fileId"),
   }),
+  "tracker.inspectExcel": (p) => ({
+    fileId: id(obj(p, "params")["fileId"], "fileId"),
+  }),
+  "tracker.createExcel": (p) => {
+    const o = obj(p, "params");
+    const out: RpcMap["tracker.createExcel"]["params"] = {
+      fileId: id(o["fileId"], "fileId"),
+      name: str(o["name"], "name", MAX_NAME_LENGTH, 1),
+      statusMode: statusMode(o["statusMode"]),
+    };
+    const discard = optBool(o, "discardPending");
+    if (discard !== undefined) out.discardPending = discard;
+    return out;
+  },
   "auth.changed": (p) => ({
     signedIn: bool(obj(p, "params")["signedIn"], "signedIn"),
   }),

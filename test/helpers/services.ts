@@ -3,12 +3,26 @@ import type { Component } from "svelte";
 import { vi } from "vitest";
 import { SERVICES_KEY, type Services } from "@/ui/shared/services";
 import type { SiteServices } from "@/ui/shared/site-access";
+import type { ExcelFiles } from "@/ui/shared/excel-files";
 
 export const ABOUT = {
   version: "1.2.3",
   privacyUrl: "https://example.test/privacy.html",
   issuesUrl: "https://example.test/issues",
 };
+
+/** Fake Excel file services: no picker support by default; every method is a recording vi.fn. */
+export function fakeExcelFiles(over: Partial<ExcelFiles> = {}): ExcelFiles {
+  return {
+    supported: vi.fn(() => true),
+    pickNew: vi.fn(async () => null),
+    pickExisting: vi.fn(async () => null),
+    store: vi.fn(async () => "file-id"),
+    hasHandle: vi.fn(async () => true),
+    allowAccess: vi.fn(async () => {}),
+    ...over,
+  };
+}
 
 /** Fake site services: nothing granted, empty record, choose done; every method is a recording vi.fn. */
 export function fakeSiteServices(
@@ -44,6 +58,7 @@ export function fakeServices(over: Partial<Services> = {}): Services {
       subscribe: vi.fn(() => () => {}),
     },
     sites: fakeSiteServices(),
+    files: fakeExcelFiles(),
     about: ABOUT,
     ...over,
   };

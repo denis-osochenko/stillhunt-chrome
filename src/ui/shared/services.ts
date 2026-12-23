@@ -6,6 +6,7 @@ import type { callRpc } from "@/service/contract/tracker-rpc";
 import type { SiteHealth } from "@/service/contract/site-health";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { SiteServices } from "./site-access";
+import type { ExcelFiles } from "./excel-files";
 
 export interface Services {
   rpc: typeof callRpc;
@@ -21,6 +22,8 @@ export interface Services {
     subscribe: (cb: (h: SiteHealth[]) => void) => () => void;
   };
   sites: SiteServices;
+  /** excel PRD §14.3: the browser's file pickers and the stored handles of Excel trackers. */
+  files: ExcelFiles;
   about: { version: string; privacyUrl: string; issuesUrl: string };
 }
 

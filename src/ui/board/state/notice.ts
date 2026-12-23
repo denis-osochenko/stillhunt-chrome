@@ -1,24 +1,31 @@
 /** The notice line of PRD §5.2: the first condition that applies. */
 import { PRODUCT_NAME } from "@/config";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import {
+  accessText,
+  clockText,
+  excelName,
+  fileState,
+  problemText,
+} from "@/ui/shared/excel-tracker";
 
 export interface Notice {
-  kind: "readOnly" | "signIn" | "readFailed" | "pending" | "siteNudge";
+  kind:
+    | "readOnly"
+    | "signIn"
+    | "readFailed"
+    | "pending"
+    | "siteNudge"
+    | "fileAccess"
+    | "fileProblem";
   text: string;
   /** Label of the button, null when the notice has none. */
-  action: "Settings" | "Sign in" | "Try again" | "Allow" | null;
+  action:
+    "Settings" | "Sign in" | "Try again" | "Allow" | "Set up again" | null;
   /** Second button; only the site nudge has one. */
   secondary?: "Not here";
   /** The site a siteNudge is for. */
   siteId?: string;
-}
-
-const pad = (n: number): string => String(n).padStart(2, "0");
-
-function clock(ms: number | null): string {
-  if (ms === null) return "";
-  const d = new Date(ms);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 export function noticeOf(
@@ -26,6 +33,20 @@ export function noticeOf(
   nudge: { siteId: string; name: string } | null = null,
 ): Notice | null {
   if (s === null) return null;
+  // excel PRD §7: an Excel file has its own two notices; no Google texts apply.
+  const file = fileState(s);
+  if (file?.kind === "access")
+    return {
+      kind: "fileAccess",
+      text: accessText(excelName(s)),
+      action: "Allow",
+    };
+  if (file !== null)
+    return {
+      kind: "fileProblem",
+      text: problemText(excelName(s), file.reason, s.loadedAt),
+      action: "Set up again",
+    };
   if (s.readOnly) {
     return {
       kind: "readOnly",
@@ -41,7 +62,7 @@ export function noticeOf(
     };
   }
   if (s.error !== undefined) {
-    const at = clock(s.loadedAt);
+    const at = clockText(s.loadedAt);
     return {
       kind: "readFailed",
       text:

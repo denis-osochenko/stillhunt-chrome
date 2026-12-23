@@ -62,6 +62,18 @@ export function createBackendFactory(deps: {
         throw new TrackerError("NotConfigured", "Could not open the tracker.");
       await p.moveToFolder(config.id, folderId);
     },
+    async provision(config, opts) {
+      const p = provider(config.type);
+      if (p.provision === undefined)
+        throw new TrackerError(
+          "BadRequest",
+          "This backend cannot create a tracker in a file.",
+        );
+      await p.provision(config, opts);
+    },
+    async forget(config) {
+      await provider(config.type).forget?.(config.id);
+    },
     async inspect(type, id) {
       return provider(type).inspect(id);
     },

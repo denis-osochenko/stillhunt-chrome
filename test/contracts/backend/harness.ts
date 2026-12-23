@@ -34,6 +34,12 @@ export interface ContractSeed {
 
 export interface ContractHarness {
   backend: TrackerBackend;
+  /**
+   * load() also refreshes our colour rules and the Formatting version when they are stale
+   * (excel PRD §5). The Sheets adapter turns that off for load (formatOnLoad: false), so the
+   * tests that pin stored formatting skip it when this is true.
+   */
+  formatsOnLoad?: boolean;
   /** Raw stored tables, re-read from storage. */
   read: () => Promise<TrackerTables>;
   /** Stored formatting rules. */

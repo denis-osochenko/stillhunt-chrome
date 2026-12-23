@@ -15,7 +15,7 @@ import type {
 
 export type { CellValues };
 
-export const BACKEND_TYPES = ["google-sheets"] as const;
+export const BACKEND_TYPES = ["google-sheets", "excel"] as const;
 export type BackendType = (typeof BACKEND_TYPES)[number];
 export const DEFAULT_BACKEND: BackendType = "google-sheets";
 
@@ -67,6 +67,13 @@ export interface BackendProvider {
   canEdit?(id: string): Promise<boolean>;
   /** Absent: the backend has no folders. */
   moveToFolder?(id: string, folderId: string): Promise<void>;
+  /** Writes a new tracker into the file the user saved (excel PRD §4.3). Absent: the backend creates its own (`create`). */
+  provision?(
+    config: BackendConfig,
+    opts: { statusMode: StatusMode },
+  ): Promise<void>;
+  /** Drops what the browser keeps for the tracker (the Excel file handle). Absent: nothing to drop. */
+  forget?(id: string): Promise<void>;
 }
 
 /** HLD §6. Every method fails with a TrackerError. */

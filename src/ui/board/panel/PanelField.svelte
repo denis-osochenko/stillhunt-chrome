@@ -4,6 +4,11 @@
   import type { EditResult } from "../state/edits";
   import { createFieldEdit, type CheckResult } from "./field-edit.svelte";
   import { CONFLICT_NOTE, FORMULA_NOTE, TYPED_NOTE } from "./panel-text";
+  import {
+    CONFLICT_NOTE_EXCEL,
+    FORMULA_NOTE_EXCEL,
+    TYPED_NOTE_EXCEL,
+  } from "@/ui/shared/excel-tracker";
   import { isHttp } from "../shared/http-link";
   import Notice from "@/ui/kit/Notice.svelte";
 
@@ -15,6 +20,7 @@
     band = false,
     limit,
     readonly = false,
+    excel = false,
     formula = false,
     typed = false,
     required = false,
@@ -34,6 +40,8 @@
     limit: number;
     /** View-only tracker: plain text. */
     readonly?: boolean;
+    /** An Excel file: the notes say "file" (excel PRD §8.2). */
+    excel?: boolean;
     formula?: boolean;
     /** A number or date in the sheet: view-only, the formula note wins. */
     typed?: boolean;
@@ -116,17 +124,17 @@
       {/if}
     </div>
   {/if}
-  {#if formula}<span class="hint">{FORMULA_NOTE}</span>{:else if typed}<span
-      class="hint"
-    >
-      {TYPED_NOTE}
+  {#if formula}<span class="hint">
+      {excel ? FORMULA_NOTE_EXCEL : FORMULA_NOTE}
+    </span>{:else if typed}<span class="hint">
+      {excel ? TYPED_NOTE_EXCEL : TYPED_NOTE}
     </span>{/if}
   {#if required && edit.draft.trim() === ""}<span class="hint">
       Required
     </span>{/if}
   {#if edit.mine !== null}
     <div class="conflict" role="status" id="{uid}-conflict">
-      <span class="hint">{CONFLICT_NOTE}</span>
+      <span class="hint">{excel ? CONFLICT_NOTE_EXCEL : CONFLICT_NOTE}</span>
       <span class="mine">{edit.mine}</span>
       <button type="button" onclick={() => void edit.keepMine()}>
         Use my text

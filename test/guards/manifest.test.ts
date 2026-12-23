@@ -28,6 +28,12 @@ describe.skipIf(!built)("built manifest", () => {
     ]);
   });
 
+  it("describes the Excel and Google Sheets choice", () => {
+    expect(m.description).toBe(
+      "Organise your job search in an Excel file or Google Sheet you own. Optionally, see each job's status on job sites like LinkedIn.",
+    );
+  });
+
   it("has a toolbar action, minimum Chrome and homepage", () => {
     expect(m.action).toEqual({
       default_title: PRODUCT_NAME,

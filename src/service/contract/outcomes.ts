@@ -22,6 +22,14 @@ export type CreateResult = {
   folderMoveFailed: boolean;
 };
 
+/** excel PRD §4.3: a new tracker written into the file the user saved (its handle id). */
+export type CreateExcelParams = {
+  fileId: string;
+  name: string;
+  statusMode: StatusMode;
+  discardPending?: boolean;
+};
+
 export type OpenParams = {
   type: BackendType;
   fileId: string;

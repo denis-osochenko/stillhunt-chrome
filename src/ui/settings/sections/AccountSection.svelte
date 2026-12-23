@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { PRODUCT_NAME } from "@/config";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import { describeError } from "@/ui/shared/error-text";
+  import { isExcel } from "@/ui/shared/excel-tracker";
   import Section from "@/ui/kit/Section.svelte";
   import { getServices } from "@/ui/shared/services";
 
@@ -17,6 +19,7 @@
   let busy = $state(false);
   let problem = $state("");
 
+  const excel = $derived(isExcel(snapshot));
   const description = $derived(
     snapshot.backend !== "google-sheets"
       ? "Connected to a tracker."
@@ -25,7 +28,10 @@
         : "Signed in with Google.",
   );
 
-  /** Signs out of Google (Sheets only), then forgets the tracker; the page re-enters onboarding. */
+  /**
+   * Signs out of Google (Sheets only), then forgets the tracker; the page re-enters onboarding.
+   * An Excel file is only forgotten: Never signs in to Google for it (excel PRD §6).
+   */
   async function signOutAndDisconnect() {
     busy = true;
     problem = "";
@@ -53,23 +59,42 @@
 </script>
 
 {#if snapshot.backend !== null}
-  <Section title="Account" {description}>
-    <div class="stack">
-      <button
-        class="danger"
-        disabled={busy || disabled}
-        aria-describedby="disconnect-note"
-        onclick={signOutAndDisconnect}
-      >
-        Sign out and disconnect
-      </button>
-      <p id="disconnect-note" class="muted">
-        Signs you out of Google and forgets the tracker in this browser. Your
-        spreadsheet is not changed.
-      </p>
-      <p role="alert">{problem}</p>
-    </div>
-  </Section>
+  {#if excel}
+    <Section title="Disconnect" description="Connected to a tracker file.">
+      <div class="stack">
+        <button
+          class="danger"
+          disabled={busy || disabled}
+          aria-describedby="disconnect-note"
+          onclick={signOutAndDisconnect}
+        >
+          Disconnect
+        </button>
+        <p id="disconnect-note" class="muted">
+          {PRODUCT_NAME} forgets this file. The file itself is not changed.
+        </p>
+        <p role="alert">{problem}</p>
+      </div>
+    </Section>
+  {:else}
+    <Section title="Account" {description}>
+      <div class="stack">
+        <button
+          class="danger"
+          disabled={busy || disabled}
+          aria-describedby="disconnect-note"
+          onclick={signOutAndDisconnect}
+        >
+          Sign out and disconnect
+        </button>
+        <p id="disconnect-note" class="muted">
+          Signs you out of Google and forgets the tracker in this browser. Your
+          spreadsheet is not changed.
+        </p>
+        <p role="alert">{problem}</p>
+      </div>
+    </Section>
+  {/if}
 {/if}
 
 <style>

@@ -15,3 +15,11 @@ export function goTo(view: AppView): void {
 /** Which view a hash addresses; a hash the table does not name is the default view. */
 export const viewOfHash = (hash: string): AppView =>
   APP_VIEWS.find((v) => hash === hashOf(v.id))?.id ?? DEFAULT_VIEW;
+
+/** The address hash that opens set-up at the storage choice, for a tracker set up again or switched (excel PRD §6, §7.2). */
+export const SETUP_HASH = "#setup";
+
+/** Point the page at set-up (storage choice first); finishing set-up returns to the board. */
+export function goToSetup(): void {
+  location.hash = SETUP_HASH;
+}

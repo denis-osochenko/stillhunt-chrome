@@ -7,6 +7,17 @@
   import { canWrite } from "@/ui/shared/can-write";
   import { describeError } from "@/ui/shared/error-text";
   import { getServices } from "@/ui/shared/services";
+  import {
+    BACKUP_LINE,
+    EXCEL_NOTES,
+    FOLDER_HINT,
+    accessText,
+    excelName,
+    fileState,
+    goSetUp,
+    isExcel,
+    problemText,
+  } from "@/ui/shared/excel-tracker";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
 
   type Props = {
@@ -24,7 +35,18 @@
     working = $bindable(false),
     onClose,
   }: Props = $props();
-  const { rpc, auth } = getServices();
+  const { rpc, auth, files } = getServices();
+
+  const excel = $derived(isExcel(snapshot));
+  /** excel PRD §7: the file state of an Excel tracker; null when usable. */
+  const file = $derived(fileState(snapshot));
+  const fileNotice = $derived(
+    file === null
+      ? ""
+      : file.kind === "access"
+        ? accessText(excelName(snapshot))
+        : problemText(excelName(snapshot), file.reason, snapshot.loadedAt),
+  );
 
   const authExpired = $derived(
     snapshot.error?.code === "AuthExpired" &&
@@ -56,9 +78,10 @@
     if (snapshot.pendingWrites === 0 || waiting === 0)
       confirmingDiscard = false;
   });
+  // An Excel file's problem is said in fileNotice; the snapshot's error is not shown again.
   const alertText = $derived(
     problem ||
-      (authExpired
+      (authExpired || excel
         ? ""
         : snapshot.error
           ? describeError(snapshot.error).message
@@ -99,6 +122,22 @@
     }
   }
 
+  /** excel PRD §7.1: Allow asks Chrome inside the click, then reads the file again. */
+  async function allowFile() {
+    const id = snapshot.source?.id;
+    if (id === undefined) return;
+    busy = true;
+    problem = "";
+    try {
+      await files.allowAccess(id);
+      await rpc("tracker.reconnect", undefined);
+    } catch (e) {
+      problem = describeError(e).message;
+    } finally {
+      busy = false;
+    }
+  }
+
   /** add-page HLD §8: re-checks access; the snapshot arrives by push, the result tells if it is still view-only. */
   async function reconnect() {
     if (reconnecting) return;
@@ -132,7 +171,9 @@
 
 <Section
   title="Tracker"
-  description="The Google Sheet your jobs are kept in."
+  description={excel
+    ? "The Excel file your jobs are kept in."
+    : "The Google Sheet your jobs are kept in."}
   id="section-storage"
 >
   {#snippet aside()}
@@ -150,7 +191,10 @@
     {/if}
   {/snippet}
   <div class="stack">
-    {#if viewOnly}
+    {#if file !== null}
+      <p role="alert" class="file-state">{fileNotice}</p>
+    {/if}
+    {#if viewOnly && !excel}
       <Notice title="Can't edit this tracker" role="alert">
         <p>
           “{snapshot.source?.name ?? ""}” is view-only. {PRODUCT_NAME} can't add jobs,
@@ -172,11 +216,25 @@
               <strong>{snapshot.source.name}</strong>
             </a>{:else}<strong>{snapshot.source.name}</strong>{/if}
         {/if}
+        {#if excel && snapshot.source}
+          <span class="muted">· Excel file</span>
+          <span class="muted">{FOLDER_HINT}</span>
+        {/if}
         {#if snapshot.source && summary}
           <span class="muted">{summary}</span>
         {/if}
       </div>
     </div>
+    {#if excel}
+      <div class="excel-notes">
+        <p class="muted">{BACKUP_LINE}</p>
+        <ul>
+          {#each EXCEL_NOTES as note (note)}
+            <li>{note}</li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
     {#if waiting > 0}
       <p class="muted">
         {waiting}
@@ -220,7 +278,15 @@
         </button>
       {:else}
         <button disabled={refreshing} onclick={refresh}>Refresh</button>
-        {#if viewOnly}
+        {#if excel}
+          {#if file?.kind === "access"}
+            <button class="primary" disabled={busy} onclick={allowFile}>
+              Allow
+            </button>
+          {:else if file !== null}
+            <button class="primary" onclick={goSetUp}>Set up again</button>
+          {/if}
+        {:else if viewOnly}
           <button disabled={reconnecting || busy} onclick={reconnect}>
             Reconnect
           </button>
@@ -264,6 +330,13 @@
     display: flex;
     align-items: center;
     gap: var(--sh-space-3);
+  }
+  .excel-notes p {
+    margin: 0;
+  }
+  .excel-notes ul {
+    margin: var(--sh-space-2) 0 0;
+    padding-left: var(--sh-space-5);
   }
   .sheet-icon {
     flex: none;

@@ -32,6 +32,13 @@ export interface BackendFactory {
   ): Promise<BackendConfig>;
   /** BadRequest when the backend has no folders. */
   moveToFolder(config: BackendConfig, folderId: string): Promise<void>;
+  /** Writes a new tracker into the file the user saved (excel PRD §4.3). BadRequest when the backend cannot. */
+  provision(
+    config: BackendConfig,
+    opts: { statusMode: StatusMode },
+  ): Promise<void>;
+  /** Drops what the browser keeps for the config (the Excel file handle); the file is not changed. */
+  forget(config: BackendConfig): Promise<void>;
   /** Previews a file: what opening it as a tracker would add. Reads only. */
   inspect(type: BackendType, id: string): Promise<TrackerPreview>;
   /** add-page HLD §4.2: whether the signed-in user may edit the tracker; true when the backend cannot tell. */

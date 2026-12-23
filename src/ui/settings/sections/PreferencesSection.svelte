@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isExcel } from "@/ui/shared/excel-tracker";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import { resolveDefaultStatus } from "@/tracker/settings";
   import { labelCategory, labelColour, toneFromColour } from "@/tracker/tone";
@@ -43,7 +44,9 @@
 
 <Section
   title="Adding jobs"
-  description="Saved in the Settings tab of your sheet, so every browser uses them."
+  description={isExcel(snapshot)
+    ? "Saved in the Settings tab of your file, so every browser uses them."
+    : "Saved in the Settings tab of your sheet, so every browser uses them."}
 >
   {#if writable}
     <div class="fields">

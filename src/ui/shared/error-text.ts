@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@/config";
 import type { TrackerErrorCode } from "@/errors";
 
 export interface ErrorCopy {
@@ -21,7 +22,43 @@ const CODE_COPY: Partial<Record<TrackerErrorCode, string>> = {
   PickerUnavailable:
     "The file picker didn't load. Check your connection and try again.",
   NotConfigured: "No tracker is connected yet.",
+  FileAccess: `${PRODUCT_NAME} needs to change this file to keep your tracker.`,
 };
+
+/** Excel file codes whose copy is "Can't use the file: <reason>." (excel PRD §7.2). */
+const FILE_PROBLEM_CODES: ReadonlySet<string> = new Set([
+  "FileEncrypted",
+  "FileNotExcel",
+  "FileUnsupported",
+  "FileMissing",
+  "FileInUse",
+  "FileNotWritable",
+]);
+
+/**
+ * The reason after “Can't use “<name>”: ” (excel PRD §7.2), in plain words.
+ * `message` is the error's own text: for FileUnsupported it names what the file holds.
+ */
+export function fileReason(code: string, message = ""): string {
+  if (code === "FileUnsupported")
+    return message === ""
+      ? `it contains something ${PRODUCT_NAME} can't keep safely`
+      : `it contains ${message}, which ${PRODUCT_NAME} can't keep safely`;
+  switch (code) {
+    case "FileMissing":
+      return "it was moved, renamed or deleted";
+    case "FileInUse":
+      return "another program is using it";
+    case "FileNotWritable":
+      return "it can't be changed";
+    case "FileNotExcel":
+      return "it isn't a readable Excel file";
+    case "FileEncrypted":
+      return `it has a password, so ${PRODUCT_NAME} can't read it`;
+    default:
+      return "it could not be read";
+  }
+}
 
 /** Reads `code`/`message` defensively; `e` may be any value. */
 function readCode(e: unknown): string | undefined {
@@ -42,6 +79,10 @@ export function describeError(e: unknown): ErrorCopy {
   const own =
     code !== undefined ? CODE_COPY[code as TrackerErrorCode] : undefined;
   if (own !== undefined) return { message: own };
+  if (code !== undefined && FILE_PROBLEM_CODES.has(code))
+    return {
+      message: `Can't use the file: ${fileReason(code, readMessage(e) ?? "")}.`,
+    };
 
   const message = readMessage(e);
   if (

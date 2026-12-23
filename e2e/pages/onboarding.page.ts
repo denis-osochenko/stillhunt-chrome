@@ -64,7 +64,17 @@ export class OnboardingPage extends ExtensionPage {
     });
   }
 
-  /** The sign-in button every step shows. */
+  /** The storage choice's Excel card (excel PRD §4.1); its name starts with "Excel file". */
+  get excelCard(): Locator {
+    return this.page.getByRole("button", { name: /^Excel file/ });
+  }
+
+  /** The storage choice's Google Sheets card. */
+  get sheetsCard(): Locator {
+    return this.page.getByRole("button", { name: /^Google Sheets/ });
+  }
+
+  /** The sign-in button of the Google Sheets path. */
   get signInButton(): Locator {
     return this.page.getByRole("button", { name: "Sign in with Google" });
   }

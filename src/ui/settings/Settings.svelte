@@ -6,6 +6,8 @@
   import Notice from "@/ui/kit/Notice.svelte";
   import { getServices } from "@/ui/shared/services";
   import { goTo } from "@/ui/shared/app-view";
+  import { isExcel, watchExcel } from "@/ui/shared/excel-tracker";
+  import { onMount } from "svelte";
   import AccountSection from "./sections/AccountSection.svelte";
   import { sheetUrl } from "@/ui/shared/sheet-url";
   import AppearanceSection from "./sections/AppearanceSection.svelte";
@@ -25,12 +27,20 @@
     onDisconnected: (s: TrackerSnapshot) => void;
   };
   let { snapshot, layoutChanged, onSwitch, onDisconnected }: Props = $props();
-  const { about } = getServices();
+  const { about, rpc } = getServices();
 
   // Reconnect, Refresh, Discard or Sign in is running in the Tracker section.
   let trackerWorking = $state(false);
   const sheet = $derived(sheetUrl(snapshot));
   const toBoard = () => goTo("board");
+
+  // excel PRD §5: an open Excel file is read every 2 s while the page is visible.
+  onMount(() =>
+    watchExcel(
+      () => isExcel(snapshot),
+      () => rpc("tracker.refresh", undefined),
+    ),
+  );
 </script>
 
 <!-- The bar stays on screen while the settings scroll under it. -->

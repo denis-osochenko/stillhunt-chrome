@@ -6,8 +6,14 @@
   import { beginDrag } from "./drag";
   import { cardAge } from "./card-text";
   import type { Card } from "../model";
+  import { DUPLICATE_TITLE_EXCEL, isExcel } from "@/ui/shared/excel-tracker";
 
   let { card, ctl }: { card: Card; ctl: BoardController } = $props();
+  const duplicateTitle = $derived(
+    isExcel(ctl.snapshot)
+      ? DUPLICATE_TITLE_EXCEL
+      : "Two rows share this company and title. Edit one of them in the sheet.",
+  );
 
   let menu = $state(false);
   let more: HTMLButtonElement | undefined;
@@ -57,12 +63,7 @@
       <span class="ti none">Whole company</span>
     {/if}
     {#if card.duplicate}
-      <span
-        class="dup"
-        title="Two rows share this company and title. Edit one of them in the sheet."
-      >
-        Duplicate row
-      </span>
+      <span class="dup" title={duplicateTitle}> Duplicate row </span>
     {/if}
     <span class="foot">
       {#if card.showPill}<StatusPill label={card.label} tone={card.tone} />{/if}

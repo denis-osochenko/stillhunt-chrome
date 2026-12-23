@@ -8,8 +8,8 @@ import type { Folder, PickedFile, Result, Step } from "./types";
 type Preview = { file: PickedFile; preview: TrackerPreview };
 
 export const initialUi = () => ({
-  checking: true,
-  step: "signIn" as Step,
+  checking: false,
+  step: "storage" as Step,
   picking: false,
   pickingFolder: false,
   signingIn: false,

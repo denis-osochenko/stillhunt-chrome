@@ -99,7 +99,9 @@ describe("Options loading", () => {
     expect(services.auth.signOut).toHaveBeenCalledTimes(1);
     expect(rpc).toHaveBeenCalledWith("tracker.disconnect", undefined);
     expect(
-      await screen.findByRole("button", { name: /Sign in with Google/ }),
+      await screen.findByRole("heading", {
+        name: "Where should your tracker live?",
+      }),
     ).toBeTruthy();
   });
 

@@ -1,7 +1,13 @@
 /** Shapes shared by the onboarding controller and its steps. */
+import type { BackendType } from "@/backends/types";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 
 export type Step =
+  | "storage"
+  | "excelChoice"
+  | "excelNew"
+  | "excelConfirm"
+  | "excelProblem"
   | "signIn"
   | "newOrExisting"
   | "statusMode"
@@ -18,6 +24,10 @@ export interface OnboardingOptions {
   onFinished?: () => void;
   onCancel?: () => void;
   setTitle?: (title: string) => void;
+  /** The tracker connected now, if any: set-up then is a switch (excel PRD §6). */
+  currentBackend?: BackendType | null;
+  /** A stored Excel tracker this computer has no file for (excel PRD §7.3). */
+  storedFile?: { name: string } | null;
 }
 
 export type Folder = { folderId: string; name: string };

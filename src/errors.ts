@@ -32,6 +32,20 @@ export const TRACKER_ERROR_CODES = [
   /** The spreadsheet is view-only for this account (add-page HLD §7); never retried. */
   "ReadOnly",
   "PendingWrites",
+  /** Excel file: password-protected (excel PRD §4.4); never retried. */
+  "FileEncrypted",
+  /** Excel file: not a readable .xlsx, or damaged (excel PRD §4.4, §7.2). */
+  "FileNotExcel",
+  /** Excel file: holds something the extension cannot keep safely; the message names it (excel PRD §4.4, §7.2). */
+  "FileUnsupported",
+  /** Excel file: moved, renamed or deleted (excel PRD §7.2). */
+  "FileMissing",
+  /** Excel file: locked or used by another program (excel PRD §7.2). */
+  "FileInUse",
+  /** Excel file: the file cannot be changed (excel PRD §7.2). */
+  "FileNotWritable",
+  /** Excel file: Chrome withdrew access; one click allows it again (excel PRD §7.1). */
+  "FileAccess",
   "Unknown",
 ] as const;
 

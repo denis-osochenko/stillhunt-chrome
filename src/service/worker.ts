@@ -23,6 +23,8 @@ export interface WorkerDeps {
     | "open"
     | "discardPending"
     | "inspect"
+    | "inspectExcel"
+    | "createExcel"
     | "disconnect"
     | "reconnect"
     | "cancelPending"
@@ -146,6 +148,8 @@ export function startWorker({
     "site.health": ({ siteId, state }) =>
       reportHealth(siteId, state).then(() => undefined),
     "tracker.inspect": (params) => service.inspect(params),
+    "tracker.inspectExcel": (params) => service.inspectExcel(params),
+    "tracker.createExcel": (params) => service.createExcel(params),
     "tracker.disconnect": async () => {
       const snapshot = await service.disconnect();
       try {

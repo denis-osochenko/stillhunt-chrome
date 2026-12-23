@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isExcel } from "@/ui/shared/excel-tracker";
   // board HLD §9.2: the column order list and the stale threshold; both are
   // written to the sheet's Settings tab with the whole value at once.
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
@@ -77,7 +78,9 @@
 
 <Section
   title="Board"
-  description="Column order and when a job needs a nudge. Saved in your sheet."
+  description={isExcel(snapshot)
+    ? "Column order and when a job needs a nudge. Saved in your file."
+    : "Column order and when a job needs a nudge. Saved in your sheet."}
 >
   {#if writable}
     <div class="fields">

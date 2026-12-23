@@ -11,7 +11,7 @@
   import BrandBar from "@/ui/kit/BrandBar.svelte";
   import Onboarding from "@/ui/onboarding/Onboarding.svelte";
   import Settings from "@/ui/settings/Settings.svelte";
-  import { goTo, hashOf } from "@/ui/shared/app-view";
+  import { SETUP_HASH, goTo, hashOf } from "@/ui/shared/app-view";
   import { setServices, type Services } from "@/ui/shared/services";
   import { titleFor, unconfigured, viewFor } from "./router";
 
@@ -34,7 +34,7 @@
   // svelte-ignore state_referenced_locally
   setServices(services);
   // svelte-ignore state_referenced_locally
-  const { rpc, snapshots, health: healthSource } = services;
+  const { rpc, snapshots, health: healthSource, files } = services;
 
   const WEEK_MS = 7 * 86_400_000;
   let healths = $state<SiteHealth[]>([]);
@@ -57,6 +57,8 @@
   // Decided once: the done step of onboarding must stay up after the snapshot turns configured.
   let onboarding = $state<boolean | null>(null);
   let switching = $state(false);
+  /** excel PRD §7.3: a stored Excel tracker whose file this computer holds no handle for. */
+  let storedFile = $state<{ name: string } | null>(null);
   let loadError = $state("");
   let hash = $state(location.hash);
 
@@ -69,6 +71,13 @@
   const view = $derived(
     viewFor(snapshot, hash, onboarding === true || switching),
   );
+  /** The tracker connected on this computer: set-up from here is a switch (excel PRD §6). */
+  const connectedBackend = $derived(
+    snapshot !== null && !unconfigured(snapshot) && storedFile === null
+      ? snapshot.backend
+      : null,
+  );
+  const canCancelSetup = $derived(switching || connectedBackend !== null);
 
   // PRD §4: before the first load ends, or after it failed, `#board` shows the board's own
   // header, outlines and first-load error rather than the settings bar. A forced set-up never does.
@@ -118,17 +127,34 @@
       }
     }
     if (first !== null) adopt(first, false);
-    onboarding = forceOnboarding || unconfigured(snapshot);
+    storedFile = await missingFile(snapshot);
+    onboarding =
+      forceOnboarding || unconfigured(snapshot) || storedFile !== null;
     if (stored !== null) {
       // Show what was stored, then ask the worker for a fresh copy.
       try {
         const fresh = await rpc("tracker.load", undefined);
         adopt(fresh, false);
+        storedFile = await missingFile(snapshot);
         // The stored copy can be out of date: the tracker is no longer connected.
-        if (unconfigured(snapshot)) onboarding = true;
+        if (unconfigured(snapshot) || storedFile !== null) onboarding = true;
       } catch {
         /* the stored copy stays */
       }
+    }
+  }
+
+  /** excel PRD §7.3: a stored Excel tracker on a computer that holds no handle for its file; set-up then names the file. */
+  async function missingFile(
+    s: TrackerSnapshot | null,
+  ): Promise<{ name: string } | null> {
+    if (s === null || s.backend !== "excel" || s.source === null) return null;
+    try {
+      return (await files.hasHandle(s.source.id))
+        ? null
+        : { name: s.source.name };
+    } catch {
+      return null;
     }
   }
 
@@ -151,6 +177,13 @@
     };
   });
 
+  /** Leaves set-up unchanged: a switch returns to Settings; set-up opened from a connected tracker returns to the board. */
+  function cancelSetup() {
+    switching = false;
+    if (hash === SETUP_HASH) goTo("board");
+    hash = location.hash;
+  }
+
   function disconnected(s: TrackerSnapshot) {
     adopt(s, true);
     onboarding = true;
@@ -158,6 +191,7 @@
 
   function finished() {
     switching = false;
+    storedFile = null;
     onboarding = false;
     onOnboardingFinished?.();
     goTo("board");
@@ -187,8 +221,10 @@
   <!-- add-page HLD §8: the bar spans the window, the column below it is page-w wide. -->
   <BrandBar size="page" narrow title={`Set up ${PRODUCT_NAME}`} />
   <Onboarding
-    onCancel={switching ? () => (switching = false) : undefined}
+    onCancel={canCancelSetup ? cancelSetup : undefined}
     onFinished={finished}
+    currentBackend={connectedBackend}
+    {storedFile}
   />
 {:else if view === "settings" && snapshot}
   <Settings

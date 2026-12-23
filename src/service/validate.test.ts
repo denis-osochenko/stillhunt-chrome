@@ -41,6 +41,8 @@ describe("VALIDATORS", () => {
         "site.choose",
         "site.dismiss",
         "tracker.inspect",
+        "tracker.inspectExcel",
+        "tracker.createExcel",
         "tracker.disconnect",
         "tracker.setSetting",
         "tracker.reconnect",
@@ -350,6 +352,38 @@ describe("VALIDATORS", () => {
     });
     rejects("tracker.inspect", { fileId: "x".repeat(201) });
     rejects("tracker.inspect", {});
+  });
+
+  it("tracker.inspectExcel and tracker.createExcel", () => {
+    expect(VALIDATORS["tracker.inspectExcel"]({ fileId: FILE })).toEqual({
+      fileId: FILE,
+    });
+    rejects("tracker.inspectExcel", { fileId: "x" });
+    const created = VALIDATORS["tracker.createExcel"]({
+      fileId: FILE,
+      name: "Job tracker 2026-12.xlsx",
+      statusMode: "history",
+    });
+    expect(created).toEqual({
+      fileId: FILE,
+      name: "Job tracker 2026-12.xlsx",
+      statusMode: "history",
+    });
+    rejects("tracker.createExcel", {
+      fileId: FILE,
+      name: "",
+      statusMode: "single",
+    });
+    rejects("tracker.createExcel", {
+      fileId: FILE,
+      name: "a",
+      statusMode: "other",
+    });
+    rejects("tracker.createExcel", {
+      fileId: "x",
+      name: "a",
+      statusMode: "single",
+    });
   });
 
   it("auth.changed", () => {

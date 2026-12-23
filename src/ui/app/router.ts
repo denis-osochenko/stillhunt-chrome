@@ -1,7 +1,7 @@
 import { PRODUCT_NAME } from "@/config";
 import { APP_VIEWS, type AppView } from "@/platform/app-page";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
-import { viewOfHash } from "@/ui/shared/app-view";
+import { SETUP_HASH, viewOfHash } from "@/ui/shared/app-view";
 
 export type View = AppView | "setup";
 
@@ -9,13 +9,14 @@ export type View = AppView | "setup";
 export const unconfigured = (s: TrackerSnapshot | null): boolean =>
   s === null || s.backend === null || s.error?.code === "NotConfigured";
 
-/** Which view the page shows (board HLD §5.1): set-up wins, `#board` is the board, anything else is Settings. */
+/** Which view the page shows (board HLD §5.1): set-up wins, `#setup` is set-up even when a tracker is connected, `#board` is the board, anything else is Settings. */
 export function viewFor(
   snapshot: TrackerSnapshot | null,
   hash: string,
   forceOnboarding: boolean,
 ): View {
-  if (forceOnboarding || unconfigured(snapshot)) return "setup";
+  if (forceOnboarding || unconfigured(snapshot) || hash === SETUP_HASH)
+    return "setup";
   return viewOfHash(hash);
 }
 

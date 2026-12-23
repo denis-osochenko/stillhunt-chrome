@@ -57,6 +57,27 @@ export interface TrackerDocument {
   formulas?: ReadonlySet<string>;
   /** "rowIndex:columnIndex" (as `formulas`) of user-column cells whose unformatted value is a number or boolean, mapped to the text the sheet shows (board HLD §8.3). */
   typed?: ReadonlyMap<string, string>;
+  /**
+   * Excel files only: for each main row, the index of that row in the document as read (null for a row
+   * added since). Set by the file reader, kept by sortDocument and insertRow, so a writer can tell where
+   * each row went (excel PRD §5). Absent on other backends' documents.
+   */
+  origin?: readonly (number | null)[];
+}
+
+/** The formula positions of a document after its rows moved: `newRowOf` maps an old row to its new one. */
+function movedFormulas(
+  formulas: ReadonlySet<string> | undefined,
+  newRowOf: (row: number) => number,
+): Set<string> | undefined {
+  if (formulas === undefined) return undefined;
+  const out = new Set<string>();
+  for (const key of formulas) {
+    const sep = key.indexOf(":");
+    const row = Number(key.slice(0, sep));
+    out.add(`${newRowOf(row)}${key.slice(sep)}`);
+  }
+  return out;
 }
 
 const text = (c: Cell | undefined): string => String(c ?? "").trim();
@@ -133,6 +154,11 @@ export function insertRow(
     0,
     rowToCells(filled, schema.columns, header.length),
   );
+  // The new row sits at index 1: every formula below it moves down one row.
+  const formulas = movedFormulas(next.formulas, (r) => (r >= 1 ? r + 1 : r));
+  if (formulas !== undefined) next.formulas = formulas;
+  if (doc.origin !== undefined)
+    next.origin = [...doc.origin.slice(0, 1), null, ...doc.origin.slice(1)];
   return { doc: next, ref: { key, rowNumber: 2 }, fields: filled };
 }
 
@@ -355,5 +381,18 @@ export function sortDocument(doc: TrackerDocument): {
     order.length,
     ...order.map((i) => structuredClone(data[i] as Cell[])),
   );
+  // Row r (1-based, header is 0) of the new order came from row order[r - 1] + 1.
+  const newRow = new Map<number, number>();
+  order.forEach((from, i) => newRow.set(from + 1, i + 1));
+  const rowOf = (r: number): number => newRow.get(r) ?? r;
+  const formulas = movedFormulas(doc.formulas, rowOf);
+  if (formulas !== undefined) next.formulas = formulas;
+  if (doc.origin !== undefined) {
+    const origin = [...doc.origin];
+    order.forEach((from, i) => {
+      origin[i + 1] = doc.origin?.[from + 1] ?? null;
+    });
+    next.origin = origin;
+  }
   return { doc: next, order };
 }

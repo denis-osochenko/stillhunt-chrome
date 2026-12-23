@@ -3,6 +3,7 @@
   import { getServices } from "@/ui/shared/services";
   import { describeError } from "@/ui/shared/error-text";
   import { goTo } from "@/ui/shared/app-view";
+  import { goSetUp } from "@/ui/shared/excel-tracker";
   import type { BoardController } from "./state/controller.svelte";
 
   let { ctl }: { ctl: BoardController } = $props();
@@ -18,8 +19,20 @@
       : "",
   );
   let failed = $state("");
-  // The sign-in problem belongs to the Sign in notice only.
-  const problem = $derived(notice?.kind === "signIn" ? failed : "");
+  // The sign-in problem belongs to the Sign in notice; a refused Allow to the Allow notice.
+  const problem = $derived(
+    notice?.kind === "signIn" || notice?.kind === "fileAccess" ? failed : "",
+  );
+
+  /** excel PRD §7.1: Allow asks Chrome inside the click; a refusal stays on the notice. */
+  async function allowFile() {
+    failed = "";
+    try {
+      await ctl.allowAccess();
+    } catch (e) {
+      failed = describeError(e).message;
+    }
+  }
 
   /** getToken(true) must be the click's first call to keep its user activation. */
   async function signIn() {
@@ -34,7 +47,9 @@
   }
 
   function act() {
-    if (notice?.action === "Settings") goTo("settings");
+    if (notice?.kind === "fileAccess") void allowFile();
+    else if (notice?.action === "Set up again") goSetUp();
+    else if (notice?.action === "Settings") goTo("settings");
     else if (notice?.action === "Sign in") void signIn();
     else if (notice?.action === "Try again") void ctl.refresh();
     // permissions.request must be the click's first call.

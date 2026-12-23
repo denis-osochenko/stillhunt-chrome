@@ -6,7 +6,7 @@ Status: **Draft** · Product requirements: [PRD](prds/2026-12-16-initial.md)
 
 **Stillhunt**: one word, capital S only. Not `StillHunt`, `Still Hunt` or `stillHunt`. Lower case `stillhunt` is used only in identifiers: the repository, package name, and CSS/storage prefixes.
 
-Store listing name: **Stillhunt – job search tracker in Google Sheets**. "LinkedIn" is never part of the name. Where a listing or page says which site works, it says so as the current support ("works with LinkedIn"), not as the product's identity.
+Store listing name: **Stillhunt – job search tracker in Excel or Google Sheets**. "LinkedIn" is never part of the name. Where a listing or page says which site works, it says so as the current support ("works with LinkedIn"), not as the product's identity.
 
 ### Why Stillhunt
 

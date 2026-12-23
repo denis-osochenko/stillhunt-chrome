@@ -95,7 +95,7 @@ describe("site pages", () => {
   it("the homepage describes the chip and says LinkedIn is the first supported site", () => {
     const t = text(read("index.html"));
     expect(t).toContain(
-      "Labels each dimmed card with a chip: your status in the colour you gave its category in the sheet, and when you added it.",
+      "Labels each dimmed card with a chip: your status in the colour you gave its category in your tracker, and when you added it.",
     );
     expect(t).toContain(
       "LinkedIn is the first supported site. This view is off until you turn it on",
@@ -141,7 +141,7 @@ describe("site pages", () => {
     expect(heads).toEqual([
       "How a job gets on your board",
       "Work from the board",
-      "The sheet stays yours",
+      "The tracker stays yours",
       "Optional: your tracker on LinkedIn",
       "Is it safe?",
     ]);
@@ -158,7 +158,7 @@ describe("site pages", () => {
     for (const step of [
       "Open the posting, on any job site.",
       "Click Stillhunt in the toolbar.",
-      "Add to tracker writes a new row to your sheet.",
+      "Add to tracker writes a new row to your tracker.",
       "The job is a card on your board",
     ])
       expect(t).toContain(step);
@@ -170,7 +170,7 @@ describe("site pages", () => {
   it("the homepage describes moving and editing jobs on the board", () => {
     const t = text(read("index.html"));
     expect(t).toContain(
-      "See every application on a board and move it along in a click; the sheet stays yours.",
+      "See every application on a board and move it along in a click; the tracker stays yours.",
     );
     expect(t).toContain("Drag a card onto the exact status.");
     expect(t).toContain("Open a card to edit any field.");
@@ -185,7 +185,7 @@ describe("site pages", () => {
     );
     expect(hero).toContain("<h1>");
     expect(text(hero)).toContain(
-      "Stillhunt keeps your tracker in your own Google Sheet and shows it as a board you work from.",
+      "Stillhunt keeps your tracker in an Excel file or a Google Sheet you own, and shows it as a board you work from.",
     );
     const cta = hero.slice(hero.indexOf('<div class="cta">'));
     expect(cta).toMatch(/<span class="pond" aria-hidden="true"/);
@@ -200,7 +200,7 @@ describe("site pages", () => {
     expect(dot).toMatch(/width: 10px/);
     expect(ring).toMatch(/left: calc\(var\(--sh-space-5\) \+ 5px\)/);
     for (const h of [
-      "The sheet stays yours",
+      "The tracker stays yours",
       "Optional: your tracker on LinkedIn",
       "Is it safe?",
     ]) {
@@ -212,9 +212,40 @@ describe("site pages", () => {
   it("the homepage says there are no servers and links the source and the policy", () => {
     const t = text(read("index.html"));
     expect(t).toContain(
-      "There are no servers: the extension runs entirely in your browser and talks only to your own Google Sheet.",
+      "There are no servers: the extension runs entirely in your browser. An Excel file is read and written only on your computer, and a Google Sheet is reached only through Google's API.",
     );
     expect(t).toContain("Dimmed cards stay readable and clickable");
+  });
+
+  it("the homepage says an Excel file needs no Google account and that backup and sync are up to the user", () => {
+    const t = text(read("index.html"));
+    expect(t).toContain(
+      "An Excel file needs no Google account. Backing it up and syncing it is up to you: keep it in a folder your cloud storage syncs, such as Google Drive's. Stillhunt does nothing more with it.",
+    );
+  });
+
+  it("the homepage title is the store listing name in branding.md", () => {
+    const title = /<title>([^<]+)<\/title>/.exec(read("index.html"))?.[1];
+    const brand = fs.readFileSync(path.join(root, "docs/branding.md"), "utf8");
+    expect(title).toBe(
+      "Stillhunt – job search tracker in Excel or Google Sheets",
+    );
+    expect(brand).toContain(`Store listing name: **${title}**.`);
+  });
+
+  it("the privacy policy says an Excel file is read and written only for the user and sent to no one", () => {
+    const t = text(read("privacy.html"));
+    expect(t).toContain(
+      "If your tracker is an Excel file, Stillhunt reads and writes only the file you choose, and sends nothing to Google or anyone else.",
+    );
+    expect(t).toContain("It makes no Google request for an Excel tracker");
+    expect(t).toContain("that service uploads it under your agreement with it");
+  });
+
+  it("the privacy policy says the Google sections apply to Google Sheets only", () => {
+    expect(text(read("privacy.html"))).toContain(
+      "These Google sections apply to Google Sheets only.",
+    );
   });
 
   it("both pages draw the mark from brand/icon.svg, as a block so it has a size", () => {
@@ -278,7 +309,7 @@ describe("site pages", () => {
     const html = read("privacy.html");
     const sections = html.split('<section class="section">').slice(1);
     const noted = sections.filter((s) => s.includes('<p class="in-short">'));
-    expect(noted.length).toBe(7);
+    expect(noted.length).toBe(8);
     for (const s of noted) {
       // The note is the section's last child, after the policy text.
       expect(s.indexOf('<p class="in-short">')).toBeGreaterThan(

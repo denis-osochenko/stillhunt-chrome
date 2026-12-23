@@ -1,6 +1,11 @@
-import { toErrorInfo, type TrackerErrorInfo } from "@/errors";
+import {
+  toErrorInfo,
+  type TrackerErrorCode,
+  type TrackerErrorInfo,
+} from "@/errors";
 import {
   DEFAULT_BACKEND,
+  runOp,
   type TrackerPreview,
   type WriteOp,
 } from "@/backends/types";
@@ -15,7 +20,9 @@ import { TrackerConnection } from "./connection";
 import {
   DISCARDED,
   NOT_CONFIGURED,
+  SWITCHED,
   STILL_QUEUED,
+  type CreateExcelParams,
   type CreateParams,
   type CreateResult,
   type OpenParams,
@@ -28,6 +35,17 @@ import { chromeStores, type ServiceStores } from "./stores";
 import type { BackendHandle, TrackerServiceDeps } from "./types";
 import { emptySnapshot, type TrackerSnapshot } from "./contract/snapshot";
 import { freshSnapshot, staleSnapshot } from "./stale-snapshot";
+
+/** The codes of an Excel file problem (excel PRD §7.2). */
+const FILE_PROBLEMS: ReadonlySet<TrackerErrorCode> = new Set<TrackerErrorCode>([
+  "FileEncrypted",
+  "FileNotExcel",
+  "FileUnsupported",
+  "FileMissing",
+  "FileInUse",
+  "FileNotWritable",
+  "FileAccess",
+]);
 
 /**
  * HLD §7. The one owner of tracker state, living in the worker. Loads and queue
@@ -79,7 +97,8 @@ export class TrackerService {
       return shared.promise;
     const promise: Promise<TrackerSnapshot> = this.serial(async () => {
       const handle = await this.handle();
-      if (maxAgeMs > 0 && handle !== null) {
+      // excel PRD §5: every read of an Excel file reads the file; only Google's copies are reused.
+      if (maxAgeMs > 0 && handle !== null && handle.kind !== "excel") {
         const hit = freshSnapshot(
           await this.stores.snapshot.read(),
           handle,
@@ -113,6 +132,11 @@ export class TrackerService {
     return this.deps.backends.inspect(DEFAULT_BACKEND, params.fileId);
   }
 
+  /** excel PRD §4.4: what opening an Excel file as a tracker would add; reads only. */
+  inspectExcel(params: { fileId: string }): Promise<TrackerPreview> {
+    return this.deps.backends.inspect("excel", params.fileId);
+  }
+
   disconnect(): Promise<TrackerSnapshot> {
     return this.connection.disconnect();
   }
@@ -136,6 +160,11 @@ export class TrackerService {
     return this.connection.create(params);
   }
 
+  /** excel PRD §4.3: writes a new tracker into the file the user saved, then connects it. */
+  createExcel(params: CreateExcelParams): Promise<TrackerSnapshot> {
+    return this.connection.createExcel(params);
+  }
+
   open(params: OpenParams): Promise<TrackerSnapshot> {
     return this.connection.open(params);
   }
@@ -145,8 +174,9 @@ export class TrackerService {
   }
 
   async write(op: WriteOp): Promise<WriteOutcome> {
-    if ((await this.handle()) === null)
-      return { status: "failed", error: NOT_CONFIGURED };
+    const current = await this.handle();
+    if (current?.kind === "excel") return this.writeFile(op);
+    if (current === null) return { status: "failed", error: NOT_CONFIGURED };
     // add-page HLD §4.3: nothing is queued for a view-only tracker.
     if ((await this.access()) === "read-only")
       return { status: "failed", error: READ_ONLY_ERROR };
@@ -181,6 +211,42 @@ export class TrackerService {
       this.outcomes.delete(entry.id);
       this.waiters.delete(entry.id);
     }
+  }
+
+  /**
+   * excel PRD §5: a change is saved at once or fails. It is not queued and not
+   * retried; the caller gets the error. The file is read again afterwards, as
+   * after every save, so a failed save that leaves the file readable clears
+   * the error and one that leaves it unreadable shows it.
+   */
+  private writeFile(op: WriteOp): Promise<WriteOutcome> {
+    return this.serial(async () => {
+      const handle = await this.handle();
+      if (handle === null) return { status: "failed", error: NOT_CONFIGURED };
+      if (handle.kind !== "excel") return { status: "failed", error: SWITCHED };
+      let outcome: WriteOutcome;
+      try {
+        const result = await runOp(handle.backend, op);
+        outcome = { status: "done", result: result ?? null };
+      } catch (e) {
+        outcome = { status: "failed", error: toErrorInfo(e) };
+      }
+      const snap = await this.loadNow(handle);
+      // excel PRD §7.2: a save the file refused makes it read-only, with the reason,
+      // until a later read succeeds; the read just above does not clear it.
+      if (
+        outcome.status === "failed" &&
+        FILE_PROBLEMS.has(outcome.error.code) &&
+        snap.error === undefined
+      ) {
+        await this.stores.snapshot.write({
+          ...snap,
+          readOnly: true,
+          error: outcome.error,
+        });
+      }
+      return outcome;
+    });
   }
 
   /** board HLD §8.4: removes a waiting entry; `notFound` once it ran or was dropped. */
@@ -313,10 +379,11 @@ export class TrackerService {
       } catch (err) {
         kept = done; // rows still old: overlay stays until a load succeeds
         prev = await this.stores.snapshot.read();
+        // excel PRD §7.2: any file problem is read-only, with the last good copy.
         snapshot = staleSnapshot(
           handle,
           prev,
-          access === "read-only",
+          access === "read-only" || handle.kind === "excel",
           toErrorInfo(err),
           counts,
         );
