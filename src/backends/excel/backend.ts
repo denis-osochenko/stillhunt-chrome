@@ -33,6 +33,7 @@ import {
   writeContent,
   type FileHandleLike,
 } from "./file";
+import { relink } from "./links";
 import { checkKeepable, lastJobRow, moveRows } from "./references";
 import {
   format,
@@ -84,11 +85,27 @@ export function resultOf(doc: ops.TrackerDocument): LoadResult {
   };
 }
 
-/** Puts the op's cell edits into the main tab; dates become serials with a date format. */
-function applyEdits(book: Workbook, edits: ops.CellEdit[]): void {
+/**
+ * Puts the op's cell edits into the main tab; dates become serials with a date
+ * format, and hyperlinks follow the new text. `doc` is the file before them.
+ */
+async function applyEdits(
+  book: Workbook,
+  doc: ops.TrackerDocument,
+  edits: ops.CellEdit[],
+): Promise<void> {
   const sheet = book.sheet(book.main);
-  for (const e of edits)
+  const linkColumn = ops.parseDocument(doc).schema.columns.Link;
+  for (const e of edits) {
     writeCell(book, e.rowIndex + 1, e.columnIndex, e.value, e.isDate);
+    await relink(book, {
+      row: e.rowIndex + 1,
+      col: e.columnIndex,
+      before: String(doc.tables.main[e.rowIndex]?.[e.columnIndex] ?? ""),
+      after: String(e.value ?? ""),
+      address: e.columnIndex === linkColumn,
+    });
+  }
   sheet.touch();
 }
 
@@ -273,7 +290,7 @@ export class ExcelBackend implements TrackerBackend {
         edits,
       } = ops.setStatus(doc, ref, label, expected, this.today());
       if (!result.transition.changed) return { value: result, changed: false };
-      applyEdits(book, edits);
+      await applyEdits(book, doc, edits);
       const rowNumber = await sortRows(
         book,
         orderOf(after),
@@ -298,7 +315,7 @@ export class ExcelBackend implements TrackerBackend {
         ref: next,
       } = rowOps.updateCells(doc, ref, changes, expected);
       if (edits.length === 0) return { value: ref, changed: false };
-      applyEdits(book, edits);
+      await applyEdits(book, doc, edits);
       let { rowNumber } = next;
       if (rowOps.resortsRows(changes)) {
         const edited = { ...after };
@@ -321,7 +338,7 @@ export class ExcelBackend implements TrackerBackend {
         edits,
         ref: row,
       } = rowOps.undoStatus(doc, ref, undo, updatedOn, expected);
-      applyEdits(book, edits);
+      await applyEdits(book, doc, edits);
       const rowNumber = await sortRows(book, orderOf(after), row.rowNumber);
       return { value: { ...row, rowNumber }, changed: true };
     });

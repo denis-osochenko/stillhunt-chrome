@@ -12,14 +12,31 @@ const FILE_CODES: ReadonlySet<string> = new Set([
 export const isFileError = (e: TrackerErrorInfo): boolean =>
   FILE_CODES.has(e.code);
 
+/**
+ * An Excel file without the columns a tracker needs can't be read, so it is a
+ * file problem like any other (Excel PRD §3, §7.2). A Sheet keeps its error.
+ */
+function asFileProblem(
+  handle: BackendHandle,
+  error: TrackerErrorInfo,
+): TrackerErrorInfo {
+  if (handle.kind !== "excel" || error.code !== "SchemaInvalid") return error;
+  const reason = error.message.charAt(0).toLowerCase() + error.message.slice(1);
+  return {
+    code: "FileProblem",
+    message: `Can't use “${handle.source?.name ?? ""}”: ${reason}`,
+  };
+}
+
 /** A failed load: keeps the last good copy, but only if it is of the same tracker. */
 export function staleSnapshot(
   handle: BackendHandle,
   prev: TrackerSnapshot | null,
   readOnly: boolean,
-  error: TrackerErrorInfo,
+  cause: TrackerErrorInfo,
   counts: Counts,
 ): TrackerSnapshot {
+  const error = asFileProblem(handle, cause);
   const keep =
     prev !== null &&
     prev.backend === handle.kind &&

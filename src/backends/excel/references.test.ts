@@ -401,3 +401,44 @@ describe("references Excel writes in less common ways", () => {
     });
   });
 });
+
+describe("the fragment of a web link is part of the address, not a cell", () => {
+  const RELS = "xl/worksheets/_rels/sheet1.xml.rels";
+  const linked = (location: string): XlsxParts => ({
+    sheets: [
+      main(
+        `<hyperlinks><hyperlink ref="A4" r:id="rId1" location="${location}"/></hyperlinks>`,
+      ),
+    ],
+    parts: {
+      [RELS]:
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://careers.example.com/" TargetMode="External"/></Relationships>',
+    },
+  });
+
+  it.each(["/jobs/JR1234", "/jobs/R3", "A2"])(
+    "%s stays as written when its row moves",
+    async (location) => {
+      for (const move of [PERMUTE, INSERT]) {
+        const part = await moved(linked(location), move);
+        expect(await part()).toContain(`location="${location}"`);
+      }
+    },
+  );
+
+  it("does not refuse a file whose address looks like a block of rows", async () => {
+    const book = await open(linked("t=A2:A3"));
+    await expect(checkKeepable(book)).resolves.toBeUndefined();
+  });
+
+  it("still moves a link within the file", async () => {
+    const part = await moved({
+      sheets: [
+        main(
+          '<hyperlinks><hyperlink ref="B2" location="Tracker!A4"/></hyperlinks>',
+        ),
+      ],
+    });
+    expect(await part()).toContain('ref="B3" location="Tracker!A2"');
+  });
+});

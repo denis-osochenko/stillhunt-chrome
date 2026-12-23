@@ -17,6 +17,7 @@ import {
   descendants,
   elements,
   getAttr,
+  getRelId,
   local,
   setAttr,
   setText,
@@ -146,7 +147,9 @@ function links(c: Context, sheet: Worksheet, onMain: boolean): void {
   const { move } = c.pass;
   const next: XElement[] = [];
   for (const link of children(list, "hyperlink")) {
-    const location = getAttr(link, "location");
+    // With a relationship, "location" is that address's fragment, not a cell.
+    const location =
+      getRelId(link) === undefined ? getAttr(link, "location") : undefined;
     if (location !== undefined) {
       const text = mapFormula(c, location, { onMain, what: "a link" });
       if (move && text !== location) {

@@ -222,8 +222,16 @@ export class Package {
     });
   }
 
-  /** Adds a relationship from `part` ("" for the package) to the part `target`; returns its id. */
-  async addRel(part: string, type: string, target: string): Promise<string> {
+  /**
+   * Adds a relationship from `part` ("" for the package) to the part `target`,
+   * or with `external` to an address outside the file; returns its id.
+   */
+  async addRel(
+    part: string,
+    type: string,
+    target: string,
+    external = false,
+  ): Promise<string> {
     const path = part === "" ? "_rels/.rels" : relsPathOf(part);
     const doc = this.has(path)
       ? await this.xml(path)
@@ -243,7 +251,8 @@ export class Package {
       element("Relationship", {
         Id: `rId${n}`,
         Type: REL_BASE + type,
-        Target: `/${target}`,
+        Target: external ? target : `/${target}`,
+        ...(external && { TargetMode: "External" }),
       }),
     );
     this.touch(path);

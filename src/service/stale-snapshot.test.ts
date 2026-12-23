@@ -33,4 +33,12 @@ describe("staleSnapshot", () => {
     expect(out.mainTabId).toBeUndefined();
     expect("mainTabId" in out).toBe(false);
   });
+
+  // Excel PRD M15: only a file's missing columns make the copy read-only.
+  it("leaves a Google Sheet without its columns as it was: writable, same error", () => {
+    const columns = { code: "SchemaInvalid" as const, message: "Columns." };
+    const out = staleSnapshot(handle("m"), snap(5), false, columns, counts);
+    expect(out.error).toEqual(columns);
+    expect(out.readOnly).toBe(false);
+  });
 });

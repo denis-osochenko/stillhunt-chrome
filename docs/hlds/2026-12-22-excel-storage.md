@@ -43,7 +43,7 @@ flowchart LR
 
 - `src/platform/file-handles.ts` keeps handles in the IndexedDB database `sh-files`. Switching and disconnecting forget every handle but the tracker's.
 - `src/platform/file-pickers.ts` looks the picker functions up at the moment of the click (PRD §14.3).
-- A file problem is a `TrackerError` with its own code: `FileAccess` (Chrome withdrew access), `FileProblem` (anything else about the file) or `NoFile` (this computer has no handle). Each gives a stale, read-only snapshot, so the pages hide the controls that write without knowing about files.
+- A file problem is a `TrackerError` with its own code: `FileAccess` (Chrome withdrew access), `FileProblem` (anything else about the file) or `NoFile` (this computer has no handle). Each gives a stale, read-only snapshot, so the pages hide the controls that write without knowing about files. A file without the `Company` and `Title` columns is `SchemaInvalid` to the backend, as every backend's is, and the service publishes it as `FileProblem`.
 - A computer that has never opened the file, on the same Chrome profile, gets `NoFile`. A file with the tracker's name, once read and accepted there, is stored under the tracker's id, so the computers agree on one config; a refused file never takes that id.
 
 ## 6. Pages and job sites

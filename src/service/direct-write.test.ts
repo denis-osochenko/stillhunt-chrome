@@ -196,3 +196,51 @@ describe("direct writes to a tracker file", () => {
     expect(forgetFiles).toHaveBeenLastCalledWith(null);
   });
 });
+
+describe("a tracker file that lost its Company column", () => {
+  beforeEach(() => {
+    fakeBrowser.reset();
+    files.clear();
+  });
+
+  const renamed = () =>
+    workbookFile({
+      tables: {
+        main: [
+          ["Firma", "Title"],
+          ["Acme", "Engineer"],
+        ],
+      },
+    });
+
+  it("is a file problem, read-only with the reason, until it reads again", async () => {
+    const { file, s } = await connected();
+    await s.write(job("Acme"));
+    const good = file.bytes();
+    file.replace(await renamed());
+    const problem = {
+      code: "FileProblem",
+      message:
+        'Can\'t use “Jobs.xlsx”: the tracker needs "Company" and "Title" columns.',
+    };
+    expect(await s.load()).toMatchObject({ readOnly: true, error: problem });
+    expect((await stored())?.rows).toHaveLength(1);
+
+    file.replace(good);
+    const again = await s.load();
+    expect(again.error).toBeUndefined();
+    expect(again.readOnly).toBe(false);
+  });
+
+  it("leaves the copy read-only when a save is the first to find out", async () => {
+    const { file, s } = await connected();
+    file.replace(await renamed());
+    const before = file.bytes();
+    expect((await s.write(job("Globex"))).status).toBe("failed");
+    expect(await stored()).toMatchObject({
+      readOnly: true,
+      error: { code: "FileProblem" },
+    });
+    expect(file.bytes()).toEqual(before);
+  });
+});

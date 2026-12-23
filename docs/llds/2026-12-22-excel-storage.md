@@ -26,6 +26,7 @@ What to know before changing the code of this feature. Extends the earlier LLDs;
 | `src/backends/excel/workbook.ts`, `sheet.ts`, `styles.ts`, `number-format.ts`, `refs.ts` | The workbook model: tabs, shared strings, cells, styles, date formats and A1 references. |
 | `src/backends/excel/tidy.ts`, `rules.ts`, `formulas.ts` | Sorting, colour rules, dropdowns, header style, filter and side tabs; the formulas of the colour rules as Excel takes them. |
 | `src/backends/excel/references.ts`, `sheet-refs.ts`, `formula-refs.ts`, `part-refs.ts` | The reference walk: check and move. |
+| `src/backends/excel/links.ts` | The hyperlink of a cell that is written over. |
 | `src/service/direct-write.ts` | A write that is saved at once or fails. |
 | `src/platform/file-handles.ts`, `file-pickers.ts` | The handle store; the pickers and the permission calls. |
 | `src/ui/files/` | What the pages share: the pickers as one service (`tracker-files.ts`), the file's state and texts, the outside-change watch, the notes. |
@@ -35,6 +36,8 @@ What to know before changing the code of this feature. Extends the earlier LLDs;
 ## 3. Gotchas
 
 - Excel stores dates as numbers. A cell is a date by its number format; writing a date sets one when the cell has none.
+- A hyperlink's `location` names cells of this file only when the link has no relationship; with one it is the fragment of the web address and is never rewritten.
+- A hyperlink is separate from its cell's text. In the `Link` column it follows the new text, or goes when that is no web address; elsewhere it follows only if the old text spelled it.
 - Shared formulas of the main tab are written out per cell before rows move, because their cells move apart.
 - A colour rule's formula is relative to the first cell of its range, so it shifts when that row changes.
 - The save dialog empties an existing file as soon as it is picked; the form warns about it because the code cannot.
