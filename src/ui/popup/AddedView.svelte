@@ -44,8 +44,15 @@
   </div>
 
   <footer class="pp-footer">
-    <button type="button" onclick={() => ctl.addAnother()}>Add another</button>
-    {#if ctl.sheetName !== ""}
+    <!-- With an Excel file there is nothing to open: this is the one main button. -->
+    <button
+      type="button"
+      class={{ primary: ctl.excel, alone: ctl.excel }}
+      onclick={() => ctl.addAnother()}
+    >
+      Add another
+    </button>
+    {#if !ctl.excel && ctl.sheetName !== ""}
       <button
         type="button"
         class="primary"
@@ -58,6 +65,9 @@
 {/if}
 
 <style>
+  .alone {
+    margin-left: auto;
+  }
   .body {
     flex: 1;
     display: flex;

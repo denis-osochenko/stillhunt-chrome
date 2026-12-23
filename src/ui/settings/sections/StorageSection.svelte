@@ -1,6 +1,7 @@
 <script lang="ts">
   import { PRODUCT_NAME } from "@/config";
   import { trackingSummary } from "./tracker-stats";
+  import CloseButton from "@/ui/kit/CloseButton.svelte";
   import Notice from "@/ui/kit/Notice.svelte";
   import Section from "@/ui/kit/Section.svelte";
   import { sheetUrl as sheetLink } from "@/ui/shared/sheet-url";
@@ -137,16 +138,7 @@
 >
   {#snippet aside()}
     {#if onClose}
-      <button
-        class="close"
-        aria-label="Close settings"
-        title="Close settings"
-        onclick={onClose}
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M6 6l12 12M18 6L6 18" />
-        </svg>
-      </button>
+      <CloseButton label="Close settings" onclick={onClose} />
     {/if}
   {/snippet}
   <div class="stack">
@@ -234,25 +226,6 @@
 </Section>
 
 <style>
-  /* A round X: big enough to find at a glance, quiet until hovered. */
-  button.close {
-    display: grid;
-    place-items: center;
-    box-sizing: border-box;
-    width: var(--sh-control);
-    height: var(--sh-control);
-    padding: 0;
-    border-radius: var(--sh-radius-pill);
-    color: var(--sh-heading);
-  }
-  .close svg {
-    width: 20px; /* style-ok: icon glyph size */
-    height: 20px; /* style-ok: icon glyph size */
-    fill: none;
-    stroke: currentcolor;
-    stroke-width: 2.2;
-    stroke-linecap: round;
-  }
   /* Space sits above each filled child, so the empty live regions leave no gap. */
   .stack > :global(:not(:first-child, :empty)) {
     margin-top: var(--sh-space-4);

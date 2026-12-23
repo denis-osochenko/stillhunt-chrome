@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { chooseSheets } from "@@/test/helpers/onboarding";
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
@@ -98,6 +99,7 @@ describe("Options loading", () => {
     );
     expect(services.auth.signOut).toHaveBeenCalledTimes(1);
     expect(rpc).toHaveBeenCalledWith("tracker.disconnect", undefined);
+    await chooseSheets();
     expect(
       await screen.findByRole("button", { name: /Sign in with Google/ }),
     ).toBeTruthy();

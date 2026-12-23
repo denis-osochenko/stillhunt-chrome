@@ -24,6 +24,7 @@ export interface PageEnv {
   /** location.reload in production. */
   reload: () => void;
   openOptions: () => void;
+  openBoard: () => void;
   reportHealth: (state: PageHealth) => void;
   formatTime: (ms: number) => string;
   debounceMs?: number;
@@ -75,6 +76,12 @@ export function startPage(env: PageEnv): PageHandle {
   // Sheets sign-in lapsed (for example after Sign out); only the options page can sign in again.
   const authExpired = (): boolean => snap?.error?.code === "AuthExpired";
 
+  // Chrome withdrew access to the Excel file: the last good copy is used, and the board can ask for it (Excel PRD §7.1).
+  const noFileAccess = (): boolean =>
+    failure === null && snap?.error?.code === "FileAccess";
+  // An Excel tracker this computer has never opened (Excel PRD §7.3).
+  const fileNotHere = (): boolean => snap?.error?.code === "NoFile";
+
   function buttonState(): ButtonState {
     if (state === "orphaned")
       return {
@@ -82,7 +89,18 @@ export function startPage(env: PageEnv): PageHandle {
         label: "Reload page",
         description: `Reload page. ${PRODUCT_NAME} was updated. Click to reload this page.`,
       };
-    const error = failure ?? snap?.error?.message ?? null;
+    let error =
+      failure ?? (noFileAccess() ? null : (snap?.error?.message ?? null));
+    // The reason is a whole sentence; the description adds its own full stop.
+    if (failure === null && snap?.error?.code === "FileProblem")
+      error = error?.replace(/\.$/, "") ?? null;
+    if (failure === null && fileNotHere())
+      return {
+        kind: "setup",
+        label: "Set up tracker",
+        description:
+          "Set up tracker. Your Excel file is not open on this computer. Click to open settings.",
+      };
     if (failure === null && notConfigured())
       return {
         kind: "setup",
@@ -122,6 +140,18 @@ export function startPage(env: PageEnv): PageHandle {
         description: "Loading the tracker.",
       };
     const n = snap.rows.length;
+    if (noFileAccess()) {
+      const from =
+        snap.loadedAt === null
+          ? ""
+          : `Showing the copy from ${env.formatTime(snap.loadedAt)}. `;
+      return {
+        kind: "loaded",
+        label: "Tracker",
+        description: `${from}Open ${PRODUCT_NAME} to update it.`,
+        announce: `loaded:${n}`,
+      };
+    }
     const at =
       snap.loadedAt === null ? "" : ` ${env.formatTime(snap.loadedAt)}`;
     return {
@@ -228,7 +258,9 @@ export function startPage(env: PageEnv): PageHandle {
     paintButton();
     b.addEventListener("click", () => {
       if (state === "orphaned") env.reload();
-      else if (notConfigured() || authExpired()) env.openOptions();
+      else if (notConfigured() || authExpired() || fileNotHere())
+        env.openOptions();
+      else if (noFileAccess()) env.openBoard();
       else void refresh(true);
     });
     document.body.appendChild(b);

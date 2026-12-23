@@ -108,6 +108,18 @@ function makeDeps(opts: {
 }
 
 describe("createEdits", () => {
+  it("an edit the file refused is not followed by a read", async () => {
+    const h = makeDeps({
+      row: makeRow(),
+      selected: GLOBEX,
+      answer: () => failed("FileProblem", "It is locked."),
+    });
+    expect(await h.edits.edit(GLOBEX, "Notes", "x")).toEqual({
+      error: "It is locked.",
+    });
+    expect(h.reload).not.toHaveBeenCalled();
+  });
+
   it("renaming Company returns the new key, moves the selection and re-reads", async () => {
     const h = makeDeps({
       row: makeRow(),

@@ -19,7 +19,7 @@ const wrapped = (label: string): string =>
   `,${collapseSpaces(label.trim().toLowerCase())},`;
 
 // Runs of up to 8 commas collapse to one (3 passes of ",," -> ","), so empty list items vanish.
-function norm(statusCol: string): string {
+export function normFormula(statusCol: string): string {
   const inner = `","&SUBSTITUTE(SUBSTITUTE(LOWER(TRIM(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE($${statusCol}1,CHAR(13),""),CHAR(10),","),";",","))),", ",",")," ,",",")&","`;
   return `SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(${inner},",,",","),",,",","),",,",",")`;
 }
@@ -29,7 +29,7 @@ const lastOf = (labels: string[], n: string): string =>
 
 export function ruleFormula(spec: RuleSpec, statusCol: string): string {
   const head = `AND(${MARKER},ROW()>1,`;
-  const n = norm(statusCol);
+  const n = normFormula(statusCol);
   const branches: string[] = [];
   if (spec.labels.length > 0) branches.push(lastOf(spec.labels, n));
   if (spec.fallback) {

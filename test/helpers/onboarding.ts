@@ -4,7 +4,8 @@ import { TrackerError } from "@/errors";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { trackerTitle } from "@/tracker/title";
 import type { SiteServices } from "@/ui/shared/site-access";
-import { fakeSiteServices } from "@@/test/helpers/services";
+import type { TrackerFiles } from "@/ui/files/tracker-files";
+import { fakeSiteServices, fakeTrackerFiles } from "@@/test/helpers/services";
 import { SERVICES_KEY } from "@/ui/shared/services";
 import Onboarding from "@/ui/onboarding/Onboarding.svelte";
 
@@ -45,6 +46,10 @@ export type Setup = {
   signOut?: ReturnType<typeof vi.fn>;
   sites?: SiteServices;
   extra?: Record<string, unknown>;
+  files?: TrackerFiles;
+  /** The card clicked on the first step; "none" stays on it. */
+  storage?: "google-sheets" | "excel" | "none";
+  snapshots?: Record<string, unknown>;
 };
 
 export const TRACKER_PREVIEW = {
@@ -74,8 +79,10 @@ export function setup(over: Setup = {}) {
   const folder = over.folder ?? vi.fn();
   const signOut = over.signOut ?? vi.fn(async () => {});
   const sites = over.sites ?? fakeSiteServices();
+  const files = over.files ?? fakeTrackerFiles();
   const services = {
     sites,
+    files,
     rpc,
     auth: { getToken, signOut },
     pick: { spreadsheet, folder },
@@ -85,7 +92,23 @@ export function setup(over: Setup = {}) {
     props: { ...over.extra },
     context: new Map([[SERVICES_KEY, services]]),
   } as never);
-  return { rpc, getToken, spreadsheet, folder, signOut, sites, unmount };
+  const storage = over.storage ?? "google-sheets";
+  if (storage !== "none")
+    void fireEvent.click(
+      screen.getByRole("button", {
+        name: storage === "excel" ? /^Excel file/ : /^Google Sheets/,
+      }),
+    );
+  return {
+    rpc,
+    getToken,
+    spreadsheet,
+    folder,
+    signOut,
+    sites,
+    files,
+    unmount,
+  };
 }
 
 export const click = async (name: RegExp | string) =>
@@ -96,3 +119,9 @@ export const skipSites = async () => {
   await click("Continue");
   await screen.findByText(/All set|Connected, but not loaded/);
 };
+
+/** The first set-up step: where the tracker lives. */
+export const chooseSheets = async () =>
+  fireEvent.click(
+    await screen.findByRole("button", { name: /^Google Sheets/ }),
+  );

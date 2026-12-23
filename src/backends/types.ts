@@ -15,9 +15,8 @@ import type {
 
 export type { CellValues };
 
-export const BACKEND_TYPES = ["google-sheets"] as const;
+export const BACKEND_TYPES = ["google-sheets", "excel"] as const;
 export type BackendType = (typeof BACKEND_TYPES)[number];
-export const DEFAULT_BACKEND: BackendType = "google-sheets";
 
 /** Which tracker file a backend works on: its kind, the file's id and its display name. */
 export interface BackendConfig {
@@ -54,14 +53,18 @@ export interface TrackerPreview {
   canEdit: boolean;
 }
 
+export interface CreateOptions {
+  title: string;
+  statusMode: StatusMode;
+  /** The file the user chose, for a backend whose files are picked first. */
+  fileId?: string;
+}
+
 /** What the service needs from one kind of storage; the factory picks the provider by `BackendConfig.type`. */
 export interface BackendProvider {
   readonly type: BackendType;
   build(config: BackendConfig, opts?: { readOnly?: boolean }): TrackerBackend;
-  create(opts: {
-    title: string;
-    statusMode: StatusMode;
-  }): Promise<BackendConfig>;
+  create(opts: CreateOptions): Promise<BackendConfig>;
   inspect(id: string): Promise<TrackerPreview>;
   /** Absent: every tracker is editable. */
   canEdit?(id: string): Promise<boolean>;
@@ -97,6 +100,8 @@ export interface TrackerBackend {
   addLabels(defs: LabelDef[]): Promise<void>;
   /** Writes one Settings row (add-page HLD §6); SchemaInvalid on a bad value. */
   setSetting(key: SettingKey, value: string): Promise<void>;
+  /** True when another program changed the tracker since it was last read. Absent: cannot tell without reading. */
+  changed?(): Promise<boolean>;
 }
 
 export type WriteOp =

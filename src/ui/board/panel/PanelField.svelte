@@ -1,9 +1,9 @@
 <!-- board HLD §7 Panel: one editable cell. Saves on blur and Enter (one-line) when changed; shows the formula, conflict and error states (PRD §7.3). -->
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { getContext, untrack } from "svelte";
   import type { EditResult } from "../state/edits";
   import { createFieldEdit, type CheckResult } from "./field-edit.svelte";
-  import { CONFLICT_NOTE, FORMULA_NOTE, TYPED_NOTE } from "./panel-text";
+  import { PANEL_NOTES, SHEET_NOTES, type PanelNotes } from "./panel-text";
   import { isHttp } from "../shared/http-link";
   import Notice from "@/ui/kit/Notice.svelte";
 
@@ -48,6 +48,9 @@
   } = $props();
 
   const uid = $props.id();
+  const notes =
+    getContext<(() => PanelNotes) | undefined>(PANEL_NOTES) ??
+    (() => SHEET_NOTES);
   const edit = createFieldEdit({
     value: () => value,
     limit: untrack(() => limit),
@@ -116,17 +119,17 @@
       {/if}
     </div>
   {/if}
-  {#if formula}<span class="hint">{FORMULA_NOTE}</span>{:else if typed}<span
+  {#if formula}<span class="hint">{notes().formula}</span>{:else if typed}<span
       class="hint"
     >
-      {TYPED_NOTE}
+      {notes().typed}
     </span>{/if}
   {#if required && edit.draft.trim() === ""}<span class="hint">
       Required
     </span>{/if}
   {#if edit.mine !== null}
     <div class="conflict" role="status" id="{uid}-conflict">
-      <span class="hint">{CONFLICT_NOTE}</span>
+      <span class="hint">{notes().conflict}</span>
       <span class="mine">{edit.mine}</span>
       <button type="button" onclick={() => void edit.keepMine()}>
         Use my text

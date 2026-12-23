@@ -3,6 +3,7 @@ import type { Component } from "svelte";
 import { vi } from "vitest";
 import { SERVICES_KEY, type Services } from "@/ui/shared/services";
 import type { SiteServices } from "@/ui/shared/site-access";
+import type { PickedTrackerFile, TrackerFiles } from "@/ui/files/tracker-files";
 
 export const ABOUT = {
   version: "1.2.3",
@@ -26,6 +27,30 @@ export function fakeSiteServices(
   };
 }
 
+/** A picked file that Chrome lets the extension change. */
+export const pickedFile = (
+  over: Partial<PickedTrackerFile> = {},
+): PickedTrackerFile => ({
+  id: "file-id-0001",
+  name: "Jobs.xlsx",
+  allow: vi.fn(async () => true),
+  adopt: vi.fn(async () => over.id ?? "file-id-0001"),
+  ...over,
+});
+
+/** Fake file services: supported, dialogs closed, access given. */
+export function fakeTrackerFiles(
+  over: Partial<TrackerFiles> = {},
+): TrackerFiles {
+  return {
+    supported: () => true,
+    create: vi.fn(async () => null),
+    open: vi.fn(async () => null),
+    allow: vi.fn(async () => true),
+    ...over,
+  };
+}
+
 /** A Services object whose pieces can be replaced one by one. */
 export function fakeServices(over: Partial<Services> = {}): Services {
   return {
@@ -44,6 +69,7 @@ export function fakeServices(over: Partial<Services> = {}): Services {
       subscribe: vi.fn(() => () => {}),
     },
     sites: fakeSiteServices(),
+    files: fakeTrackerFiles(),
     about: ABOUT,
     ...over,
   };

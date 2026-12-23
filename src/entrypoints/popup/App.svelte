@@ -4,6 +4,7 @@
   import { dropDraft, readDraft, writeDraft } from "@/service/contract/drafts";
   import { onSnapshot, readSnapshot } from "@/service/contract/snapshot";
   import { openAppPage } from "@/platform/app-page";
+  import { browserTrackerFiles } from "@/ui/files/tracker-files";
   import Popup from "@/ui/popup/Popup.svelte";
   import type { PopupServices } from "@/ui/popup/services";
   import { browserSiteServices } from "@/ui/shared/site-access";
@@ -27,6 +28,8 @@
     openSheet: async (sheetId) => {
       await browser.tabs.create({ url: sheetUrlOf(sheetId) });
     },
+    files: browserTrackerFiles(),
+    openSetUpAgain: () => openAppPage("settings", { setUpAgain: true }),
     close: () => window.close(),
   };
 </script>

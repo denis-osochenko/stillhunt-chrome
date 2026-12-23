@@ -32,7 +32,7 @@
 {/if}
 <div class="actions">
   <button class="primary" onclick={ctl.confirmOpen}>
-    Use this spreadsheet
+    {ctl.excel ? "Use this file" : "Use this spreadsheet"}
   </button>
   <button onclick={ctl.pickAnother}>Pick another</button>
 </div>

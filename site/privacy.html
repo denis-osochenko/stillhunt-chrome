@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="How Stillhunt handles your data: no servers, no analytics, and Google access limited to your own tracker spreadsheet."
+      content="How Stillhunt handles your data: no servers, no analytics, and access limited to your own tracker file or spreadsheet."
     />
     <title>Privacy policy – Stillhunt</title>
     <link rel="stylesheet" href="site.css" />
@@ -37,7 +37,7 @@
       <div class="container">
         <div class="page-head">
           <h1>Privacy policy</h1>
-          <p>Effective date: 19 December 2026.</p>
+          <p>Effective date: 23 December 2026.</p>
         </div>
       </div>
     </header>
@@ -70,10 +70,26 @@
         </p>
       </section>
       <section class="section">
+        <h2>An Excel file tracker</h2>
+        <div class="prose">
+          <p>
+            With an Excel tracker Stillhunt reads and writes only the file you
+            choose and sends nothing to Google or anyone else. If you keep the
+            file in a folder your cloud storage syncs, that service uploads it
+            under your agreement with it. The browser keeps a copy and a
+            reference to the file; the file's name and the storage type sync
+            through your Chrome profile. The sections about Google on this page
+            apply to Google Sheets only.
+          </p>
+        </div>
+        <p class="in-short">Only the file you choose. Nothing is sent.</p>
+      </section>
+      <section class="section">
         <h2>Google access</h2>
         <div class="prose">
           <p>
-            The extension asks for two Google permissions:
+            This applies to a Google Sheets tracker. The extension asks for two
+            Google permissions:
             <code>drive.file</code> and <code>openid</code>. The
             <code>drive.file</code> permission is its only access to your data.
             It reaches only the spreadsheets the extension created or you
@@ -96,7 +112,7 @@
         <div class="prose">
           <p>
             Stillhunt keeps a copy of your tracker, pending changes that haven't
-            reached the sheet yet, and which spreadsheet is connected. That last
+            reached the sheet yet, and which tracker is connected. That last
             item syncs through your Chrome profile. It also keeps the ID of the
             Google account you signed in with; that stays on this device. It
             also keeps a small page-health record: whether the last LinkedIn
@@ -126,7 +142,7 @@
           </ul>
         </div>
         <p class="in-short">
-          It stays on this device, except the connected spreadsheet and your
+          It stays on this device, except which tracker is connected and your
           theme, which sync through your Chrome profile.
         </p>
       </section>

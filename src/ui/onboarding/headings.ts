@@ -6,16 +6,21 @@ export interface HeadingContext {
   /** Pending writes the discard step would drop; null when unknown. */
   discardCount: number | null;
   loadProblem: boolean;
+  excel: boolean;
 }
 
 export function headingOf(step: Step, c: HeadingContext): string {
   switch (step) {
+    case "storage":
+      return "Where should your tracker live?";
+    case "accessRefused":
+      return "Allow changes to the file";
     case "signIn":
       return "Connect your Google account";
     case "newOrExisting":
       return "Start a new tracker or use one you already have?";
     case "statusMode":
-      return "How should statuses work?";
+      return c.excel ? "New tracker" : "How should statuses work?";
     case "working":
       return "Setting up your tracker";
     case "confirmOpen":

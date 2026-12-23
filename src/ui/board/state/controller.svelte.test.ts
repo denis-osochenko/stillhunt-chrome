@@ -129,6 +129,35 @@ describe("move", () => {
     expect(t.calls("tracker.load").length).toBe(loads + 1);
   });
 
+  // A read made at once would succeed and hide that the file can't be saved.
+  it("a move the file refused is not followed by a read", async () => {
+    const t = setup({
+      handlers: {
+        "tracker.setStatus": () => failed("FileProblem", "It is locked."),
+      },
+    });
+    await t.ctl.init();
+    const loads = t.calls("tracker.load").length;
+    await t.ctl.move(GLOBEX, "Rejected");
+    expect(t.col("Applied")).toEqual(["Globex"]);
+    expect(t.ctl.toasts[0]?.text).toContain("It is locked.");
+    expect(t.calls("tracker.load").length).toBe(loads);
+  });
+
+  it("nor is an undo the file refused", async () => {
+    const t = setup({
+      handlers: {
+        "tracker.setStatus": () => done(transition("Rejected", "Applied")),
+        "tracker.undoStatus": () => failed("FileAccess", "No access."),
+      },
+    });
+    await t.ctl.init();
+    await t.ctl.move(GLOBEX, "Rejected");
+    const loads = t.calls("tracker.load").length;
+    await t.ctl.undo();
+    expect(t.calls("tracker.load").length).toBe(loads);
+  });
+
   it("an rpc that throws returns the card too", async () => {
     const t = setup({
       handlers: {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { trackerNoun } from "@/ui/files/file-state";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import { fold } from "@/tracker/keys";
   import { findLabel, validateLabel } from "@/tracker/labels";
@@ -92,7 +93,9 @@
 
 <Section
   title="Statuses"
-  description="Labels you give each job, grouped by category. A category's colour comes from the Categories tab in your sheet and tints its rows and status pills."
+  description="Labels you give each job, grouped by category. A category's colour comes from the Categories tab in your {trackerNoun(
+    snapshot,
+  )} and tints its rows and status pills."
 >
   {#each groups as g (g.name)}
     <div class="group">

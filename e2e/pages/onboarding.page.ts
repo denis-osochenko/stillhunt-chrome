@@ -10,7 +10,75 @@ export class OnboardingPage extends ExtensionPage {
     await super.open(ONBOARDING_PATH);
   }
 
-  /** Opens the onboarding view with a stubbed silent sign-in, so it lands on the choose step. */
+  /** A card of the storage choice, the first step. */
+  storageCard(name: "Excel file" | "Google Sheets"): Locator {
+    return this.page.getByRole("button", { name: new RegExp(`^${name}`) });
+  }
+
+  /**
+   * The system file dialogs hand out files of the extension's own private file
+   * system, under the proposed name: real handles, no dialog to click through.
+   */
+  async useBrowserFiles(): Promise<void> {
+    await this.page.addInitScript(() => {
+      Object.assign(window, {
+        showSaveFilePicker: async (o: { suggestedName: string }) => {
+          const root = await navigator.storage.getDirectory();
+          return root.getFileHandle(o.suggestedName, { create: true });
+        },
+      });
+    });
+  }
+
+  /** The tracker's file name on the done step. */
+  fileName(name: string): Locator {
+    return this.page.getByText(name, { exact: true });
+  }
+
+  /** Creates a new Excel tracker named `name`, through to the done step. */
+  async createExcelTracker(name: string): Promise<void> {
+    await this.storageCard("Excel file").click();
+    await this.page
+      .getByRole("button", { name: /Create a new tracker/ })
+      .click();
+    await this.page.getByLabel("File name").fill(name);
+    await this.page
+      .getByRole("button", { name: "Choose where to save" })
+      .click();
+    await this.page.getByRole("button", { name: "Continue" }).click();
+  }
+
+  /** The content of a file made through `useBrowserFiles`. */
+  async readBrowserFile(name: string): Promise<Uint8Array> {
+    const bytes = await this.page.evaluate(async (file) => {
+      const root = await navigator.storage.getDirectory();
+      const data = await (await root.getFileHandle(file)).getFile();
+      return Array.from(new Uint8Array(await data.arrayBuffer()));
+    }, name);
+    return new Uint8Array(bytes);
+  }
+
+  /** Another program saves the file. */
+  async writeBrowserFile(name: string, bytes: Uint8Array): Promise<void> {
+    await this.page.evaluate(
+      async ({ file, data }) => {
+        const root = await navigator.storage.getDirectory();
+        const handle = await root.getFileHandle(file, { create: true });
+        const out = await handle.createWritable();
+        await out.write(new Uint8Array(data));
+        await out.close();
+      },
+      { file: name, data: Array.from(bytes) },
+    );
+  }
+
+  async removeBrowserFile(name: string): Promise<void> {
+    await this.page.evaluate(async (file) => {
+      await (await navigator.storage.getDirectory()).removeEntry(file);
+    }, name);
+  }
+
+  /** Opens the onboarding view with a stubbed silent sign-in; Google Sheets then lands on the choose step. */
   async openSignedIn(): Promise<void> {
     await this.page.addInitScript(() => {
       (
@@ -21,6 +89,7 @@ export class OnboardingPage extends ExtensionPage {
         Promise.resolve({ token: "e2e-token" });
     });
     await this.open();
+    await this.storageCard("Google Sheets").click();
   }
 
   /** The choose step's two cards. */

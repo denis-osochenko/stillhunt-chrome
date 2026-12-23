@@ -1,5 +1,7 @@
 <!-- board HLD §8.5, PRD §7.4: the popup's form in a modal dialog, with its own draft. -->
 <script lang="ts">
+  import { isExcel } from "@/ui/files/file-state";
+  import { FILE_DUPLICATE_HINT } from "@/ui/job-form/types";
   import { onDestroy, tick } from "svelte";
   import { PRODUCT_NAME } from "@/config";
   import type { WriteOutcome } from "@/service/contract/outcomes";
@@ -72,6 +74,8 @@
     // No card when its column is collapsed or a filter hides it: nothing to scroll to.
     cardEl(key)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }
+  const excel = $derived(isExcel(ctl.snapshot));
+
   function openSheet() {
     const s = ctl.snapshot;
     const url = s === null ? null : sheetUrl(s);
@@ -112,7 +116,8 @@
       <JobForm
         ctl={form}
         onDone={(o, r) => void done(o, r)}
-        onOpenSheet={openSheet}
+        onOpenSheet={excel ? undefined : openSheet}
+        duplicateHint={excel ? FILE_DUPLICATE_HINT.board : undefined}
       />
     {/if}
   {/if}

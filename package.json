@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.1",
   "type": "module",
-  "description": "Chrome extension that organises your job search in a Google Sheet and shows its statuses on job sites (LinkedIn so far)",
+  "description": "Chrome extension that organises your job search in an Excel file or Google Sheet and shows its statuses on job sites (LinkedIn so far)",
   "license": "PolyForm-Noncommercial-1.0.0",
   "engines": {
     "node": ">=22.9"
@@ -53,6 +53,7 @@
     "eslint-import-resolver-typescript": "^4.4.6",
     "eslint-plugin-import-x": "^4.20.3",
     "eslint-plugin-svelte": "3.24.1",
+    "fake-indexeddb": "^6.2.9",
     "git-cliff": "2.14.2",
     "happy-dom": "^21.0.4",
     "prettier": "3.10.3",

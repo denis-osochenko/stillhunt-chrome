@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "@/config";
 import { darkLinkedinAdapter, linkedinAdapter } from "@@/test/helpers/linkedin";
 import { FIXTURE, loadFixture, parseHTML } from "@@/test/helpers/dom";
@@ -80,6 +80,7 @@ function setup(
     reload: () => {
       state.reloads++;
     },
+    openBoard: vi.fn(),
     openOptions: () => {
       state.opened++;
     },
@@ -696,4 +697,49 @@ it("a failing page extension does not stop the decorations", async () => {
     must(document.querySelector(ALTEN)).classList.contains("sh-dim-strong"),
   ).toBe(true);
   warn.mockRestore();
+});
+
+describe("an Excel tracker's file", () => {
+  const stale = (code: string, message = "x") =>
+    snap([altenRow("AI Tech Lead")], { error: { code, message } });
+
+  it("without access keeps the normal button, says so and opens the board", async () => {
+    const { env, state, document } = setup(stale("FileAccess"));
+    await startPage(env).ready;
+    expect(label(document)).toContain("Tracker");
+    expect(label(document)).not.toContain("error");
+    expect(descr(document)).toBe(
+      `Showing the copy from 14:02. Open ${PRODUCT_NAME} to update it.`,
+    );
+    expect(must(btn(document)).classList.contains("sh-refresh-error")).toBe(
+      false,
+    );
+    expect(
+      must(document.querySelector(ALTEN)).classList.contains("sh-dim-strong"),
+    ).toBe(true);
+    const loads = state.loads.length;
+    inner(document).click();
+    expect(env.openBoard).toHaveBeenCalledTimes(1);
+    expect(state.opened).toBe(0);
+    expect(state.loads).toHaveLength(loads);
+  });
+
+  it("with a file problem shows Tracker error with the reason", async () => {
+    const { env, document } = setup(
+      stale("FileProblem", "Can't use “a.xlsx”: it can't be changed."),
+    );
+    await startPage(env).ready;
+    expect(descr(document)).toBe(
+      "Tracker error: Can't use “a.xlsx”: it can't be changed. Click to try again.",
+    );
+  });
+
+  it("not on this computer offers set-up", async () => {
+    const { env, state, document } = setup(stale("NoFile"));
+    await startPage(env).ready;
+    expect(label(document)).toContain("Set up tracker");
+    inner(document).click();
+    expect(state.opened).toBe(1);
+    expect(env.openBoard).not.toHaveBeenCalled();
+  });
 });

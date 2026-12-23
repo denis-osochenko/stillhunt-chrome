@@ -165,9 +165,11 @@ type Validators = { [K in keyof RpcMap]: (p: unknown) => RpcMap[K]["params"] };
 export const VALIDATORS: Validators = {
   "tracker.load": none,
   "tracker.refresh": none,
+  "tracker.check": none,
   "tracker.discardPending": none,
   "tracker.disconnect": none,
   "ui.openOptions": none,
+  "ui.openBoard": none,
   "tracker.insertRow": newRow,
   "tracker.setStatus": (p) => {
     const o = obj(p, "params");
@@ -220,6 +222,7 @@ export const VALIDATORS: Validators = {
     if (discard !== undefined) out.discardPending = discard;
     if (o["folderId"] !== undefined)
       out.folderId = id(o["folderId"], "folderId");
+    if (out.type === "excel") out.fileId = id(o["fileId"], "fileId");
     return out;
   },
   "tracker.open": (p) => {
@@ -242,9 +245,10 @@ export const VALIDATORS: Validators = {
     return { key: key as SettingKey, value: str(o["value"], "value", max) };
   },
   "tracker.reconnect": none,
-  "tracker.inspect": (p) => ({
-    fileId: id(obj(p, "params")["fileId"], "fileId"),
-  }),
+  "tracker.inspect": (p) => {
+    const o = obj(p, "params");
+    return { type: discriminator(o), fileId: id(o["fileId"], "fileId") };
+  },
   "auth.changed": (p) => ({
     signedIn: bool(obj(p, "params")["signedIn"], "signedIn"),
   }),

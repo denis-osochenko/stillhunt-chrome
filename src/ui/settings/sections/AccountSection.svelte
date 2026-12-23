@@ -2,6 +2,8 @@
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import { describeError } from "@/ui/shared/error-text";
   import Section from "@/ui/kit/Section.svelte";
+  import { PRODUCT_NAME } from "@/config";
+  import { isExcel } from "@/ui/files/file-state";
   import { getServices } from "@/ui/shared/services";
 
   type Props = {
@@ -52,7 +54,25 @@
   }
 </script>
 
-{#if snapshot.backend !== null}
+{#if isExcel(snapshot)}
+  <!-- Excel PRD §6: there is no account, only the file to forget. -->
+  <Section title="Disconnect">
+    <div class="stack">
+      <button
+        class="danger"
+        disabled={busy || disabled}
+        aria-describedby="disconnect-note"
+        onclick={signOutAndDisconnect}
+      >
+        Disconnect
+      </button>
+      <p id="disconnect-note" class="muted">
+        {PRODUCT_NAME} forgets this file. The file itself is not changed.
+      </p>
+      <p role="alert">{problem}</p>
+    </div>
+  </Section>
+{:else if snapshot.backend !== null}
   <Section title="Account" {description}>
     <div class="stack">
       <button

@@ -26,6 +26,7 @@ describe("VALIDATORS", () => {
       [
         "tracker.load",
         "tracker.refresh",
+        "tracker.check",
         "tracker.insertRow",
         "tracker.setStatus",
         "tracker.updateCells",
@@ -36,6 +37,7 @@ describe("VALIDATORS", () => {
         "tracker.discardPending",
         "auth.changed",
         "ui.openOptions",
+        "ui.openBoard",
         "page.load",
         "site.health",
         "site.choose",
@@ -55,9 +57,11 @@ describe("VALIDATORS", () => {
     for (const m of [
       "tracker.load",
       "tracker.refresh",
+      "tracker.check",
       "tracker.discardPending",
       "tracker.disconnect",
       "ui.openOptions",
+      "ui.openBoard",
     ] as const)
       expect(VALIDATORS[m](undefined)).toBeUndefined();
   });
@@ -345,11 +349,22 @@ describe("VALIDATORS", () => {
   });
 
   it("tracker.inspect", () => {
-    expect(VALIDATORS["tracker.inspect"]({ fileId: FILE })).toEqual({
-      fileId: FILE,
-    });
-    rejects("tracker.inspect", { fileId: "x".repeat(201) });
-    rejects("tracker.inspect", {});
+    const params = { type: "google-sheets", fileId: FILE };
+    expect(VALIDATORS["tracker.inspect"](params)).toEqual(params);
+    rejects("tracker.inspect", { ...params, fileId: "x".repeat(201) });
+    rejects("tracker.inspect", { ...params, type: "csv" });
+    rejects("tracker.inspect", { fileId: FILE });
+  });
+
+  it("an Excel tracker is created into a picked file", () => {
+    const params = { type: "excel", statusMode: "single", fileId: FILE };
+    expect(VALIDATORS["tracker.create"](params)).toEqual(params);
+    rejects("tracker.create", { ...params, fileId: undefined });
+    rejects("tracker.create", { ...params, fileId: "../x" });
+    // A Sheet has no picked file.
+    expect(
+      VALIDATORS["tracker.create"]({ ...params, type: "google-sheets" }),
+    ).not.toHaveProperty("fileId");
   });
 
   it("auth.changed", () => {

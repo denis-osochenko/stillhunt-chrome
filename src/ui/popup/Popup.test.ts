@@ -69,6 +69,8 @@ function mountPopup(
     openBoard: vi.fn(async () => {}),
     openSheet: vi.fn(async () => {}),
     close: vi.fn(),
+    files: { allow: vi.fn(async () => true) },
+    openSetUpAgain: vi.fn(async () => {}),
     ...over,
   };
   render(Popup, { props: { services } });

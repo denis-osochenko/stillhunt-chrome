@@ -1,9 +1,5 @@
 import { toErrorInfo, type TrackerErrorInfo } from "@/errors";
-import {
-  DEFAULT_BACKEND,
-  type TrackerPreview,
-  type WriteOp,
-} from "@/backends/types";
+import type { BackendType, TrackerPreview, WriteOp } from "@/backends/types";
 import { configKey } from "./backend-config";
 import {
   READ_ONLY_ERROR,
@@ -12,6 +8,7 @@ import {
   type Access,
 } from "./access";
 import { TrackerConnection } from "./connection";
+import { writeDirect } from "./direct-write";
 import {
   DISCARDED,
   NOT_CONFIGURED,
@@ -62,6 +59,7 @@ export class TrackerService {
       },
       handle: () => this.handle(),
       loadNow: (handle) => this.loadNow(handle),
+      forgetFiles: deps.forgetFiles,
     });
   }
 
@@ -79,7 +77,8 @@ export class TrackerService {
       return shared.promise;
     const promise: Promise<TrackerSnapshot> = this.serial(async () => {
       const handle = await this.handle();
-      if (maxAgeMs > 0 && handle !== null) {
+      // A tracker file is read every time (Excel PRD §5).
+      if (maxAgeMs > 0 && handle !== null && handle.kind !== "excel") {
         const hit = freshSnapshot(
           await this.stores.snapshot.read(),
           handle,
@@ -109,8 +108,22 @@ export class TrackerService {
   }
 
   /** What opening the file as a tracker would add; reads only. */
-  inspect(params: { fileId: string }): Promise<TrackerPreview> {
-    return this.deps.backends.inspect(DEFAULT_BACKEND, params.fileId);
+  inspect(params: {
+    type: BackendType;
+    fileId: string;
+  }): Promise<TrackerPreview> {
+    return this.deps.backends.inspect(params.type, params.fileId);
+  }
+
+  /** Reloads when another program changed the tracker file; true when it did. */
+  check(): Promise<boolean> {
+    return this.serial(async () => {
+      const handle = await this.handle();
+      if (!(await handle?.backend.changed?.())) return false;
+      this.inflight = undefined; // later loads must see this change
+      await this.loadNow(handle);
+      return true;
+    });
   }
 
   disconnect(): Promise<TrackerSnapshot> {
@@ -145,8 +158,13 @@ export class TrackerService {
   }
 
   async write(op: WriteOp): Promise<WriteOutcome> {
-    if ((await this.handle()) === null)
-      return { status: "failed", error: NOT_CONFIGURED };
+    const handle = await this.handle();
+    if (handle === null) return { status: "failed", error: NOT_CONFIGURED };
+    if (handle.kind === "excel") {
+      this.inflight = undefined; // later loads must see this change
+      const target = configKey(handle.config);
+      return this.serial(() => writeDirect(this.drainContext(), target, op));
+    }
     // add-page HLD §4.3: nothing is queued for a view-only tracker.
     if ((await this.access()) === "read-only")
       return { status: "failed", error: READ_ONLY_ERROR };

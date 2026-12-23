@@ -13,6 +13,7 @@
   import { clearOnboardingFlag } from "@/ui/onboarding/flag";
   import { browserSiteServices } from "@/ui/shared/site-access";
   import type { Services } from "@/ui/shared/services";
+  import { browserTrackerFiles } from "@/ui/files/tracker-files";
 
   const services: Services = {
     rpc: callRpc,
@@ -21,6 +22,7 @@
     snapshots: { read: readSnapshot, subscribe: onSnapshot },
     health: { read: readSiteHealths, subscribe: onSiteHealths },
     sites: browserSiteServices(),
+    files: browserTrackerFiles(),
     about: {
       version: browser.runtime.getManifest().version,
       privacyUrl: `${SITE_URL}privacy.html`,

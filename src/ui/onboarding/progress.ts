@@ -8,7 +8,7 @@ export const TOTAL_STEPS = 3;
  */
 export function progressStep(step: Step, backTo?: Step): 1 | 2 | 3 {
   if (step === "error" && backTo !== undefined) return progressStep(backTo);
-  if (step === "signIn") return 1;
+  if (step === "storage" || step === "signIn") return 1;
   if (step === "sites" || step === "done") return 3;
   return 2;
 }

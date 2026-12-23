@@ -6,6 +6,7 @@ import type { callRpc } from "@/service/contract/tracker-rpc";
 import type { SiteHealth } from "@/service/contract/site-health";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { SiteServices } from "./site-access";
+import type { TrackerFiles } from "@/ui/files/tracker-files";
 
 export interface Services {
   rpc: typeof callRpc;
@@ -21,6 +22,8 @@ export interface Services {
     subscribe: (cb: (h: SiteHealth[]) => void) => () => void;
   };
   sites: SiteServices;
+  /** Excel files: the pickers and Chrome's permission. */
+  files: TrackerFiles;
   about: { version: string; privacyUrl: string; issuesUrl: string };
 }
 

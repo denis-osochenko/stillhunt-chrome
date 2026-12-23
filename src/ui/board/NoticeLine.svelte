@@ -1,12 +1,14 @@
 <!-- board HLD §7: the first applicable notice of PRD §5.2. -->
 <script lang="ts">
+  import { SET_UP_HASH } from "@/platform/app-page";
+  import { EVERY_VISIT_HINT } from "@/ui/files/file-state";
   import { getServices } from "@/ui/shared/services";
   import { describeError } from "@/ui/shared/error-text";
   import { goTo } from "@/ui/shared/app-view";
   import type { BoardController } from "./state/controller.svelte";
 
   let { ctl }: { ctl: BoardController } = $props();
-  const { auth, rpc } = getServices();
+  const { auth, rpc, files } = getServices();
   const notice = $derived(ctl.notice);
   /** PRD §4: a first load that fails shows the error with Try again (no snapshot yet). */
   const firstLoad = $derived(
@@ -18,6 +20,20 @@
       : "",
   );
   let failed = $state("");
+  /** Chrome's own question may be on screen. */
+  let asking = $state(false);
+
+  /** permissions are asked for during the click only. */
+  async function allowFile() {
+    const id = ctl.snapshot?.source?.id;
+    if (id === undefined) return;
+    asking = true;
+    try {
+      if (await files.allow(id)) await ctl.refresh();
+    } finally {
+      asking = false;
+    }
+  }
   // The sign-in problem belongs to the Sign in notice only.
   const problem = $derived(notice?.kind === "signIn" ? failed : "");
 
@@ -34,7 +50,8 @@
   }
 
   function act() {
-    if (notice?.action === "Settings") goTo("settings");
+    if (notice?.kind === "fileAccess") void allowFile();
+    else if (notice?.action === "Settings") goTo("settings");
     else if (notice?.action === "Sign in") void signIn();
     else if (notice?.action === "Try again") void ctl.refresh();
     // permissions.request must be the click's first call.
@@ -50,8 +67,13 @@
   </div>
 {:else if notice}
   <div class="notice sh-notice" role="status">
-    <span>{problem || notice.text}</span>
-    {#if notice.action}
+    <span>
+      {problem || notice.text}
+      {#if notice.kind === "fileAccess" && asking}{EVERY_VISIT_HINT}{/if}
+    </span>
+    {#if notice.action === "Set up again"}
+      <a href={SET_UP_HASH}>Set up again</a>
+    {:else if notice.action}
       <button onclick={act}>{notice.action}</button>
     {/if}
     {#if notice.secondary && notice.siteId}

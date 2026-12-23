@@ -16,6 +16,8 @@
   import StatusModeSection from "./sections/StatusModeSection.svelte";
   import StorageSection from "./sections/StorageSection.svelte";
   import AboutFooter from "./AboutFooter.svelte";
+  import ExcelTrackerSection from "./ExcelTrackerSection.svelte";
+  import { isExcel } from "@/ui/files/file-state";
 
   type Props = {
     snapshot: TrackerSnapshot;
@@ -66,12 +68,21 @@
       </Notice>
     </div>
   {/each}
-  <StorageSection
-    {snapshot}
-    {onSwitch}
-    bind:working={trackerWorking}
-    onClose={toBoard}
-  />
+  {#if isExcel(snapshot)}
+    <ExcelTrackerSection
+      {snapshot}
+      {onSwitch}
+      bind:working={trackerWorking}
+      onClose={toBoard}
+    />
+  {:else}
+    <StorageSection
+      {snapshot}
+      {onSwitch}
+      bind:working={trackerWorking}
+      onClose={toBoard}
+    />
+  {/if}
   <!-- board HLD §9.2: Appearance goes right after Tracker. -->
   <AppearanceSection />
   <LabelsSection {snapshot} />

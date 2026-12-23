@@ -8,7 +8,7 @@ import {
 import type { StatusMode } from "@/tracker/types";
 import type { Services } from "@/ui/shared/services";
 import { sheetUrlOf as urlOfSheet } from "@/ui/shared/sheet-url";
-import type { Folder, PickedFile, Result } from "./types";
+import type { Folder, PickedFile, Result, Storage } from "./types";
 
 type Google = Pick<Services, "auth" | "pick">;
 
@@ -81,11 +81,26 @@ export const createRequest = (
     discard,
   );
 
-/** The `tracker.open` request for a picked spreadsheet. */
-export const openRequest = (file: PickedFile, discard: boolean) =>
+/** The `tracker.create` request for a picked Excel file. */
+export const createFileRequest = (
+  form: { statusMode: StatusMode },
+  fileId: string,
+  discard: boolean,
+) =>
+  withDiscard(
+    { type: "excel" as const, statusMode: form.statusMode, fileId },
+    discard,
+  );
+
+/** The `tracker.open` request for a picked spreadsheet or Excel file. */
+export const openRequest = (
+  file: PickedFile,
+  discard: boolean,
+  type: Storage = "google-sheets",
+) =>
   withDiscard(
     {
-      type: "google-sheets" as const,
+      type,
       fileId: file.fileId,
       name: file.name.slice(0, MAX_NAME_LENGTH),
     },
