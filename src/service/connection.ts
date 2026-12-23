@@ -143,6 +143,8 @@ export class TrackerConnection {
       const editable = await c.backends.canEdit(config);
       // excel PRD §4.4: a file Chrome will not let the extension change is refused, not opened read-only.
       if (!editable && params.type === "excel") throw fileProblem("FileAccess");
+      // excel PRD §4.4: a file that cannot be kept is refused before the first write below.
+      if (params.type === "excel") await c.backends.keepable(config);
       const handle = c.backends.forConfig(
         config,
         editable ? undefined : { readOnly: true },

@@ -48,6 +48,15 @@ function findCell(row: XmlElement, col: number): XmlElement | undefined {
   return elementChildren(row, "c").find((c) => cellPosition(c)?.col === col);
 }
 
+/** One past the last column of the cells a row element holds in the file (0 for no row). */
+function cellsWidth(row: XmlElement | undefined): number {
+  if (row === undefined) return 0;
+  return elementChildren(row, "c").reduce(
+    (w, c) => Math.max(w, (cellPosition(c)?.col ?? -1) + 1),
+    0,
+  );
+}
+
 /** Puts the row's cells in column order; other children keep their place after them. */
 function sortCells(row: XmlElement): void {
   const cells = elementChildren(row, "c");
@@ -105,7 +114,8 @@ export function rewriteRows(
     };
     const newCells: XmlElement[] = [];
     const removed: XmlElement[] = [];
-    const width = Math.max(nextVals.length, baseVals.length);
+    // Every cell of the row is renumbered, blank or not: a styled blank cell is kept by the file's own XML.
+    const width = Math.max(nextVals.length, baseVals.length, cellsWidth(row));
     for (let c = 0; c < width; c++) {
       const nv = nextVals[c];
       const bv = baseVals[c];
@@ -122,9 +132,10 @@ export function rewriteRows(
       const cell = existing ?? newElement("c", { r: address(c, rowNum) });
       if (existing === undefined) newCells.push(cell);
       else setAttr(cell, "r", address(c, rowNum));
-      if (c === plan.fillCol) {
+      // The header row is text even in the colour column: its "Color" is a header, not a colour.
+      if (c === plan.fillCol && !(plan.headerRow === true && rowNum === 1)) {
         ensureRow();
-        const hex = typeof nv === "string" && nv !== "" ? nv : undefined;
+        const hex = isBlank(nv) ? undefined : String(nv);
         const base = Number(attr(cell, "s") ?? 0);
         setAttr(cell, "s", String(styles.fillStyle(base, hex)));
         continue;
@@ -136,7 +147,7 @@ export function rewriteRows(
       let style =
         attr(cell, "s") === undefined ? undefined : Number(attr(cell, "s"));
       if (isDay && (style === undefined || !styles.isDateStyle(style)))
-        style = styles.dateStyle();
+        style = styles.dateStyle(style ?? 0);
       if (plan.headerRow === true && rowNum === 1 && style === undefined)
         style = styles.headerStyle();
       if (style !== undefined) setAttr(cell, "s", String(style));

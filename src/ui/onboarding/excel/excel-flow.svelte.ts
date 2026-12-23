@@ -5,15 +5,21 @@
  */
 import type { TrackerPreview } from "@/backends/types";
 import type { Services } from "@/ui/shared/services";
-import type { PickedFile, Result, Step } from "../types";
+import type { Action, PickedFile, Result, Step } from "../types";
 import { fileProblem, type FileProblem } from "./excel-copy";
-import { initialExcelForm } from "./excel-form";
+import { initialExcelForm, TYPED_NAME_MAX, XLSX_EXTENSION } from "./excel-form";
 
-/** What the flow needs from the controller: the step to show, and what a connected tracker does next. */
+/** What the flow needs from the controller: the step to show, what a connected tracker does next, and the discard step. */
 export interface ExcelHost {
   go(step: Step): void;
   connected(result: Result): void;
+  /** Asks before queued changes are dropped; `again(true)` runs the action with them dropped (the Google path's step). */
+  askDiscard(again: Action, backTo: Step): Promise<void>;
 }
+
+/** The worker refused because the current tracker has queued changes (tracker-rpc PendingWrites). */
+const isPendingWrites = (e: unknown): boolean =>
+  (e as { code?: unknown } | null)?.code === "PendingWrites";
 
 /** A file name with the characters Windows and macOS refuse removed. */
 const safeName = (name: string) => name.trim().replace(/[\\/:*?"<>|]/g, "");
@@ -40,37 +46,71 @@ export function createExcelFlow(services: Services, host: ExcelHost) {
     host.go("excelProblem");
   }
 
+  /**
+   * Queued changes of the current tracker (0 when they cannot be counted). Checked
+   * before a file is touched: the save dialog empties an existing file at once.
+   */
+  async function pendingWrites(): Promise<number> {
+    try {
+      return (await rpc("tracker.load", undefined)).pendingWrites;
+    } catch {
+      return 0;
+    }
+  }
+
   /** Create (excel PRD §4.3): the save dialog, then the file is stored and written. */
-  async function chooseSave(): Promise<void> {
-    const name = safeName(form.name);
+  async function save(discard: boolean): Promise<void> {
+    // The name is cut so that the file name, with ".xlsx", is within the limit the worker checks (excel PRD §4.3).
+    const name = safeName(form.name).slice(0, TYPED_NAME_MAX);
     if (ui.busy || name === "") return;
     ui.busy = true;
+    if (!discard && (await pendingWrites()) > 0) {
+      ui.busy = false;
+      await host.askDiscard((d) => save(d), "excelNew");
+      return;
+    }
+    // Back from the discard step: the form is the step again while the dialog is open.
+    if (discard) host.go("excelNew");
     ui.formError = "";
     let handle: FileSystemFileHandle | null;
     try {
-      handle = await files.pickNew(`${name}.xlsx`);
+      handle = await files.pickNew(`${name}${XLSX_EXTENSION}`);
     } catch (e) {
-      ui.formError = fileProblem(e, `${name}.xlsx`).message;
+      ui.formError = fileProblem(e, `${name}${XLSX_EXTENSION}`).message;
       return;
     } finally {
       ui.busy = false;
     }
     // Closed without a choice: the form stays as it was (M3).
-    if (handle === null) return;
-    await createIn(handle);
+    if (handle === null) {
+      if (discard) host.go("excelNew");
+      return;
+    }
+    await createIn(handle, crypto.randomUUID(), discard);
   }
 
-  async function createIn(handle: FileSystemFileHandle): Promise<void> {
+  /** The new tracker's id is made here and written into the file by the worker, so the handle can be kept under it first (excel PRD §7.3). */
+  async function createIn(
+    handle: FileSystemFileHandle,
+    fileId: string,
+    discard = false,
+  ): Promise<void> {
     ui.busy = true;
     try {
-      const fileId = await files.store(handle);
+      await files.store(fileId, handle);
+      await services.files.allowAccess(fileId);
       const snapshot = await rpc("tracker.createExcel", {
         fileId,
         name: handle.name,
         statusMode: form.statusMode,
+        ...(discard ? { discardPending: true } : {}),
       });
       host.connected({ snapshot, folderMoveFailed: false });
     } catch (e) {
+      if (isPendingWrites(e)) {
+        ui.busy = false;
+        return host.askDiscard((d) => createIn(handle, fileId, d), "excelNew");
+      }
       ui.formError = fileProblem(e, handle.name).message;
     } finally {
       ui.busy = false;
@@ -95,30 +135,72 @@ export function createExcelFlow(services: Services, host: ExcelHost) {
     await storeAndInspect(handle);
   }
 
+  /**
+   * The picked file is kept under a temporary id until the file's tracker id is
+   * read: the worker reads the file through the id, and the id is only known
+   * from the file (excel PRD §7.3).
+   */
   async function storeAndInspect(handle: FileSystemFileHandle): Promise<void> {
-    let file: PickedFile;
+    const file: PickedFile = { fileId: crypto.randomUUID(), name: handle.name };
     try {
-      file = { fileId: await files.store(handle), name: handle.name };
+      await files.store(file.fileId, handle);
     } catch (e) {
       failWith(e, handle.name, () => storeAndInspect(handle));
       return;
     }
-    await inspect(file);
+    await askAndInspect(file, handle);
   }
 
-  /** Reads what the file holds (reads only). A tracker opens at once; any other file is previewed first. */
-  async function inspect(file: PickedFile): Promise<void> {
+  /**
+   * Asks Chrome for write access before the worker reads the file (excel PRD
+   * §4.4): the worker's read needs it, so a refusal shows here, with Try again.
+   */
+  async function askAndInspect(
+    file: PickedFile,
+    handle: FileSystemFileHandle,
+  ): Promise<void> {
     ui.busy = true;
-    let preview: TrackerPreview;
     try {
-      preview = await rpc("tracker.inspectExcel", { fileId: file.fileId });
+      await services.files.allowAccess(file.fileId);
     } catch (e) {
-      failWith(e, file.name, () => inspect(file));
+      failWith(e, file.name, () => askAndInspect(file, handle));
       return;
     } finally {
       ui.busy = false;
     }
-    ui.file = file;
+    await inspect(file, handle);
+  }
+
+  /**
+   * Reads what the file holds (reads only). The handle is kept under the file's
+   * tracker id, the same on every computer, and the temporary id is dropped. A
+   * file without one keeps the temporary id: opening it writes that id into it.
+   * A tracker opens at once; any other file is previewed first.
+   */
+  async function inspect(
+    file: PickedFile,
+    handle: FileSystemFileHandle,
+  ): Promise<void> {
+    ui.busy = true;
+    let preview: TrackerPreview;
+    let keyed = file;
+    try {
+      preview = await rpc("tracker.inspectExcel", { fileId: file.fileId });
+      if (
+        preview.trackerId !== undefined &&
+        preview.trackerId !== file.fileId
+      ) {
+        await files.store(preview.trackerId, handle);
+        await files.forget(file.fileId);
+        keyed = { fileId: preview.trackerId, name: file.name };
+      }
+    } catch (e) {
+      failWith(e, file.name, () => inspect(file, handle));
+      return;
+    } finally {
+      ui.busy = false;
+    }
+    ui.file = keyed;
     ui.preview = preview;
     if (!preview.canEdit) {
       ui.problem = fileProblem({ code: "FileNotWritable" }, file.name);
@@ -127,7 +209,7 @@ export function createExcelFlow(services: Services, host: ExcelHost) {
       return;
     }
     if (preview.isTracker) {
-      await openFile(file);
+      await openFile(keyed, "excelChoice");
       return;
     }
     host.go("excelConfirm");
@@ -135,22 +217,33 @@ export function createExcelFlow(services: Services, host: ExcelHost) {
 
   /** "Use this file" (§4.4): the access request runs inside the click, then the tracker is opened. */
   async function useFile(): Promise<void> {
-    if (ui.file !== null) await openFile(ui.file);
+    if (ui.file !== null) await openFile(ui.file, "excelConfirm");
   }
 
-  async function openFile(file: PickedFile): Promise<void> {
+  /** Opens the tracker in the file. `backTo` is the step a Keep-my-changes answer returns to. */
+  async function openFile(
+    file: PickedFile,
+    backTo: Step,
+    discard = false,
+  ): Promise<void> {
     if (ui.busy) return;
     ui.busy = true;
+    if (discard) host.go("working");
     try {
       await services.files.allowAccess(file.fileId);
       const snapshot = await rpc("tracker.open", {
         type: "excel",
         fileId: file.fileId,
         name: file.name,
+        ...(discard ? { discardPending: true } : {}),
       });
       host.connected({ snapshot, folderMoveFailed: false });
     } catch (e) {
-      failWith(e, file.name, () => openFile(file));
+      if (isPendingWrites(e)) {
+        ui.busy = false;
+        return host.askDiscard((d) => openFile(file, backTo, d), backTo);
+      }
+      failWith(e, file.name, () => openFile(file, backTo, discard));
     } finally {
       ui.busy = false;
     }
@@ -181,7 +274,8 @@ export function createExcelFlow(services: Services, host: ExcelHost) {
       host.go("excelNew");
     },
     chooseExisting,
-    chooseSave,
+    /** A button handler: ignores its arguments. */
+    chooseSave: () => save(false),
     useFile,
     /** Try again on the problem step: re-runs the step that failed. */
     async retry() {

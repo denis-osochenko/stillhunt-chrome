@@ -42,9 +42,17 @@ const withAccess = (over: Partial<TrackerSnapshot> = {}) =>
     ...over,
   });
 
-function setup(s: TrackerSnapshot | null, files = fakeExcelFiles()) {
+function setup(
+  s: TrackerSnapshot | null,
+  files = fakeExcelFiles(),
+  answer?: (name: string) => Promise<unknown>,
+) {
   const rpc = vi.fn(async (name: string) =>
-    name === "tracker.insertRow" ? { status: "done", result: null } : s,
+    answer !== undefined
+      ? answer(name)
+      : name === "tracker.insertRow"
+        ? { status: "done", result: null }
+        : s,
   );
   const services: PopupServices = {
     rpc: rpc as never,
@@ -93,6 +101,37 @@ describe("a file that cannot be used", () => {
     );
     await t.ctl.setUp();
     expect(t.services.openOptions).toHaveBeenCalledWith(true);
+    t.ctl.destroy();
+  });
+});
+
+describe("a computer that never opened the file (excel PRD §7.3)", () => {
+  const missing = () =>
+    excel({
+      readOnly: true,
+      stale: true,
+      error: {
+        code: "FileMissing",
+        message: "it was moved, renamed or deleted",
+      },
+    });
+
+  it("shows the file's name and Set up tracker, not the file problem, when no handle is stored here", async () => {
+    const files = fakeExcelFiles({ hasHandle: vi.fn(async () => false) });
+    const t = setup(missing(), files);
+    await t.ctl.init();
+    expect(files.hasHandle).toHaveBeenCalledWith("h1");
+    expect(t.ctl.view).toBe("elsewhere");
+    expect(t.ctl.sheetName).toBe("Job tracker 2026-12.xlsx");
+    await t.ctl.setUp();
+    expect(t.services.openOptions).toHaveBeenCalledWith(true);
+    t.ctl.destroy();
+  });
+
+  it("keeps the file problem when this computer holds the file", async () => {
+    const t = setup(missing());
+    await t.ctl.init();
+    expect(t.ctl.view).toBe("problem");
     t.ctl.destroy();
   });
 });
@@ -147,6 +186,41 @@ describe("access withdrawn", () => {
     ).toBeLessThan(
       vi.mocked(t.services.openBoard).mock.invocationCallOrder[0] ?? 0,
     );
+    t.ctl.destroy();
+  });
+});
+
+describe("access after a restart (excel PRD §7.1)", () => {
+  // The stored copy is clean: nothing says access was withdrawn, as after a browser restart.
+  it("asks for the file before the add, and the add then lands", async () => {
+    let granted = false;
+    const files = fakeExcelFiles({
+      allowAccess: vi.fn(async () => {
+        granted = true;
+      }),
+    });
+    const t = setup(excel(), files, async (name) => {
+      if (name !== "tracker.insertRow") return excel();
+      if (!granted) throw new TrackerError("FileAccess", "refused");
+      return { status: "done", result: null };
+    });
+    await t.ctl.init();
+    t.ctl.setField("company", "Acme");
+    t.ctl.setField("title", "Dev");
+    await t.ctl.submit();
+    expect(files.allowAccess).toHaveBeenCalledWith("h1");
+    expect(
+      vi.mocked(files.allowAccess).mock.invocationCallOrder[0],
+    ).toBeLessThan(t.rpc.mock.invocationCallOrder[0] ?? 0);
+    expect(t.ctl.added).toMatchObject({ company: "Acme", title: "Dev" });
+    t.ctl.destroy();
+  });
+
+  it("asks for the file before the board opens, though the stored copy is clean", async () => {
+    const t = setup(excel());
+    await t.ctl.init();
+    await t.ctl.openBoard();
+    expect(t.files.allowAccess).toHaveBeenCalledWith("h1");
     t.ctl.destroy();
   });
 });

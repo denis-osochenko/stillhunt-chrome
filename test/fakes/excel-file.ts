@@ -98,7 +98,7 @@ export function decodeDoc(bytes: Uint8Array): TrackerDocument {
 export function fakeCodec(): ExcelCodec {
   return {
     readWorkbook(bytes) {
-      return { doc: decodeDoc(bytes) };
+      return { doc: decodeDoc(bytes), mainTab: "Tracker" };
     },
     writeWorkbook(wb, doc) {
       const next = encodeDoc(doc);
@@ -116,6 +116,8 @@ export function fakeCodec(): ExcelCodec {
 export interface FakeFileHandle extends FileSystemFileHandle {
   readonly bytes: Uint8Array;
   permission: PermissionState;
+  /** The mode the picker granted: a "read" handle answers `prompt` to a readwrite query. */
+  granted: "read" | "readwrite";
   /** The DOM error name the named method throws until it is cleared; `{}` clears all. */
   fault: Partial<Record<"getFile" | "createWritable", string>>;
   /** Another program saves the file. */
@@ -125,6 +127,8 @@ export interface FakeFileHandle extends FileSystemFileHandle {
 /**
  * A browser file handle over `bytes`: a granted or refused permission, and a
  * file that can be read and replaced through the standard methods only.
+ * `granted` is the mode the picker gave (readwrite by default): a read-only
+ * handle answers `prompt` to a readwrite query, as Chrome does.
  */
 export function fakeFileHandle(
   opts: {
@@ -132,6 +136,7 @@ export function fakeFileHandle(
     bytes?: Uint8Array;
     permission?: PermissionState;
     request?: PermissionState;
+    granted?: "read" | "readwrite";
   } = {},
 ): FakeFileHandle {
   let bytes = opts.bytes ?? new Uint8Array();
@@ -142,6 +147,7 @@ export function fakeFileHandle(
   const handle = {
     name: opts.name ?? "Jobs.xlsx",
     permission: opts.permission ?? "granted",
+    granted: opts.granted ?? "readwrite",
     fault: {} as Partial<Record<"getFile" | "createWritable", string>>,
     get bytes() {
       return bytes;
@@ -149,11 +155,14 @@ export function fakeFileHandle(
     replace(next: Uint8Array) {
       bytes = next.slice();
     },
-    async queryPermission() {
+    async queryPermission(desc?: { mode?: string }) {
+      if (desc?.mode === "readwrite" && handle.granted === "read")
+        return "prompt";
       return handle.permission;
     },
     async requestPermission() {
       handle.permission = opts.request ?? "granted";
+      if (handle.permission === "granted") handle.granted = "readwrite";
       return handle.permission;
     },
     async getFile() {

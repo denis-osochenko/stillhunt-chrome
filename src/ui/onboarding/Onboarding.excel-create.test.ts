@@ -2,6 +2,7 @@ import { PRODUCT_NAME } from "@/config";
 // @vitest-environment happy-dom
 import { fireEvent, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
+import { until } from "@@/test/helpers/until";
 import { fakeExcelFiles } from "@@/test/helpers/services";
 import {
   click,
@@ -34,10 +35,17 @@ const rpcCreating = () =>
   );
 
 describe("Onboarding: create an Excel tracker (excel PRD §4.3)", () => {
+  it("the name field leaves room for .xlsx, so a typed name plus the extension is within the limit", async () => {
+    await openForm({ rpc: rpcCreating(), files: fakeExcelFiles() });
+    expect(screen.getByLabelText<HTMLInputElement>("File name").maxLength).toBe(
+      195,
+    );
+  });
+
   it("creates the tracker in the file the user saves, with no Google sign-in (M1)", async () => {
     const files = fakeExcelFiles({
       pickNew: vi.fn(async () => newFile()),
-      store: vi.fn(async () => "id1"),
+      store: vi.fn(async () => {}),
     });
     const { rpc, getToken, spreadsheet } = await openForm({
       rpc: rpcCreating(),
@@ -45,11 +53,13 @@ describe("Onboarding: create an Excel tracker (excel PRD §4.3)", () => {
     });
     await click("Choose where to save");
     expect(files.pickNew).toHaveBeenCalledWith("Job tracker 2026-12.xlsx");
-    expect(rpc).toHaveBeenCalledWith("tracker.createExcel", {
-      fileId: "id1",
-      name: "Job tracker 2026-12.xlsx",
-      statusMode: "history",
-    });
+    await until(() =>
+      expect(rpc).toHaveBeenCalledWith("tracker.createExcel", {
+        fileId: vi.mocked(files.store).mock.calls[0]?.[0],
+        name: "Job tracker 2026-12.xlsx",
+        statusMode: "history",
+      }),
+    );
     expect(getToken).not.toHaveBeenCalled();
     expect(spreadsheet).not.toHaveBeenCalled();
     expect(
@@ -66,10 +76,39 @@ describe("Onboarding: create an Excel tracker (excel PRD §4.3)", () => {
     const { rpc } = await openForm({ rpc: rpcCreating(), files });
     await fireEvent.click(screen.getByLabelText(/One status per job/));
     await click("Choose where to save");
-    expect(rpc).toHaveBeenCalledWith(
-      "tracker.createExcel",
-      expect.objectContaining({ statusMode: "single" }),
+    await until(() =>
+      expect(rpc).toHaveBeenCalledWith(
+        "tracker.createExcel",
+        expect.objectContaining({ statusMode: "single" }),
+      ),
     );
+  });
+
+  it("with queued changes, the discard step comes before the save dialog, and Discard and continue creates the tracker", async () => {
+    const files = fakeExcelFiles({
+      pickNew: vi.fn(async () => newFile()),
+      store: vi.fn(async () => {}),
+    });
+    const created = rpcCreating();
+    const rpc = vi.fn(async (m: string) =>
+      m === "tracker.load"
+        ? snap({ backend: "google-sheets", pendingWrites: 2 })
+        : created(m),
+    );
+    await openForm({ rpc: rpc as never, files });
+    await click("Choose where to save");
+    expect(
+      await screen.findByRole("heading", { name: "Discard 2 pending writes?" }),
+    ).toBeTruthy();
+    expect(files.pickNew).not.toHaveBeenCalled();
+    await click("Discard and continue");
+    await until(() =>
+      expect(rpc).toHaveBeenCalledWith(
+        "tracker.createExcel",
+        expect.objectContaining({ discardPending: true }),
+      ),
+    );
+    expect(files.pickNew).toHaveBeenCalledWith("Job tracker 2026-12.xlsx");
   });
 
   it("shows the default name without .xlsx, the tip and the warning about existing files", async () => {
@@ -109,7 +148,10 @@ describe("Onboarding: create an Excel tracker (excel PRD §4.3)", () => {
       "Mine",
     );
     expect(files.store).not.toHaveBeenCalled();
-    expect(rpc).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalledWith(
+      "tracker.createExcel",
+      expect.anything(),
+    );
     expect(screen.queryByRole("alert")).toBeNull();
   });
 

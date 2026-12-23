@@ -5,6 +5,7 @@ import {
   attr,
   childElement,
   elementChildren,
+  textOf,
   type XmlDoc,
   type XmlElement,
 } from "./xml";
@@ -14,6 +15,8 @@ export interface SheetGrid {
   rows: Cell[][];
   /** "rowIndex:columnIndex" (0-based, header row 0) of the cells that hold a formula. */
   formulas: Set<string>;
+  /** "rowIndex:columnIndex" of the cells that hold a number or a boolean, with the cell's style index (0 when none). */
+  numbers: Map<string, { value: number | boolean; style: number }>;
 }
 
 /** The <sheetData> element of a worksheet, when it has one. */
@@ -24,8 +27,9 @@ export function sheetDataOf(root: XmlElement): XmlElement | undefined {
 export function readSheet(doc: XmlDoc, sst: readonly string[]): SheetGrid {
   const rows: Cell[][] = [];
   const formulas = new Set<string>();
+  const numbers = new Map<string, { value: number | boolean; style: number }>();
   const sheetData = sheetDataOf(doc.root);
-  if (sheetData === undefined) return { rows, formulas };
+  if (sheetData === undefined) return { rows, formulas, numbers };
   let seq = 0;
   for (const rowEl of elementChildren(sheetData, "row")) {
     seq++;
@@ -40,11 +44,34 @@ export function readSheet(doc: XmlDoc, sst: readonly string[]): SheetGrid {
       cells[col] = value === "" ? (cells[col] ?? "") : value;
       if (childElement(c, "f") !== undefined)
         formulas.add(`${rNum - 1}:${col}`);
+      if (typeof value === "number" || typeof value === "boolean")
+        numbers.set(`${rNum - 1}:${col}`, {
+          value,
+          style: Number(attr(c, "s") ?? 0),
+        });
     }
     for (let i = 0; i < cells.length; i++) cells[i] ??= "";
     while (cells.length > 0 && cells[cells.length - 1] === "") cells.pop();
     while (rows.length < rNum) rows.push([]);
     rows[rNum - 1] = cells;
   }
-  return { rows, formulas };
+  return { rows, formulas, numbers };
+}
+
+/**
+ * The formula cells of a worksheet, each as its address and its formula element, in order. Two sheets with the
+ * same signature have their formulas where they were, with the same text.
+ */
+export function formulaSignature(root: XmlElement): string {
+  const data = sheetDataOf(root);
+  if (data === undefined) return "";
+  return elementChildren(data, "row")
+    .flatMap((row) => elementChildren(row, "c"))
+    .flatMap((c) => {
+      const f = childElement(c, "f");
+      if (f === undefined) return [];
+      const attrs = f.attrs.map((a) => `${a.name}=${a.value}`).join(" ");
+      return [`${attr(c, "r") ?? ""}|${attrs}|${textOf(f)}`];
+    })
+    .join("\n");
 }

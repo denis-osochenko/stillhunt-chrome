@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { until } from "@@/test/helpers/until";
 import { controllerSetup as setup } from "@@/test/helpers/onboarding";
 import { fakeExcelFiles } from "@@/test/helpers/services";
 
@@ -93,5 +94,46 @@ describe("onboarding controller: the storage choice (excel PRD §4.1)", () => {
   it("offers Cancel on the storage choice only when set-up can be left", () => {
     expect(setup().ctl.canCancel).toBe(false);
     expect(setup({}, { onCancel: vi.fn() }).ctl.canCancel).toBe(true);
+  });
+});
+
+describe("a switch from Google Sheets to Excel (excel PRD §6)", () => {
+  it("signs out of Google once, though the Excel snapshot is pushed before the open answers", async () => {
+    // The page's current backend is a live read of the snapshot; the worker's push changes it before the RPC answers.
+    let current: "google-sheets" | "excel" | null = "google-sheets";
+    const signOut = vi.fn(async () => {});
+    const handle = { name: "Mine.xlsx" } as unknown as FileSystemFileHandle;
+    const rpc = vi.fn(async (method: string) => {
+      if (method === "tracker.inspectExcel")
+        return {
+          tab: "Tracker",
+          isTracker: true,
+          missingColumns: [],
+          missingTabs: [],
+          dataRows: 0,
+          canEdit: true,
+        };
+      if (method === "tracker.open") {
+        current = "excel"; // the pushed snapshot arrives first
+        return { backend: "excel", source: { id: "h1", name: "Mine.xlsx" } };
+      }
+      return { backend: null };
+    });
+    const { ctl } = setup(
+      {
+        rpc: rpc as never,
+        signOut,
+        files: fakeExcelFiles({ pickExisting: vi.fn(async () => handle) }),
+      },
+      {
+        get currentBackend() {
+          return current;
+        },
+      },
+    );
+    await ctl.chooseExcel();
+    await ctl.excel.chooseExisting();
+    await until(() => expect(signOut).toHaveBeenCalledTimes(1));
+    expect(ctl.step).toBe("sites");
   });
 });

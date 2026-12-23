@@ -63,6 +63,30 @@ describe("Popup for an Excel file", () => {
     expect(svc.openOptions).toHaveBeenCalledWith(true);
   });
 
+  it("names the file and offers Set up tracker on a computer that never opened it (excel PRD §7.3)", async () => {
+    const svc = {
+      ...services(
+        excel({
+          readOnly: true,
+          stale: true,
+          error: { code: "FileMissing", message: "x" },
+        }),
+      ),
+      files: fakeExcelFiles({ hasHandle: vi.fn(async () => false) }),
+    };
+    render(Popup, { props: { services: svc } });
+    expect(
+      await screen.findByText(
+        "Your tracker is the Excel file “Job tracker 2026-12.xlsx”. Open it on this computer.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/was moved, renamed or deleted/)).toBeNull();
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Set up tracker" }),
+    );
+    expect(svc.openOptions).toHaveBeenCalledWith(true);
+  });
+
   it("shows the file name as plain text in the header", async () => {
     render(Popup, { props: { services: services(excel()) } });
     expect(

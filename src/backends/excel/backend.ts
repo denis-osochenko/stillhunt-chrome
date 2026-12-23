@@ -23,6 +23,7 @@ import type {
 } from "../types";
 import { xlsxCodec, type ExcelCodec } from "./codec";
 import { fileProblem, type TrackerFile } from "./file";
+import { adoptTrackerId } from "./tracker-id";
 
 export interface ExcelBackendOptions {
   /** Writes are refused with FileNotWritable; load reads and tidies nothing. */
@@ -30,6 +31,8 @@ export interface ExcelBackendOptions {
   today?: () => LocalDate;
   /** The OOXML codec; the product uses the xlsx engine. */
   codec?: ExcelCodec;
+  /** The tracker id the open connects the file under: ensureSchema sets it in the file (excel PRD §7.3). */
+  trackerId?: string;
 }
 
 /**
@@ -43,6 +46,31 @@ function seedBlankTabs(doc: TrackerDocument): TrackerDocument {
     ...seeded,
     tables: { ...seeded.tables, settings: seededSettings() },
   };
+}
+
+/**
+ * The documents a sort (the data rows reversed) and an insert of one blank job at the top would make of `doc`.
+ * Each moves every data row, so the codec checks the references the file has against a move before any write.
+ */
+function movesOf(doc: TrackerDocument): TrackerDocument[] {
+  const rows = doc.tables.main;
+  const origin = doc.origin ?? rows.map((_row, i) => i);
+  const [header = [], ...jobs] = rows;
+  const reversed: TrackerDocument = {
+    ...doc,
+    tables: {
+      ...doc.tables,
+      main: [header, ...[...jobs].reverse()],
+    },
+    origin: [origin[0] ?? 0, ...origin.slice(1).reverse()],
+  };
+  const blank = header.map(() => "");
+  const inserted: TrackerDocument = {
+    ...doc,
+    tables: { ...doc.tables, main: [header, blank, ...jobs] },
+    origin: [origin[0] ?? 0, null, ...origin.slice(1)],
+  };
+  return [reversed, inserted];
 }
 
 /**
@@ -96,15 +124,40 @@ export class ExcelBackend implements TrackerBackend {
     if (bytes !== null) await this.file.write(bytes);
   }
 
-  /** A write: nothing is read or written in a read-only backend. */
-  private change<T>(method: (mem: MemoryBackend) => Promise<T>): Promise<T> {
+  /**
+   * A write: nothing is read or written in a read-only backend. `prepare` changes
+   * the document before the method runs; it may throw, and then nothing is written.
+   */
+  private change<T>(
+    method: (mem: MemoryBackend) => Promise<T>,
+    prepare: (doc: TrackerDocument) => TrackerDocument = (doc) => doc,
+  ): Promise<T> {
     return this.serial(async () => {
       if (this.opts.readOnly === true) throw fileProblem("FileNotWritable");
       const wb = this.codec.readWorkbook(await this.file.read());
-      const mem = this.memory(wb);
+      const mem = this.memory(wb, prepare(wb.doc));
       const result = await method(mem);
       await this.save(wb, mem.doc);
       return result;
+    });
+  }
+
+  /**
+   * excel PRD §4.4: the tidy that opening the file makes (the schema, the
+   * formatting, the sort), run in memory and never saved. A sort and an insert
+   * at the top are also written in memory, since a file that is already
+   * sorted would otherwise never have its rows move. The codec refuses a file
+   * it cannot keep here, before any write; the bytes are dropped.
+   */
+  checkKeepable(): Promise<void> {
+    return this.serial(async () => {
+      const wb = this.codec.readWorkbook(await this.file.read());
+      const mem = this.memory(wb, seedBlankTabs(wb.doc));
+      await mem.ensureSchema();
+      await refreshFormatting(mem);
+      await mem.load();
+      for (const doc of [mem.doc, ...movesOf(mem.doc)])
+        this.codec.writeWorkbook(wb, doc);
     });
   }
 
@@ -148,8 +201,15 @@ export class ExcelBackend implements TrackerBackend {
     return this.change((m) => m.undoStatus(ref, undo, updatedOn, expected));
   }
 
+  /** The open's tidy: sets the tracker id in the file when it has none (excel PRD §7.3), then the schema. */
   ensureSchema(): Promise<void> {
-    return this.change((m) => m.ensureSchema());
+    const trackerId = this.opts.trackerId;
+    return this.change(
+      (m) => m.ensureSchema(),
+      trackerId === undefined
+        ? undefined
+        : (doc) => adoptTrackerId(doc, trackerId),
+    );
   }
 
   ensureFormatting(): Promise<void> {

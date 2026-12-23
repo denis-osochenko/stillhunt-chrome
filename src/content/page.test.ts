@@ -715,6 +715,21 @@ it("a file Chrome has no access to keeps the button normal, with the copy time a
   );
 });
 
+it("a file the codec cannot keep shows its reason in plain words (excel PRD §7.2)", async () => {
+  const { env, document } = setup(
+    snap([altenRow("Other")], {
+      error: {
+        code: "FileUnsupported",
+        message: "a rule that refers to rows that move",
+      },
+    }),
+  );
+  await startPage(env).ready;
+  expect(descr(document)).toBe(
+    `Tracker error: it contains a rule that refers to rows that move, which ${PRODUCT_NAME} can't keep safely. Click to try again.`,
+  );
+});
+
 it("a file problem shows Tracker error with its reason", async () => {
   const { env, document } = setup(
     snap([altenRow("Other")], {

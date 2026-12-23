@@ -21,7 +21,14 @@ export { DUPLICATE_HINT } from "@/ui/job-form/types";
 export type { Field, StatusKind } from "@/ui/job-form/types";
 
 export type View =
-  "loading" | "setup" | "signin" | "readonly" | "problem" | "form" | "added";
+  | "loading"
+  | "setup"
+  | "signin"
+  | "elsewhere"
+  | "readonly"
+  | "problem"
+  | "form"
+  | "added";
 /** The row just written, for the confirmation view. */
 export interface AddedRow {
   company: string;
@@ -52,24 +59,29 @@ export function createPopup(services: PopupServices) {
   let snapshot = $state<TrackerSnapshot | null>(null);
   let tab: { id: number; url: string } | null = null;
   let written = $state<AddedRow | null>(null);
+  // excel PRD §7.3: the stored Excel file is not opened on this computer (no handle here).
+  let elsewhere = $state(false);
   let unsubscribe: (() => void) | undefined;
   let stopWatch: (() => void) | undefined;
   const siteNudge = createSiteNudge(services.sites, () => snapshot);
 
   /**
-   * excel PRD §7.1: inside the click, asks Chrome for the file when Chrome
-   * withdrew access; then the read makes it editable. A refusal throws.
+   * excel PRD §7.1: inside the click, asks Chrome for the file. The stored copy
+   * is not trusted: after a browser restart it usually shows no error, yet
+   * Chrome has withdrawn access. A read clears a stored withdrawal, so it runs
+   * only when the copy shows one. A refusal throws.
    */
   async function askAccess(): Promise<void> {
     const id = snapshot?.source?.id;
-    if (fileState(snapshot)?.kind !== "access" || id === undefined) return;
+    if (!isExcel(snapshot) || id === undefined) return;
     await services.files.allowAccess(id);
-    await rpc("tracker.reconnect", undefined);
+    if (fileState(snapshot)?.kind === "access")
+      await rpc("tracker.reconnect", undefined);
   }
 
   /** Add asks for access first, so a refused add fails with the form kept (excel PRD §7.1). */
   const addRpc = ((name: string, params: unknown) => {
-    if (name !== "tracker.insertRow" || fileState(snapshot)?.kind !== "access")
+    if (name !== "tracker.insertRow" || !isExcel(snapshot))
       return rpc(name as never, params as never);
     return askAccess().then(() => rpc(name as never, params as never));
   }) as unknown as typeof rpc;
@@ -112,11 +124,13 @@ export function createPopup(services: PopupServices) {
           ? "setup"
           : snapshot.error?.code === "AuthExpired"
             ? "signin"
-            : file?.kind === "problem"
-              ? "problem"
-              : file === null && !canWrite(snapshot)
-                ? "readonly"
-                : "form",
+            : elsewhere
+              ? "elsewhere"
+              : file?.kind === "problem"
+                ? "problem"
+                : file === null && !canWrite(snapshot)
+                  ? "readonly"
+                  : "form",
   );
 
   async function init(): Promise<void> {
@@ -135,10 +149,18 @@ export function createPopup(services: PopupServices) {
     // A push that arrived during the read is newer. No stored copy: ask the worker once.
     snapshot ??=
       snap ?? (await rpc("tracker.load", undefined).catch(() => null));
+    elsewhere = await missingHere();
     tab = t;
     prefill.link = pageUrl(t?.url);
     await jobForm.init();
     ready = true;
+  }
+
+  /** excel PRD §7.3: an Excel tracker whose file this computer holds no handle for. Unknown counts as held. */
+  async function missingHere(): Promise<boolean> {
+    const id = snapshot?.source?.id;
+    if (!isExcel(snapshot) || id === undefined) return false;
+    return !(await services.files.hasHandle(id).catch(() => true));
   }
 
   /** Back to an empty form, Link from the current tab. */
@@ -147,10 +169,9 @@ export function createPopup(services: PopupServices) {
     jobForm.addAnother();
   }
 
-  /** The board, after the click has asked for an Excel file (excel PRD §7.1); the call is not delayed when no ask is needed. */
+  /** The board, after the click has asked for an Excel file (excel PRD §7.1); a refusal still opens the board, which shows the Allow notice. */
   async function openBoardAsked(): Promise<void> {
-    if (fileState(snapshot)?.kind === "access")
-      await askAccess().catch(() => undefined);
+    if (isExcel(snapshot)) await askAccess().catch(() => undefined);
     await services.openBoard();
   }
 

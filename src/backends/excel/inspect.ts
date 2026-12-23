@@ -2,12 +2,7 @@ import { mapHeader } from "@/tracker/columns";
 import { isBlankTable } from "@/backends/ops/settings-ops";
 import type { TrackerDocument } from "@/backends/ops/table-ops";
 import type { TrackerPreview } from "../types";
-
-/**
- * The name a tracker's main tab has. The engine returns the document, not the
- * tab's name, so the preview names the tab a new tracker gets.
- */
-export const MAIN_TAB = "Tracker";
+import { readTrackerId } from "./tracker-id";
 
 const SIDE_TABS = [
   ["Statuses", "statuses"],
@@ -17,15 +12,19 @@ const SIDE_TABS = [
 
 /**
  * What opening the file as a tracker would add (excel PRD §4.4). Reads only:
- * the rows, the columns and the tabs as stored.
+ * the rows, the columns and the tabs as stored. `tab` is the name of the tab
+ * the tracker is read from.
  */
 export function previewDocument(
   doc: TrackerDocument,
+  tab: string,
   canEdit: boolean,
 ): TrackerPreview {
   const { columns, missing } = mapHeader(doc.tables.main[0] ?? []);
+  const trackerId = readTrackerId(doc.tables.settings);
   return {
-    tab: MAIN_TAB,
+    ...(trackerId === undefined ? {} : { trackerId }),
+    tab,
     isTracker: columns.Company !== undefined && columns.Title !== undefined,
     missingColumns: missing,
     missingTabs: SIDE_TABS.filter(([, key]) =>

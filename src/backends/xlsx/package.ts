@@ -11,6 +11,7 @@ import {
   serializeXml,
   elementChildren,
   attr,
+  removeChild,
   type XmlDoc,
 } from "./xml";
 
@@ -26,6 +27,12 @@ export const REL_COMMENTS =
   "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments";
 export const REL_VML =
   "http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing";
+export const REL_THEME =
+  "http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme";
+export const REL_TABLE =
+  "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table";
+export const REL_CALC_CHAIN =
+  "http://schemas.openxmlformats.org/officeDocument/2006/relationships/calcChain";
 export const REL_THREADED_COMMENTS =
   "http://schemas.microsoft.com/office/2017/10/relationships/threadedComment";
 
@@ -77,15 +84,19 @@ export class Package {
   >();
   private readonly written = new Map<string, Uint8Array>();
   private readonly added = new Map<string, Uint8Array>();
+  private readonly removed = new Set<string>();
 
   constructor(private readonly parts: ReadonlyMap<string, Uint8Array>) {}
 
   /** Every part path, in archive order, then the parts added in this session. */
   paths(): string[] {
-    return [...this.parts.keys(), ...this.added.keys()];
+    return [...this.parts.keys(), ...this.added.keys()].filter(
+      (p) => !this.removed.has(p),
+    );
   }
 
   has(path: string): boolean {
+    if (this.removed.has(path)) return false;
     return (
       this.parts.has(path) || this.added.has(path) || this.parsed.has(path)
     );
@@ -93,6 +104,7 @@ export class Package {
 
   /** The bytes of a part as they stand now (after any change in this session). */
   bytes(path: string): Uint8Array | undefined {
+    if (this.removed.has(path)) return undefined;
     return (
       this.added.get(path) ?? this.written.get(path) ?? this.parts.get(path)
     );
@@ -121,9 +133,22 @@ export class Package {
     else this.added.set(path, bytes);
   }
 
+  /** Drops a part from the package; `build` leaves it out. */
+  remove(path: string): void {
+    this.removed.add(path);
+    this.parsed.delete(path);
+    this.written.delete(path);
+    this.added.delete(path);
+  }
+
   /** Adds a new XML part. */
   putXml(path: string, doc: XmlDoc): void {
     this.parsed.set(path, { doc, original: undefined });
+  }
+
+  /** True when a part would differ from the file read (the same test as `build`, without zipping). */
+  changed(): boolean {
+    return this.collect().changed;
   }
 
   /**
@@ -131,9 +156,18 @@ export class Package {
    * Parts that were not changed keep their original bytes.
    */
   build(): Uint8Array | null {
+    const { out, changed } = this.collect();
+    return changed ? writeZip(out) : null;
+  }
+
+  private collect(): { out: Map<string, Uint8Array>; changed: boolean } {
     const out = new Map<string, Uint8Array>();
     let changed = false;
     for (const [path, original] of this.parts) {
+      if (this.removed.has(path)) {
+        changed = true;
+        continue;
+      }
       const cached = this.parsed.get(path);
       let bytes = this.written.get(path) ?? original;
       if (cached !== undefined) {
@@ -152,7 +186,27 @@ export class Package {
       if (!out.has(path)) out.set(path, bytes);
       changed = true;
     }
-    return changed ? writeZip(out) : null;
+    return { out, changed };
+  }
+}
+
+/**
+ * Removes the calculation chain (its part, its relationship in the workbook's rels and its content type): Excel
+ * rebuilds the chain from the formulas, so a chain that lists stale addresses is dropped rather than moved.
+ */
+export function dropCalcChain(pkg: Package, wbPart: string): void {
+  const rels = pkg.xml(relsPathOf(wbPart));
+  if (rels === undefined) return;
+  const types = pkg.xml("[Content_Types].xml");
+  for (const el of elementChildren(rels.root, "Relationship")) {
+    if (attr(el, "Type") !== REL_CALC_CHAIN) continue;
+    const part = resolvePart(wbPart, attr(el, "Target") ?? "");
+    removeChild(rels.root, el);
+    pkg.remove(part);
+    if (types === undefined) continue;
+    for (const o of elementChildren(types.root, "Override")) {
+      if (attr(o, "PartName") === `/${part}`) removeChild(types.root, o);
+    }
   }
 }
 

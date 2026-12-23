@@ -7,6 +7,8 @@ import {
 } from "@@/test/fakes/excel-file";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { TrackerError } from "@/errors";
+import { xlsxCodec } from "./codec";
+import { xlsxBytes } from "@@/test/helpers/xlsx";
 import { ExcelBackend } from "./backend";
 import { excelProvider, type FileHandleStore } from "./provider";
 
@@ -147,6 +149,24 @@ describe("excelProvider", () => {
       canEdit: true,
     });
     expect(handle.bytes).toEqual(TRACKER);
+  });
+
+  it("inspect names the tab the tracker is on, whatever its name", async () => {
+    const bytes = xlsxBytes([
+      {
+        name: "Sheet1",
+        rows: [
+          ["Company", "Title", "Status", "Added on", "Updated on"],
+          ["Acme", "Eng", "Applied", null, null],
+        ],
+      },
+    ]);
+    const handles = handleStore({ s: fakeFileHandle({ bytes }) });
+    const provider = excelProvider({ handles, codec: xlsxCodec });
+    await expect(provider.inspect("s")).resolves.toMatchObject({
+      tab: "Sheet1",
+      isTracker: true,
+    });
   });
 
   it("inspect reports a file without Company and Title as not a tracker", async () => {

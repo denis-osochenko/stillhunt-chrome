@@ -74,6 +74,9 @@ export function createBackendFactory(deps: {
     async forget(config) {
       await provider(config.type).forget?.(config.id);
     },
+    async keepable(config) {
+      await provider(config.type).keepable?.(config.id);
+    },
     async inspect(type, id) {
       return provider(type).inspect(id);
     },

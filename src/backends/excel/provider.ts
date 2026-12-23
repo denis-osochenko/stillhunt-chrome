@@ -5,6 +5,7 @@ import { xlsxCodec, type ExcelCodec } from "./codec";
 import { fileProblem, handleFile, hasAccess, type TrackerFile } from "./file";
 import { previewDocument } from "./inspect";
 import { seedDocument } from "./seed";
+import { adoptTrackerId } from "./tracker-id";
 
 /** The browser's store of file handles, by tracker id (platform/file-handles.ts). */
 export interface FileHandleStore {
@@ -14,7 +15,9 @@ export interface FileHandleStore {
 
 /** The provider with the methods an Excel tracker always has. */
 export type ExcelProvider = BackendProvider &
-  Required<Pick<BackendProvider, "provision" | "canEdit" | "forget">>;
+  Required<
+    Pick<BackendProvider, "provision" | "canEdit" | "forget" | "keepable">
+  >;
 
 /**
  * The Excel backend behind the provider interface. The handle store is
@@ -40,6 +43,9 @@ export function excelProvider(deps: {
     read: async () => handleFile(await handleOf(id)).read(),
     write: async (bytes) => handleFile(await handleOf(id)).write(bytes),
   });
+  /** The tidy of the file, in memory: throws FileUnsupported when the codec cannot keep it (excel PRD §4.4). */
+  const keepableOf = (id: string, name: string): Promise<void> =>
+    new ExcelBackend(fileOf(id, name), { codec }).checkKeepable();
   return {
     type: "excel",
     build(config, opts) {
@@ -48,6 +54,7 @@ export function excelProvider(deps: {
       return new ExcelBackend(fileOf(config.id, config.name ?? ""), {
         readOnly: opts?.readOnly === true,
         codec,
+        trackerId: config.id,
       });
     },
     // An Excel tracker is made in a file the user saves: see provision.
@@ -59,14 +66,18 @@ export function excelProvider(deps: {
         ),
       ),
     provision(config, opts) {
-      const bytes = codec.createWorkbook(seedDocument(opts.statusMode));
+      const bytes = codec.createWorkbook(
+        adoptTrackerId(seedDocument(opts.statusMode), config.id),
+      );
       return fileOf(config.id, config.name ?? "").write(bytes);
     },
     async inspect(id) {
       const handle = await handleOf(id);
-      const { doc } = codec.readWorkbook(await handleFile(handle).read());
-      return previewDocument(doc, await hasAccess(handle));
+      await keepableOf(id, handle.name);
+      const wb = codec.readWorkbook(await handleFile(handle).read());
+      return previewDocument(wb.doc, wb.mainTab, await hasAccess(handle));
     },
+    keepable: (id) => keepableOf(id, ""),
     async canEdit(id) {
       return hasAccess(await handleOf(id));
     },

@@ -4,7 +4,7 @@
  * store the worker reads from.
  */
 import { ensureAccess, type FileHandle } from "@/backends/excel/file";
-import { loadHandle, saveHandle } from "@/platform/file-handles";
+import { deleteHandle, loadHandle, saveHandle } from "@/platform/file-handles";
 
 export interface ExcelFiles {
   /** False when the browser has no file pickers (excel PRD §4.1: the Excel card is disabled). */
@@ -13,8 +13,10 @@ export interface ExcelFiles {
   pickNew(suggestedName: string): Promise<FileSystemFileHandle | null>;
   /** The system open dialog, .xlsx only; null when the dialog is closed. */
   pickExisting(): Promise<FileSystemFileHandle | null>;
-  /** Stores the handle under a new id (the tracker's config id) and returns the id. */
-  store(handle: FileSystemFileHandle): Promise<string>;
+  /** Stores the handle under the tracker id: the same id on every computer that opens the file (excel PRD §7.3). */
+  store(id: string, handle: FileSystemFileHandle): Promise<void>;
+  /** Drops the handle stored under `id`, a temporary id the page no longer needs. */
+  forget(id: string): Promise<void>;
   /** Whether this browser holds the handle stored under `fileId`; false on a computer that never opened the file (excel PRD §7.3). */
   hasHandle(fileId: string): Promise<boolean>;
   /** Asks for read-write access to a stored file inside the caller's click; throws FileAccess when refused. */
@@ -56,7 +58,7 @@ export function browserExcelFiles(): ExcelFiles {
       if (typeof pick !== "function")
         throw new Error("This browser cannot pick files");
       try {
-        return await pick({ suggestedName, types: [XLSX] });
+        return await pick({ suggestedName, types: [XLSX], mode: "readwrite" });
       } catch (e) {
         if (closed(e)) return null;
         throw e;
@@ -67,17 +69,22 @@ export function browserExcelFiles(): ExcelFiles {
       if (typeof pick !== "function")
         throw new Error("This browser cannot pick files");
       try {
-        const [handle] = await pick({ multiple: false, types: [XLSX] });
+        const [handle] = await pick({
+          multiple: false,
+          types: [XLSX],
+          mode: "readwrite",
+        });
         return handle ?? null;
       } catch (e) {
         if (closed(e)) return null;
         throw e;
       }
     },
-    async store(handle) {
-      const id = crypto.randomUUID();
+    async store(id, handle) {
       await saveHandle(id, handle);
-      return id;
+    },
+    async forget(id) {
+      await deleteHandle(id);
     },
     async hasHandle(fileId) {
       return (await loadHandle(fileId)) !== null;

@@ -71,6 +71,14 @@
         <button type="button" class="primary" onclick={() => void ctl.signIn()}>
           Sign in
         </button>
+      {:else if ctl.view === "elsewhere"}
+        <p role="status">
+          Your tracker is the Excel file “{ctl.sheetName}”. Open it on this
+          computer.
+        </p>
+        <button type="button" class="primary" onclick={() => void ctl.setUp()}>
+          Set up tracker
+        </button>
       {:else if ctl.view === "problem"}
         <p role="alert">{ctl.problem}</p>
         <button type="button" class="primary" onclick={() => void ctl.setUp()}>

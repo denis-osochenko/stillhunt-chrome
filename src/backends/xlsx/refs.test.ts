@@ -82,6 +82,23 @@ describe("RowMap", () => {
     expect(inserted.range(2, MAX_ROW)).toEqual([2, MAX_ROW]);
   });
 
+  it("maps a range over one job's row to that row, and keeps it there after an insert above", () => {
+    // One job (row 2): a new job is inserted above it, so the job is row 3.
+    const inserted = RowMap.fromOrigin([0, null, 1], 2);
+    expect(inserted.range(2, 2)).toEqual([3, 3]);
+    expect(shiftRef("I2:J2", inserted)).toBe("I3:J3");
+    expect(shiftRef("F2:G2", inserted)).toBe("F3:G3");
+    // A range that runs past the one job, to a row below it, still grows over the table.
+    expect(shiftRef("I2:I100", inserted)).toBe("I2:I101");
+  });
+
+  it("maps an exact range over every job, with two jobs, as a range that moves with its rows", () => {
+    const inserted = RowMap.fromOrigin([0, null, 1, 2], 3);
+    expect(shiftRef("I2:J3", inserted)).toBe("I3:J4");
+    const sorted = RowMap.fromOrigin([0, 2, 1], 3);
+    expect(shiftRef("I2:J3", sorted)).toBe("I2:J3");
+  });
+
   it("refuses a range whose rows are split by other rows", () => {
     // Old row 2 moves to 2, old row 3 to 4 and old row 4 to 3: rows 2..3 are split by row 4.
     const map = RowMap.fromOrigin([0, 1, 3, 2], 4);
@@ -163,6 +180,19 @@ describe("formula references", () => {
       return ref;
     });
     expect(seen).toEqual(["-:A1", "Sheet1:B2:C3", "x y:$D$4"]);
+  });
+
+  it("reads unquoted sheet names of any letters, as Excel writes them", () => {
+    const map = RowMap.fromOrigin([0, 2, 1], 3);
+    expect(shiftFormula("Трекер!B2", "Трекер", false, map)).toBe("Трекер!B3");
+    expect(shiftFormula("Übersicht!B2", "Трекер", false, map)).toBe(
+      "Übersicht!B2",
+    );
+    expect(shiftFormula("Трекер2!B2", "Трекер", false, map)).toBe("Трекер2!B2");
+    expect(shiftFormula("Данные!B2", "Трекер", true, map)).toBe("Данные!B2");
+    expect(shiftFormula("Данные!B2+B2", "Трекер", true, map)).toBe(
+      "Данные!B2+B3",
+    );
   });
 
   it("recognises formulas that refer to a sheet's rows", () => {

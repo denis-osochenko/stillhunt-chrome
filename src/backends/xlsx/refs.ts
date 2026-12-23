@@ -148,9 +148,10 @@ export class RowMap {
       b = Math.max(b, tailHi + this.delta);
     }
     if (a === Infinity) return [first, last];
-    // A range that takes in every data row (the top one and past the last) covers the whole table,
-    // including a job added anywhere in it: it runs from its first row to the table's last row.
-    if (lo <= 2 && hi >= this.oldCount) {
+    // A range that runs past the data rows (above the first or below the last) covers the whole table,
+    // including a job added anywhere in it: it runs from its first row to the table's last row. A range
+    // exactly over the data rows maps like any other.
+    if (lo < 2 || hi > this.oldCount) {
       a = Math.min(a, lo);
       b = Math.max(b, this.oldCount + this.delta);
     }
@@ -184,11 +185,12 @@ export function rowMapOf(
 }
 
 const SHEET_QUOTED = /'((?:[^']|'')+)'!/y;
-const SHEET_BARE = /([A-Za-z_][A-Za-z0-9_.]*)!/y;
+/** An unquoted sheet name: Excel leaves quotes off names of letters of any alphabet, digits, underscores and periods. */
+const SHEET_BARE = /([\p{L}_][\p{L}\p{N}_.]*)!/uy;
 const REF =
   /\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?|\$?\d+:\$?\d+|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}/y;
-const IDENT_CHAR = /[A-Za-z0-9_.$']/;
-const AFTER_REF = /[A-Za-z0-9_(!.]/;
+const IDENT_CHAR = /[\p{L}\p{N}_.$']/u;
+const AFTER_REF = /[\p{L}\p{N}_(!.]/u;
 
 /**
  * Calls `visit(sheet, ref)` for every cell or range reference of a formula
@@ -236,7 +238,7 @@ export function rewriteFormula(
         sheet = (m[1] as string).replace(/''/g, "'");
         start = SHEET_QUOTED.lastIndex;
       }
-    } else if (/[A-Za-z_]/.test(ch)) {
+    } else if (/[\p{L}_]/u.test(ch)) {
       SHEET_BARE.lastIndex = i;
       const m = SHEET_BARE.exec(text);
       if (m !== null) {
@@ -322,18 +324,27 @@ export function shiftFormula(
   );
 }
 
+/** The references of a formula that name rows of the target sheet (cell, range or row references). */
+export function rowRefsOf(
+  text: string,
+  target: string,
+  ownSheet: boolean,
+): string[] {
+  const out: string[] = [];
+  rewriteFormula(text, (sheet, ref) => {
+    if (namesSheet(sheet, target, ownSheet) && /\d/.test(ref)) out.push(ref);
+    return ref;
+  });
+  return out;
+}
+
 /** True when a formula refers to a row of the target sheet (any cell or range reference). */
 export function refersToSheet(
   text: string,
   target: string,
   ownSheet: boolean,
 ): boolean {
-  let found = false;
-  rewriteFormula(text, (sheet, ref) => {
-    if (namesSheet(sheet, target, ownSheet) && /\d/.test(ref)) found = true;
-    return ref;
-  });
-  return found;
+  return rowRefsOf(text, target, ownSheet).length > 0;
 }
 
 function translatePart(p: string, dRow: number, dCol: number): string {
@@ -353,6 +364,26 @@ function translatePart(p: string, dRow: number, dCol: number): string {
     return `${r[1]}${row}`;
   }
   return p;
+}
+
+/**
+ * The formula with the rows of its references to the target sheet moved by `dRow`: relative rows move, absolute
+ * rows stay, and every other reference is left alone.
+ */
+export function moveFormulaRows(
+  text: string,
+  target: string,
+  ownSheet: boolean,
+  dRow: number,
+): string {
+  return rewriteFormula(text, (sheet, ref) =>
+    namesSheet(sheet, target, ownSheet)
+      ? ref
+          .split(":")
+          .map((p) => translatePart(p, dRow, 0))
+          .join(":")
+      : ref,
+  );
 }
 
 /** A formula copied by (dRow, dCol): relative references move, absolute ones stay (shared formulas). */

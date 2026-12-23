@@ -5,6 +5,12 @@ import { openPackage } from "./package";
 import { checkSupported, refuseCfb } from "./unsupported";
 
 const WB = "xl/workbook.xml";
+const MAIN = {
+  name: "Tracker",
+  part: "xl/worksheets/sheet1.xml",
+  sheetId: 1,
+  rId: "rId1",
+};
 const CFB = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 const utf16 = (s: string): number[] =>
   [...s].flatMap((c) => [c.charCodeAt(0), 0]);
@@ -56,15 +62,13 @@ describe("unsupported: what the tracker cannot keep (excel PRD §4.4, M5)", () =
       { "xl/externalLinks/externalLink1.xml": "<e/>" },
     ],
   ])("refuses %s", (what, extra) => {
-    const r = refusal(() =>
-      checkSupported(sampleWith("", extra), WB, "Tracker"),
-    );
+    const r = refusal(() => checkSupported(sampleWith("", extra), WB, MAIN));
     expect(r).toEqual({ code: "FileUnsupported", message: what });
   });
 
   it("refuses dates in the 1904 system", () => {
     const r = refusal(() =>
-      checkSupported(sampleWith('<workbookPr date1904="1"/>'), WB, "Tracker"),
+      checkSupported(sampleWith('<workbookPr date1904="1"/>'), WB, MAIN),
     );
     expect(r.message).toBe("dates in the 1904 system");
   });
@@ -73,20 +77,20 @@ describe("unsupported: what the tracker cannot keep (excel PRD §4.4, M5)", () =
     const named = sampleWith(
       '<definedNames><definedName name="Pick">Tracker!$A$1</definedName></definedNames>',
     );
-    expect(refusal(() => checkSupported(named, WB, "Tracker")).message).toBe(
+    expect(refusal(() => checkSupported(named, WB, MAIN)).message).toBe(
       "a named range",
     );
     const builtin = sampleWith(
       '<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0">Tracker!$A$1:$H$9</definedName></definedNames>',
     );
-    expect(() => checkSupported(builtin, WB, "Tracker")).not.toThrow();
+    expect(() => checkSupported(builtin, WB, MAIN)).not.toThrow();
     const other = sampleWith(
       '<definedNames><definedName name="Pick">Journal!$A$1</definedName></definedNames>',
     );
-    expect(() => checkSupported(other, WB, "Tracker")).not.toThrow();
+    expect(() => checkSupported(other, WB, MAIN)).not.toThrow();
   });
 
   it("accepts a plain workbook", () => {
-    expect(() => checkSupported(sampleWith(), WB, "Tracker")).not.toThrow();
+    expect(() => checkSupported(sampleWith(), WB, MAIN)).not.toThrow();
   });
 });

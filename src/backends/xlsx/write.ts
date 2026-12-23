@@ -18,7 +18,12 @@ import { TrackerError } from "@/errors";
 import { isBlank } from "./cell-values";
 import { expandSharedFormulas } from "./shared-formulas";
 import { colLetters, RowMap, shiftFormula, UnsafeRows } from "./refs";
-import { openPackage, REL_STYLES, type Package } from "./package";
+import {
+  dropCalcChain,
+  openPackage,
+  REL_STYLES,
+  type Package,
+} from "./package";
 import {
   addSheet,
   partOfType,
@@ -26,7 +31,7 @@ import {
   workbookPart,
   type SheetEntry,
 } from "./sheets";
-import { sheetDataOf } from "./sheet-read";
+import { formulaSignature, sheetDataOf } from "./sheet-read";
 import {
   remapComments,
   remapSheetStructure,
@@ -145,6 +150,7 @@ function writeParts(
   if (stylesDoc === undefined)
     throw new TrackerError("FileNotExcel", "it isn't a readable Excel file");
   const styles = new StyleSheet(stylesDoc);
+  const formulasBefore = formulasOf(pkg, sheets);
 
   // Side tabs: each table written into its tab, a missing tab added first.
   const tabs = [...sheets];
@@ -248,7 +254,18 @@ function writeParts(
     insertOrdered(mainRoot, newElement("autoFilter", { ref }), WORKSHEET_ORDER);
   }
 
-  // The file recalculates its formulas when it is opened (excel PRD §5).
+  // A formula that moved, changed or went makes the calculation chain stale: Excel rebuilds it.
+  const formulasAfter = formulasOf(pkg, tabs);
+  if (
+    [...formulasAfter].some(
+      ([part, sig]) => (formulasBefore.get(part) ?? "") !== sig,
+    )
+  )
+    dropCalcChain(pkg, wbPart);
+
+  // Only a write that happens anyway asks Excel to recalculate on opening (excel PRD §5): a file whose only
+  // difference is the flag is not written.
+  if (!pkg.changed()) return null;
   const wb = pkg.xml(wbPart);
   if (wb === undefined)
     throw new TrackerError("FileNotExcel", "it isn't a readable Excel file");
@@ -261,6 +278,16 @@ function writeParts(
       WORKBOOK_ORDER,
     );
   return pkg.build();
+}
+
+/** The formula signature of each sheet, by part (see formulaSignature). */
+function formulasOf(
+  pkg: Package,
+  entries: readonly SheetEntry[],
+): Map<string, string> {
+  return new Map(
+    entries.map((e) => [e.part, formulaSignature(sheetRoot(pkg, e))]),
+  );
 }
 
 /** The worksheet element of a sheet, parsed (for writing). */

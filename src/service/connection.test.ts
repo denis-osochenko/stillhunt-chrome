@@ -84,6 +84,7 @@ async function setup(
     moveToFolder: async () => {},
     provision: async () => {},
     forget: async () => {},
+    keepable: async () => {},
     inspect: () => Promise.reject(new TrackerError("NotConfigured")),
     canEdit: async () => opts.canEdit ?? true,
     invalidate,

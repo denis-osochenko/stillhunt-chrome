@@ -5,6 +5,10 @@ import * as ops from "@/backends/ops/table-ops";
 import type { TrackerDocument } from "@/backends/ops/table-ops";
 import { createWorkbook, readWorkbook, writeWorkbook } from "./workbook";
 import { readZip } from "./zip";
+import { xlsxBytes } from "@@/test/helpers/xlsx";
+
+const text = (bytes: Uint8Array, path: string): string =>
+  new TextDecoder().decode(readZip(bytes).get(path));
 import {
   parseXml,
   serializeXml,
@@ -210,5 +214,48 @@ describe("refusals on open", () => {
     } catch (e) {
       expect((e as TrackerError).code).toBe("FileNotExcel");
     }
+  });
+});
+
+describe("the colours and headers a written file holds", () => {
+  const rgbsOf = (bytes: Uint8Array): string[] =>
+    [...text(bytes, "xl/styles.xml").matchAll(/rgb="([^"]*)"/g)].map(
+      (m) => m[1] as string,
+    );
+  const CATEGORY_HEADER = ["Category", "Color", "Meaning"];
+
+  it("writes the Categories header as text, never as a colour", () => {
+    const bytes = createWorkbook(tracker());
+    expect(readWorkbook(bytes).doc.tables.categories[0]).toEqual(
+      CATEGORY_HEADER,
+    );
+  });
+
+  it("writes every colour of a created file as a valid ARGB value", () => {
+    const rgbs = rgbsOf(createWorkbook(tracker()));
+    expect(rgbs.length).toBeGreaterThan(0);
+    for (const rgb of rgbs) expect(rgb).toMatch(/^[0-9A-F]{8}$/);
+  });
+
+  it("adds the Categories tab to a Tracker-only file with no invalid colour", () => {
+    const only = xlsxBytes([
+      {
+        name: "Tracker",
+        rows: [
+          ["Company", "Title", "Status", "Added on", "Updated on"],
+          ["Acme", "Eng", "Applied", null, null],
+        ],
+      },
+    ]);
+    const wb = readWorkbook(only);
+    const out = writeWorkbook(wb, ops.withSeedTabs(wb.doc)) as Uint8Array;
+    const again = readWorkbook(out);
+    expect(again.doc.tables.categories[0]).toEqual(CATEGORY_HEADER);
+    expect(again.doc.tables.categories).toContainEqual([
+      "Offer",
+      "#B6D7A8",
+      "Got an offer, or accepted one. Congrats!",
+    ]);
+    for (const rgb of rgbsOf(out)) expect(rgb).toMatch(/^[0-9A-F]{8}$/);
   });
 });

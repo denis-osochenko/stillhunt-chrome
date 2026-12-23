@@ -14,6 +14,7 @@ import type { LocalDate, StatusMode } from "@/tracker/types";
 import * as ops from "@/backends/ops/table-ops";
 import type { TrackerDocument } from "@/backends/ops/table-ops";
 import { must } from "@@/test/helpers/must";
+import { sheetDataXml, worksheetXml, xlsxBytes } from "@@/test/helpers/xlsx";
 import { TrackerError } from "@/errors";
 import { ExcelBackend } from "./backend";
 
@@ -310,4 +311,90 @@ describe("refused files (excel PRD §4.4, M5)", () => {
       expect(file.bytes).toEqual(bytes);
     },
   );
+});
+
+describe("checkKeepable (excel PRD §4.4)", () => {
+  it("runs the tidy of the first change in memory and writes nothing, though the file would change", async () => {
+    const bytes = encodeDoc(trackerDoc(unsortedPair()));
+    const file = memoryFile(bytes);
+    const backend = new ExcelBackend(file, {
+      codec: fakeCodec(),
+      today: () => TODAY,
+    });
+    await expect(backend.checkKeepable()).resolves.toBeUndefined();
+    expect(file.writes).toBe(0);
+    expect(file.bytes).toEqual(bytes);
+  });
+
+  it("throws the codec's refusal and writes nothing", async () => {
+    const file = memoryFile(encodeDoc(trackerDoc([ACME])));
+    const refusing = new ExcelBackend(file, {
+      today: () => TODAY,
+      codec: {
+        ...fakeCodec(),
+        writeWorkbook: () => {
+          throw new TrackerError("FileUnsupported", "a rule that moves");
+        },
+      },
+    });
+    await expect(refusing.checkKeepable()).rejects.toMatchObject({
+      code: "FileUnsupported",
+    });
+    expect(file.writes).toBe(0);
+  });
+});
+
+/** A file as Excel saves it: its jobs in the given order, with the extra worksheet XML after the data. */
+function savedFile(jobs: string[][], after = "", formula = ""): Uint8Array {
+  const data = sheetDataXml([HEADER, ...jobs]);
+  const withFormula =
+    formula === ""
+      ? data
+      : data.replace("</row></sheetData>", `${formula}</row></sheetData>`);
+  return xlsxBytes([
+    { name: "Tracker", xml: worksheetXml(withFormula, after) },
+  ]);
+}
+
+/** Two jobs in tidy order: Globex (Offer) above Acme (Rejected, Closed). */
+const SORTED_PAIR = [
+  ["Globex", "Ops", "Offer", "2026-03-01", "2026-03-03", ""],
+  ["Acme", "Eng", "Rejected", "2026-03-01", "2026-03-02", "first"],
+];
+
+describe("checkKeepable on a file as Excel saved it (excel PRD §4.4)", () => {
+  it("refuses a sorted one-job file with an array formula before anything is written", async () => {
+    const file = memoryFile(
+      savedFile(
+        [SORTED_PAIR[0] as string[]],
+        "",
+        '<c r="G2"><f t="array" ref="G2">C2</f><v>1</v></c>',
+      ),
+    );
+    const backend = new ExcelBackend(file, { today: () => TODAY });
+    await expect(backend.checkKeepable()).rejects.toMatchObject({
+      code: "FileUnsupported",
+    });
+    expect(file.writes).toBe(0);
+  });
+
+  it("refuses a sorted file with a rule that refers to a whole range by absolute rows, before anything is written", async () => {
+    const rule =
+      '<conditionalFormatting sqref="A2:A500"><cfRule type="expression" dxfId="0" priority="1"><formula>COUNTIF($A$2:$A$500,$A2)&gt;1</formula></cfRule></conditionalFormatting>';
+    const file = memoryFile(savedFile(SORTED_PAIR, rule));
+    const backend = new ExcelBackend(file, { today: () => TODAY });
+    await expect(backend.checkKeepable()).rejects.toMatchObject({
+      code: "FileUnsupported",
+    });
+    expect(file.writes).toBe(0);
+  });
+
+  it("opens a plain sorted file, and writes nothing", async () => {
+    const bytes = savedFile(SORTED_PAIR);
+    const file = memoryFile(bytes);
+    const backend = new ExcelBackend(file, { today: () => TODAY });
+    await expect(backend.checkKeepable()).resolves.toBeUndefined();
+    expect(file.writes).toBe(0);
+    expect(file.bytes).toEqual(bytes);
+  });
 });

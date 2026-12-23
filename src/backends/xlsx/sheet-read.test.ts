@@ -27,7 +27,11 @@ describe("sheet-read: a worksheet as a grid (excel PRD §8)", () => {
 
   it("reads a worksheet without rows as empty, and finds its sheetData", () => {
     const empty = parseXml('<worksheet xmlns="x"/>');
-    expect(readSheet(empty, [])).toEqual({ rows: [], formulas: new Set() });
+    expect(readSheet(empty, [])).toEqual({
+      rows: [],
+      formulas: new Set(),
+      numbers: new Map(),
+    });
     expect(sheetDataOf(empty.root)).toBeUndefined();
     expect(sheetDataOf(worksheet("").root)).toBeDefined();
   });

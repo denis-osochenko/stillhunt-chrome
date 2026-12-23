@@ -1,12 +1,12 @@
 import { excelProvider } from "@/backends/excel/provider";
 import { googleSheetsProvider } from "@/backends/google-sheets/provider";
 import { SheetsClient } from "@/backends/google-sheets/client";
-import { openAppPage } from "@/platform/app-page";
+import { openAppPage, trackerButtonView } from "@/platform/app-page";
 import { dropToken, getToken } from "@/platform/auth";
 import { deleteHandle, loadHandle } from "@/platform/file-handles";
 import { onInstalled } from "@/platform/install";
 import { browserSiteGrants } from "@/platform/site-grants";
-import { onSnapshot } from "@/service/contract/snapshot";
+import { onSnapshot, readSnapshot } from "@/service/contract/snapshot";
 import { readSites, writeSiteOn, writeSites } from "@/service/contract/sites";
 import { createSiteAccess } from "@/service/site-access";
 import { registerDraftCleanup } from "@/service/draft-cleanup";
@@ -44,7 +44,8 @@ export default defineBackground(() => {
     tabRemoved: browser.tabs.onRemoved,
     startup: browser.runtime.onStartup,
   });
-  const openOptions = () => openAppPage("settings");
+  const openOptions = async () =>
+    openAppPage(trackerButtonView(await readSnapshot()));
   startWorker({
     invalidate: backends.invalidate,
     service,

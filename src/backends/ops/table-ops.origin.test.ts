@@ -56,6 +56,14 @@ describe("table-ops keeps origin and formula positions with the rows", () => {
     expect(sorted.origin).toEqual([0, 2, 1, 3]);
   });
 
+  it("moves the shown text of typed cells with their rows when sorting", () => {
+    // Globex (Offer) is row 2 and moves to row 1: its date cell's text moves with it.
+    const { doc: sorted } = sortDocument(
+      doc({ typed: new Map([["2:3", "2026-03-19"]]) }),
+    );
+    expect(sorted.typed).toEqual(new Map([["1:3", "2026-03-19"]]));
+  });
+
   it("composes origins over repeated sorts", () => {
     const first = sortDocument(doc({ origin: [0, 1, 2, 3] })).doc;
     const next = {

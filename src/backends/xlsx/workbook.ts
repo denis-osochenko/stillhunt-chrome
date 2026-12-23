@@ -11,6 +11,8 @@ import { writeFile } from "./write";
 /** Opaque: everything read from the file that is not part of the document (other tabs, styles, parts). */
 export interface Workbook {
   readonly doc: TrackerDocument;
+  /** The name of the tab the tracker is read from (the one with Company and Title, or the first tab). */
+  readonly mainTab: string;
 }
 
 const opened = new WeakMap<Workbook, OpenedFile>();
@@ -18,7 +20,10 @@ const opened = new WeakMap<Workbook, OpenedFile>();
 /** Reads the bytes of an .xlsx. Throws TrackerError FileEncrypted, FileNotExcel or FileUnsupported. Reads never write. */
 export function readWorkbook(bytes: Uint8Array): Workbook {
   const file = openFile(bytes);
-  const wb: Workbook = { doc: structuredClone(file.doc) };
+  const wb: Workbook = {
+    doc: structuredClone(file.doc),
+    mainTab: file.mainName,
+  };
   opened.set(wb, file);
   return wb;
 }

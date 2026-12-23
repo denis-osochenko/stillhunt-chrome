@@ -57,6 +57,8 @@ export const TRACKER_PREVIEW = {
   missingTabs: [],
   dataRows: 0,
   canEdit: true,
+  /** The file's tracker id: the id the open keeps its handle under. */
+  trackerId: "id1",
 };
 
 export const created = () => ({ snapshot: snap(), folderMoveFailed: false });

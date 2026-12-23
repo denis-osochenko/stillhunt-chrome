@@ -39,6 +39,8 @@ export interface BackendFactory {
   ): Promise<void>;
   /** Drops what the browser keeps for the config (the Excel file handle); the file is not changed. */
   forget(config: BackendConfig): Promise<void>;
+  /** excel PRD §4.4: throws FileUnsupported when the file cannot be kept; nothing is written. */
+  keepable(config: BackendConfig): Promise<void>;
   /** Previews a file: what opening it as a tracker would add. Reads only. */
   inspect(type: BackendType, id: string): Promise<TrackerPreview>;
   /** add-page HLD §4.2: whether the signed-in user may edit the tracker; true when the backend cannot tell. */

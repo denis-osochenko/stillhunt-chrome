@@ -1,6 +1,6 @@
 /** HLD §9: the onboarding flow as a controller; every transition is an explicit assignment. */
 import { PRODUCT_NAME } from "@/config";
-import type { TrackerPreview } from "@/backends/types";
+import type { BackendType, TrackerPreview } from "@/backends/types";
 import { describeError } from "@/ui/shared/error-text";
 import { readonlyView } from "@/ui/shared/readonly-view";
 import type { Services } from "@/ui/shared/services";
@@ -37,6 +37,9 @@ export function createOnboarding(
   let discardBack: Step = "newOrExisting";
 
   const loadProblem = () => loadProblemOf(ui.result);
+  // The backend connected when set-up started. A value, not a read of the options: a pushed snapshot can change the
+  // page's backend before the switch is decided (excel PRD §6).
+  const startedOn: BackendType | null = opts.currentBackend ?? null;
 
   const headingFor = (s: Step) =>
     headingOf(s, {
@@ -54,16 +57,13 @@ export function createOnboarding(
   function connected(result: Result) {
     ui.result = result;
     // excel PRD §6: switching from Google Sheets to Excel signs out of Google.
-    if (
-      opts.currentBackend === "google-sheets" &&
-      result.snapshot.backend === "excel"
-    )
+    if (startedOn === "google-sheets" && result.snapshot.backend === "excel")
       void leaveGoogle();
     go("sites");
     void siteStep.load();
   }
 
-  const excel = createExcelFlow(services, { go, connected });
+  const excel = createExcelFlow(services, { go, connected, askDiscard });
 
   async function fail(
     e: unknown,
@@ -282,7 +282,7 @@ export function createOnboarding(
     },
     /** A tracker is connected, so set-up is a switch (excel PRD §6). */
     get switching() {
-      return opts.currentBackend != null;
+      return startedOn !== null;
     },
     /** A stored Excel tracker this computer has no file for (excel PRD §7.3). */
     get storedFile() {

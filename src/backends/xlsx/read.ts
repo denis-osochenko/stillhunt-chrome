@@ -7,13 +7,20 @@ import { columnLetter, isOurFormula, ruleFormula } from "@/tracker/formulas";
 import { fold } from "@/tracker/keys";
 import { parseTracker, type Cell, type TrackerTables } from "@/tracker/parse";
 import type { TrackerSchema } from "@/tracker/types";
-import { cellPosition, fromFileValue, sharedStrings } from "./cell-values";
+import {
+  cellPosition,
+  fromFileValue,
+  shownText,
+  sharedStrings,
+} from "./cell-values";
+import { themePalette } from "./palette";
 import { StyleSheet } from "./styles";
-import { checkSupported, refuseCfb } from "./unsupported";
+import { checkSheetXml, checkSupported, refuseCfb } from "./unsupported";
 import {
   openPackage,
   REL_SHARED_STRINGS,
   REL_STYLES,
+  REL_THEME,
   type Package,
 } from "./package";
 import {
@@ -172,7 +179,11 @@ function openParts(bytes: Uint8Array): OpenedFile {
   const stylesPart = partOfType(pkg, wbPart, REL_STYLES);
   const stylesDoc = stylesPart === undefined ? undefined : pkg.xml(stylesPart);
   if (stylesDoc === undefined) throw notExcel();
-  const styles = new StyleSheet(stylesDoc);
+  const themePart = partOfType(pkg, wbPart, REL_THEME);
+  const styles = new StyleSheet(
+    stylesDoc,
+    themePalette(themePart === undefined ? undefined : pkg.xml(themePart)),
+  );
   const sstPart = partOfType(pkg, wbPart, REL_SHARED_STRINGS);
   const sst = sharedStrings(
     sstPart === undefined ? undefined : pkg.xml(sstPart),
@@ -182,6 +193,7 @@ function openParts(bytes: Uint8Array): OpenedFile {
     if (d === undefined) throw notExcel();
     return d;
   });
+  for (const d of docs) checkSheetXml(d.root);
   const grids = docs.map((d) => readSheet(d, sst));
   const found = sheets.findIndex((_s, i) => {
     const cols = mapHeader(grids[i]?.rows[0] ?? []).columns;
@@ -189,7 +201,7 @@ function openParts(bytes: Uint8Array): OpenedFile {
   });
   const mainIndex = found === -1 ? 0 : found;
   const main = sheets[mainIndex] as SheetEntry;
-  checkSupported(pkg, wbPart, main.name);
+  checkSupported(pkg, wbPart, main);
   const tab = (title: string): number =>
     sheets.findIndex((s) => fold(s.name) === fold(title));
   const tables = {
@@ -217,6 +229,10 @@ function openParts(bytes: Uint8Array): OpenedFile {
     origin: tables.main.map((_row, i) => i),
   };
   if (mainGrid.formulas.size > 0) doc.formulas = mainGrid.formulas;
+  const shown = new Map<string, string>();
+  for (const [key, n] of mainGrid.numbers)
+    shown.set(key, shownText(n.value, styles.isDateStyle(n.style)));
+  if (shown.size > 0) doc.typed = shown;
   return {
     bytes: bytes.slice(),
     wbPart,

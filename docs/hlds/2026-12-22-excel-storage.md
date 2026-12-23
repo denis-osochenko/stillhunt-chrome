@@ -32,7 +32,7 @@ Any problem reading or writing the file makes the tracker read-only and shows th
 
 ## 5. Pages
 
-- Set-up has a storage choice first. The Excel path picks a file with the browser's save or open dialog, looked up at the click, and never writes before the user confirms.
+- Set-up has a storage choice first. The Excel path picks a file with the browser's save or open dialog, looked up at the click, asks Chrome for write access before the file is read, and never writes before the user confirms.
 - The board, popup, Settings and the job-site button show the file name as plain text and hide every link that would open a sheet.
 - While an Excel tracker is open on a visible page, the file is read every 2 seconds, so a change made in Excel shows quickly. Google Sheets is never read this way.
 

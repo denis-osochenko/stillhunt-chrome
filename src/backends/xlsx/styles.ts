@@ -4,6 +4,8 @@
  * fill, colour-rule dxf). Entries are only ever appended, so every existing
  * index keeps its meaning.
  */
+import { TrackerError } from "@/errors";
+import { colourOf, OFFICE_PALETTE, rgbHex } from "./palette";
 import {
   attr,
   childElement,
@@ -53,21 +55,24 @@ export function isDateFormat(
   return /[ymd]/i.test(code.replace(/\[[^\]]*\]|"[^"]*"|\\./g, ""));
 }
 
+/** The ARGB value of a "#RRGGBB" (or bare "RRGGBB") colour. Any other text is refused: it would make an invalid colour in styles.xml. */
 function argb(hex: string): string {
+  if (!/^#?[0-9A-Fa-f]{6}$/.test(hex))
+    throw new TrackerError(
+      "SchemaInvalid",
+      "contains a colour that is not #RRGGBB",
+    );
   return `FF${hex.replace("#", "").toUpperCase()}`;
-}
-
-/** Six hex digits of an ARGB or RGB colour attribute, uppercase. */
-function rgbHex(rgb: string | undefined): string | undefined {
-  if (rgb === undefined) return undefined;
-  const h = rgb.slice(-6).toUpperCase();
-  return /^[0-9A-F]{6}$/.test(h) ? h : undefined;
 }
 
 export class StyleSheet {
   private readonly root: XmlElement;
 
-  constructor(readonly doc: XmlDoc) {
+  /** `palette` is the workbook's theme colours (`themePalette`), used to read theme colours of fills. */
+  constructor(
+    readonly doc: XmlDoc,
+    private readonly palette: readonly string[] = OFFICE_PALETTE,
+  ) {
     this.root = doc.root;
   }
 
@@ -128,7 +133,7 @@ export class StyleSheet {
     return fmt === undefined ? undefined : attr(fmt, "formatCode");
   }
 
-  /** "#RRGGBB" of a cell style's solid fill, or undefined when it has none (or a theme colour). */
+  /** "#RRGGBB" of a cell style's solid fill (an rgb, theme or indexed colour), or undefined when it has none. */
   fillHex(style: number): string | undefined {
     const xf = this.xfs()[style];
     if (xf === undefined) return undefined;
@@ -140,7 +145,7 @@ export class StyleSheet {
     const type = attr(pattern, "patternType");
     if (type !== undefined && type !== "solid") return undefined;
     const color = childElement(pattern, "fgColor");
-    const hex = rgbHex(color === undefined ? undefined : attr(color, "rgb"));
+    const hex = color === undefined ? undefined : colourOf(color, this.palette);
     return hex === undefined ? undefined : `#${hex}`;
   }
 
@@ -157,20 +162,26 @@ export class StyleSheet {
     return id;
   }
 
-  /** A cellXfs index showing a date as DATE_FORMAT_CODE. */
-  dateStyle(): number {
-    const id = this.numFmtId(DATE_FORMAT_CODE);
-    return this.findOrAdd(
-      "cellXfs",
-      newElement("xf", {
-        numFmtId: String(id),
-        fontId: "0",
-        fillId: "0",
-        borderId: "0",
-        xfId: "0",
-        applyNumberFormat: "1",
-      }),
-    );
+  /**
+   * A cellXfs index showing a date as DATE_FORMAT_CODE: `base` with only its number format replaced, so its fill,
+   * font, border and alignment stay.
+   */
+  dateStyle(base = 0): number {
+    const src = this.xfs()[base];
+    const xf =
+      src === undefined
+        ? newElement("xf", {
+            numFmtId: "0",
+            fontId: "0",
+            fillId: "0",
+            borderId: "0",
+            xfId: "0",
+          })
+        : cloneElement(src);
+    setAttr(xf, "numFmtId", String(this.numFmtId(DATE_FORMAT_CODE)));
+    setAttr(xf, "applyNumberFormat", "1");
+    touch(xf);
+    return this.findOrAdd("cellXfs", xf);
   }
 
   /** A bold, grey, bottom-ruled style for header cells (the Google Sheets header). */

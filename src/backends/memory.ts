@@ -54,9 +54,12 @@ export class MemoryBackend implements TrackerBackend {
     throw new TrackerError(code, `Simulated ${code}`);
   }
 
-  /** The document with `typed` derived from its cells (a number or boolean in a user column), so it follows the rows; never stored (board HLD §8.3). */
+  /** The document with `typed` derived from its cells (a number or boolean in a user column, as the text the sheet shows when the document has it); never stored (board HLD §8.3). */
   private marked(): TrackerDocument {
-    return { ...this.doc, typed: typedCells(this.doc.tables.main) };
+    return {
+      ...this.doc,
+      typed: typedCells(this.doc.tables.main, this.doc.typed),
+    };
   }
 
   /** `ref` with the row number the row has now (rows are found by key). */

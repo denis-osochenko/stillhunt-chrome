@@ -4,6 +4,7 @@ import {
   localDateToSerial,
   toLocalDate,
 } from "@/tracker/dates";
+import { TrackerError } from "@/errors";
 import type { Cell } from "@/tracker/parse";
 import { parseCell } from "./refs";
 import {
@@ -77,15 +78,27 @@ export function sameCell(a: Cell | undefined, b: Cell | undefined): boolean {
 }
 
 /**
+ * The characters XML 1.0 cannot hold: the C0 controls other than tab, line feed and carriage return, U+FFFE,
+ * U+FFFF and an unpaired surrogate. Excel refuses such a file, and a numeric reference is not allowed for them either.
+ */
+const NOT_XML_CHAR = /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u;
+
+/**
  * Replaces a cell's content with `value` (the style is left to the caller).
  * A text value is an inline string; a date in a date column (a LocalDate
- * string) is its serial number; a blank value leaves the cell empty.
+ * string) is its serial number; a blank value leaves the cell empty. A text
+ * with a character XML cannot hold is refused before the cell changes.
  */
 export function setCellContent(
   c: XmlElement,
   value: Cell | undefined,
   date: boolean,
 ): void {
+  if (typeof value === "string" && NOT_XML_CHAR.test(value))
+    throw new TrackerError(
+      "SchemaInvalid",
+      "contains a character a spreadsheet cannot hold",
+    );
   setChildren(c, []);
   removeAttr(c, "t");
   if (isBlank(value)) return;
@@ -114,6 +127,16 @@ export function setCellContent(
       newElement("t", { "xml:space": "preserve" }, [newText(text)]),
     ]),
   );
+}
+
+/**
+ * The text a sheet shows for a number or boolean: TRUE or FALSE; a number in a date style as its date
+ * (yyyy-mm-dd, the time dropped); any other number as General, to 11 significant digits.
+ */
+export function shownText(value: number | boolean, date: boolean): string {
+  if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
+  if (date) return serialToLocalDate(value);
+  return String(Number(value.toPrecision(11)));
 }
 
 /** A date column's serial number as the LocalDate string the document holds; other values are unchanged. */

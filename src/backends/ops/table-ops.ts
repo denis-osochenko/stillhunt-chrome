@@ -55,7 +55,7 @@ export interface TrackerDocument {
   rules: { ours: boolean; spec: RuleSpec | string }[];
   /** "rowIndex:columnIndex" of the formula cells, 0-based, header row 0, main tab only (board HLD §8.3). */
   formulas?: ReadonlySet<string>;
-  /** "rowIndex:columnIndex" (as `formulas`) of user-column cells whose unformatted value is a number or boolean, mapped to the text the sheet shows (board HLD §8.3). */
+  /** "rowIndex:columnIndex" (as `formulas`) of user-column cells whose unformatted value is a number or boolean, mapped to the text the sheet shows; the Excel reader sets it, and a cell without an entry shows its raw value (board HLD §8.3). */
   typed?: ReadonlyMap<string, string>;
   /**
    * Excel files only: for each main row, the index of that row in the document as read (null for a row
@@ -65,19 +65,30 @@ export interface TrackerDocument {
   origin?: readonly (number | null)[];
 }
 
+/** A "rowIndex:columnIndex" key after its rows moved: `newRowOf` maps an old row to its new one. */
+function movedKey(key: string, newRowOf: (row: number) => number): string {
+  const sep = key.indexOf(":");
+  return `${newRowOf(Number(key.slice(0, sep)))}${key.slice(sep)}`;
+}
+
 /** The formula positions of a document after its rows moved: `newRowOf` maps an old row to its new one. */
 function movedFormulas(
   formulas: ReadonlySet<string> | undefined,
   newRowOf: (row: number) => number,
 ): Set<string> | undefined {
   if (formulas === undefined) return undefined;
-  const out = new Set<string>();
-  for (const key of formulas) {
-    const sep = key.indexOf(":");
-    const row = Number(key.slice(0, sep));
-    out.add(`${newRowOf(row)}${key.slice(sep)}`);
-  }
-  return out;
+  return new Set([...formulas].map((key) => movedKey(key, newRowOf)));
+}
+
+/** The typed cells' text after its rows moved, keyed as `movedFormulas` keys the formulas. */
+function movedTyped(
+  typed: ReadonlyMap<string, string> | undefined,
+  newRowOf: (row: number) => number,
+): Map<string, string> | undefined {
+  if (typed === undefined) return undefined;
+  return new Map(
+    [...typed].map(([key, text]) => [movedKey(key, newRowOf), text]),
+  );
 }
 
 const text = (c: Cell | undefined): string => String(c ?? "").trim();
@@ -155,8 +166,11 @@ export function insertRow(
     rowToCells(filled, schema.columns, header.length),
   );
   // The new row sits at index 1: every formula below it moves down one row.
-  const formulas = movedFormulas(next.formulas, (r) => (r >= 1 ? r + 1 : r));
+  const insertedAbove = (r: number): number => (r >= 1 ? r + 1 : r);
+  const formulas = movedFormulas(next.formulas, insertedAbove);
   if (formulas !== undefined) next.formulas = formulas;
+  const typed = movedTyped(next.typed, insertedAbove);
+  if (typed !== undefined) next.typed = typed;
   if (doc.origin !== undefined)
     next.origin = [...doc.origin.slice(0, 1), null, ...doc.origin.slice(1)];
   return { doc: next, ref: { key, rowNumber: 2 }, fields: filled };
@@ -387,6 +401,8 @@ export function sortDocument(doc: TrackerDocument): {
   const rowOf = (r: number): number => newRow.get(r) ?? r;
   const formulas = movedFormulas(doc.formulas, rowOf);
   if (formulas !== undefined) next.formulas = formulas;
+  const typed = movedTyped(doc.typed, rowOf);
+  if (typed !== undefined) next.typed = typed;
   if (doc.origin !== undefined) {
     const origin = [...doc.origin];
     order.forEach((from, i) => {

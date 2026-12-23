@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
 import type { TrackerDocument } from "@/backends/ops/table-ops";
-import { MAIN_TAB, previewDocument } from "./inspect";
+import { previewDocument } from "./inspect";
 
 const doc = (main: string[][], side = true): TrackerDocument => ({
   tables: {
@@ -31,9 +31,13 @@ const doc = (main: string[][], side = true): TrackerDocument => ({
 describe("previewDocument", () => {
   it("a tracker with every column and tab needs nothing", () => {
     expect(
-      previewDocument(doc([[...STANDARD_COLUMNS], ["A", "B"]]), true),
+      previewDocument(
+        doc([[...STANDARD_COLUMNS], ["A", "B"]]),
+        "Tracker",
+        true,
+      ),
     ).toEqual({
-      tab: MAIN_TAB,
+      tab: "Tracker",
       isTracker: true,
       missingColumns: [],
       missingTabs: [],
@@ -45,6 +49,7 @@ describe("previewDocument", () => {
   it("lists the standard columns and the empty tabs it would add", () => {
     const p = previewDocument(
       doc([["Company", "Title", "Notes"]], false),
+      "Tracker",
       false,
     );
     expect(p.isTracker).toBe(true);
@@ -58,11 +63,11 @@ describe("previewDocument", () => {
   });
 
   it("a header-only or empty main tab is not a tracker and has no data rows", () => {
-    expect(previewDocument(doc([]), true)).toMatchObject({
+    expect(previewDocument(doc([]), "Tracker", true)).toMatchObject({
       isTracker: false,
       dataRows: 0,
     });
-    expect(previewDocument(doc([["Company"]]), true)).toMatchObject({
+    expect(previewDocument(doc([["Company"]]), "Tracker", true)).toMatchObject({
       isTracker: false,
     });
   });
@@ -74,8 +79,17 @@ describe("previewDocument", () => {
         ["", ""],
         ["  ", null as never],
       ]),
+      "Tracker",
       true,
     );
     expect(p.dataRows).toBe(0);
+  });
+});
+
+describe("the tab the preview names", () => {
+  it("is the tab the tracker is read from", () => {
+    expect(
+      previewDocument(doc([[...STANDARD_COLUMNS]]), "Sheet1", true).tab,
+    ).toBe("Sheet1");
   });
 });

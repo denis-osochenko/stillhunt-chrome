@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { TrackerError } from "@/errors";
 import { parseXml, serializeXml, type XmlElement } from "./xml";
 import {
   cellPosition,
@@ -9,6 +10,7 @@ import {
   sameCell,
   setCellContent,
   sharedStrings,
+  shownText,
 } from "./cell-values";
 
 function serializeElement(el: XmlElement): string {
@@ -92,5 +94,44 @@ describe("cell-values: comparing and writing (excel PRD §9)", () => {
     expect(fromFileValue(46054, true)).toBe("2026-02-01");
     expect(fromFileValue(46054, false)).toBe(46054);
     expect(fromFileValue("text", true)).toBe("text");
+  });
+});
+
+describe("cell-values: text a worksheet can hold (excel PRD §5)", () => {
+  it("refuses a text value with a control character XML forbids, and writes nothing for it", () => {
+    const cell = parseXml('<c xmlns="x" r="A1"/>').root;
+    let caught: unknown;
+    try {
+      setCellContent(cell, "note\u000Bline", false);
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(TrackerError);
+    expect((caught as TrackerError).code).toBe("SchemaInvalid");
+    expect((caught as TrackerError).message).toBe(
+      "contains a character a spreadsheet cannot hold",
+    );
+    expect(serializeXml(parseXml('<c xmlns="x" r="A1"/>'))).not.toContain(
+      "\u000B",
+    );
+  });
+
+  it("keeps tab, line feed and carriage return, which XML holds", () => {
+    const cell = parseXml('<c xmlns="x" r="A1"/>').root;
+    expect(() => setCellContent(cell, "a\tb\nc\rd", false)).not.toThrow();
+  });
+});
+
+describe("cell-values: the text a number or boolean shows (excel PRD §9)", () => {
+  it("shows a date-formatted serial as its date, and a plain number as General", () => {
+    expect(shownText(46100, true)).toBe("2026-03-19");
+    expect(shownText(46100, false)).toBe("46100");
+    expect(shownText(0.1 + 0.2, false)).toBe("0.3");
+    expect(shownText(1234.5, false)).toBe("1234.5");
+  });
+
+  it("shows a boolean as TRUE or FALSE", () => {
+    expect(shownText(true, false)).toBe("TRUE");
+    expect(shownText(false, true)).toBe("FALSE");
   });
 });

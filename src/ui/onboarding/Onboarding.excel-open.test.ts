@@ -13,7 +13,7 @@ import {
 
 /** The fake files, storing every handle as "id1". */
 const fakeExcelFiles = (over: Parameters<typeof fakeFiles>[0] = {}) =>
-  fakeFiles({ store: vi.fn(async () => "id1"), ...over });
+  fakeFiles({ store: vi.fn(async () => {}), ...over });
 
 const picked = (name = "Mine.xlsx") =>
   ({ name }) as unknown as FileSystemFileHandle;
@@ -92,7 +92,9 @@ describe("Onboarding: open an existing Excel file (excel PRD §4.4)", () => {
         `It doesn't look like a tracker yet. ${PRODUCT_NAME} will add to the tab “Sheet1”: the columns Company, Title; and the tabs Statuses. It has 3 rows; nothing is removed, and rows are then kept sorted by status and date.`,
       ),
     ).toBeTruthy();
-    expect(files.allowAccess).not.toHaveBeenCalled();
+    expect(files.allowAccess).toHaveBeenCalledWith(
+      vi.mocked(files.store).mock.calls[0]?.[0],
+    );
     expect(rpc.mock.calls.map((c) => c[0])).toEqual(["tracker.inspectExcel"]);
 
     await click("Use this file");
@@ -145,7 +147,9 @@ describe("Onboarding: open an existing Excel file (excel PRD §4.4)", () => {
       `“Locked.xlsx” has a password, so ${PRODUCT_NAME} can't read it. Remove the password in Excel, or pick another file.`,
     );
     expect(screen.getByRole("button", { name: "Pick another" })).toBeTruthy();
-    expect(files.allowAccess).not.toHaveBeenCalled();
+    expect(files.allowAccess).toHaveBeenCalledWith(
+      vi.mocked(files.store).mock.calls[0]?.[0],
+    );
     expect(rpc).not.toHaveBeenCalledWith("tracker.open", expect.anything());
     expect(rpc).not.toHaveBeenCalledWith(
       "tracker.createExcel",
@@ -167,7 +171,9 @@ describe("Onboarding: open an existing Excel file (excel PRD §4.4)", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       `“Old.xls” isn't an Excel file ${PRODUCT_NAME} can read. In Excel, save it as .xlsx and try again.`,
     );
-    expect(files.allowAccess).not.toHaveBeenCalled();
+    expect(files.allowAccess).toHaveBeenCalledWith(
+      vi.mocked(files.store).mock.calls[0]?.[0],
+    );
   });
 
   it("a file that holds something that cannot be kept names it", async () => {
@@ -196,7 +202,9 @@ describe("Onboarding: open an existing Excel file (excel PRD §4.4)", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Can't use “Mine.xlsx”: it can't be changed.",
     );
-    expect(files.allowAccess).not.toHaveBeenCalled();
+    expect(files.allowAccess).toHaveBeenCalledWith(
+      vi.mocked(files.store).mock.calls[0]?.[0],
+    );
   });
 
   it("refused access: Try again asks Chrome once more and opens the file", async () => {
@@ -221,7 +229,7 @@ describe("Onboarding: open an existing Excel file (excel PRD §4.4)", () => {
         name: "Show your tracker on job sites",
       }),
     ).toBeTruthy();
-    expect(files.allowAccess).toHaveBeenCalledTimes(2);
+    expect(files.allowAccess).toHaveBeenCalledTimes(3);
     expect(rpc).toHaveBeenCalledWith(
       "tracker.open",
       expect.objectContaining({ fileId: "id1" }),

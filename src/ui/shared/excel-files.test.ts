@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TrackerError } from "@/errors";
-import { loadHandle, saveHandle } from "@/platform/file-handles";
+import { deleteHandle, loadHandle, saveHandle } from "@/platform/file-handles";
 import { browserExcelFiles } from "./excel-files";
 
 vi.mock("@/platform/file-handles", () => ({
@@ -77,6 +77,7 @@ describe("pickNew", () => {
     expect(got).toBe(h);
     const opts = calls[0];
     expect(opts?.suggestedName).toBe("Job tracker 2026-12.xlsx");
+    expect(opts).toEqual(expect.objectContaining({ mode: "readwrite" }));
     expect(Object.values(opts?.types[0]?.accept ?? {}).flat()).toEqual([
       ".xlsx",
     ]);
@@ -110,7 +111,7 @@ describe("pickExisting", () => {
     win().showOpenFilePicker = open;
     expect(await browserExcelFiles().pickExisting()).toBe(h);
     expect(open).toHaveBeenCalledWith(
-      expect.objectContaining({ multiple: false }),
+      expect.objectContaining({ multiple: false, mode: "readwrite" }),
     );
   });
 
@@ -141,11 +142,17 @@ describe("pickExisting", () => {
 });
 
 describe("store", () => {
-  it("saves the handle under a new id and returns that id", async () => {
+  it("saves the handle under the given tracker id, the same id on every computer (excel PRD §7.3)", async () => {
     const h = handle();
-    const id = await browserExcelFiles().store(h);
-    expect(id).toMatch(/^[0-9a-f-]{36}$/);
-    expect(saveHandle).toHaveBeenCalledWith(id, h);
+    await browserExcelFiles().store("file-tid", h);
+    expect(saveHandle).toHaveBeenCalledWith("file-tid", h);
+  });
+});
+
+describe("forget", () => {
+  it("removes the handle stored under the id", async () => {
+    await browserExcelFiles().forget("temp-id");
+    expect(deleteHandle).toHaveBeenCalledWith("temp-id");
   });
 });
 

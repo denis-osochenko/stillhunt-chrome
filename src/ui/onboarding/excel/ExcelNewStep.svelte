@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { MAX_NAME_LENGTH } from "@/config";
   import Notice from "@/ui/kit/Notice.svelte";
   import { focusOnMount } from "../focus";
+  import { TYPED_NAME_MAX } from "./excel-form";
   import StatusModeFields from "../StatusModeFields.svelte";
   import type { Onboarding } from "../controller.svelte";
 
@@ -22,7 +22,7 @@
       <input
         id="excel-file-name"
         type="text"
-        maxlength={MAX_NAME_LENGTH}
+        maxlength={TYPED_NAME_MAX}
         bind:value={ctl.excel.form.name}
       />
       <span class="ext">.xlsx</span>
