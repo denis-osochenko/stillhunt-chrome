@@ -1,24 +1,30 @@
 /** The notice line of PRD §5.2: the first condition that applies. */
 import { PRODUCT_NAME } from "@/config";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import {
+  clockTime,
+  fileState,
+  isExcel,
+  problemText,
+} from "@/ui/files/file-state";
 
 export interface Notice {
-  kind: "readOnly" | "signIn" | "readFailed" | "pending" | "siteNudge";
+  kind:
+    | "fileAccess"
+    | "fileProblem"
+    | "readOnly"
+    | "signIn"
+    | "readFailed"
+    | "pending"
+    | "siteNudge";
   text: string;
   /** Label of the button, null when the notice has none. */
-  action: "Settings" | "Sign in" | "Try again" | "Allow" | null;
+  action:
+    "Settings" | "Sign in" | "Try again" | "Allow" | "Set up again" | null;
   /** Second button; only the site nudge has one. */
   secondary?: "Not here";
   /** The site a siteNudge is for. */
   siteId?: string;
-}
-
-const pad = (n: number): string => String(n).padStart(2, "0");
-
-function clock(ms: number | null): string {
-  if (ms === null) return "";
-  const d = new Date(ms);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 export function noticeOf(
@@ -26,6 +32,21 @@ export function noticeOf(
   nudge: { siteId: string; name: string } | null = null,
 ): Notice | null {
   if (s === null) return null;
+  const file = fileState(s);
+  if (file === "access") {
+    return {
+      kind: "fileAccess",
+      text: s.error?.message ?? "",
+      action: "Allow",
+    };
+  }
+  if (file !== null) {
+    return {
+      kind: "fileProblem",
+      text: problemText(s),
+      action: "Set up again",
+    };
+  }
   if (s.readOnly) {
     return {
       kind: "readOnly",
@@ -41,13 +62,15 @@ export function noticeOf(
     };
   }
   if (s.error !== undefined) {
-    const at = clock(s.loadedAt);
+    const what = isExcel(s)
+      ? "Couldn't read your file."
+      : "Couldn't reach your sheet.";
     return {
       kind: "readFailed",
       text:
-        at === ""
-          ? "Couldn't reach your sheet."
-          : `Couldn't reach your sheet. Showing the copy from ${at}.`,
+        s.loadedAt === null
+          ? what
+          : `${what} Showing the copy from ${clockTime(s.loadedAt)}.`,
       action: "Try again",
     };
   }

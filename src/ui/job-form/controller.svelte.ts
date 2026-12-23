@@ -33,6 +33,11 @@ export interface JobFormDeps {
   prefill: { link: string; status: string };
   /** Called with the row sent, once it was written or queued. */
   onSubmitted?: (row: NewRow) => void;
+  /**
+   * Called first thing in the click that adds, for what needs it (Chrome's file
+   * permission). A rejection fails the add and keeps the form.
+   */
+  before?: () => Promise<void> | undefined;
 }
 
 /** What a finished add (done or queued) hands back. */
@@ -195,6 +200,9 @@ export function createJobForm(deps: JobFormDeps) {
       const v = form[k].trim();
       if (v !== "") row[k] = v;
     }
+    const asked = deps.before?.();
+    // Chrome's own question may close the popup: what was typed is stored first.
+    if (asked) writeDraft();
     // Drop the draft first: a popup closed during the add must not bring it back.
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
@@ -203,6 +211,7 @@ export function createJobForm(deps: JobFormDeps) {
     adding = true;
     result = null;
     try {
+      if (asked) await asked;
       await dropDraft();
       const out = await rpc("tracker.insertRow", row);
       if (out.status === "done") {

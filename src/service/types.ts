@@ -1,9 +1,9 @@
 import type {
   BackendType,
+  CreateOptions,
   TrackerBackend,
   TrackerPreview,
 } from "@/backends/types";
-import type { StatusMode } from "@/tracker/types";
 import type { BackendConfig } from "./backend-config";
 import type { TrackerSnapshot } from "./contract/snapshot";
 import type { ServiceStores } from "./stores";
@@ -26,10 +26,7 @@ export interface BackendFactory {
     opts?: { readOnly?: boolean },
   ): BackendHandle;
   /** Creates a new tracker and returns the config that points at it. */
-  create(
-    type: BackendType,
-    opts: { title: string; statusMode: StatusMode },
-  ): Promise<BackendConfig>;
+  create(type: BackendType, opts: CreateOptions): Promise<BackendConfig>;
   /** BadRequest when the backend has no folders. */
   moveToFolder(config: BackendConfig, folderId: string): Promise<void>;
   /** Previews a file: what opening it as a tracker would add. Reads only. */
@@ -43,6 +40,8 @@ export interface BackendFactory {
 export interface TrackerServiceDeps {
   backends: BackendFactory;
   now: () => number;
+  /** Forgets every stored tracker file except `keep` (Excel HLD §5). */
+  forgetFiles?: (keep: string | null) => Promise<void>;
   /** Storage seam; defaults to `chromeStores()`. */
   stores?: ServiceStores;
 }

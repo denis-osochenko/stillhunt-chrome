@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { chooseSheets } from "@@/test/helpers/onboarding";
 import { readFileSync } from "node:fs";
 import { PRODUCT_NAME } from "@/config";
 import {
@@ -160,6 +161,7 @@ describe("App shell", () => {
       forceOnboarding: false,
       onOnboardingFinished,
     } as never);
+    await chooseSheets();
     await fireEvent.click(
       await screen.findByRole("button", { name: /Sign in/ }),
     );

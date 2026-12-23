@@ -57,6 +57,8 @@ function setup(
     openBoard: vi.fn(async () => {}),
     openSheet: vi.fn(async () => {}),
     close: vi.fn(),
+    files: { allow: vi.fn(async () => true) },
+    openSetUpAgain: vi.fn(async () => {}),
     ...over,
   };
   const ctl = createPopup(services);

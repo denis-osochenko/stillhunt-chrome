@@ -44,7 +44,9 @@
         {#if url}<a href={url} target="_blank" rel="noreferrer">
             {snapshot.source.name} ↗
           </a>
-        {:else}{snapshot.source.name}{/if}
+        {:else}<span title={snapshot.source.name}>
+            {snapshot.source.name}
+          </span>{/if}
       {/if}
     {/snippet}
     {#snippet actions()}

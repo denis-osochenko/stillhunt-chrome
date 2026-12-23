@@ -2,7 +2,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { createPopup } from "./controller.svelte";
-  import { DUPLICATE_HINT } from "@/ui/job-form/types";
+  import { DUPLICATE_HINT, FILE_DUPLICATE_HINT } from "@/ui/job-form/types";
   import AddedView from "./AddedView.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
   import PopupHeader from "./PopupHeader.svelte";
@@ -23,10 +23,11 @@
     };
   });
 
+  const hint = $derived(ctl.excel ? FILE_DUPLICATE_HINT.popup : DUPLICATE_HINT);
   // The one live region: it exists before its text changes, so every outcome is announced once.
   const announce = $derived(
     ctl.status.kind === "duplicate"
-      ? `${ctl.status.text} ${DUPLICATE_HINT}`
+      ? `${ctl.status.text} ${hint}`
       : ctl.status.text,
   );
   const showTracker = $derived(ctl.view === "form" || ctl.view === "added");
@@ -53,13 +54,21 @@
         </button>
       </div>
     {/if}
-    <JobForm ctl={ctl.jobForm} onOpenSheet={() => void ctl.openSheet()} />
+    <JobForm
+      ctl={ctl.jobForm}
+      duplicateHint={hint}
+      onOpenSheet={ctl.excel ? undefined : () => void ctl.openSheet()}
+    />
   {:else if ctl.view === "added"}
     <AddedView {ctl} />
   {:else}
     <div class="body">
       {#if ctl.view === "setup"}
-        <p>No tracker is set up yet.</p>
+        <p>
+          {ctl.missingFile !== ""
+            ? `Your tracker is the Excel file “${ctl.missingFile}”. Open it on this computer.`
+            : "No tracker is set up yet."}
+        </p>
         <button type="button" class="primary" onclick={() => void ctl.setUp()}>
           Set up tracker
         </button>
@@ -67,6 +76,15 @@
         <p>Sign in to Google to add jobs.</p>
         <button type="button" class="primary" onclick={() => void ctl.signIn()}>
           Sign in
+        </button>
+      {:else if ctl.view === "problem"}
+        <p role="alert">{ctl.fileProblem}</p>
+        <button
+          type="button"
+          class="primary"
+          onclick={() => void ctl.setUpAgain()}
+        >
+          Set up again
         </button>
       {:else if ctl.view === "readonly"}
         <p>This spreadsheet is view-only, so jobs can't be added.</p>

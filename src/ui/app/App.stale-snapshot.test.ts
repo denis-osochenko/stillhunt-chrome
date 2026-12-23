@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
+import { chooseSheets } from "@@/test/helpers/onboarding";
 import { render, screen } from "@testing-library/svelte";
 import { expect, it, vi } from "vitest";
-import { fakeSiteServices } from "@@/test/helpers/services";
+import { fakeSiteServices, fakeTrackerFiles } from "@@/test/helpers/services";
 import App from "./App.svelte";
 
 it("a stored snapshot of a tracker that is no longer connected lands on sign-in when the worker says NotConfigured", async () => {
@@ -39,6 +40,7 @@ it("a stored snapshot of a tracker that is no longer connected lands on sign-in 
     pick: { spreadsheet: vi.fn(), folder: vi.fn() },
     health: { read: async () => [], subscribe: () => () => {} },
     sites: fakeSiteServices(),
+    files: fakeTrackerFiles(),
     about: { version: "1.0.0", privacyUrl: "", issuesUrl: "" },
     snapshots: {
       read: vi.fn(async () => stored),
@@ -46,6 +48,7 @@ it("a stored snapshot of a tracker that is no longer connected lands on sign-in 
     },
   };
   render(App, { services, forceOnboarding: false } as never);
+  await chooseSheets();
   expect(
     await screen.findByRole("button", { name: /Sign in with Google/ }),
   ).toBeTruthy();

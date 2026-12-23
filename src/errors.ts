@@ -32,6 +32,12 @@ export const TRACKER_ERROR_CODES = [
   /** The spreadsheet is view-only for this account (add-page HLD §7); never retried. */
   "ReadOnly",
   "PendingWrites",
+  /** The browser withdrew access to the Excel file (Excel PRD §7.1); one click restores it. */
+  "FileAccess",
+  /** The Excel file cannot be read or written (Excel PRD §7.2); the message says why. */
+  "FileProblem",
+  /** This computer has never opened the Excel file the profile points at (Excel PRD §7.3). */
+  "NoFile",
   "Unknown",
 ] as const;
 

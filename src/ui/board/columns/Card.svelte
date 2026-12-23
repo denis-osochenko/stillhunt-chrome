@@ -1,5 +1,6 @@
 <!-- board HLD §7, PRD §6: one card. Click opens the panel; the menu button opens the card menu. -->
 <script lang="ts">
+  import { isExcel } from "@/ui/files/file-state";
   import StatusPill from "@/ui/kit/StatusPill.svelte";
   import CardMenu from "./CardMenu.svelte";
   import type { BoardController } from "../state/controller.svelte";
@@ -59,7 +60,9 @@
     {#if card.duplicate}
       <span
         class="dup"
-        title="Two rows share this company and title. Edit one of them in the sheet."
+        title={isExcel(ctl.snapshot)
+          ? "Two rows share this company and title. Edit one of them here or in the file."
+          : "Two rows share this company and title. Edit one of them in the sheet."}
       >
         Duplicate row
       </span>

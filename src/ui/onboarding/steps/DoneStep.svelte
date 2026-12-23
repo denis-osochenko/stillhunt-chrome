@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ExcelNotes from "@/ui/files/ExcelNotes.svelte";
   import Notice from "@/ui/kit/Notice.svelte";
   import { focusOnMount } from "../focus";
   import type { Onboarding } from "../controller.svelte";
@@ -16,7 +17,9 @@
     </p>
   </Notice>
 {/if}
-<p>Tracker: <strong>{ctl.result?.snapshot.source?.name ?? ""}</strong></p>
+<p class="tracker" title={ctl.result?.snapshot.source?.name}>
+  Tracker: <strong>{ctl.result?.snapshot.source?.name ?? ""}</strong>
+</p>
 {#if ctl.result?.folderMoveFailed && folder}
   <p class="muted">Couldn't move it to {folder.name}; it's in My Drive.</p>
 {/if}
@@ -28,8 +31,25 @@
     <a href={ctl.sheetUrl} target="_blank" rel="noreferrer"> Open sheet </a>
   </p>
 {/if}
+{#if ctl.excel}
+  <h3>Good to know</h3>
+  <ExcelNotes />
+{/if}
 {#if ctl.canFinish}
   <div class="actions">
     <button class="primary" onclick={ctl.finish}>Open board</button>
   </div>
 {/if}
+
+<style>
+  .tracker {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  h3 {
+    margin: 0;
+    font-size: var(--sh-text-md);
+  }
+</style>

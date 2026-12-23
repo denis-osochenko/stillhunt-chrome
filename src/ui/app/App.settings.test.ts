@@ -1,10 +1,15 @@
 // @vitest-environment happy-dom
+import { chooseSheets } from "@@/test/helpers/onboarding";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "@/config";
 import { TrackerError } from "@/errors";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
-import { ABOUT, fakeSiteServices } from "@@/test/helpers/services";
+import {
+  ABOUT,
+  fakeSiteServices,
+  fakeTrackerFiles,
+} from "@@/test/helpers/services";
 import {
   clickButton,
   doneOutcome,
@@ -40,6 +45,7 @@ function optionsProps(first: TrackerSnapshot | null, over = {}) {
     health: { read: async () => [], subscribe: () => () => {} },
     about: ABOUT,
     sites: fakeSiteServices(),
+    files: fakeTrackerFiles(),
     snapshots: {
       read: vi.fn(async () => first),
       subscribe: vi.fn((cb: (s: TrackerSnapshot) => void) => {
@@ -68,6 +74,7 @@ describe("Options page", () => {
     ] as const) {
       const { props } = optionsProps(first, { forceOnboarding: force });
       render(App, props as never);
+      await chooseSheets();
       expect(
         await screen.findByRole("button", { name: /Sign in with Google/ }),
       ).toBeTruthy();
@@ -118,8 +125,9 @@ describe("Options page", () => {
     await fireEvent.click(
       await screen.findByRole("button", { name: /Switch/ }),
     );
+    await chooseSheets();
     expect(
-      screen.getByRole("button", { name: /Sign in with Google/ }),
+      await screen.findByRole("button", { name: /Sign in with Google/ }),
     ).toBeTruthy();
     await clickButton(/Cancel/);
     expect(
@@ -155,6 +163,7 @@ describe("Options page", () => {
     await fireEvent.click(
       await screen.findByRole("button", { name: /Switch/ }),
     );
+    await chooseSheets();
     await clickButton(/Sign in/);
     await clickButton(/Open an existing tracker/);
     await screen.findByRole("button", { name: /Discard and continue/ });

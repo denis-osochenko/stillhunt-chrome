@@ -2,6 +2,16 @@ import type { TrackerErrorInfo } from "@/errors";
 import type { Counts, TrackerSnapshot } from "./contract/snapshot";
 import type { BackendHandle } from "./types";
 
+/** An unusable tracker file leaves the copy on screen read-only (Excel PRD §7). */
+const FILE_CODES: ReadonlySet<string> = new Set([
+  "FileAccess",
+  "FileProblem",
+  "NoFile",
+]);
+
+export const isFileError = (e: TrackerErrorInfo): boolean =>
+  FILE_CODES.has(e.code);
+
 /** A failed load: keeps the last good copy, but only if it is of the same tracker. */
 export function staleSnapshot(
   handle: BackendHandle,
@@ -23,7 +33,7 @@ export function staleSnapshot(
       : {}),
     rows: keep ? prev.rows : [],
     unknownLabels: keep ? prev.unknownLabels : [],
-    readOnly,
+    readOnly: readOnly || isFileError(error),
     loadedAt: keep ? prev.loadedAt : null,
     stale: true,
     error,

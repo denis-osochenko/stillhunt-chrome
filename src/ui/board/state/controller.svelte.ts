@@ -10,6 +10,7 @@ import type {
   TrackerRow,
   UndoRecord,
 } from "@/tracker/types";
+import { trackerNoun, isFileFailure } from "@/ui/files/file-state";
 import { describeError } from "@/ui/shared/error-text";
 import type { Services } from "@/ui/shared/services";
 import { createEdits, failedSaveText, send } from "./edits";
@@ -49,14 +50,8 @@ interface LastMove {
 
 type Moved = { newCell: string; undo: UndoRecord };
 
-function conflictText(company: string): string {
-  return `${company} changed in the sheet. Showing its current status.`;
-}
-
-function reason(company: string, e: TrackerErrorInfo | unknown): string {
-  return (e as { code?: string } | null)?.code === "Conflict"
-    ? conflictText(company)
-    : describeError(e).message;
+function conflictText(company: string, s: TrackerSnapshot | null): string {
+  return `${company} changed in the ${trackerNoun(s)}. Showing its current status.`;
 }
 
 export function createBoard(
@@ -110,6 +105,11 @@ export function createBoard(
   const rowOf = (key: string) => overlay.rows().find((r) => r.ref.key === key);
 
   const toast = (text: string, undo = false) => toasts.push(text, undo);
+
+  const reason = (company: string, e: TrackerErrorInfo | unknown): string =>
+    (e as { code?: string } | null)?.code === "Conflict"
+      ? conflictText(company, snapshot)
+      : describeError(e).message;
 
   /** Bumps `tick` just after each local midnight: card ages count whole local days (board HLD §6). */
   function armMidnight() {
@@ -167,7 +167,7 @@ export function createBoard(
       shown.add(f.id);
       toast(
         f.error.code === "Conflict" && f.type === "setStatus"
-          ? conflictText(f.company)
+          ? conflictText(f.company, snapshot)
           : failedSaveText(f.company, f.error),
       );
     }
@@ -194,7 +194,7 @@ export function createBoard(
     if (outcome.status === "failed") {
       overlay.untrack(entry);
       toast(reason(row.company, outcome.error));
-      await reload();
+      if (!isFileFailure(outcome.error)) await reload();
       return;
     }
     const t =
@@ -252,6 +252,7 @@ export function createBoard(
     if (outcome.status === "failed") {
       overlay.untrack(entry);
       toast(reason(u.company, outcome.error));
+      if (isFileFailure(outcome.error)) return;
     } else entry.settled = true;
     await reload();
   }

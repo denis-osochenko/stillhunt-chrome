@@ -101,6 +101,7 @@ async function setup(
     now: () => 1000,
     serial: (fn) => fn(),
     dropInflight,
+    forgetFiles: undefined,
     handle: async () => {
       const c = await mem.stores.config.read();
       return c === null ? null : handleFor(c);

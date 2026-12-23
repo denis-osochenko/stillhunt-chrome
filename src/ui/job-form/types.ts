@@ -23,3 +23,11 @@ export type JobFormController = ReturnType<typeof createJobForm>;
 
 export const DUPLICATE_HINT =
   "Change the company or title to add a different role. To update this one, edit its row in the sheet.";
+
+/** Excel PRD §8.1: there is no sheet to open, so the hint says where the job is. */
+export const FILE_DUPLICATE_HINT = {
+  popup:
+    "Change the company or title to add a different role. To update this one, find it on the board.",
+  board:
+    "Change the company or title to add a different role. To update this one, close this and open its card.",
+} as const;

@@ -44,6 +44,7 @@ function fakeService() {
     disconnect: vi.fn(async () => snap),
     reconnect: vi.fn(async () => snap),
     cancelPending: vi.fn(async () => "cancelled" as const),
+    check: vi.fn(async () => true),
     ackFailed: vi.fn(async () => {}),
   };
 }
@@ -71,6 +72,16 @@ describe("startWorker", () => {
     expect(service.retry).toHaveBeenCalledTimes(1);
     must(online)();
     expect(service.retry).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens the app page on the view a job-site page asks for", async () => {
+    const openOptions = vi.fn<(view?: "board") => Promise<void>>(
+      async () => {},
+    );
+    startWorker({ service: fakeService(), openOptions, onOnline: () => {} });
+    await callRpc("ui.openOptions", undefined);
+    await callRpc("ui.openBoard", undefined);
+    expect(openOptions.mock.calls).toEqual([[], ["board"]]);
   });
 
   it("tracker.load and tracker.refresh retry, then load", async () => {
@@ -291,14 +302,25 @@ describe("startWorker", () => {
     expect(await fakeBrowser.storage.local.get("sh:siteHealth")).toEqual({});
   });
 
+  it("tracker.check asks the service whether the file changed", async () => {
+    const service = fakeService();
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    expect(await callRpc("tracker.check", undefined)).toBe(true);
+    expect(service.check).toHaveBeenCalledTimes(1);
+  });
+
   it("tracker.inspect and tracker.disconnect reach the service", async () => {
     const service = fakeService();
     startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
     expect(await callRpc("tracker.disconnect", undefined)).toEqual(snap);
     await expect(
-      callRpc("tracker.inspect", { fileId: "1AbCdEfGhIjKlMnOp" }),
+      callRpc("tracker.inspect", {
+        type: "google-sheets",
+        fileId: "1AbCdEfGhIjKlMnOp",
+      }),
     ).rejects.toMatchObject({ code: "Unknown" });
     expect(service.inspect).toHaveBeenCalledWith({
+      type: "google-sheets",
       fileId: "1AbCdEfGhIjKlMnOp",
     });
   });

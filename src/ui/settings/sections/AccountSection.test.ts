@@ -138,3 +138,19 @@ describe("AccountSection", () => {
     expect(onDisconnected).not.toHaveBeenCalled();
   });
 });
+
+describe("AccountSection with an Excel file", () => {
+  it("is one Disconnect button that asks Google for nothing", async () => {
+    const p = account({
+      snapshot: settingsSnap({ backend: "excel" }),
+    });
+    expect(screen.queryByRole("heading", { name: "Account" })).toBeNull();
+    expect(
+      screen.getByText(/forgets this file\. The file itself is not changed\./),
+    ).toBeTruthy();
+    await clickButton("Disconnect");
+    await until(() => expect(p.onDisconnected).toHaveBeenCalled());
+    expect(p.rpc).toHaveBeenCalledWith("tracker.disconnect", undefined);
+    expect(p.signOut).not.toHaveBeenCalled();
+  });
+});

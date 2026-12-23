@@ -2,11 +2,12 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { PRODUCT_NAME } from "@/config";
-  import { APP_VIEWS, type AppView } from "@/platform/app-page";
+  import { APP_VIEWS, SET_UP_HASH, type AppView } from "@/platform/app-page";
   import { siteById } from "@/sites/catalog";
   import type { SiteHealth } from "@/service/contract/site-health";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import Board from "@/ui/board/Board.svelte";
+  import { watchTrackerFile } from "@/ui/files/file-watch";
   import { describeError } from "@/ui/shared/error-text";
   import BrandBar from "@/ui/kit/BrandBar.svelte";
   import Onboarding from "@/ui/onboarding/Onboarding.svelte";
@@ -79,6 +80,20 @@
       onboarding !== true &&
       !switching,
   );
+
+  // An Excel file may be changed by another program while the page is open.
+  const excel = $derived(snapshot?.backend === "excel");
+  $effect(() => {
+    if (excel) return watchTrackerFile(rpc);
+  });
+
+  // "Set up again": set-up over the connected tracker.
+  $effect(() => {
+    if (hash !== SET_UP_HASH) return;
+    switching = true;
+    goTo("settings");
+    hash = location.hash;
+  });
 
   $effect(() => {
     document.title = titleFor(boardFirstLoad ? "board" : view);
@@ -187,6 +202,7 @@
   <!-- add-page HLD §8: the bar spans the window, the column below it is page-w wide. -->
   <BrandBar size="page" narrow title={`Set up ${PRODUCT_NAME}`} />
   <Onboarding
+    current={snapshot}
     onCancel={switching ? () => (switching = false) : undefined}
     onFinished={finished}
   />

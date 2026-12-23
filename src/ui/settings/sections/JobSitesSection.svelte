@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isExcel, trackerNoun } from "@/ui/files/file-state";
   import { onMount } from "svelte";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import type { SitesRecord } from "@/service/contract/sites";
@@ -88,7 +89,9 @@
 
 <Section
   title="Job sites"
-  description="Saved in your sheet; Chrome asks for access in each browser."
+  description="Saved in your {trackerNoun(
+    snapshot,
+  )}; Chrome asks for access in each browser."
 >
   <SiteList variant="switch" noteOpen={true} on={granted} {busy} {onToggle}>
     {#snippet extra(site)}
@@ -103,7 +106,9 @@
         </p>
       {:else if view.line === "viewOnly"}
         <p class="line">
-          View-only spreadsheet: your choice applies to this browser only.
+          {isExcel(snapshot)
+            ? "Can't change the file: your choice applies to this browser only."
+            : "View-only spreadsheet: your choice applies to this browser only."}
         </p>
       {/if}
       {#if setting.invalid !== undefined}

@@ -1,7 +1,12 @@
 /** Shapes shared by the onboarding controller and its steps. */
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 
+/** Where the tracker being set up lives (Excel PRD §4.1). */
+export type Storage = "excel" | "google-sheets";
+
 export type Step =
+  | "storage"
+  | "accessRefused"
   | "signIn"
   | "newOrExisting"
   | "statusMode"
@@ -17,6 +22,8 @@ export type Step =
 export interface OnboardingOptions {
   onFinished?: () => void;
   onCancel?: () => void;
+  /** The tracker the profile uses now, if any: what a switch leaves behind. */
+  current?: TrackerSnapshot | null;
   setTitle?: (title: string) => void;
 }
 

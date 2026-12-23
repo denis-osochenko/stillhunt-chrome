@@ -45,6 +45,7 @@ type Fakes = {
   signOut: ReturnType<typeof vi.fn>;
 };
 
+const SHEET_F1 = { type: "google-sheets", fileId: "f1" };
 function setup(
   over: Partial<Fakes> = {},
   opts: Parameters<typeof createOnboarding>[1] = {},
@@ -73,6 +74,7 @@ function setup(
     sites: fakes.sites,
   } as unknown as Services;
   const ctl = createOnboarding(services, opts);
+  void ctl.chooseStorage("google-sheets");
   return { ctl, ...fakes };
 }
 
@@ -262,7 +264,7 @@ describe("onboarding controller", () => {
       const rpc = rpcFor(foreign);
       const { ctl } = await toChoice({ rpc, spreadsheet: picked() });
       await ctl.chooseExisting();
-      expect(rpc).toHaveBeenCalledWith("tracker.inspect", { fileId: "f1" });
+      expect(rpc).toHaveBeenCalledWith("tracker.inspect", SHEET_F1);
       expect(ctl.step).toBe("confirmOpen");
       expect(ctl.heading).toBe("Use “Mine” as your tracker?");
       expect(ctl.confirm?.preview).toEqual(foreign);

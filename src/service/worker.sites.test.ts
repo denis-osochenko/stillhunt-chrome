@@ -41,6 +41,7 @@ function fakeService(log: string[] = []) {
     }),
     reconnect: vi.fn(),
     cancelPending: vi.fn(),
+    check: vi.fn(),
     ackFailed: vi.fn(),
   };
 }

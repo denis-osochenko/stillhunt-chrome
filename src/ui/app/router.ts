@@ -5,9 +5,12 @@ import { viewOfHash } from "@/ui/shared/app-view";
 
 export type View = AppView | "setup";
 
-/** No tracker is connected. */
+/** No tracker is connected, or this computer has not got its file (Excel PRD §7.3). */
 export const unconfigured = (s: TrackerSnapshot | null): boolean =>
-  s === null || s.backend === null || s.error?.code === "NotConfigured";
+  s === null ||
+  s.backend === null ||
+  s.error?.code === "NotConfigured" ||
+  s.error?.code === "NoFile";
 
 /** Which view the page shows (board HLD §5.1): set-up wins, `#board` is the board, anything else is Settings. */
 export function viewFor(

@@ -3,13 +3,19 @@ import type { TrackerPreview } from "@/backends/types";
 import { trackerTitle } from "@/tracker/title";
 import type { StatusMode } from "@/tracker/types";
 import type { ErrorCopy } from "@/ui/shared/error-text";
-import type { Folder, PickedFile, Result, Step } from "./types";
+import type { PickedTrackerFile } from "@/ui/files/tracker-files";
+import type { Folder, PickedFile, Result, Step, Storage } from "./types";
 
 type Preview = { file: PickedFile; preview: TrackerPreview };
 
 export const initialUi = () => ({
-  checking: true,
-  step: "signIn" as Step,
+  checking: false,
+  step: "storage" as Step,
+  storage: null as Storage | null,
+  /** A picked file Chrome would not let the extension change. */
+  refused: null as PickedTrackerFile | null,
+  /** The Excel file last picked and allowed. */
+  picked: null as PickedTrackerFile | null,
   picking: false,
   pickingFolder: false,
   signingIn: false,
