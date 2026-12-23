@@ -4,7 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "@/config";
 import { TrackerError } from "@/errors";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
-import { ABOUT, fakeSiteServices } from "@@/test/helpers/services";
+import {
+  ABOUT,
+  fakeExcelFiles,
+  fakeSiteServices,
+} from "@@/test/helpers/services";
 import {
   clickButton,
   doneOutcome,
@@ -40,6 +44,7 @@ function optionsProps(first: TrackerSnapshot | null, over = {}) {
     health: { read: async () => [], subscribe: () => () => {} },
     about: ABOUT,
     sites: fakeSiteServices(),
+    files: fakeExcelFiles(),
     snapshots: {
       read: vi.fn(async () => first),
       subscribe: vi.fn((cb: (s: TrackerSnapshot) => void) => {
@@ -69,7 +74,9 @@ describe("Options page", () => {
       const { props } = optionsProps(first, { forceOnboarding: force });
       render(App, props as never);
       expect(
-        await screen.findByRole("button", { name: /Sign in with Google/ }),
+        await screen.findByRole("heading", {
+          name: "Where should your tracker live?",
+        }),
       ).toBeTruthy();
       cleanup();
     }
@@ -119,7 +126,7 @@ describe("Options page", () => {
       await screen.findByRole("button", { name: /Switch/ }),
     );
     expect(
-      screen.getByRole("button", { name: /Sign in with Google/ }),
+      screen.getByRole("heading", { name: "Where should your tracker live?" }),
     ).toBeTruthy();
     await clickButton(/Cancel/);
     expect(
@@ -155,6 +162,7 @@ describe("Options page", () => {
     await fireEvent.click(
       await screen.findByRole("button", { name: /Switch/ }),
     );
+    await clickButton(/Google Sheets/);
     await clickButton(/Sign in/);
     await clickButton(/Open an existing tracker/);
     await screen.findByRole("button", { name: /Discard and continue/ });

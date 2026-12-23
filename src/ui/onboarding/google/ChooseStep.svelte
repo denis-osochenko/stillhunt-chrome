@@ -48,11 +48,12 @@
   </button>
 </div>
 <div class="footer">
-  {#if ctl.canCancel}
-    <button type="button" class="link" onclick={ctl.cancel}>Cancel</button>
-  {:else}
-    <span></span>
-  {/if}
+  <span class="left">
+    <button type="button" class="link" onclick={ctl.back}>Back</button>
+    {#if ctl.canCancel}
+      <button type="button" class="link" onclick={ctl.cancel}>Cancel</button>
+    {/if}
+  </span>
   <span class="account">
     <span class="muted">Wrong Google account?</span>
     <AccountButton {ctl} disabled={ctl.picking} />
@@ -113,6 +114,12 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--sh-space-2);
+  }
+
+  .left {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sh-space-3);
   }
 
   .account {

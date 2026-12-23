@@ -697,3 +697,51 @@ it("a failing page extension does not stop the decorations", async () => {
   ).toBe(true);
   warn.mockRestore();
 });
+
+it("a file Chrome has no access to keeps the button normal, with the copy time as hover text", async () => {
+  const { env, document } = setup(
+    snap([altenRow("Other")], {
+      error: { code: "FileAccess", message: "Access withdrawn" },
+    }),
+  );
+  await startPage(env).ready;
+  expect(must(btn(document)).classList.contains("sh-refresh-error")).toBe(
+    false,
+  );
+  expect(label(document)).toContain("Tracker");
+  expect(label(document)).not.toContain("error");
+  expect(descr(document)).toMatch(
+    /^Showing the copy from \d\d:\d\d\. Open \S+ to update it\.$/,
+  );
+});
+
+it("a file the codec cannot keep shows its reason in plain words (excel PRD §7.2)", async () => {
+  const { env, document } = setup(
+    snap([altenRow("Other")], {
+      error: {
+        code: "FileUnsupported",
+        message: "a rule that refers to rows that move",
+      },
+    }),
+  );
+  await startPage(env).ready;
+  expect(descr(document)).toBe(
+    `Tracker error: it contains a rule that refers to rows that move, which ${PRODUCT_NAME} can't keep safely. Click to try again.`,
+  );
+});
+
+it("a file problem shows Tracker error with its reason", async () => {
+  const { env, document } = setup(
+    snap([altenRow("Other")], {
+      error: {
+        code: "FileMissing",
+        message: "it was moved, renamed or deleted",
+      },
+    }),
+  );
+  await startPage(env).ready;
+  expect(label(document)).toContain("Tracker error");
+  expect(descr(document)).toBe(
+    "Tracker error: it was moved, renamed or deleted. Click to try again.",
+  );
+});

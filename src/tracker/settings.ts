@@ -18,6 +18,13 @@ export const SETTING_KEYS: Record<SettingKey, string> = {
   linkedinPages: "LinkedIn page changes",
 };
 
+/**
+ * The Settings-tab row that holds an Excel file's tracker id (excel PRD §7.3).
+ * Not a user setting: it is not in SETTING_KEYS, so setSetting cannot write it
+ * and the Google path never reads or writes it.
+ */
+export const TRACKER_ID_ROW = "Tracker id";
+
 export const DEFAULT_STALE_DAYS = 14;
 
 /** Rows written to a new tracker so the defaults are visible and editable (board HLD §9.1). */

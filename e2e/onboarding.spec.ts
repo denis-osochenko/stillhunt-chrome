@@ -8,7 +8,9 @@ test("an unseeded onboarding", async ({ context, extensionId, onboarding }) => {
     await expect.poll(find, { timeout: 10_000 }).toBeDefined();
     const tab = find();
     if (!tab) throw new Error("onboarding tab missing");
-    await expect(tab.signInButton).toBeVisible();
+    // Set-up starts with the storage choice; the Google sign-in comes behind the Google Sheets card (excel PRD §4.1).
+    await expect(tab.excelCard).toBeVisible();
+    await expect(tab.sheetsCard).toBeVisible();
   });
 
   await onboarding.open();
@@ -25,11 +27,11 @@ test("an unseeded onboarding", async ({ context, extensionId, onboarding }) => {
     ]);
   });
 
-  await test.step("onboarding shows step 1 of 3 and the two promises", async () => {
+  await test.step("onboarding shows step 1 of 3 and the storage choice's promise", async () => {
     await expect(onboarding.progressCaption).toHaveText(
       "Step 1 of 3: connect, pick a tracker, done",
     );
-    await expect(onboarding.neverReadsPromise).toBeVisible();
+    await expect(onboarding.excelCard).toContainText("no Google sign-in");
   });
 
   await test.step("the progress caption sits clear of the strip above it", async () => {

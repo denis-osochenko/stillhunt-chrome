@@ -161,6 +161,9 @@ describe("App shell", () => {
       onOnboardingFinished,
     } as never);
     await fireEvent.click(
+      await screen.findByRole("button", { name: /Google Sheets/ }),
+    );
+    await fireEvent.click(
       await screen.findByRole("button", { name: /Sign in/ }),
     );
     await fireEvent.click(

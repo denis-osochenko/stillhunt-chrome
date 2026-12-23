@@ -14,6 +14,7 @@ import type {
 import type { PageHealth } from "./page-snapshot";
 import type { TrackerSnapshot } from "./snapshot";
 import type {
+  CreateExcelParams,
   CreateParams,
   CreateResult,
   OpenParams,
@@ -82,6 +83,10 @@ export const RPC = {
   "site.choose": rpc<{ siteId: string; on: boolean }, WriteOutcome>(PAGE_ONLY),
   "site.dismiss": rpc<{ siteId: string }, undefined>(PAGE_ONLY),
   "tracker.inspect": rpc<{ fileId: string }, TrackerPreview>(PAGE_ONLY),
+  /** excel PRD §4.4: previews an Excel file (its handle id); reads only. */
+  "tracker.inspectExcel": rpc<{ fileId: string }, TrackerPreview>(PAGE_ONLY),
+  /** excel PRD §4.3: writes a new tracker into the saved file and connects it. */
+  "tracker.createExcel": rpc<CreateExcelParams, TrackerSnapshot>(PAGE_ONLY),
   "tracker.disconnect": rpc<undefined, TrackerSnapshot>(PAGE_ONLY),
 } as const;
 

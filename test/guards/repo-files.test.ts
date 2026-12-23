@@ -74,6 +74,28 @@ describe("repository licence and community files", () => {
     expect(intro).not.toMatch(/for people searching for jobs on LinkedIn/i);
   });
 
+  it("README's set-up starts with the storage choice and needs a Google account only for Google Sheets", () => {
+    const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+    const install = readme.slice(
+      readme.indexOf("## Install"),
+      readme.indexOf("## Set up"),
+    );
+    expect(install).toContain(
+      "A Google account is needed only for a Google Sheet. An Excel file needs no Google account.",
+    );
+    expect(install).toContain(
+      "Backing up and syncing an Excel file is up to you",
+    );
+    const setup = readme.slice(
+      readme.indexOf("## Set up"),
+      readme.indexOf("## Use"),
+    );
+    const first = setup.indexOf("1. **Choose where your tracker lives.**");
+    expect(first).toBeGreaterThan(0);
+    expect(first).toBeLessThan(setup.indexOf("Show your tracker on job sites"));
+    expect(setup.slice(first, setup.indexOf("2. **"))).toContain("Excel file");
+  });
+
   it("package.json and the manifest description do not frame the product as LinkedIn-only", () => {
     const pkg = JSON.parse(
       fs.readFileSync(path.join(root, "package.json"), "utf8"),
@@ -85,6 +107,7 @@ describe("repository licence and community files", () => {
     expect(desc).not.toBe("");
     expect(desc.length).toBeLessThanOrEqual(132);
     expect(desc).toMatch(/google sheet/i);
+    expect(desc).toMatch(/excel file/i);
   });
 
   it("the owner's release runbook stays out of the repository", () => {

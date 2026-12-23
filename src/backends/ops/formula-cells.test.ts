@@ -59,6 +59,16 @@ describe("typedCells", () => {
     ]);
   });
 
+  it("gives the text a cell shows instead of its raw value, when that text is known", () => {
+    const main = [
+      ["Company", "Title", "Status", "Foo"],
+      ["Acme", "Eng", "", 46100],
+    ];
+    expect([...typedCells(main, new Map([["1:3", "2026-03-19"]]))]).toEqual([
+      ["1:3", "2026-03-19"],
+    ]);
+  });
+
   it("is empty without user columns", () => {
     expect(
       typedCells([

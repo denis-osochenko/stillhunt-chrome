@@ -15,7 +15,7 @@ import type {
 
 export type { CellValues };
 
-export const BACKEND_TYPES = ["google-sheets"] as const;
+export const BACKEND_TYPES = ["google-sheets", "excel"] as const;
 export type BackendType = (typeof BACKEND_TYPES)[number];
 export const DEFAULT_BACKEND: BackendType = "google-sheets";
 
@@ -52,6 +52,8 @@ export interface TrackerPreview {
   dataRows: number;
   /** Whether the signed-in user may edit the file (the backend decides). */
   canEdit: boolean;
+  /** The Excel file's tracker id (excel PRD §7.3); absent for a file without one and for Google Sheets. */
+  trackerId?: string;
 }
 
 /** What the service needs from one kind of storage; the factory picks the provider by `BackendConfig.type`. */
@@ -67,6 +69,15 @@ export interface BackendProvider {
   canEdit?(id: string): Promise<boolean>;
   /** Absent: the backend has no folders. */
   moveToFolder?(id: string, folderId: string): Promise<void>;
+  /** Writes a new tracker into the file the user saved (excel PRD §4.3). Absent: the backend creates its own (`create`). */
+  provision?(
+    config: BackendConfig,
+    opts: { statusMode: StatusMode },
+  ): Promise<void>;
+  /** Drops what the browser keeps for the tracker (the Excel file handle). Absent: nothing to drop. */
+  forget?(id: string): Promise<void>;
+  /** excel PRD §4.4: throws FileUnsupported when the file cannot be kept, before anything is written. Absent: every file is kept. */
+  keepable?(id: string): Promise<void>;
 }
 
 /** HLD §6. Every method fails with a TrackerError. */

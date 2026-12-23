@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "@@/test/helpers/must";
-import { openAppPage } from "./app-page";
+import { openAppPage, trackerButtonView } from "./app-page";
 
 const getContexts = vi.fn();
 const tabUpdate = vi.fn();
@@ -69,16 +69,14 @@ describe("openAppPage", () => {
       browser.runtime.getURL("/options.html") + "?onboarding=1#settings",
     );
   });
-  it("focus path never adds the onboarding flag", async () => {
+  it("focus path never adds the onboarding flag, and set-up opens the set-up route (excel PRD §7.2)", async () => {
     getContexts.mockResolvedValue([optionsContext(7, 3)]);
     await openAppPage("settings", { onboarding: true });
     const [, update] = must(tabUpdate.mock.calls[0]) as [
       number,
       { active: boolean; url: string },
     ];
-    expect(update.url).toBe(
-      browser.runtime.getURL("/options.html") + "#settings",
-    );
+    expect(update.url).toBe(browser.runtime.getURL("/options.html") + "#setup");
     expect(update.url).not.toContain("?onboarding=1");
     expect(tabCreate).not.toHaveBeenCalled();
   });
@@ -123,5 +121,28 @@ describe("openAppPage", () => {
     await openAppPage("board");
     expect(tabUpdate).toHaveBeenCalledTimes(1);
     expect(must(tabUpdate.mock.calls[0])[0]).toBe(9);
+  });
+});
+
+describe("trackerButtonView (excel PRD §7.1)", () => {
+  const snap = (over: Record<string, unknown>) =>
+    ({
+      backend: "excel",
+      error: { code: "FileAccess", message: "x" },
+      ...over,
+    }) as never;
+
+  it("opens the board when Chrome withdrew the file's access", () => {
+    expect(trackerButtonView(snap({}))).toBe("board");
+  });
+
+  it("opens the settings otherwise", () => {
+    expect(trackerButtonView(snap({ backend: "google-sheets" }))).toBe(
+      "settings",
+    );
+    expect(
+      trackerButtonView(snap({ error: { code: "FileMissing", message: "x" } })),
+    ).toBe("settings");
+    expect(trackerButtonView(null)).toBe("settings");
   });
 });

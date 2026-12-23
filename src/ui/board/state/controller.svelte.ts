@@ -11,6 +11,7 @@ import type {
   UndoRecord,
 } from "@/tracker/types";
 import { describeError } from "@/ui/shared/error-text";
+import { isExcel, watchExcel } from "@/ui/shared/excel-tracker";
 import type { Services } from "@/ui/shared/services";
 import { createEdits, failedSaveText, send } from "./edits";
 import { fold } from "@/tracker/keys";
@@ -49,21 +50,16 @@ interface LastMove {
 
 type Moved = { newCell: string; undo: UndoRecord };
 
-function conflictText(company: string): string {
-  return `${company} changed in the sheet. Showing its current status.`;
-}
-
-function reason(company: string, e: TrackerErrorInfo | unknown): string {
-  return (e as { code?: string } | null)?.code === "Conflict"
-    ? conflictText(company)
-    : describeError(e).message;
+/** board HLD §8.2; the Excel file says "file" (excel PRD §8.2). */
+function conflictText(company: string, excel: boolean): string {
+  return `${company} changed in the ${excel ? "file" : "sheet"}. Showing its current status.`;
 }
 
 export function createBoard(
   services: Services,
   clock: { now(): number } = { now: () => Date.now() },
 ) {
-  const { rpc, snapshots } = services;
+  const { rpc, snapshots, files } = services;
 
   let snapshot = $state.raw<TrackerSnapshot | null>(null);
   let view = $state.raw<BoardView>({
@@ -90,6 +86,7 @@ export function createBoard(
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- plain bookkeeping
   const timers = new Set<ReturnType<typeof setTimeout>>();
   let unsubscribe: (() => void) | undefined;
+  let stopWatch: (() => void) | undefined;
   let hiddenAt: number | null = null;
 
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a one-off timestamp
@@ -110,6 +107,12 @@ export function createBoard(
   const rowOf = (key: string) => overlay.rows().find((r) => r.ref.key === key);
 
   const toast = (text: string, undo = false) => toasts.push(text, undo);
+
+  /** The message of a refused save: a conflict has its own words (board HLD §8.2). */
+  const reason = (company: string, e: TrackerErrorInfo | unknown): string =>
+    (e as { code?: string } | null)?.code === "Conflict"
+      ? conflictText(company, isExcel(snapshot))
+      : describeError(e).message;
 
   /** Bumps `tick` just after each local midnight: card ages count whole local days (board HLD §6). */
   function armMidnight() {
@@ -167,7 +170,7 @@ export function createBoard(
       shown.add(f.id);
       toast(
         f.error.code === "Conflict" && f.type === "setStatus"
-          ? conflictText(f.company)
+          ? conflictText(f.company, isExcel(snapshot))
           : failedSaveText(f.company, f.error),
       );
     }
@@ -355,6 +358,10 @@ export function createBoard(
       if (destroyed) return;
       view = { ...view, ...state };
       unsubscribe = snapshots.subscribe((s) => adopt(s, true));
+      stopWatch = watchExcel(
+        () => isExcel(snapshot),
+        () => rpc("tracker.refresh", undefined),
+      );
       document.addEventListener("visibilitychange", onVisibility);
       armMidnight();
       siteNudge.start();
@@ -366,6 +373,7 @@ export function createBoard(
     destroy() {
       destroyed = true;
       unsubscribe?.();
+      stopWatch?.();
       siteNudge.stop();
       document.removeEventListener("visibilitychange", onVisibility);
       toasts.destroy();
@@ -392,6 +400,17 @@ export function createBoard(
       await reload();
     },
     refresh: () => reload(true),
+    /**
+     * excel PRD §7.1: the user's click asks Chrome for the file again; the
+     * read after it makes the board editable. Refused: the error is thrown.
+     */
+    async allowAccess(): Promise<void> {
+      const id = snapshot?.source?.id;
+      if (id === undefined) return;
+      await files.allowAccess(id);
+      adopt(await rpc("tracker.reconnect", undefined), false);
+      loadError = null;
+    },
     ackFailed,
     allowSite: siteNudge.allow,
     siteNotHere: siteNudge.notHere,

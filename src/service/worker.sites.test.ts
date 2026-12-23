@@ -32,6 +32,8 @@ function fakeService(log: string[] = []) {
     write: vi.fn(async () => done),
     retry: vi.fn(async () => {}),
     create: vi.fn(),
+    createExcel: vi.fn(),
+    inspectExcel: vi.fn(),
     open: vi.fn(),
     discardPending: vi.fn(),
     inspect: vi.fn(),

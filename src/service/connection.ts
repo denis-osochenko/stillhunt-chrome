@@ -1,9 +1,11 @@
 import { TrackerError } from "@/errors";
+import { fileProblem } from "@/backends/excel/file";
 import { trackerTitle } from "@/tracker/title";
 import { configKey, type BackendConfig } from "./backend-config";
 import { requireTracker } from "./access";
 import {
   NOT_CONFIGURED,
+  type CreateExcelParams,
   type CreateParams,
   type CreateResult,
   type OpenParams,
@@ -37,11 +39,17 @@ export class TrackerConnection {
     const c = this.core;
     c.dropInflight();
     return c.serial(async () => {
+      const old = await c.stores.config.read();
       await c.queue.clear();
       await c.stores.failed.clear();
       await c.stores.config.write(null);
       await c.stores.access.clear();
       c.backends.invalidate();
+      // excel PRD §6: the file is not changed; only what the browser keeps for it goes.
+      if (old !== null)
+        await c.backends.forget(old).catch((e: unknown) => {
+          console.warn("Could not forget the tracker file", e);
+        });
       return c.loadNow(null);
     });
   }
@@ -93,6 +101,30 @@ export class TrackerConnection {
   }
 
   /**
+   * excel PRD §4.3: writes a new tracker into the file the user saved, then
+   * stores it as the tracker, as open does. A failed write stores nothing.
+   */
+  createExcel(params: CreateExcelParams): Promise<TrackerSnapshot> {
+    const c = this.core;
+    c.dropInflight();
+    return c.serial(async () => {
+      const config: BackendConfig = {
+        type: "excel",
+        id: params.fileId,
+        name: params.name,
+      };
+      const discard = await this.guardPending(params.discardPending);
+      await c.backends.provision(config, { statusMode: params.statusMode });
+      if (discard) await c.queue.clear(); // a failed create keeps the old writes
+      await c.stores.access.write(configKey(config) ?? "", "edit", c.now());
+      await c.stores.config.write(config);
+      await c.queue.clearDropped(); // a count about the previous tracker
+      await c.stores.failed.clear();
+      return c.loadNow(c.backends.forConfig(config));
+    });
+  }
+
+  /**
    * Connects an existing Sheet. add-page HLD §4.2: asks Drive first. Editable:
    * ensure its schema, store the config, format, load. View-only: read it as
    * it is (it must already be a tracker), write nothing, store `read-only`.
@@ -109,6 +141,10 @@ export class TrackerConnection {
       const discard = await this.guardPending(params.discardPending);
       const target = configKey(config) ?? "";
       const editable = await c.backends.canEdit(config);
+      // excel PRD §4.4: a file Chrome will not let the extension change is refused, not opened read-only.
+      if (!editable && params.type === "excel") throw fileProblem("FileAccess");
+      // excel PRD §4.4: a file that cannot be kept is refused before the first write below.
+      if (params.type === "excel") await c.backends.keepable(config);
       const handle = c.backends.forConfig(
         config,
         editable ? undefined : { readOnly: true },
@@ -132,6 +168,10 @@ export class TrackerConnection {
    * stores it and reloads; editable runs the formatting pass first. A failing
    * check leaves the access as it was and rethrows.
    */
+  /**
+   * excel PRD §7.2: an Excel file's access is checked at each read, so nothing
+   * is stored here; a successful read is what makes it editable again.
+   */
   reconnect(): Promise<TrackerSnapshot> {
     const c = this.core;
     c.dropInflight();
@@ -139,6 +179,10 @@ export class TrackerConnection {
       const config = await c.stores.config.read();
       if (config === null)
         throw new TrackerError(NOT_CONFIGURED.code, NOT_CONFIGURED.message);
+      if (config.type === "excel") {
+        c.backends.invalidate();
+        return c.loadNow(await c.handle());
+      }
       const editable = await c.backends.canEdit(config);
       await c.stores.access.write(
         configKey(config) ?? "",

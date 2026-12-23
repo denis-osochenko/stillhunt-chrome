@@ -3,6 +3,7 @@ import type { Draft } from "@/service/contract/drafts";
 import type { callRpc } from "@/service/contract/tracker-rpc";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { SiteServices } from "@/ui/shared/site-access";
+import type { ExcelFiles } from "@/ui/shared/excel-files";
 
 export interface PopupServices {
   rpc: typeof callRpc;
@@ -23,5 +24,7 @@ export interface PopupServices {
   /** Opens the app page on the Board view (board HLD §10). */
   openBoard: () => Promise<void>;
   openSheet: (sheetId: string) => Promise<void>;
+  /** excel PRD §14.3: the browser file functions; Add and Open board ask for access through them. */
+  files: ExcelFiles;
   close: () => void;
 }

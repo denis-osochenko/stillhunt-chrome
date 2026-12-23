@@ -38,9 +38,13 @@ export function withFormulas(
 
 /**
  * "rowIndex:columnIndex" of the main tab's user-column cells (not a standard column) holding a number or boolean,
- * mapped to the raw value as text; a date is a number (board HLD §8.3). The tracker's own columns keep their parsing.
+ * mapped to the text the sheet shows (`shown`, when it has it) or else the raw value as text; a date is a number
+ * (board HLD §8.3). The tracker's own columns keep their parsing.
  */
-export function typedCells(main: Cell[][]): Map<string, string> {
+export function typedCells(
+  main: Cell[][],
+  shown?: ReadonlyMap<string, string>,
+): Map<string, string> {
   const header = main[0] ?? [];
   const standard = new Set(Object.values(mapHeader(header).columns));
   const userCols = [...columnNames(header).values()].filter(
@@ -52,7 +56,7 @@ export function typedCells(main: Cell[][]): Map<string, string> {
     for (const c of userCols) {
       const v = row[c];
       if (typeof v === "number" || typeof v === "boolean")
-        found.set(`${r}:${c}`, String(v));
+        found.set(`${r}:${c}`, shown?.get(`${r}:${c}`) ?? String(v));
     }
   });
   return found;

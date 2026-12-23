@@ -1,4 +1,6 @@
 import type { PageHealth, SiteAdapter } from "@/sites/types";
+import { accessHover } from "@/ui/shared/excel-tracker";
+import { fileReason } from "@/ui/shared/error-text";
 import { PRODUCT_NAME } from "@/config";
 import type { PageSnapshot, PageTones } from "@/tracker/page-view";
 import { buildIndex, siteText } from "./classify";
@@ -74,6 +76,17 @@ export function startPage(env: PageEnv): PageHandle {
   const notConfigured = (): boolean => snap?.error?.code === "NotConfigured";
   // Sheets sign-in lapsed (for example after Sign out); only the options page can sign in again.
   const authExpired = (): boolean => snap?.error?.code === "AuthExpired";
+  // excel PRD §7.1: Chrome withdrew the file's access; the last copy stays and the button keeps its normal state.
+  const fileAccess = (): boolean => snap?.error?.code === "FileAccess";
+
+  /** The stored error in words: a file problem in plain words (excel PRD §7.2), else the error's own message. */
+  function storedReason(): string | null {
+    const e = snap?.error;
+    if (e === undefined) return null;
+    return e.code.startsWith("File")
+      ? fileReason(e.code, e.message)
+      : e.message;
+  }
 
   function buttonState(): ButtonState {
     if (state === "orphaned")
@@ -82,7 +95,7 @@ export function startPage(env: PageEnv): PageHandle {
         label: "Reload page",
         description: `Reload page. ${PRODUCT_NAME} was updated. Click to reload this page.`,
       };
-    const error = failure ?? snap?.error?.message ?? null;
+    const error = failure ?? (fileAccess() ? null : storedReason());
     if (failure === null && notConfigured())
       return {
         kind: "setup",
@@ -120,6 +133,12 @@ export function startPage(env: PageEnv): PageHandle {
         kind: "loaded",
         label: "Tracker",
         description: "Loading the tracker.",
+      };
+    if (fileAccess())
+      return {
+        kind: "loaded",
+        label: "Tracker",
+        description: accessHover(snap?.loadedAt ?? null),
       };
     const n = snap.rows.length;
     const at =
@@ -228,7 +247,8 @@ export function startPage(env: PageEnv): PageHandle {
     paintButton();
     b.addEventListener("click", () => {
       if (state === "orphaned") env.reload();
-      else if (notConfigured() || authExpired()) env.openOptions();
+      else if (notConfigured() || authExpired() || fileAccess())
+        env.openOptions();
       else void refresh(true);
     });
     document.body.appendChild(b);

@@ -2,7 +2,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { createPopup } from "./controller.svelte";
-  import { DUPLICATE_HINT } from "@/ui/job-form/types";
   import AddedView from "./AddedView.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
   import PopupHeader from "./PopupHeader.svelte";
@@ -26,7 +25,7 @@
   // The one live region: it exists before its text changes, so every outcome is announced once.
   const announce = $derived(
     ctl.status.kind === "duplicate"
-      ? `${ctl.status.text} ${DUPLICATE_HINT}`
+      ? `${ctl.status.text} ${ctl.duplicateHint}`
       : ctl.status.text,
   );
   const showTracker = $derived(ctl.view === "form" || ctl.view === "added");
@@ -53,7 +52,11 @@
         </button>
       </div>
     {/if}
-    <JobForm ctl={ctl.jobForm} onOpenSheet={() => void ctl.openSheet()} />
+    <JobForm
+      ctl={ctl.jobForm}
+      hint={ctl.duplicateHint}
+      onOpenSheet={ctl.isExcel ? undefined : () => void ctl.openSheet()}
+    />
   {:else if ctl.view === "added"}
     <AddedView {ctl} />
   {:else}
@@ -67,6 +70,19 @@
         <p>Sign in to Google to add jobs.</p>
         <button type="button" class="primary" onclick={() => void ctl.signIn()}>
           Sign in
+        </button>
+      {:else if ctl.view === "elsewhere"}
+        <p role="status">
+          Your tracker is the Excel file “{ctl.sheetName}”. Open it on this
+          computer.
+        </p>
+        <button type="button" class="primary" onclick={() => void ctl.setUp()}>
+          Set up tracker
+        </button>
+      {:else if ctl.view === "problem"}
+        <p role="alert">{ctl.problem}</p>
+        <button type="button" class="primary" onclick={() => void ctl.setUp()}>
+          Set up again
         </button>
       {:else if ctl.view === "readonly"}
         <p>This spreadsheet is view-only, so jobs can't be added.</p>

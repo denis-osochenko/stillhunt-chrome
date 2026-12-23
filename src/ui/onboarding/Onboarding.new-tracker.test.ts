@@ -10,7 +10,7 @@ import {
   created,
   defaultTitle,
   PICKER_COPY,
-  setup,
+  setupGoogle,
   snap,
   skipSites,
 } from "@@/test/helpers/onboarding";
@@ -30,7 +30,7 @@ describe("Onboarding", () => {
       rpc.mock.calls.filter((c) => c[0] === "tracker.create");
 
     it("new tracker form: default mode, mode examples, Tracker file section, name cap", async () => {
-      setup();
+      await setupGoogle();
       await goToMode();
       const radios = screen.getAllByRole("radio") as HTMLInputElement[];
       expect(radios[0]?.value).toBe("history");
@@ -61,7 +61,7 @@ describe("Onboarding", () => {
     });
 
     it("Create tracker sends the edited name, trimmed", async () => {
-      const { rpc } = setup();
+      const { rpc } = await setupGoogle();
       await goToMode();
       await fireEvent.click(screen.getByLabelText(/One status per job/));
       await fireEvent.input(await screen.findByLabelText("Name"), {
@@ -77,7 +77,7 @@ describe("Onboarding", () => {
     });
 
     it("a blank name disables Create tracker", async () => {
-      setup();
+      await setupGoogle();
       await goToMode();
       await fireEvent.input(await screen.findByLabelText("Name"), {
         target: { value: "   " },
@@ -93,7 +93,7 @@ describe("Onboarding", () => {
         .fn()
         .mockResolvedValueOnce({ folderId: "fo1", name: "Job search" })
         .mockResolvedValueOnce(null);
-      setup({ folder });
+      await setupGoogle({ folder });
       await goToMode();
       await click(/Change/);
       await screen.findByText("Folder “Job search”");
@@ -106,7 +106,7 @@ describe("Onboarding", () => {
     });
 
     it("without a pick no folderId is sent", async () => {
-      const { rpc } = setup();
+      const { rpc } = await setupGoogle();
       await goToMode();
       await fireEvent.click(screen.getByLabelText(/One status per job/));
       await click(/Create tracker/);
@@ -130,7 +130,7 @@ describe("Onboarding", () => {
         folderId: "fo1",
         name: "Job search",
       }));
-      setup({ rpc, folder });
+      await setupGoogle({ rpc, folder });
       await goToMode();
       await click(/Change/);
       await screen.findByText("Folder “Job search”");
@@ -156,7 +156,7 @@ describe("Onboarding", () => {
         folderId: "fo1",
         name: "Job search",
       }));
-      setup({ rpc, folder });
+      await setupGoogle({ rpc, folder });
       await goToMode();
       await fireEvent.click(screen.getByLabelText(/One status per job/));
       await click(/Change/);
@@ -185,7 +185,7 @@ describe("Onboarding", () => {
           folderId: "fo1",
           name: "Job search",
         }));
-        const { unmount } = setup({ rpc, folder });
+        const { unmount } = await setupGoogle({ rpc, folder });
         await goToMode();
         await click(/Change/);
         await screen.findByText("Folder “Job search”");
@@ -200,14 +200,14 @@ describe("Onboarding", () => {
     });
 
     it("Back returns to the new/existing choice", async () => {
-      setup();
+      await setupGoogle();
       await goToMode();
       await click(/Back/);
       expect(await screen.findByText(/Start a new tracker/)).toBeTruthy();
     });
 
     it("disables Change and Create tracker while the folder pick is in flight", async () => {
-      setup({ folder: vi.fn(() => new Promise(() => {})) });
+      await setupGoogle({ folder: vi.fn(() => new Promise(() => {})) });
       await goToMode();
       await click(/Change/);
       const dis = (n: RegExp) =>
@@ -222,7 +222,7 @@ describe("Onboarding", () => {
         .mockRejectedValueOnce(new TrackerError("PickerUnavailable", "x"))
         .mockRejectedValueOnce(new TrackerError("PickerUnavailable", "x"))
         .mockResolvedValue({ folderId: "fo1", name: "Job search" });
-      setup({ folder });
+      await setupGoogle({ folder });
       await goToMode();
       await click(/Change/);
       await screen.findByText(PICKER_COPY);

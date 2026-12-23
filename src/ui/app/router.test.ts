@@ -20,6 +20,9 @@ describe("viewFor", () => {
     [null, "#board", false, "setup"],
     [none, "#board", false, "setup"],
     [notConfigured, "#settings", false, "setup"],
+    [configured, "#setup", false, "setup"],
+    [notConfigured, "#setup", false, "setup"],
+    [configured, "#setup", true, "setup"],
   ] as const)("%j %j force=%j -> %s", (snap, hash, force, want) => {
     expect(viewFor(snap, hash, force)).toBe(want);
   });

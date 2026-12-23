@@ -2,6 +2,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { sheetUrl } from "@/ui/shared/sheet-url";
+  import { isExcel } from "@/ui/shared/excel-tracker";
   import { getServices } from "@/ui/shared/services";
   import AddDialog from "./AddDialog.svelte";
   import AppHeader from "@/ui/app/AppHeader.svelte";
@@ -41,7 +42,12 @@
   <AppHeader>
     {#snippet subtitle()}
       {#if snapshot?.source}
-        {#if url}<a href={url} target="_blank" rel="noreferrer">
+        {#if isExcel(snapshot)}
+          <!-- excel PRD §8.1 row 1: the file name, plain text, cut short with the full name as tooltip. -->
+          <span class="file" title={snapshot.source.name}>
+            {snapshot.source.name}
+          </span>
+        {:else if url}<a href={url} target="_blank" rel="noreferrer">
             {snapshot.source.name} ↗
           </a>
         {:else}{snapshot.source.name}{/if}
@@ -95,6 +101,14 @@
   }
   .page :global(.bar a) {
     color: var(--sh-bar-text);
+  }
+  .file {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
   }
   /* Clips the overlay panel while it slides in from off-screen; clip, not hidden, so focus cannot scroll it. */
   .main {

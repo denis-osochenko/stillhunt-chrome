@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
+import { STORAGE_KEYS } from "@/platform/storage";
 import {
   configKey,
   readBackendConfig,
@@ -110,6 +111,39 @@ describe("backend config", () => {
       id: "a",
     });
     await writeBackendConfig(null);
+    expect(await readBackendConfig()).toBeNull();
+  });
+});
+
+describe("backend config for an Excel file", () => {
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
+
+  it("stores the handle id and the file name under the Sheets key names (excel PRD §8)", async () => {
+    await writeBackendConfig({ type: "excel", id: "h-1", name: "Jobs.xlsx" });
+    const key = STORAGE_KEYS.backend;
+    expect((await fakeBrowser.storage.sync.get(key))[key]).toEqual({
+      type: "excel",
+      sheetId: "h-1",
+      sheetName: "Jobs.xlsx",
+    });
+  });
+
+  it("reads back what it stored, with the excel type", async () => {
+    await writeBackendConfig({ type: "excel", id: "h-1", name: "Jobs.xlsx" });
+    expect(await readBackendConfig()).toEqual({
+      type: "excel",
+      id: "h-1",
+      name: "Jobs.xlsx",
+    });
+    expect(configKey(await readBackendConfig())).toBe("excel:h-1");
+  });
+
+  it("an unknown type is not read as a tracker", async () => {
+    await fakeBrowser.storage.sync.set({
+      "sh:backend": { type: "dropbox", sheetId: "x" },
+    });
     expect(await readBackendConfig()).toBeNull();
   });
 });

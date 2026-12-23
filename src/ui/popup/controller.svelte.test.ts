@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { toneFromColour } from "@/tracker/tone";
 import { createPopup } from "./controller.svelte";
-import { fakeSiteServices } from "@@/test/helpers/services";
+import { fakeExcelFiles, fakeSiteServices } from "@@/test/helpers/services";
 import type { PopupServices } from "./services";
 
 const LABELS = [
@@ -47,6 +47,7 @@ function setup(
       }),
     },
     sites: fakeSiteServices(),
+    files: fakeExcelFiles(),
     activeTab: vi.fn(async () => ({ id: 7, url: "https://x.test/job" })),
     drafts: {
       read: vi.fn(async () => null),

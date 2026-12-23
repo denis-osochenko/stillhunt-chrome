@@ -6,6 +6,7 @@ import {
   type ContractCtx,
   CONTRACT_TODAY,
   cellAt,
+  cellText,
   dateAt,
   HEADER,
   NEW_ROW,
@@ -244,7 +245,13 @@ export function insertRowGroups(ctx: ContractCtx): void {
       const h = await setup();
       const before = normTables(await h.read());
       await h.backend.load();
-      expect(normTables(await h.read())).toEqual(before);
+      // A backend that formats on load may store the Formatting version it just wrote; nothing else moves.
+      const after = normTables(await h.read());
+      if (h.formatsOnLoad)
+        after.settings = after.settings.filter(
+          (r) => cellText(r[0]).toLowerCase() !== "formatting version",
+        );
+      expect(after).toEqual(before);
     });
   });
 }

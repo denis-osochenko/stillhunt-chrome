@@ -8,11 +8,13 @@
   import type { PopupServices } from "@/ui/popup/services";
   import { browserSiteServices } from "@/ui/shared/site-access";
   import { sheetUrlOf } from "@/ui/shared/sheet-url";
+  import { browserExcelFiles } from "@/ui/shared/excel-files";
 
   const services: PopupServices = {
     rpc: callRpc,
     snapshots: { read: readSnapshot, subscribe: onSnapshot },
     sites: browserSiteServices(),
+    files: browserExcelFiles(),
     activeTab: async () => {
       const [t] = await browser.tabs.query({
         active: true,

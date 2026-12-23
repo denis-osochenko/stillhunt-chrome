@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
+import { TrackerError } from "@/errors";
 import { SheetsBackend } from "@/backends/google-sheets/backend";
 import { SheetsClient } from "@/backends/google-sheets/client";
 import { createFakeSheetsApi } from "@@/test/fakes/sheets/api";
@@ -258,5 +259,48 @@ describe("createBackendFactory", () => {
       );
       expect(src).not.toMatch(/google-sheets/);
     });
+  });
+});
+
+describe("createBackendFactory: Excel files", () => {
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
+
+  it("provision and forget go to the Excel provider", async () => {
+    const provision = vi.fn(async () => {});
+    const forget = vi.fn(async () => {});
+    const factory = createBackendFactory({
+      providers: [
+        {
+          type: "excel",
+          build: () => {
+            throw new TrackerError("NotConfigured");
+          },
+          create: () => Promise.reject(new TrackerError("BadRequest")),
+          inspect: () => Promise.reject(new TrackerError("NotConfigured")),
+          provision,
+          forget,
+        },
+      ],
+    });
+    const config = { type: "excel" as const, id: "h-1", name: "Jobs.xlsx" };
+    await factory.provision(config, { statusMode: "history" });
+    expect(provision).toHaveBeenCalledWith(config, { statusMode: "history" });
+    await factory.forget(config);
+    expect(forget).toHaveBeenCalledWith("h-1");
+  });
+
+  it("provision is BadRequest for a backend that cannot create in a file, and forget is a no-op for Google", async () => {
+    const { factory } = setup();
+    await expect(
+      factory.provision(
+        { type: "google-sheets", id: "a" },
+        { statusMode: "single" },
+      ),
+    ).rejects.toMatchObject({ code: "BadRequest" });
+    await expect(
+      factory.forget({ type: "google-sheets", id: "a" }),
+    ).resolves.toBeUndefined();
   });
 });

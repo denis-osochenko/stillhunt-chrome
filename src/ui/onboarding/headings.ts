@@ -10,6 +10,16 @@ export interface HeadingContext {
 
 export function headingOf(step: Step, c: HeadingContext): string {
   switch (step) {
+    case "storage":
+      return "Where should your tracker live?";
+    case "excelChoice":
+      return "Create or open your Excel tracker";
+    case "excelNew":
+      return "New tracker";
+    case "excelConfirm":
+      return `Use “${c.confirmName}” as your tracker?`;
+    case "excelProblem":
+      return "This file can't be used";
     case "signIn":
       return "Connect your Google account";
     case "newOrExisting":

@@ -41,6 +41,10 @@ function fakeService() {
     inspect: vi.fn(async () => {
       throw new TrackerError("Unknown", "Not available yet");
     }),
+    inspectExcel: vi.fn(async () => {
+      throw new TrackerError("Unknown", "Not available yet");
+    }),
+    createExcel: vi.fn(async () => snap),
     disconnect: vi.fn(async () => snap),
     reconnect: vi.fn(async () => snap),
     cancelPending: vi.fn(async () => "cancelled" as const),

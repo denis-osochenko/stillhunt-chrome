@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.1",
   "type": "module",
-  "description": "Chrome extension that organises your job search in a Google Sheet and shows its statuses on job sites (LinkedIn so far)",
+  "description": "Stillhunt organises your job search in a spreadsheet you own, an Excel file or a Google Sheet, and shows it on the job sites you browse.",
   "license": "PolyForm-Noncommercial-1.0.0",
   "engines": {
     "node": ">=22.9"
@@ -68,6 +68,7 @@
     "yaml": "^2.9.1"
   },
   "dependencies": {
+    "fflate": "^0.8.4",
     "svelte": "5.61.1"
   }
 }

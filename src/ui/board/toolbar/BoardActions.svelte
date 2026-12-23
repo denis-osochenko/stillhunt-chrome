@@ -1,6 +1,7 @@
 <!-- board HLD §7, PRD §5.1: search, date filter, status filter, Clear, count with load time and refresh, + Add job, settings. -->
 <script lang="ts">
   import type { BoardController } from "../state/controller.svelte";
+  import { isExcel } from "@/ui/shared/excel-tracker";
   import IconButton from "@/ui/kit/IconButton.svelte";
   import { goTo } from "@/ui/shared/app-view";
   import DateFilter from "./DateFilter.svelte";
@@ -61,7 +62,7 @@
   <span class="icons">
     <IconButton
       label="Refresh"
-      tip="Reload from sheet"
+      tip={isExcel(snapshot) ? "Reload from file" : "Reload from sheet"}
       onclick={() => void ctl.refresh()}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

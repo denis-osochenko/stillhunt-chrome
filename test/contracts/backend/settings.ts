@@ -26,7 +26,9 @@ export function settingsGroups(ctx: ContractCtx): void {
       expect((await h.backend.load()).schema.statusMode).toBe("history");
       const t = await h.read();
       expect(settingAt(t, "Status mode")).toBe("History");
-      expect(settingAt(t, "Formatting version")).toBe("abcd1234");
+      // A backend that formats on load rewrites a stale version (formatsOnLoad).
+      if (!h.formatsOnLoad)
+        expect(settingAt(t, "Formatting version")).toBe("abcd1234");
       await h.backend.setStatus(ref("Acme", "Engineer", 3), "Offer", [
         "Applied",
       ]);
