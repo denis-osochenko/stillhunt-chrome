@@ -1,24 +1,27 @@
 /** The notice line of PRD §5.2: the first condition that applies. */
 import { PRODUCT_NAME } from "@/config";
+import { clock, fileNotice } from "@/ui/shared/file/file-notice";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 
 export interface Notice {
-  kind: "readOnly" | "signIn" | "readFailed" | "pending" | "siteNudge";
+  kind:
+    | "readOnly"
+    | "signIn"
+    | "fileAccess"
+    | "fileProblem"
+    | "readFailed"
+    | "pending"
+    | "siteNudge";
   text: string;
   /** Label of the button, null when the notice has none. */
-  action: "Settings" | "Sign in" | "Try again" | "Allow" | null;
+  action:
+    "Settings" | "Sign in" | "Try again" | "Allow" | "Set up again" | null;
+  /** "status" when not given. */
+  role?: "status" | "alert";
   /** Second button; only the site nudge has one. */
   secondary?: "Not here";
   /** The site a siteNudge is for. */
   siteId?: string;
-}
-
-const pad = (n: number): string => String(n).padStart(2, "0");
-
-function clock(ms: number | null): string {
-  if (ms === null) return "";
-  const d = new Date(ms);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 export function noticeOf(
@@ -40,6 +43,14 @@ export function noticeOf(
       action: "Sign in",
     };
   }
+  const file = fileNotice(s);
+  if (file !== null)
+    return {
+      kind: file.kind === "access" ? "fileAccess" : "fileProblem",
+      text: file.text,
+      action: file.action,
+      role: file.role,
+    };
   if (s.error !== undefined) {
     const at = clock(s.loadedAt);
     return {

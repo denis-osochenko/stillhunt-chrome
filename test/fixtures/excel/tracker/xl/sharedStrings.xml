@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="35" uniqueCount="35">
+<si><t>Company</t></si>
+<si><t>Title</t></si>
+<si><t>Link</t></si>
+<si><t>Status</t></si>
+<si><t>Added on</t></si>
+<si><t>Updated on</t></si>
+<si><t>Salary</t></si>
+<si><t>Notes</t></si>
+<si><t>Globex</t></si>
+<si><t>Designer</t></si>
+<si><t>https://example.com/1</t></si>
+<si><t>Applied</t></si>
+<si><t>note</t></si>
+<si><t>Initech</t></si>
+<si><t>Developer</t></si>
+<si><t>Saved</t></si>
+<si><t>100k</t></si>
+<si><t>Label</t></si>
+<si><t>Category</t></si>
+<si><t>Interview</t></si>
+<si><t>In progress</t></si>
+<si><t>Offer</t></si>
+<si><t>Rejected</t></si>
+<si><t>Closed</t></si>
+<si><t>Color</t></si>
+<si><t>Meaning</t></si>
+<si><t>Got an offer</t></si>
+<si><t>Saved for later</t></si>
+<si><t>Underway</t></si>
+<si><t>Ended</t></si>
+<si><t>Key</t></si>
+<si><t>Value</t></si>
+<si><t>Status mode</t></si>
+<si><t>Single</t></si>
+<si><t>Default status</t></si>
+</sst>

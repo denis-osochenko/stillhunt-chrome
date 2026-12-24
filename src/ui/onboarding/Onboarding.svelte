@@ -1,7 +1,12 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { getServices } from "@/ui/shared/services";
+  import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import { createOnboarding } from "./controller.svelte";
+  import ChooseFileStep from "./storage/ChooseFileStep.svelte";
+  import FileRefusedStep from "./storage/FileRefusedStep.svelte";
+  import NewFileStep from "./storage/NewFileStep.svelte";
+  import StorageStep from "./storage/StorageStep.svelte";
   import Progress from "./Progress.svelte";
   import { progressStep } from "./progress";
   import ChooseStep from "./steps/ChooseStep.svelte";
@@ -17,12 +22,14 @@
   import WorkingStep from "./steps/WorkingStep.svelte";
 
   type Props = {
+    /** The tracker connected when set-up opened. */
+    snapshot?: TrackerSnapshot | null;
     /** Shown on the first steps when the page was opened to switch trackers. */
     onCancel?: () => void;
     /** Shown on the done step. */
     onFinished?: () => void;
   };
-  let { onCancel, onFinished }: Props = $props();
+  let { snapshot, onCancel, onFinished }: Props = $props();
 
   const previousTitle = document.title;
   onDestroy(() => {
@@ -30,7 +37,9 @@
   });
 
   // Getters: the callbacks are read when used, so a changed prop is seen.
+  // svelte-ignore state_referenced_locally
   const ctl = createOnboarding(getServices(), {
+    snapshot,
     get onCancel() {
       return onCancel;
     },
@@ -48,6 +57,14 @@
 
   {#if ctl.checking}
     <p role="status">Checking sign-in…</p>
+  {:else if ctl.step === "storage"}
+    <StorageStep {ctl} />
+  {:else if ctl.step === "chooseFile"}
+    <ChooseFileStep {ctl} />
+  {:else if ctl.step === "newFile"}
+    <NewFileStep {ctl} />
+  {:else if ctl.step === "fileRefused" || ctl.step === "accessRefused"}
+    <FileRefusedStep {ctl} />
   {:else if ctl.step === "signIn"}
     <SignInStep {ctl} />
   {:else if ctl.step === "newOrExisting"}
@@ -101,5 +118,43 @@
 
   main :global(.actions button) {
     min-height: var(--sh-control-lg);
+  }
+
+  /* The choice cards of the storage, file and Google choice steps. */
+  main :global(.choices) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: var(--sh-space-3);
+  }
+
+  main :global(.choice) {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sh-space-2);
+    padding: var(--sh-space-5);
+    min-height: 0;
+    border-radius: var(--sh-radius-lg);
+    text-align: left;
+    font-weight: var(--sh-weight-regular);
+    line-height: var(--sh-leading);
+    background: var(--sh-surface);
+  }
+
+  main :global(.choice:hover:not(:disabled)) {
+    background: var(--sh-surface);
+    border-color: var(--sh-heading);
+  }
+
+  main :global(.title) {
+    font-size: var(--sh-text-md);
+    font-weight: var(--sh-weight-semibold);
+    color: var(--sh-heading);
+  }
+
+  main :global(.desc) {
+    font-size: var(--sh-text-sm);
+    color: var(--sh-muted);
   }
 </style>

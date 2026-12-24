@@ -72,8 +72,11 @@ export function createRpc<M extends RpcSpec<M>>() {
       throw new TrackerError("Unknown", `No response to ${method}`);
     }
     if (response.ok) return response.value;
-    const { code, message, current } = response.error;
-    throw new TrackerError(code, message, current);
+    const { code, message, current, file } = response.error;
+    const error = new TrackerError(code, message, current);
+    // Why a tracker file can't be used: set-up words its refusal from it.
+    if (file !== undefined) Object.assign(error, { file });
+    throw error;
   }
 
   /** Answers RPC requests; returns false for any other message so other listeners can answer it. */

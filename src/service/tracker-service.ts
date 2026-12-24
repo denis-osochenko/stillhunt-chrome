@@ -1,10 +1,7 @@
 import { toErrorInfo, type TrackerErrorInfo } from "@/errors";
-import {
-  DEFAULT_BACKEND,
-  type TrackerPreview,
-  type WriteOp,
-} from "@/backends/types";
+import type { BackendType, TrackerPreview, WriteOp } from "@/backends/types";
 import { configKey } from "./backend-config";
+import { writeDirect } from "./direct-write";
 import {
   READ_ONLY_ERROR,
   failQueued,
@@ -16,6 +13,7 @@ import {
   DISCARDED,
   NOT_CONFIGURED,
   STILL_QUEUED,
+  SWITCHED,
   type CreateParams,
   type CreateResult,
   type OpenParams,
@@ -79,7 +77,7 @@ export class TrackerService {
       return shared.promise;
     const promise: Promise<TrackerSnapshot> = this.serial(async () => {
       const handle = await this.handle();
-      if (maxAgeMs > 0 && handle !== null) {
+      if (maxAgeMs > 0 && handle !== null && !handle.local) {
         const hit = freshSnapshot(
           await this.stores.snapshot.read(),
           handle,
@@ -109,8 +107,11 @@ export class TrackerService {
   }
 
   /** What opening the file as a tracker would add; reads only. */
-  inspect(params: { fileId: string }): Promise<TrackerPreview> {
-    return this.deps.backends.inspect(DEFAULT_BACKEND, params.fileId);
+  inspect(params: {
+    type: BackendType;
+    fileId: string;
+  }): Promise<TrackerPreview> {
+    return this.deps.backends.inspect(params.type, params.fileId);
   }
 
   disconnect(): Promise<TrackerSnapshot> {
@@ -144,9 +145,58 @@ export class TrackerService {
     return this.connection.reconnect();
   }
 
+  /** Loads when the stored config names another tracker than the stored copy (excel HLD §9). */
+  configChanged(): Promise<void> {
+    return this.serial(async () => {
+      const config = await this.stores.config.read();
+      const snap = await this.stores.snapshot.read();
+      const shown =
+        snap?.backend && snap.source
+          ? `${snap.backend}:${snap.source.id}`
+          : undefined;
+      if (configKey(config ?? null) === shown) return;
+      this.inflight = undefined;
+      await this.loadNow(await this.handle());
+    });
+  }
+
+  /** The direct path of a local backend; a switch meanwhile refuses the change. */
+  private async writeLocal(op: WriteOp): Promise<WriteOutcome> {
+    const target = configKey(await this.stores.config.read());
+    return this.serial(async () => {
+      const handle = await this.handle();
+      if (handle === null)
+        return { status: "failed", error: NOT_CONFIGURED } as WriteOutcome;
+      if (configKey(handle.config) !== target)
+        return { status: "failed", error: SWITCHED } as WriteOutcome;
+      return writeDirect(
+        {
+          loadNow: (h) => this.loadNow(h),
+          publishError: (h, error) => this.publishError(h, error),
+        },
+        handle,
+        op,
+      );
+    });
+  }
+
+  private async publishError(
+    handle: BackendHandle,
+    error: TrackerErrorInfo,
+  ): Promise<void> {
+    const counts = {
+      pendingWrites: await this.queue.length(),
+      droppedWrites: await this.queue.dropped(),
+    };
+    const prev = await this.stores.snapshot.read();
+    const stale = staleSnapshot(handle, prev, false, error, counts);
+    await this.stores.snapshot.write(await this.withQueue(stale, [], prev));
+  }
+
   async write(op: WriteOp): Promise<WriteOutcome> {
-    if ((await this.handle()) === null)
-      return { status: "failed", error: NOT_CONFIGURED };
+    const current = await this.handle();
+    if (current === null) return { status: "failed", error: NOT_CONFIGURED };
+    if (current.local) return this.writeLocal(op);
     // add-page HLD §4.3: nothing is queued for a view-only tracker.
     if ((await this.access()) === "read-only")
       return { status: "failed", error: READ_ONLY_ERROR };
@@ -279,8 +329,14 @@ export class TrackerService {
       snapshot = emptySnapshot(NOT_CONFIGURED, counts);
     } else {
       try {
-        const { schema, rows, unknownLabels, writeRefused, mainTabId } =
-          await handle.backend.load();
+        const {
+          schema,
+          rows,
+          unknownLabels,
+          writeRefused,
+          mainTabId,
+          fileStamp,
+        } = await handle.backend.load();
         // add-page HLD §4.2: a refused cosmetic write may mean view-only.
         const flipped =
           writeRefused === true &&
@@ -309,6 +365,7 @@ export class TrackerService {
           stale: false,
           ...counts,
           ...(mainTabId !== undefined ? { mainTabId } : {}),
+          ...(fileStamp !== undefined ? { fileStamp } : {}),
         };
       } catch (err) {
         kept = done; // rows still old: overlay stays until a load succeeds

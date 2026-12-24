@@ -1,5 +1,6 @@
 <!-- board HLD §7, PRD §7.2: the ⋮ menu of a card: most used labels, All statuses fly-out, Open items. Fixed layer: the card and the column list clip anything inside them. -->
 <script lang="ts">
+  import { canWrite } from "@/ui/shared/can-write";
   import { onMount } from "svelte";
   import { fold } from "@/tracker/keys";
   import { rowUrl } from "@/ui/shared/sheet-url";
@@ -32,7 +33,7 @@
 
   const snap = $derived(ctl.snapshot);
   const schema = $derived(snap?.schema ?? null);
-  const editable = $derived(snap !== null && !snap.readOnly);
+  const editable = $derived(canWrite(snap));
   const used = $derived(
     editable && schema !== null && snap !== null
       ? mostUsed(snap.rows, schema.labels, card.label)

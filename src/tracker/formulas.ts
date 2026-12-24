@@ -15,11 +15,11 @@ export function columnLetter(index0: number): string {
 
 const q = (s: string): string => s.replace(/"/g, '""');
 const collapseSpaces = (s: string): string => s.replace(/ +/g, " ");
-const wrapped = (label: string): string =>
+export const wrapped = (label: string): string =>
   `,${collapseSpaces(label.trim().toLowerCase())},`;
 
 // Runs of up to 8 commas collapse to one (3 passes of ",," -> ","), so empty list items vanish.
-function norm(statusCol: string): string {
+export function statusExpression(statusCol: string): string {
   const inner = `","&SUBSTITUTE(SUBSTITUTE(LOWER(TRIM(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE($${statusCol}1,CHAR(13),""),CHAR(10),","),";",","))),", ",",")," ,",",")&","`;
   return `SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(${inner},",,",","),",,",","),",,",",")`;
 }
@@ -29,7 +29,7 @@ const lastOf = (labels: string[], n: string): string =>
 
 export function ruleFormula(spec: RuleSpec, statusCol: string): string {
   const head = `AND(${MARKER},ROW()>1,`;
-  const n = norm(statusCol);
+  const n = statusExpression(statusCol);
   const branches: string[] = [];
   if (spec.labels.length > 0) branches.push(lastOf(spec.labels, n));
   if (spec.fallback) {
@@ -83,7 +83,7 @@ export function isOurFormula(f: string): boolean {
 // (not tabs or NBSP); the mirror does exactly the same.
 const trim = (s: string): string => s.replace(/ +/g, " ").replace(/^ | $/g, "");
 
-function normalize(cell: string): string {
+export function normalizeStatus(cell: string): string {
   const c = cell
     .replaceAll("\r", "")
     .replaceAll("\n", ",")
@@ -95,12 +95,14 @@ function normalize(cell: string): string {
 }
 
 export function matchesLast(cell: string, labels: string[]): boolean {
-  const n = normalize(cell);
+  const n = normalizeStatus(cell);
   return labels.some((l) => n.endsWith(wrapped(l)));
 }
 
 export function matchesSpec(cell: string, spec: RuleSpec): boolean {
   if (spec.labels.length > 0 && matchesLast(cell, spec.labels)) return true;
   if (!spec.fallback) return false;
-  return normalize(cell) !== "," && !matchesLast(cell, spec.fallback.known);
+  return (
+    normalizeStatus(cell) !== "," && !matchesLast(cell, spec.fallback.known)
+  );
 }

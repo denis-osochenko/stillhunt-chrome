@@ -2,11 +2,27 @@
 <script lang="ts">
   import { getServices } from "@/ui/shared/services";
   import { describeError } from "@/ui/shared/error-text";
+  import { createFileAccess } from "@/ui/shared/file/file-access.svelte";
+  import { ALLOW_ADVICE } from "@/ui/shared/file/file-notice";
   import { goTo } from "@/ui/shared/app-view";
   import type { BoardController } from "./state/controller.svelte";
 
-  let { ctl }: { ctl: BoardController } = $props();
-  const { auth, rpc } = getServices();
+  type Props = {
+    ctl: BoardController;
+    /** "Set up again": set-up over the connected tracker. */
+    onsetup?: () => void;
+  };
+  let { ctl, onsetup }: Props = $props();
+  const { auth, rpc, files } = getServices();
+  const lockedId = $derived(
+    ctl.snapshot?.error?.code === "FileAccess"
+      ? ctl.snapshot.source?.id
+      : undefined,
+  );
+  // Made when access is lost, so the handle is loaded before the click.
+  const access = $derived(
+    lockedId === undefined ? null : createFileAccess(files, lockedId),
+  );
   const notice = $derived(ctl.notice);
   /** PRD §4: a first load that fails shows the error with Try again (no snapshot yet). */
   const firstLoad = $derived(
@@ -33,8 +49,19 @@
     }
   }
 
+  async function allowFile() {
+    if (await access?.allow()) await ctl.refresh();
+  }
+
+  function setUp(e: MouseEvent) {
+    e.preventDefault();
+    onsetup?.();
+  }
+
   function act() {
-    if (notice?.action === "Settings") goTo("settings");
+    // requestPermission must be the click's first call.
+    if (notice?.kind === "fileAccess") void allowFile();
+    else if (notice?.action === "Settings") goTo("settings");
     else if (notice?.action === "Sign in") void signIn();
     else if (notice?.action === "Try again") void ctl.refresh();
     // permissions.request must be the click's first call.
@@ -49,9 +76,14 @@
     <button onclick={() => void ctl.refresh()}>Try again</button>
   </div>
 {:else if notice}
-  <div class="notice sh-notice" role="status">
-    <span>{problem || notice.text}</span>
-    {#if notice.action}
+  <div class="notice sh-notice" role={notice.role ?? "status"}>
+    <span>
+      {problem || notice.text}
+      {#if access?.asking}{ALLOW_ADVICE}{/if}
+    </span>
+    {#if notice.action === "Set up again"}
+      <a href="?onboarding=1" onclick={setUp}>{notice.action}</a>
+    {:else if notice.action}
       <button onclick={act}>{notice.action}</button>
     {/if}
     {#if notice.secondary && notice.siteId}

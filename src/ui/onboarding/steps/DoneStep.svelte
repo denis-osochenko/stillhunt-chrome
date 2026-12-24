@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FileNotes from "@/ui/kit/FileNotes.svelte";
   import Notice from "@/ui/kit/Notice.svelte";
   import { focusOnMount } from "../focus";
   import type { Onboarding } from "../controller.svelte";
@@ -19,6 +20,12 @@
 <p>Tracker: <strong>{ctl.result?.snapshot.source?.name ?? ""}</strong></p>
 {#if ctl.result?.folderMoveFailed && folder}
   <p class="muted">Couldn't move it to {folder.name}; it's in My Drive.</p>
+{/if}
+{#if ctl.result?.snapshot.backend === "excel-file"}
+  <div>
+    <p>Good to know</p>
+    <FileNotes />
+  </div>
 {/if}
 {#if ctl.sites.names.length > 0}
   <p>Showing your tracker on {ctl.sites.names.join(" and ")}.</p>

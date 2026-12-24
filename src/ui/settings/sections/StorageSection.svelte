@@ -4,7 +4,10 @@
   import Notice from "@/ui/kit/Notice.svelte";
   import Section from "@/ui/kit/Section.svelte";
   import { sheetUrl as sheetLink } from "@/ui/shared/sheet-url";
-  import { canWrite } from "@/ui/shared/can-write";
+  import { createFileAccess } from "@/ui/shared/file/file-access.svelte";
+  import { ALLOW_ADVICE, fileNotice } from "@/ui/shared/file/file-notice";
+  import { isFile, words } from "@/ui/shared/file/file-words";
+  import FileNotes from "@/ui/kit/FileNotes.svelte";
   import { describeError } from "@/ui/shared/error-text";
   import { getServices } from "@/ui/shared/services";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
@@ -24,7 +27,16 @@
     working = $bindable(false),
     onClose,
   }: Props = $props();
-  const { rpc, auth } = getServices();
+  const { rpc, auth, files } = getServices();
+
+  const file = $derived(isFile(snapshot));
+  const notice = $derived(fileNotice(snapshot));
+  const lockedId = $derived(
+    snapshot.error?.code === "FileAccess" ? snapshot.source?.id : undefined,
+  );
+  const access = $derived(
+    lockedId === undefined ? null : createFileAccess(files, lockedId),
+  );
 
   const authExpired = $derived(
     snapshot.error?.code === "AuthExpired" &&
@@ -42,7 +54,7 @@
     working = busy || refreshing || reconnecting;
   });
   // add-page HLD §8: one gate for the alert and the Reconnect button.
-  const viewOnly = $derived(snapshot.backend !== null && !canWrite(snapshot));
+  const viewOnly = $derived(snapshot.backend !== null && snapshot.readOnly);
   // A note about the last Reconnect belongs to that tracker only.
   $effect(() => {
     void snapshot.source?.id;
@@ -58,7 +70,7 @@
   });
   const alertText = $derived(
     problem ||
-      (authExpired
+      (authExpired || notice
         ? ""
         : snapshot.error
           ? describeError(snapshot.error).message
@@ -106,12 +118,21 @@
     stillReadOnly = false;
     problem = "";
     try {
-      stillReadOnly = !canWrite(await rpc("tracker.reconnect", undefined));
+      stillReadOnly = (await rpc("tracker.reconnect", undefined)).readOnly;
     } catch (e) {
       problem = describeError(e).message;
     } finally {
       reconnecting = false;
     }
+  }
+
+  async function allow() {
+    if (await access?.allow()) await refresh();
+  }
+
+  function setUp(e: MouseEvent) {
+    e.preventDefault();
+    onSwitch();
   }
 
   async function discard() {
@@ -132,7 +153,7 @@
 
 <Section
   title="Tracker"
-  description="The Google Sheet your jobs are kept in."
+  description={words(snapshot).tracker}
   id="section-storage"
 >
   {#snippet aside()}
@@ -149,7 +170,7 @@
       </button>
     {/if}
   {/snippet}
-  <div class="stack">
+  <div class="stack" class:closable={onClose}>
     {#if viewOnly}
       <Notice title="Can't edit this tracker" role="alert">
         <p>
@@ -161,6 +182,19 @@
         </p>
       </Notice>
     {/if}
+    {#if notice}
+      <div class="sh-notice file-state" role={notice.role}>
+        <p>
+          {notice.text}
+          {#if access?.asking}{ALLOW_ADVICE}{/if}
+        </p>
+        {#if notice.action === "Allow"}
+          <button onclick={() => void allow()}>Allow</button>
+        {:else}
+          <a href="?onboarding=1" onclick={setUp}>Set up again</a>
+        {/if}
+      </div>
+    {/if}
     <div class="source">
       <svg class="sheet-icon" viewBox="0 0 24 24" aria-hidden="true">
         <rect x="3" y="2.5" width="18" height="19" rx="2.5" />
@@ -168,7 +202,21 @@
       </svg>
       <div class="names">
         {#if snapshot.source}
-          {#if sheetUrl}<a href={sheetUrl} target="_blank" rel="noreferrer">
+          {#if file}
+            <span class="file-line">
+              <strong class="file-name" title={snapshot.source.name}>
+                {snapshot.source.name}
+              </strong>
+              <span>· Excel file</span>
+            </span>
+            <span class="muted">
+              On your computer, in the folder where you saved it.
+            </span>
+          {:else if sheetUrl}<a
+              href={sheetUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
               <strong>{snapshot.source.name}</strong>
             </a>{:else}<strong>{snapshot.source.name}</strong>{/if}
         {/if}
@@ -177,6 +225,13 @@
         {/if}
       </div>
     </div>
+    {#if file}
+      <p class="muted">
+        Backup and sync are up to you. Keep the file in a folder your cloud
+        storage syncs.
+      </p>
+      <div class="muted"><FileNotes /></div>
+    {/if}
     {#if waiting > 0}
       <p class="muted">
         {waiting}
@@ -234,6 +289,19 @@
 </Section>
 
 <style>
+  .file-line {
+    display: flex;
+    gap: var(--sh-space-1);
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .file-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .file-state p {
+    margin: 0 0 var(--sh-space-2);
+  }
   /* A round X: big enough to find at a glance, quiet until hovered. */
   button.close {
     display: grid;
@@ -252,6 +320,12 @@
     stroke: currentcolor;
     stroke-width: 2.2;
     stroke-linecap: round;
+  }
+  /* The X lies over the first row's end once the section has two columns. */
+  @media (min-width: 720px) {
+    .stack.closable > :global(:first-child) {
+      margin-right: var(--sh-space-7);
+    }
   }
   /* Space sits above each filled child, so the empty live regions leave no gap. */
   .stack > :global(:not(:first-child, :empty)) {
@@ -277,6 +351,7 @@
     fill: var(--sh-hover);
   }
   .names {
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: var(--sh-space-1);

@@ -5,6 +5,8 @@ import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { trackerTitle } from "@/tracker/title";
 import type { SiteServices } from "@/ui/shared/site-access";
 import { fakeSiteServices } from "@@/test/helpers/services";
+import type { FileServices } from "@/platform/file-pickers";
+import { fakeFileServices } from "@@/test/fakes/excel/files";
 import { SERVICES_KEY } from "@/ui/shared/services";
 import Onboarding from "@/ui/onboarding/Onboarding.svelte";
 
@@ -44,6 +46,10 @@ export type Setup = {
   folder?: ReturnType<typeof vi.fn>;
   signOut?: ReturnType<typeof vi.fn>;
   sites?: SiteServices;
+  files?: FileServices;
+  hasAccount?: ReturnType<typeof vi.fn>;
+  /** Stay on the storage choice; the default presses the Google Sheets card. */
+  atStorage?: true;
   extra?: Record<string, unknown>;
 };
 
@@ -57,6 +63,9 @@ export const TRACKER_PREVIEW = {
 };
 
 export const created = () => ({ snapshot: snap(), folderMoveFailed: false });
+
+export const googleCard = () =>
+  screen.getByRole("button", { name: /^Google Sheets/ });
 
 export function setup(over: Setup = {}) {
   const rpc =
@@ -77,7 +86,12 @@ export function setup(over: Setup = {}) {
   const services = {
     sites,
     rpc,
-    auth: { getToken, signOut },
+    auth: {
+      getToken,
+      signOut,
+      hasAccount: over.hasAccount ?? vi.fn(async () => false),
+    },
+    files: over.files ?? fakeFileServices(),
     pick: { spreadsheet, folder },
     snapshots: { read: vi.fn(), subscribe: vi.fn() },
   };
@@ -85,6 +99,7 @@ export function setup(over: Setup = {}) {
     props: { ...over.extra },
     context: new Map([[SERVICES_KEY, services]]),
   } as never);
+  if (!over.atStorage) void fireEvent.click(googleCard());
   return { rpc, getToken, spreadsheet, folder, signOut, sites, unmount };
 }
 
@@ -96,3 +111,9 @@ export const skipSites = async () => {
   await click("Continue");
   await screen.findByText(/All set|Connected, but not loaded/);
 };
+
+/** The first step of set-up: the Google side is behind its card. */
+export const chooseGoogleCard = async () =>
+  fireEvent.click(
+    await screen.findByRole("button", { name: /^Google Sheets/ }),
+  );

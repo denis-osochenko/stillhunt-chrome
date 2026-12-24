@@ -1,8 +1,11 @@
 /** add-page HLD §5: the toolbar popup as a controller; the component only renders it. */
+import { PRODUCT_NAME } from "@/config";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { NewRow } from "@/tracker/rows";
 import { canWrite } from "@/ui/shared/can-write";
 import type { Tone } from "@/tracker/tone";
+import { notHereText } from "@/ui/shared/file/file-notice";
+import { isFile } from "@/ui/shared/file/file-words";
 import { createJobForm } from "@/ui/job-form/controller.svelte";
 import type { DraftAdapter } from "@/ui/job-form/types";
 import { createSiteNudge } from "@/ui/shared/site-nudge.svelte";
@@ -12,7 +15,7 @@ export { DUPLICATE_HINT } from "@/ui/job-form/types";
 export type { Field, StatusKind } from "@/ui/job-form/types";
 
 export type View =
-  "loading" | "setup" | "signin" | "readonly" | "form" | "added";
+  "loading" | "setup" | "signin" | "problem" | "readonly" | "form" | "added";
 /** The row just written, for the confirmation view. */
 export interface AddedRow {
   company: string;
@@ -57,9 +60,23 @@ export function createPopup(services: PopupServices) {
     },
   };
   const prefill = { link: "", status: "" };
+  /** The handle of the tracker file, by id; null for a Sheet. */
+  const fileSource = () => (isFile(snapshot) ? snapshot?.source : null);
+
   const jobForm = createJobForm({
     rpc,
     snapshot: () => snapshot,
+    access: () => {
+      const source = fileSource();
+      if (!source) return null;
+      return services.files
+        .request(source.id)
+        .then((ok) =>
+          ok
+            ? null
+            : `${PRODUCT_NAME} needs access to “${source.name}” to add this job. Try again and allow it.`,
+        );
+    },
     draft,
     prefill,
     onSubmitted: (row: NewRow) => {
@@ -80,11 +97,16 @@ export function createPopup(services: PopupServices) {
         ? "added"
         : snapshot === null || snapshot.backend === null
           ? "setup"
-          : snapshot.error?.code === "AuthExpired"
-            ? "signin"
-            : !canWrite(snapshot)
-              ? "readonly"
-              : "form",
+          : snapshot.error?.code === "FileNotHere"
+            ? "setup"
+            : snapshot.error?.code === "FileProblem"
+              ? "problem"
+              : snapshot.error?.code === "AuthExpired"
+                ? "signin"
+                : // Without access the form stays: adding asks for it.
+                  snapshot.error?.code === "FileAccess" || canWrite(snapshot)
+                  ? "form"
+                  : "readonly",
   );
 
   async function init(): Promise<void> {
@@ -103,6 +125,17 @@ export function createPopup(services: PopupServices) {
     prefill.link = pageUrl(t?.url);
     await jobForm.init();
     ready = true;
+    const source = fileSource();
+    if (source) {
+      // So that asking for access is the first call of a click.
+      services.files.preload(source.id).catch(() => {});
+      // The file is the tracker: show what it holds now, the stored copy until then.
+      if (snap !== null)
+        rpc("tracker.load", undefined).then(
+          (fresh) => (snapshot = fresh),
+          () => {},
+        );
+    }
   }
 
   /** Back to an empty form, Link from the current tab. */
@@ -149,6 +182,17 @@ export function createPopup(services: PopupServices) {
     get sheetName() {
       return snapshot?.source?.name ?? "";
     },
+    get isFile() {
+      return isFile(snapshot);
+    },
+    /** Why there is no form: the other computer's line, or the file problem. */
+    get fileMessage() {
+      if (snapshot?.error?.code === "FileNotHere")
+        return notHereText(snapshot.source?.name ?? "");
+      return snapshot?.error?.code === "FileProblem"
+        ? `${snapshot.error.message}.`
+        : "";
+    },
     init,
     setField: jobForm.setField,
     submit: async (): Promise<void> => {
@@ -171,7 +215,16 @@ export function createPopup(services: PopupServices) {
     signIn: () => open(services.openOptions(false)),
     openSettings: () => open(services.openOptions(false)),
     /** Opens the Board view and closes the popup (board HLD §10). */
-    openBoard: () => open(services.openBoard()),
+    openBoard: () => {
+      // A click is the chance to get access back; the board opens whatever the answer.
+      const source = fileSource();
+      const asked = source
+        ? services.files.request(source.id).catch(() => false)
+        : null;
+      return open(
+        asked ? asked.then(() => services.openBoard()) : services.openBoard(),
+      );
+    },
     openSheet: async () => {
       if (snapshot?.source) await open(services.openSheet(snapshot.source.id));
     },

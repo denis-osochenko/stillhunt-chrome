@@ -36,6 +36,7 @@ describe("VALIDATORS", () => {
         "tracker.discardPending",
         "auth.changed",
         "ui.openOptions",
+        "ui.openBoard",
         "page.load",
         "site.health",
         "site.choose",
@@ -345,11 +346,31 @@ describe("VALIDATORS", () => {
   });
 
   it("tracker.inspect", () => {
-    expect(VALIDATORS["tracker.inspect"]({ fileId: FILE })).toEqual({
-      fileId: FILE,
-    });
-    rejects("tracker.inspect", { fileId: "x".repeat(201) });
+    const params = { type: "google-sheets" as const, fileId: FILE };
+    expect(VALIDATORS["tracker.inspect"](params)).toEqual(params);
+    rejects("tracker.inspect", { ...params, fileId: "x".repeat(201) });
+    rejects("tracker.inspect", { fileId: FILE });
     rejects("tracker.inspect", {});
+    const file = {
+      type: "excel-file" as const,
+      fileId: "0f8fad5b-d9cb-469f-a165-70867728950e",
+    };
+    expect(VALIDATORS["tracker.inspect"](file)).toEqual(file);
+    rejects("tracker.inspect", { ...file, fileId: FILE });
+  });
+
+  it("an Excel tracker: create needs the handle's id, open takes a long name", () => {
+    const uuid = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const create = { type: "excel-file", statusMode: "single", fileId: uuid };
+    expect(VALIDATORS["tracker.create"](create)).toEqual(create);
+    rejects("tracker.create", { ...create, fileId: undefined });
+    rejects("tracker.create", { ...create, fileId: FILE });
+    rejects("tracker.create", { ...create, folderId: FILE });
+    rejects("tracker.create", { ...create, type: "google-sheets" });
+    const open = { type: "excel-file", fileId: uuid, name: "n".repeat(255) };
+    expect(VALIDATORS["tracker.open"](open)).toEqual(open);
+    rejects("tracker.open", { ...open, name: "n".repeat(256) });
+    rejects("tracker.open", { ...open, fileId: FILE });
   });
 
   it("auth.changed", () => {

@@ -8,10 +8,13 @@ test("an unseeded onboarding", async ({ context, extensionId, onboarding }) => {
     await expect.poll(find, { timeout: 10_000 }).toBeDefined();
     const tab = find();
     if (!tab) throw new Error("onboarding tab missing");
-    await expect(tab.signInButton).toBeVisible();
+    await expect(tab.storageCard("Excel file")).toBeVisible();
+    await expect(tab.storageCard("Google Sheets")).toBeVisible();
   });
 
   await onboarding.open();
+  await onboarding.chooseGoogle();
+  await expect(onboarding.signInButton).toBeVisible();
 
   await test.step("extension pages draw no empty message boxes and no ring on the focused heading", async () => {
     await expect(onboarding.heading).toBeFocused();

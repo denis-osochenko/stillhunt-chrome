@@ -1,10 +1,11 @@
-import { fold } from "@/tracker/keys";
 import { CATEGORIES_TITLE } from "@/tracker/categories";
 import type { Cell, TrackerTables } from "@/tracker/parse";
-
-export const MAIN_TITLE = "Tracker";
-export const STATUSES_TITLE = "Statuses";
-export const SETTINGS_TITLE = "Settings";
+import {
+  findTitle,
+  pickMain,
+  SETTINGS_TITLE,
+  STATUSES_TITLE,
+} from "@/backends/ops/tabs";
 
 export interface SheetProperties {
   sheetId: number;
@@ -21,13 +22,12 @@ export interface BatchGetResponse {
   valueRanges?: ValueRange[];
 }
 
-const same = (a: string, b: string): boolean => fold(a) === fold(b);
-
 /** The sheet named `Tracker` (any case), else the first sheet. */
 export function pickMainSheet<T extends { properties: SheetProperties }>(
   sheets: readonly T[],
 ): T | undefined {
-  return sheets.find((s) => same(s.properties.title, MAIN_TITLE)) ?? sheets[0];
+  const title = pickMain(sheets.map((s) => s.properties.title));
+  return sheets.find((s) => s.properties.title === title);
 }
 
 /** Finds a tab by title, ignoring case and surrounding spaces. */
@@ -35,7 +35,11 @@ export function findSheet<T extends { properties: SheetProperties }>(
   sheets: readonly T[],
   title: string,
 ): T | undefined {
-  return sheets.find((s) => same(s.properties.title, title));
+  const found = findTitle(
+    sheets.map((s) => s.properties.title),
+    title,
+  );
+  return sheets.find((s) => s.properties.title === found);
 }
 
 /** A1 sheet reference: always quoted, `'` doubled. */
@@ -70,9 +74,11 @@ export function tablesFromBatchGet(resp: BatchGetResponse): TrackerTables {
   const tables: TrackerTables = { main: main?.values ?? [] };
   for (const vr of rest) {
     const title = rangeTitle(vr.range ?? "");
-    if (same(title, STATUSES_TITLE)) tables.statuses = vr.values ?? [];
-    else if (same(title, SETTINGS_TITLE)) tables.settings = vr.values ?? [];
-    else if (same(title, CATEGORIES_TITLE)) tables.categories = vr.values ?? [];
+    if (findTitle([title], STATUSES_TITLE)) tables.statuses = vr.values ?? [];
+    else if (findTitle([title], SETTINGS_TITLE))
+      tables.settings = vr.values ?? [];
+    else if (findTitle([title], CATEGORIES_TITLE))
+      tables.categories = vr.values ?? [];
   }
   return tables;
 }

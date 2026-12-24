@@ -4,6 +4,7 @@ import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { toneFromColour } from "@/tracker/tone";
 import { createPopup } from "./controller.svelte";
 import { fakeSiteServices } from "@@/test/helpers/services";
+import { fakeFileServices } from "@@/test/fakes/excel/files";
 import type { PopupServices } from "./services";
 
 const LABELS = [
@@ -47,6 +48,7 @@ function setup(
       }),
     },
     sites: fakeSiteServices(),
+    files: fakeFileServices(),
     activeTab: vi.fn(async () => ({ id: 7, url: "https://x.test/job" })),
     drafts: {
       read: vi.fn(async () => null),

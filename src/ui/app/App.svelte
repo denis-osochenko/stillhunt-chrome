@@ -11,6 +11,7 @@
   import BrandBar from "@/ui/kit/BrandBar.svelte";
   import Onboarding from "@/ui/onboarding/Onboarding.svelte";
   import Settings from "@/ui/settings/Settings.svelte";
+  import { createFileWatch } from "@/ui/shared/file/file-watch";
   import { goTo, hashOf } from "@/ui/shared/app-view";
   import { setServices, type Services } from "@/ui/shared/services";
   import { titleFor, unconfigured, viewFor } from "./router";
@@ -34,7 +35,7 @@
   // svelte-ignore state_referenced_locally
   setServices(services);
   // svelte-ignore state_referenced_locally
-  const { rpc, snapshots, health: healthSource } = services;
+  const { rpc, snapshots, health: healthSource, files } = services;
 
   const WEEK_MS = 7 * 86_400_000;
   let healths = $state<SiteHealth[]>([]);
@@ -137,7 +138,17 @@
     void load();
   }
 
+  const watch = createFileWatch({
+    probe: (id) => files.probe(id),
+    snapshot: () => snapshot,
+    load: () =>
+      void rpc("tracker.load", undefined)
+        .then((s) => adopt(s, false))
+        .catch(() => {}),
+  });
+
   onMount(() => {
+    watch.start();
     const stop = snapshots.subscribe((s) => adopt(s, true));
     const stopHealth = healthSource.subscribe((h) => (healths = h));
     healthSource
@@ -148,6 +159,7 @@
     return () => {
       stop();
       stopHealth();
+      watch.stop();
     };
   });
 
@@ -169,7 +181,10 @@
 
 {#if boardFirstLoad || (snapshot && view === "board" && onboarding !== null)}
   <!-- One branch, so the board keeps its state when the first load ends. -->
-  <Board onunconfigured={() => (onboarding = true)} />
+  <Board
+    onunconfigured={() => (onboarding = true)}
+    onsetup={() => (switching = true)}
+  />
 {:else if onboarding === null && !loadError}
   <BrandBar size="page" title={`${PRODUCT_NAME} settings`} />
   <main class="column">
@@ -187,6 +202,7 @@
   <!-- add-page HLD §8: the bar spans the window, the column below it is page-w wide. -->
   <BrandBar size="page" narrow title={`Set up ${PRODUCT_NAME}`} />
   <Onboarding
+    {snapshot}
     onCancel={switching ? () => (switching = false) : undefined}
     onFinished={finished}
   />

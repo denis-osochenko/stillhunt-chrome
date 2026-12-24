@@ -14,6 +14,8 @@ export function fixedFactory(
       return handle;
     },
     create: () => Promise.reject(new TrackerError("NotConfigured")),
+    adopt: async (picked) => picked,
+    release: async () => {},
     moveToFolder: () => Promise.resolve(),
     inspect: () => Promise.reject(new TrackerError("NotConfigured")),
     canEdit: () =>

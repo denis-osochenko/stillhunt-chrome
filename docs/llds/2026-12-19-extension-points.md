@@ -34,18 +34,17 @@ No manifest edit (the build moves catalog origins to optional), no worker edit (
 For a backend of type `<type>`:
 
 1. `src/backends/types.ts`: add `<type>` to `BACKEND_TYPES`. Typecheck then lists every switch on the type.
-2. `src/backends/<type>/`: the `TrackerBackend` implementation, built on `backends/ops/` where the backend is a table store, and `provider.ts` exporting a `BackendProvider` (`build`, `create`, `inspect`; `canEdit` and `moveToFolder` only if the backend has them).
+2. `src/backends/<type>/`: the `TrackerBackend` implementation, built on `backends/ops/` where the backend is a table store, and `provider.ts` exporting a `BackendProvider` (`build`, `create`, `inspect`; `canEdit`, `moveToFolder`, `local`, `adopt` and `release` only if the backend has them).
 3. `src/backends/<type>/backend.test.ts`: runs `runBackendContract` (`test/contracts/backend/suite.ts`) against the backend, with a fake of its storage under `test/fakes/<type>/`.
 4. `src/entrypoints/background.ts`: add the provider to the list passed to `createBackendFactory`.
 5. `src/service/backend-config.ts`: add the stored shape of `<type>` to the codec (the stored names may differ from `{ id, name }`), with a round-trip test.
 6. `src/service/validate.ts`: the id check for `tracker.create`, `tracker.open` and `tracker.inspect` params (for Google Sheets a Drive file id, `FILE_ID` from `picker/src/protocol`).
 
-Still Google-only, to be built for a second backend:
+Outside the backend's folder:
 
-- **Onboarding**: `src/ui/onboarding/google-steps.ts` holds every sign-in, account and Picker step; the step machine in `controller.svelte.ts` has no backend choice. A second backend needs its own steps file and a storage-choice step.
-- **Links to the tracker**: `src/ui/shared/sheet-url.ts` builds a Google Sheets URL (and reads `mainTabId`). A backend with no web view needs a link rule or none.
-- **Local files**: the service worker cannot hold a `FileSystemFileHandle` across restarts and cannot prompt for one, so a local-file backend has to keep the handle in an extension page (or an offscreen document) and route writes through it; the worker-side queue and drain assume the backend is reachable from the worker.
-- `tracker.inspect` and `TrackerService.inspect` use `DEFAULT_BACKEND`.
+- **Set-up**: `onboarding/storage/StorageStep.svelte` offers the backends. Each has its own steps file (`onboarding/google-steps.ts`, `onboarding/storage/excel-steps.ts`), and `ui.storage` in the step machine says which branch is active.
+- **Links and names**: `ui/shared/sheet-url.ts` returns null for a backend without a web view. Texts that name the tracker come from `words(snapshot)` in `ui/shared/file/file-words.ts`.
+- **Storage on this computer**: a provider with `local: true` is written directly (`service/direct-write.ts`), never queued and never served from a cached copy. The rules are in the [Excel storage LLD](2026-12-22-excel-storage.md).
 
 ## 4. Add an app view
 
@@ -68,7 +67,7 @@ For a view `<view>`:
 | `src/service/contract/page-services.ts` | `pageServices()`. |
 | `src/service/contract/site-health.ts` | `SiteHealth`, `parseSiteHealths`, `readSiteHealths`, `onSiteHealths`, `createHealthWriter`. |
 | `src/tracker/page-view.ts` | `PageRow`, `PageTones`, `PageSnapshot`. Imports only from `src/tracker`. |
-| `src/backends/types.ts` | `BACKEND_TYPES`, `BackendType`, `DEFAULT_BACKEND`, `BackendConfig`, `BackendProvider`, `TrackerBackend`. |
+| `src/backends/types.ts` | `BACKEND_TYPES`, `BackendType`, `BackendConfig`, `BackendProvider`, `TrackerBackend`. |
 | `src/backends/google-sheets/provider.ts` | `googleSheetsProvider(client)`. |
 | `src/backends/google-sheets/format-requests.ts` | Validation, conditional format, header style and category fill requests; `requests.ts` keeps the row and table requests. |
 | `src/service/backend-factory.ts` | `createBackendFactory({ providers })`. |

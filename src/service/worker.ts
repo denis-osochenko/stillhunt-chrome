@@ -27,10 +27,14 @@ export interface WorkerDeps {
     | "reconnect"
     | "cancelPending"
     | "ackFailed"
+    | "configChanged"
   >;
   /** Drops the cached backend (account switch). */
   invalidate?: () => void;
   openOptions: () => Promise<void>;
+  openBoard: () => Promise<void>;
+  /** Subscribes to changes of the synced choice of tracker. */
+  onBackendChange?: (cb: () => void) => void;
   /** Subscribes to the `online` event. */
   onOnline: (cb: () => void) => void;
   /** Storage setup (idempotent, never throws); resolves false while storage is not restricted: then every tracker call fails and the stored snapshot is dropped. */
@@ -59,6 +63,8 @@ export function startWorker({
   service,
   invalidate,
   openOptions,
+  openBoard,
+  onBackendChange,
   onOnline,
   ready,
   now = Date.now,
@@ -176,11 +182,14 @@ export function startWorker({
     "ui.openOptions": async () => {
       await openOptions();
     },
+    "ui.openBoard": async () => {
+      await openBoard();
+    },
   };
   const gated = Object.fromEntries(
     Object.entries(handlers).map(([name, fn]) => [
       name,
-      name === "ui.openOptions"
+      name === "ui.openOptions" || name === "ui.openBoard"
         ? fn
         : async (params: unknown, ctx: unknown) => {
             await gate();
@@ -194,4 +203,10 @@ export function startWorker({
   registerRpc(gated, { callers: RPC_CALLERS, validate: VALIDATORS });
   retryQuietly();
   onOnline(retryQuietly);
+  // A switch or disconnect made on another computer shows here (excel HLD §9).
+  onBackendChange?.(() => {
+    Promise.resolve(ready?.() ?? true)
+      .then((ok) => (ok ? service.configChanged() : undefined))
+      .catch((e: unknown) => console.warn("Could not follow the switch", e));
+  });
 }

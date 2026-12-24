@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fileServices } from "@/platform/file-pickers";
   import { browser } from "wxt/browser";
   import { callRpc } from "@/service/contract/tracker-rpc";
   import { dropDraft, readDraft, writeDraft } from "@/service/contract/drafts";
@@ -13,6 +14,7 @@
     rpc: callRpc,
     snapshots: { read: readSnapshot, subscribe: onSnapshot },
     sites: browserSiteServices(),
+    files: fileServices(),
     activeTab: async () => {
       const [t] = await browser.tabs.query({
         active: true,

@@ -371,3 +371,26 @@ export function createControllerSetup() {
     },
   };
 }
+
+/** `snap` of an Excel tracker; with `code` the file state of that error. */
+export function fileSnap(
+  rows: TrackerRow[],
+  code?: "FileAccess" | "FileProblem",
+  over: Partial<TrackerSnapshot> = {},
+): TrackerSnapshot {
+  return tabSnap(rows, {
+    backend: "excel-file",
+    source: { name: "Job tracker.xlsx", id: "f1" },
+    mainTabId: undefined,
+    fileStamp: "1:1",
+    ...(code
+      ? {
+          error: {
+            code,
+            message: "Can't use “Job tracker.xlsx”: it can't be changed",
+          },
+        }
+      : {}),
+    ...over,
+  });
+}

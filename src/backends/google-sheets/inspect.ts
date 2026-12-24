@@ -10,10 +10,9 @@ import {
   findSheet,
   pickMainSheet,
   quoteTitle,
-  SETTINGS_TITLE,
-  STATUSES_TITLE,
   type BatchGetResponse,
 } from "./mapping";
+import { SETTINGS_TITLE, STATUSES_TITLE } from "../ops/tabs";
 
 const SIDE_TABS = [
   ["Statuses", STATUSES_TITLE],

@@ -59,15 +59,17 @@ src/
   config.ts  errors.ts  svelte.d.ts
   entrypoints/      WXT entrypoints: background.ts, linkedin.content.ts, the options and popup pages
   tracker/          pure format logic: columns, column-names, labels, categories, status, colors, tone, formulas, sort, keys, dates, tabs, parse, rows, settings, title, types, page-view (the page's view of the tracker)
-  platform/         generic rpc, storage keys, auth, picker client, app page (the view table), install hook, site grants, start-once
+  platform/         generic rpc, storage keys, auth, picker client, file handles (IndexedDB) and file dialogs, app page (the view table), install hook, site grants, start-once
   sites/            types.ts, registry.ts, catalog.ts, and one folder per site (linkedin/)
   backends/
     types.ts  memory.ts
-    ops/            table-ops  row-ops  settings-ops  formula-cells
+    ops/            table-ops  row-ops  settings-ops  formula-cells  tabs
+    ooxml/          the .xlsx engine: zip, xml, path, package, workbook, sheet, sheet-parts, strings, styles, number-format, comments, compatibility, a1, formula, row-map, ref-map, ref-walk, ref-lists, ref-parts, references
+    excel-file/     file-store, document, inspect, template, tracker-format, rule-formula, backend, provider, types
     google-sheets/  client, api-types, requests, format-requests, mapping, move-rows, sheet-state, side-tabs, formatting, sorting, inspect, provision, access, backend, provider
   service/
     contract/       tracker-rpc  snapshot  page-snapshot  page-services  outcomes  site-health  sites  drafts
-    (root)          tracker-service  connection  stores  stale-snapshot  drain  queue  published  access  validate  worker  backend-factory  backend-config  storage-init  draft-cleanup  types
+    (root)          tracker-service  connection  direct-write  site-access  stores  stale-snapshot  drain  queue  published  access  validate  worker  backend-factory  backend-config  storage-init  draft-cleanup  types
   content/          site-independent page logic of the content script: start-site, classify, time, decorate, observe, page, ui
   ui/               the pages' views, in the tree below
 ```
@@ -94,12 +96,12 @@ ui/
   settings/
     Settings.svelte  AboutFooter.svelte
     sections/  AccountSection.svelte  AppearanceSection.svelte  BoardSection.svelte  LabelsSection.svelte  PreferencesSection.svelte  StatusModeSection.svelte  StorageSection.svelte  setting-picker.svelte.ts  outcome.ts  chain-count.ts  tracker-stats.ts
-  onboarding/  Onboarding.svelte, its controller (the step machine), google-steps.ts (sign-in, account and Picker steps), progress, the sites step state and status-examples.ts; steps/ holds one component per step
+  onboarding/  Onboarding.svelte, its controller (the step machine), google-steps.ts (sign-in, account and Picker steps), progress, the sites step state and status-examples.ts; steps/ holds one component per shared or Google step, storage/ the storage choice, the Excel steps and excel-steps.ts
   popup/       the toolbar popup: Popup.svelte, its controller, header and added view
   job-form/    JobForm.svelte and the form logic the popup and the board's add dialog share
-  kit/         shared components: BrandBar, IconButton, Mark, Notice, Ripples, Section, StatusPill, StatusSelect, and tone-style.ts
+  kit/         shared components: BrandBar, FileNotes, IconButton, Mark, Notice, Ripples, Section, SiteList, StatusPill, StatusSelect, and tone-style.ts
   styles/      tokens, fonts, base and component stylesheets, with their tests
-  shared/      services.ts  can-write.ts  error-text.ts  sheet-url.ts  color-scheme.ts  app-view.ts
+  shared/      services.ts  can-write.ts  error-text.ts  sheet-url.ts  color-scheme.ts  app-view.ts; file/ holds what pages need for a tracker file: access, watch, notice, words
 ```
 
 `test/` and `site/`:
@@ -110,8 +112,8 @@ test/
   guards/     rules about the repo and product: file-size  folder-size  test-names  import-style  no-nul  lint-rules  repo-files  workflows  package-scripts  config-imports  polling  product-name  style-guard  manifest  icons
   env/        the test environment checking itself: environment  setup  svelte-setup  rune-env
   contracts/  site-adapter.ts, and backend/: harness, one file per operation group, suite
-  fakes/      sheets/ (the fake Sheets API: model, apply-request, api) and the fake site grants
-  fixtures/   saved page HTML, one folder per site (linkedin/default.html, ...)
+  fakes/      sheets/ (the fake Sheets API: model, apply-request, api), excel/ (a file handle, the handle store and dialogs) and the fake site grants
+  fixtures/   saved page HTML, one folder per site (linkedin/default.html, ...); excel/, one workbook per folder as XML parts
   helpers/    shared test setup, one file per feature
   live/       opt-in tests against the real API
 site/         site.test.ts and site-demo.test.ts, beside the pages they check

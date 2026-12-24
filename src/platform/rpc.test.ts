@@ -88,6 +88,21 @@ describe("rpc", () => {
     });
   });
 
+  it("rethrows a file error with its reason", async () => {
+    registerRpc({
+      ...handlers,
+      "math.fail": async () => {
+        throw Object.assign(new TrackerError("FileProblem", "m"), {
+          file: { reason: "password" },
+        });
+      },
+    });
+    await expect(callRpc("math.fail", undefined)).rejects.toMatchObject({
+      code: "FileProblem",
+      file: { reason: "password" },
+    });
+  });
+
   it("answers an unknown method with an Unknown error", async () => {
     registerRpc(handlers);
     expect(await sendAs(PAGE_SENDER, { rpc: "math.nope" })).toMatchObject({

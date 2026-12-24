@@ -1,5 +1,6 @@
 <!-- board HLD §7 Panel: the band over the card's fields: column, sheet link, close, Company, Title and Link. -->
 <script lang="ts">
+  import type { Words } from "@/ui/shared/file/file-words";
   import type { TrackerRow } from "@/tracker/types";
   import type { EditResult } from "../state/edits";
   import PanelField from "./PanelField.svelte";
@@ -22,6 +23,7 @@
     save,
     useMine,
     onclose,
+    texts,
   }: {
     column: string;
     url: string | null;
@@ -31,6 +33,7 @@
     save: (header: string) => Save;
     useMine: (header: string) => (text: string) => Promise<EditResult>;
     onclose: () => void;
+    texts?: Words;
   } = $props();
 
   const checkCompany = (text: string): CheckResult =>
@@ -67,6 +70,7 @@
       check={checkCompany}
       save={save("Company")}
       useMine={useMine("Company")}
+      {texts}
     />
   </div>
   <PanelField
@@ -79,6 +83,7 @@
     check={duplicateOf("title")}
     save={save("Title")}
     useMine={useMine("Title")}
+    {texts}
   />
   <PanelField
     band
@@ -90,6 +95,7 @@
     formula={isFormula(row, "Link")}
     save={save("Link")}
     useMine={useMine("Link")}
+    {texts}
   />
 </div>
 

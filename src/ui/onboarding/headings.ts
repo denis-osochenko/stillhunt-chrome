@@ -3,6 +3,8 @@ import type { Result, Step } from "./types";
 
 export interface HeadingContext {
   confirmName: string;
+  /** The file of the access step. */
+  fileName?: string;
   /** Pending writes the discard step would drop; null when unknown. */
   discardCount: number | null;
   loadProblem: boolean;
@@ -10,8 +12,17 @@ export interface HeadingContext {
 
 export function headingOf(step: Step, c: HeadingContext): string {
   switch (step) {
+    case "storage":
+      return "Where should your tracker live?";
+    case "newFile":
+      return "New tracker";
+    case "fileRefused":
+      return "Can't use this file";
+    case "accessRefused":
+      return `Allow changes to “${c.fileName ?? ""}”`;
     case "signIn":
       return "Connect your Google account";
+    case "chooseFile":
     case "newOrExisting":
       return "Start a new tracker or use one you already have?";
     case "statusMode":

@@ -51,6 +51,7 @@ function setup(
     disconnects: 0,
     unsubs: 0,
     opened: 0,
+    boards: 0,
     health: [] as PageHealth[],
     mutation: null as null | ((r: unknown[]) => void),
   };
@@ -79,6 +80,9 @@ function setup(
     },
     reload: () => {
       state.reloads++;
+    },
+    openBoard: () => {
+      state.boards++;
     },
     openOptions: () => {
       state.opened++;
@@ -696,4 +700,69 @@ it("a failing page extension does not stop the decorations", async () => {
     must(document.querySelector(ALTEN)).classList.contains("sh-dim-strong"),
   ).toBe(true);
   warn.mockRestore();
+});
+
+// excel PRD §7: the button's three states for a tracker file.
+it("keeps the button normal without access and opens the board", async () => {
+  const { env, state, document } = setup(
+    snap([altenRow("Other")], {
+      error: { code: "FileAccess", message: "No access to the tracker file" },
+    }),
+  );
+  await startPage(env).ready;
+  expect(label(document)).toContain("Tracker");
+  expect(label(document)).not.toContain("error");
+  expect(must(btn(document)).classList.contains("sh-refresh-error")).toBe(
+    false,
+  );
+  expect(descr(document)).toBe(
+    `Showing the copy from 14:02. Open ${PRODUCT_NAME} to update it.`,
+  );
+  // the last good copy is still in use
+  expect(
+    must(document.querySelector(ALTEN)).classList.contains("sh-dim-light"),
+  ).toBe(true);
+  must(btn(document)).click();
+  await flush();
+  expect(state.boards).toBe(1);
+  expect(state.opened).toBe(0);
+  expect(state.loads).toEqual([false]);
+});
+
+it("leaves the time out when there is no copy", async () => {
+  const { env, document } = setup(
+    snap([], {
+      loadedAt: null,
+      error: { code: "FileAccess", message: "No access" },
+    }),
+  );
+  await startPage(env).ready;
+  expect(descr(document)).toBe(`Open ${PRODUCT_NAME} to update it.`);
+});
+
+it("shows a file problem as a tracker error and tries again on a click", async () => {
+  const { env, state, document } = setup(
+    snap([], {
+      error: { code: "FileProblem", message: "another program is using it" },
+    }),
+  );
+  await startPage(env).ready;
+  expect(descr(document)).toBe(
+    "Tracker error: another program is using it. Click to try again.",
+  );
+  must(btn(document)).click();
+  await flush();
+  expect(state.loads).toEqual([false, true]);
+  expect(state.boards).toBe(0);
+});
+
+it("treats a file on another computer as no tracker", async () => {
+  const { env, state, document } = setup(
+    snap([], { error: { code: "FileNotHere", message: "not here" } }),
+  );
+  await startPage(env).ready;
+  expect(label(document)).toContain("Set up tracker");
+  must(btn(document)).click();
+  await flush();
+  expect(state.opened).toBe(1);
 });

@@ -1,5 +1,5 @@
 /** Runtime checks for RPC params: nothing malformed reaches the write queue or the backend. */
-import { MAX_NAME_LENGTH } from "@/config";
+import { MAX_FILE_NAME_LENGTH, MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
 import { BACKEND_TYPES, type BackendType } from "@/backends/types";
 import { FIELD_LIMITS, type NewRow } from "@/tracker/rows";
@@ -129,6 +129,11 @@ function none(): undefined {
   return undefined;
 }
 
+/** The tracker id of a picked file: a `crypto.randomUUID()`, or a Drive file id. */
+function trackerId(type: BackendType, v: unknown, what: string): string {
+  return type === "excel-file" ? queueId(v, what) : id(v, what);
+}
+
 function newRow(v: unknown): NewRow {
   const o = obj(v, "row");
   const row: NewRow = {
@@ -168,6 +173,7 @@ export const VALIDATORS: Validators = {
   "tracker.discardPending": none,
   "tracker.disconnect": none,
   "ui.openOptions": none,
+  "ui.openBoard": none,
   "tracker.insertRow": newRow,
   "tracker.setStatus": (p) => {
     const o = obj(p, "params");
@@ -218,16 +224,25 @@ export const VALIDATORS: Validators = {
     if (title !== undefined) out.title = title;
     const discard = optBool(o, "discardPending");
     if (discard !== undefined) out.discardPending = discard;
-    if (o["folderId"] !== undefined)
+    if (out.type === "excel-file") out.fileId = queueId(o["fileId"], "fileId");
+    else if (o["fileId"] !== undefined) bad("fileId");
+    if (o["folderId"] !== undefined) {
+      if (out.type === "excel-file") bad("folderId");
       out.folderId = id(o["folderId"], "folderId");
+    }
     return out;
   },
   "tracker.open": (p) => {
     const o = obj(p, "params");
+    const type = discriminator(o);
     const out: RpcMap["tracker.open"]["params"] = {
-      type: discriminator(o),
-      fileId: id(o["fileId"], "fileId"),
-      name: str(o["name"], "name", MAX_NAME_LENGTH),
+      type,
+      fileId: trackerId(type, o["fileId"], "fileId"),
+      name: str(
+        o["name"],
+        "name",
+        type === "excel-file" ? MAX_FILE_NAME_LENGTH : MAX_NAME_LENGTH,
+      ),
     };
     const discard = optBool(o, "discardPending");
     if (discard !== undefined) out.discardPending = discard;
@@ -242,9 +257,11 @@ export const VALIDATORS: Validators = {
     return { key: key as SettingKey, value: str(o["value"], "value", max) };
   },
   "tracker.reconnect": none,
-  "tracker.inspect": (p) => ({
-    fileId: id(obj(p, "params")["fileId"], "fileId"),
-  }),
+  "tracker.inspect": (p) => {
+    const o = obj(p, "params");
+    const type = discriminator(o);
+    return { type, fileId: trackerId(type, o["fileId"], "fileId") };
+  },
   "auth.changed": (p) => ({
     signedIn: bool(obj(p, "params")["signedIn"], "signedIn"),
   }),

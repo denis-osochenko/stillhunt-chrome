@@ -1,6 +1,8 @@
 export const PRODUCT_NAME = "Stillhunt";
 /** Longest tracker or file name the RPC validators accept; the set-up form caps its input at this. */
 export const MAX_NAME_LENGTH = 200;
+/** Longest name of an opened file; the file system's own limit. */
+export const MAX_FILE_NAME_LENGTH = 255;
 export const STORAGE_PREFIX = "sh";
 
 export function storageKey(name: string): string {
@@ -18,8 +20,8 @@ export const PROD_PICKER_URL =
 export const PICKER_URL: string =
   import.meta.env?.WXT_PICKER_URL?.trim() ||
   (import.meta.env?.COMMAND === "serve" ? DEV_PICKER_URL : PROD_PICKER_URL);
-export const PICKER_API_KEY: string = import.meta.env.WXT_PICKER_API_KEY ?? "";
-export const PICKER_APP_ID: string = import.meta.env.WXT_PICKER_APP_ID ?? "";
+export const PICKER_API_KEY: string = import.meta.env?.WXT_PICKER_API_KEY ?? "";
+export const PICKER_APP_ID: string = import.meta.env?.WXT_PICKER_APP_ID ?? "";
 export const SITE_URL: string =
   import.meta.env?.WXT_SITE_URL ||
   "https://denis-osochenko.github.io/stillhunt-chrome/";

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
+import { fileReasonText } from "@/errors";
 import { toneFromColour, toneKey } from "@/tracker/tone";
 import type { TrackerRow } from "@/tracker/types";
 import {
@@ -131,6 +132,28 @@ describe("toPageSnapshot", () => {
       }),
     );
     expect(out.error).toEqual({ code: "Unknown", message: "Request failed" });
+  });
+
+  it.each([
+    ["FileAccess", undefined, "No access to the tracker file"],
+    ["FileNotHere", undefined, "The tracker file is not on this computer"],
+    [
+      "FileProblem",
+      { reason: "missing" },
+      fileReasonText({ reason: "missing" }),
+    ],
+    ["FileProblem", undefined, "Request failed"],
+  ] as const)("leaves the file's name out of %s", (code, file, message) => {
+    const out = toPageSnapshot(
+      snapshot({
+        error: {
+          code,
+          message: "secret plans.xlsx: moved",
+          ...(file ? { file } : {}),
+        },
+      }),
+    );
+    expect(out.error).toEqual({ code, message });
   });
 
   it("carries only the error code and message", () => {

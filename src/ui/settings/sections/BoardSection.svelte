@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { words } from "@/ui/shared/file/file-words";
   // board HLD §9.2: the column order list and the stale threshold; both are
   // written to the sheet's Settings tab with the whole value at once.
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
@@ -75,10 +76,7 @@
   };
 </script>
 
-<Section
-  title="Board"
-  description="Column order and when a job needs a nudge. Saved in your sheet."
->
+<Section title="Board" description={words(snapshot).boardSettings}>
   {#if writable}
     <div class="fields">
       <div class="field wide">

@@ -2,6 +2,11 @@
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 
 export type Step =
+  | "storage"
+  | "chooseFile"
+  | "newFile"
+  | "fileRefused"
+  | "accessRefused"
   | "signIn"
   | "newOrExisting"
   | "statusMode"
@@ -14,7 +19,11 @@ export type Step =
   | "done"
   | "error";
 
+export type Storage = "excel-file" | "google-sheets";
+
 export interface OnboardingOptions {
+  /** The tracker connected when set-up began, if any. */
+  snapshot?: TrackerSnapshot | null;
   onFinished?: () => void;
   onCancel?: () => void;
   setTitle?: (title: string) => void;

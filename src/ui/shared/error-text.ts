@@ -21,6 +21,8 @@ const CODE_COPY: Partial<Record<TrackerErrorCode, string>> = {
   PickerUnavailable:
     "The file picker didn't load. Check your connection and try again.",
   NotConfigured: "No tracker is connected yet.",
+  FileAccess: "Chrome no longer allows access to the tracker file.",
+  FileNotHere: "The tracker file is not on this computer.",
 };
 
 /** Reads `code`/`message` defensively; `e` may be any value. */
@@ -44,6 +46,9 @@ export function describeError(e: unknown): ErrorCopy {
   if (own !== undefined) return { message: own };
 
   const message = readMessage(e);
+  // Complete as it comes, but for the full stop (excel LLD §6.1).
+  if (code === "FileProblem" && message !== undefined)
+    return { message: `${message}.` };
   if (
     code !== undefined &&
     PASS_THROUGH_CODES.has(code) &&

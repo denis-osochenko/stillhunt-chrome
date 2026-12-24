@@ -14,6 +14,8 @@ export interface BackendHandle {
   source: TrackerSnapshot["source"];
   /** The config this handle was built from. */
   config: BackendConfig;
+  /** The storage is on this computer: writes are direct, loads are never served from a cache. */
+  local?: true;
 }
 
 /** Everything the service needs from a storage backend; hides the concrete one. */
@@ -28,8 +30,16 @@ export interface BackendFactory {
   /** Creates a new tracker and returns the config that points at it. */
   create(
     type: BackendType,
-    opts: { title: string; statusMode: StatusMode },
+    opts: { title: string; statusMode: StatusMode; fileId?: string },
   ): Promise<BackendConfig>;
+  /** The config to store for a picked file (excel LLD §3.1). */
+  adopt(
+    picked: BackendConfig,
+    current: BackendConfig | null,
+    keepId: boolean,
+  ): Promise<BackendConfig>;
+  /** Forgets what each provider keeps locally for any other tracker. */
+  release(keep: BackendConfig | null): Promise<void>;
   /** BadRequest when the backend has no folders. */
   moveToFolder(config: BackendConfig, folderId: string): Promise<void>;
   /** Previews a file: what opening it as a tracker would add. Reads only. */

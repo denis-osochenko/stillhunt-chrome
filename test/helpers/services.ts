@@ -1,6 +1,7 @@
 import { render } from "@testing-library/svelte";
 import type { Component } from "svelte";
 import { vi } from "vitest";
+import { fakeFileServices } from "@@/test/fakes/excel/files";
 import { SERVICES_KEY, type Services } from "@/ui/shared/services";
 import type { SiteServices } from "@/ui/shared/site-access";
 
@@ -33,6 +34,7 @@ export function fakeServices(over: Partial<Services> = {}): Services {
     auth: {
       getToken: vi.fn(async () => "tok"),
       signOut: vi.fn(async () => {}),
+      hasAccount: vi.fn(async () => false),
     },
     pick: { spreadsheet: vi.fn(), folder: vi.fn() },
     snapshots: {
@@ -44,6 +46,7 @@ export function fakeServices(over: Partial<Services> = {}): Services {
       subscribe: vi.fn(() => () => {}),
     },
     sites: fakeSiteServices(),
+    files: fakeFileServices(),
     about: ABOUT,
     ...over,
   };
@@ -67,6 +70,7 @@ export function renderSection(
       getToken: (getToken ??
         base.auth.getToken) as Services["auth"]["getToken"],
       signOut: (signOut ?? base.auth.signOut) as Services["auth"]["signOut"],
+      hasAccount: base.auth.hasAccount,
     },
   };
   return render(

@@ -4,7 +4,8 @@ import { argSeparator, columnLetter } from "@/tracker/formulas";
 import * as ops from "../ops/table-ops";
 import { FORMAT_FIELDS, VALIDATION_FIELDS } from "./api-types";
 import type { FormatsResponse, ValidationResponse } from "./api-types";
-import { quoteTitle, STATUSES_TITLE, type SheetProperties } from "./mapping";
+import { quoteTitle, type SheetProperties } from "./mapping";
+import { STATUSES_TITLE } from "../ops/tabs";
 import {
   categoryValidationRequest,
   conditionalFormatRequests,

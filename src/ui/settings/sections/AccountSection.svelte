@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { PRODUCT_NAME } from "@/config";
+  import { isFile } from "@/ui/shared/file/file-words";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import { describeError } from "@/ui/shared/error-text";
   import Section from "@/ui/kit/Section.svelte";
@@ -17,6 +19,7 @@
   let busy = $state(false);
   let problem = $state("");
 
+  const file = $derived(isFile(snapshot));
   const description = $derived(
     snapshot.backend !== "google-sheets"
       ? "Connected to a tracker."
@@ -53,7 +56,10 @@
 </script>
 
 {#if snapshot.backend !== null}
-  <Section title="Account" {description}>
+  <Section
+    title={file ? "Disconnect" : "Account"}
+    description={file ? undefined : description}
+  >
     <div class="stack">
       <button
         class="danger"
@@ -61,11 +67,15 @@
         aria-describedby="disconnect-note"
         onclick={signOutAndDisconnect}
       >
-        Sign out and disconnect
+        {file ? "Disconnect" : "Sign out and disconnect"}
       </button>
       <p id="disconnect-note" class="muted">
-        Signs you out of Google and forgets the tracker in this browser. Your
-        spreadsheet is not changed.
+        {#if file}
+          {PRODUCT_NAME} forgets this file. The file itself is not changed.
+        {:else}
+          Signs you out of Google and forgets the tracker in this browser. Your
+          spreadsheet is not changed.
+        {/if}
       </p>
       <p role="alert">{problem}</p>
     </div>
