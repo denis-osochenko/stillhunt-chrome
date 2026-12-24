@@ -76,6 +76,8 @@ export interface TrackerSnapshot {
   failed?: FailedWrite[];
   /** The Sheets sheetId of the main tab (board HLD §11); absent for the memory backend. */
   mainTabId?: number;
+  /** An immediate tracker's file as this copy saw it (excel LLD §8). */
+  fileStamp?: string;
 }
 
 /** Stored values are untrusted after an upgrade or a bad write: no rows array reads as null. */

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import { getServices } from "@/ui/shared/services";
   import { createOnboarding } from "./controller.svelte";
   import Progress from "./Progress.svelte";
@@ -9,20 +10,25 @@
   import DiscardStep from "./steps/DiscardStep.svelte";
   import DoneStep from "./steps/DoneStep.svelte";
   import ErrorStep from "./steps/ErrorStep.svelte";
+  import FileAccessStep from "./excel/FileAccessStep.svelte";
+  import NewFileStep from "./excel/NewFileStep.svelte";
+  import StorageStep from "./steps/StorageStep.svelte";
   import NewTrackerStep from "./steps/NewTrackerStep.svelte";
-  import ReadOnlyConfirmStep from "./steps/ReadOnlyConfirmStep.svelte";
-  import ReadOnlyRefusedStep from "./steps/ReadOnlyRefusedStep.svelte";
+  import ReadOnlyConfirmStep from "./google/ReadOnlyConfirmStep.svelte";
+  import ReadOnlyRefusedStep from "./google/ReadOnlyRefusedStep.svelte";
   import SitesStep from "./steps/SitesStep.svelte";
-  import SignInStep from "./steps/SignInStep.svelte";
+  import SignInStep from "./google/SignInStep.svelte";
   import WorkingStep from "./steps/WorkingStep.svelte";
 
   type Props = {
+    /** The tracker the page holds now; it decides the first step. */
+    current?: TrackerSnapshot | null;
     /** Shown on the first steps when the page was opened to switch trackers. */
     onCancel?: () => void;
     /** Shown on the done step. */
     onFinished?: () => void;
   };
-  let { onCancel, onFinished }: Props = $props();
+  let { current = null, onCancel, onFinished }: Props = $props();
 
   const previousTitle = document.title;
   onDestroy(() => {
@@ -31,6 +37,9 @@
 
   // Getters: the callbacks are read when used, so a changed prop is seen.
   const ctl = createOnboarding(getServices(), {
+    get current() {
+      return current;
+    },
     get onCancel() {
       return onCancel;
     },
@@ -48,6 +57,12 @@
 
   {#if ctl.checking}
     <p role="status">Checking sign-in…</p>
+  {:else if ctl.step === "storage"}
+    <StorageStep {ctl} />
+  {:else if ctl.step === "newFile"}
+    <NewFileStep {ctl} />
+  {:else if ctl.step === "fileAccess"}
+    <FileAccessStep {ctl} />
   {:else if ctl.step === "signIn"}
     <SignInStep {ctl} />
   {:else if ctl.step === "newOrExisting"}

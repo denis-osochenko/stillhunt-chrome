@@ -87,7 +87,7 @@ describe("Options loading", () => {
       m === "tracker.disconnect" ? notConfigured : settingsSnap(),
     );
     const { services } = optionsServices({ rpc });
-    // Signed out, so onboarding starts at sign-in.
+    // Signed out, as after a disconnect.
     services.auth.getToken = vi.fn(async (interactive: boolean) => {
       if (!interactive) throw new Error("signed out");
       return "tok";
@@ -99,7 +99,7 @@ describe("Options loading", () => {
     expect(services.auth.signOut).toHaveBeenCalledTimes(1);
     expect(rpc).toHaveBeenCalledWith("tracker.disconnect", undefined);
     expect(
-      await screen.findByRole("button", { name: /Sign in with Google/ }),
+      await screen.findByRole("button", { name: "Google Sheets" }),
     ).toBeTruthy();
   });
 

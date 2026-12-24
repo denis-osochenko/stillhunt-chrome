@@ -24,6 +24,7 @@ export interface PageEnv {
   /** location.reload in production. */
   reload: () => void;
   openOptions: () => void;
+  openBoard: () => void;
   reportHealth: (state: PageHealth) => void;
   formatTime: (ms: number) => string;
   debounceMs?: number;
@@ -74,6 +75,11 @@ export function startPage(env: PageEnv): PageHandle {
   const notConfigured = (): boolean => snap?.error?.code === "NotConfigured";
   // Sheets sign-in lapsed (for example after Sign out); only the options page can sign in again.
   const authExpired = (): boolean => snap?.error?.code === "AuthExpired";
+  // excel LLD §10: only an extension page can ask for the file, or pick it.
+  const noAccess = (): boolean => snap?.error?.code === "FileAccess";
+  const notHere = (): boolean => snap?.error?.code === "FileNotHere";
+  const needsSetUp = (): boolean =>
+    notConfigured() || authExpired() || notHere();
 
   function buttonState(): ButtonState {
     if (state === "orphaned")
@@ -97,11 +103,27 @@ export function startPage(env: PageEnv): PageHandle {
         description:
           "Sign in again. Google sign-in expired. Click to open settings.",
       };
+    if (failure === null && notHere())
+      return {
+        kind: "setup",
+        label: "Set up tracker",
+        description: `Set up tracker. ${error} Click to open settings.`,
+      };
+    if (failure === null && noAccess()) {
+      const at = snap?.loadedAt ?? null;
+      const from =
+        at === null ? "" : `Showing the copy from ${env.formatTime(at)}. `;
+      return {
+        kind: "loaded",
+        label: "Tracker",
+        description: `${from}Open ${PRODUCT_NAME} to update it.`,
+      };
+    }
     if (error !== null)
       return {
         kind: "error",
         label: "Tracker error",
-        description: `Tracker error: ${error}. Click to try again.`,
+        description: `Tracker error: ${error.replace(/\.$/, "")}. Click to try again.`,
       };
     if (health === "layout-changed")
       return {
@@ -228,7 +250,8 @@ export function startPage(env: PageEnv): PageHandle {
     paintButton();
     b.addEventListener("click", () => {
       if (state === "orphaned") env.reload();
-      else if (notConfigured() || authExpired()) env.openOptions();
+      else if (needsSetUp()) env.openOptions();
+      else if (noAccess()) env.openBoard();
       else void refresh(true);
     });
     document.body.appendChild(b);

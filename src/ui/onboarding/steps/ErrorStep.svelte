@@ -14,6 +14,10 @@
   </details>
 {/if}
 <div class="actions">
-  <button class="primary" onclick={ctl.retry}>Try again</button>
+  {#if ctl.error?.pickAnother}
+    <button class="primary" onclick={ctl.pickAnother}>Pick another</button>
+  {:else}
+    <button class="primary" onclick={ctl.retry}>Try again</button>
+  {/if}
   <button onclick={ctl.back}>Back</button>
 </div>

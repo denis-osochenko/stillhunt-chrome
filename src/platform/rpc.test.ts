@@ -59,6 +59,18 @@ describe("rpc", () => {
     expect(await callRpc("math.nothing", undefined)).toBeUndefined();
   });
 
+  it("tells the handler which document called", async () => {
+    const add = vi.fn(async () => 0);
+    registerRpc({ ...handlers, "math.add": add });
+    const request = { rpc: "math.add", params: { a: 1, b: 1 } };
+    await sendAs({ ...PAGE_SENDER, documentId: "doc-1" }, request);
+    await sendAs(PAGE_SENDER, request);
+    expect(add.mock.calls.map((c: unknown[]) => c[1])).toStrictEqual([
+      { caller: "page", documentId: "doc-1" },
+      { caller: "page" },
+    ]);
+  });
+
   it("uses the { rpc, params } envelope and answers { ok, value }", async () => {
     registerRpc(handlers);
     expect(

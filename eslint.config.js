@@ -21,6 +21,8 @@ const baseZones = [
     target: "./src/backends",
     from: ["./src/content", "./src/sites", "./src/service", "./src/platform"],
   },
+  // excel LLD §1 rule 7: src/xlsx knows nothing about trackers and imports nothing outside itself.
+  { target: "./src/xlsx", from: "./src", except: ["./xlsx"] },
   // Platform is low-level: the tracker's RPC map lives in src/service/contract/tracker-rpc.ts.
   { target: "./src/platform", from: "./src/service" },
   // Sites may not import each other (shared types are fine; the registry is not). Add one line per site folder.

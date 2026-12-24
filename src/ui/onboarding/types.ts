@@ -2,9 +2,12 @@
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 
 export type Step =
+  | "storage"
   | "signIn"
   | "newOrExisting"
   | "statusMode"
+  | "newFile"
+  | "fileAccess"
   | "working"
   | "confirmOpen"
   | "readOnlyConfirm"
@@ -15,6 +18,8 @@ export type Step =
   | "error";
 
 export interface OnboardingOptions {
+  /** The tracker the page holds now; it decides the first step (excel LLD §9). */
+  current?: TrackerSnapshot | null;
   onFinished?: () => void;
   onCancel?: () => void;
   setTitle?: (title: string) => void;

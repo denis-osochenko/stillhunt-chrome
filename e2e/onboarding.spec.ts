@@ -8,7 +8,7 @@ test("an unseeded onboarding", async ({ context, extensionId, onboarding }) => {
     await expect.poll(find, { timeout: 10_000 }).toBeDefined();
     const tab = find();
     if (!tab) throw new Error("onboarding tab missing");
-    await expect(tab.signInButton).toBeVisible();
+    await expect(tab.storageCard("Excel file")).toBeVisible();
   });
 
   await onboarding.open();
@@ -25,7 +25,14 @@ test("an unseeded onboarding", async ({ context, extensionId, onboarding }) => {
     ]);
   });
 
+  await test.step("set-up starts with the storage choice", async () => {
+    await expect(onboarding.storageCard("Excel file")).toBeEnabled();
+    await expect(onboarding.storageCard("Google Sheets")).toBeVisible();
+    await expect(onboarding.signInButton).toBeHidden();
+  });
+
   await test.step("onboarding shows step 1 of 3 and the two promises", async () => {
+    await onboarding.chooseGoogle();
     await expect(onboarding.progressCaption).toHaveText(
       "Step 1 of 3: connect, pick a tracker, done",
     );

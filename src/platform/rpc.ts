@@ -29,10 +29,16 @@ export type RpcResponse<T = unknown> =
 /** Where a request came from: an extension page, or a content script (an untrusted page context). */
 export type Caller = "page" | "content";
 
+export interface RpcContext {
+  caller: Caller;
+  /** The calling document, to see whether it is still there when a slow call fails. */
+  documentId?: string;
+}
+
 export type RpcHandlers<M extends RpcSpec<M>> = {
   [K in keyof M]: (
     params: M[K]["params"],
-    ctx: { caller: Caller },
+    ctx: RpcContext,
   ) => Promise<M[K]["result"]>;
 };
 
@@ -80,8 +86,7 @@ export function createRpc<M extends RpcSpec<M>>() {
   function registerRpc(handlers: RpcHandlers<M>, opts: RpcOptions<M>): void {
     const table = handlers as Record<
       string,
-      | ((params: unknown, ctx: { caller: Caller }) => Promise<unknown>)
-      | undefined
+      ((params: unknown, ctx: RpcContext) => Promise<unknown>) | undefined
     >;
     const callers = opts.callers as Record<
       string,
@@ -94,7 +99,7 @@ export function createRpc<M extends RpcSpec<M>>() {
     browser.runtime.onMessage.addListener(
       (
         message: unknown,
-        sender: { id?: string; url?: string },
+        sender: { id?: string; url?: string; documentId?: string },
         sendResponse: (r: RpcResponse) => void,
       ) => {
         if (!isRpcRequest(message)) return false;
@@ -117,10 +122,10 @@ export function createRpc<M extends RpcSpec<M>>() {
             // Fail closed: a method without a validator is never run.
             if (!check) throw new TrackerError("BadRequest", "Invalid request");
             const params = check(message.params);
-            sendResponse({
-              ok: true,
-              value: await handler(params, { caller }),
-            });
+            const ctx: RpcContext = { caller };
+            if (sender.documentId !== undefined)
+              ctx.documentId = sender.documentId;
+            sendResponse({ ok: true, value: await handler(params, ctx) });
           } catch (e) {
             // Raw fetch or Google error text (also in an Unknown TrackerError) must not reach a web page.
             sendResponse({

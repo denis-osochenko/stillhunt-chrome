@@ -14,12 +14,15 @@
     ctl,
     onDone,
     onOpenSheet,
+    duplicateHint = DUPLICATE_HINT,
   }: {
     ctl: JobFormController;
     /** Called after a row was written or queued. */
     onDone?: (outcome: WriteOutcome, ref: RowRef | null) => void;
     /** Shows "Open sheet" in the duplicate notice. */
     onOpenSheet?: () => void;
+    /** What the duplicate notice advises. */
+    duplicateHint?: string;
   } = $props();
   let company = $state<HTMLInputElement>();
   let notes = $state<HTMLTextAreaElement>();
@@ -126,7 +129,7 @@
               {/if}
             </div>
           {/if}
-          <p class="dup-hint">{DUPLICATE_HINT}</p>
+          <p class="dup-hint">{duplicateHint}</p>
           {#if onOpenSheet}
             <button type="button" class="link" onclick={() => onOpenSheet()}>
               Open sheet

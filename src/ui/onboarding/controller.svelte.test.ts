@@ -73,9 +73,9 @@ function setup(
     sites: fakes.sites,
   } as unknown as Services;
   const ctl = createOnboarding(services, opts);
+  void ctl.chooseStorage("google-sheets");
   return { ctl, ...fakes };
 }
-
 /** Signed out until the interactive call succeeds, like the real auth. */
 function signedOutToken() {
   let signedIn = false;
@@ -100,7 +100,7 @@ async function toChoice(over: Partial<Fakes> = {}, opts = {}) {
 }
 
 describe("onboarding controller", () => {
-  it("starts on a silent check and skips sign-in when a token is cached", async () => {
+  it("checks silently for Google and skips sign-in when a token is cached", async () => {
     const { ctl, getToken, rpc } = setup();
     expect(ctl.checking).toBe(true);
     await until(() => !ctl.checking);
@@ -257,12 +257,14 @@ describe("onboarding controller", () => {
     const picked = () => vi.fn(async () => ({ fileId: "f1", name: "Mine" }));
     const opened = (rpc: ReturnType<typeof vi.fn>) =>
       rpc.mock.calls.some(([m]) => m === "tracker.open");
-
     it("a foreign spreadsheet is not opened until confirmed", async () => {
       const rpc = rpcFor(foreign);
       const { ctl } = await toChoice({ rpc, spreadsheet: picked() });
       await ctl.chooseExisting();
-      expect(rpc).toHaveBeenCalledWith("tracker.inspect", { fileId: "f1" });
+      expect(rpc).toHaveBeenCalledWith("tracker.inspect", {
+        type: "google-sheets",
+        fileId: "f1",
+      });
       expect(ctl.step).toBe("confirmOpen");
       expect(ctl.heading).toBe("Use “Mine” as your tracker?");
       expect(ctl.confirm?.preview).toEqual(foreign);

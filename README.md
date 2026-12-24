@@ -1,8 +1,8 @@
 # Stillhunt
 
-Stillhunt is a Chrome extension that organises your job search in a Google Sheet and brings that data to the job sites you browse. It does four things:
+Stillhunt is a Chrome extension that organises your job search in a spreadsheet you own, an Excel file or a Google Sheet, and shows it on the job sites you browse. It does four things:
 
-- **A tracker you own.** It creates, formats and colours a Google Sheet in your own Drive: one row per job, your own statuses and categories, rows coloured and sorted by status.
+- **A tracker you own.** It creates, formats and colours an Excel file on your computer or a Google Sheet in your own Drive: one row per job, your own statuses and categories, rows coloured and sorted by status.
 - **A board.** See every application on a board and move it along in a click; the sheet stays yours.
 - **Optional: job sites that know your search.** Turn it on per site and each job shows its current status from your tracker; jobs you have already dealt with are dimmed. Off until you turn it on.
 - Add any job page to your tracker from the toolbar: paste the company and title, and Stillhunt adds the row.
@@ -30,16 +30,29 @@ Stillhunt is an independent project. It is not affiliated with, endorsed by or s
 1. Open the [Chrome Web Store page](https://chromewebstore.google.com/detail/stillhunt/gkmmglekedfpmfdjdlphpmkbogbcehjo) and click **Add to Chrome**.
 2. Optional: pin the extension from the puzzle-piece menu so the popup is one click away; the board opens from the popup.
 
-You need Google Chrome (or another Chromium browser with Manifest V3 support, version 140 or newer) and a Google account.
+You need Google Chrome (or another Chromium browser with Manifest V3 support, version 140 or newer). A Google account is needed only for Google Sheets. Backing up and syncing an Excel file is up to you. Some browsers do not let extensions open files (Brave does not by default); use Google Sheets there.
 
 ## Set up
 
-The settings page opens when you install. It walks you through four steps:
+The settings page opens when you install and asks **Where should your tracker live?** You can switch later in Settings.
 
-1. **Sign in with Google.** Stillhunt asks for one permission, access to the files it creates or that you pick. It cannot see the rest of your Drive.
-2. **Start a new tracker or use one you already have.** For a new one, choose how statuses work (one status per job, or a history of statuses), a name and a folder. For an existing spreadsheet, pick it in the Google file picker. If it is not a tracker yet, Stillhunt shows what it would add and asks before it touches the file.
+- **Excel file** (recommended): a file on your computer. Changes save almost instantly, with no limits and no Google sign-in. Keep it in a folder your cloud storage syncs, such as Google Drive, OneDrive or Dropbox.
+- **Google Sheets**: a sheet in your Google Drive. Nothing to install, and it opens on any device. Changes take a moment, and Google limits how many you can make per minute.
+
+Then:
+
+1. **Sign in with Google** (Google Sheets only). Stillhunt asks for one permission, access to the files it creates or that you pick. It cannot see the rest of your Drive.
+2. **Start a new tracker or use one you already have.** For a new one, choose how statuses work (one status per job, or a history of statuses) and a name, then where to keep it: a folder in your Drive, or the place on your computer. For an existing spreadsheet, pick it in the file picker. If it is not a tracker yet, Stillhunt shows what it would add and asks before it touches the file.
 3. **Show your tracker on job sites.** Optional, off by default. Ticking LinkedIn makes Chrome ask for access to www.linkedin.com; you can change this later in Settings > Job sites.
-4. **Done.** You get a link to the sheet.
+4. **Done.** A Google Sheet comes with a link to it.
+
+To move a Google Sheets tracker to Excel, choose **File > Download > Microsoft Excel (.xlsx)** in Google Sheets, then open that file in Stillhunt.
+
+### An Excel file
+
+- Don't edit the file in Excel while you use Stillhunt. Changes made in both at the same time can be lost.
+- Chrome may ask for access to the file again after a restart. If it offers **Allow on every visit**, choose it.
+- On another computer, wait for your cloud storage to finish syncing, then open the same file there.
 
 ## Use
 
@@ -47,8 +60,8 @@ After you turn LinkedIn on, open a LinkedIn job search (for example <https://www
 
 - The **Tracker** button (bottom left) re-reads your tracker. Hover it to see when it was last loaded and how many rows it has.
 - If the button turns red it tells you why: **Set up tracker**, **Sign in again**, **Tracker error**, **Can't read this page** (LinkedIn changed its layout, so Stillhunt needs an update), **English only** (see below) or **Reload page** (Stillhunt was updated while the tab was open).
-- Your tracker is a Google Sheet with four tabs: `Tracker` (one row per job), `Statuses` (your status labels and their categories), `Categories` (paint a category's `Color` cell to set its row colour) and `Settings`. Rows are coloured and kept sorted by the category of their latest status. Add jobs and change statuses on the board, from the toolbar popup or in the sheet itself.
-- The **board** (the board icon in the toolbar popup) shows each job as a card in a column per status category. Drag a card to another status or use its ⋮ menu, search, filter by date, open a card to edit its fields, and add jobs with **+ Add job**. Changes go straight to your sheet.
+- Your tracker is a spreadsheet with four tabs: `Tracker` (one row per job), `Statuses` (your status labels and their categories), `Categories` (paint a category's `Color` cell to set its row colour) and `Settings`. Rows are coloured and kept sorted by the category of their latest status. Add jobs and change statuses on the board, from the toolbar popup or in the spreadsheet itself.
+- The **board** (the board icon in the toolbar popup) shows each job as a card in a column per status category. Drag a card to another status or use its ⋮ menu, search, filter by date, open a card to edit its fields, and add jobs with **+ Add job**. Changes go straight to your tracker.
 - The settings view (⚙ on the board, or Chrome's Options menu) shows your tracker, lets you change the status mode, add labels, switch or disconnect the tracker, and discard changes that could not be saved.
 
 ### Matching rules
@@ -68,10 +81,11 @@ The full policy is at <https://denis-osochenko.github.io/stillhunt-chrome/privac
 
 - There is no Stillhunt server, no analytics and no telemetry.
 - Stillhunt has no access to any job site until you turn it on.
-- Your tracker lives in your own Google Drive. Stillhunt asks for `drive.file` plus `openid`. `drive.file` is its only data access: it sees just the spreadsheets it created or you picked, and the folder you choose. `openid` only tells it which of your Google accounts signed in (an ID number, not your name, email or profile); that ID stays in this browser.
+- With an Excel file, Stillhunt reads and writes only the file you choose and sends nothing to Google or anyone else. If you keep the file in a folder your cloud storage syncs, that service uploads it under your agreement with it.
+- A Google Sheets tracker lives in your own Google Drive. Stillhunt asks for `drive.file` plus `openid`. `drive.file` is its only data access: it sees just the spreadsheets it created or you picked, and the folder you choose. `openid` only tells it which of your Google accounts signed in (an ID number, not your name, email or profile); that ID stays in this browser.
 - A copy of the tracker is kept in your browser. Only Stillhunt's own content script, in an isolated world, receives company, title, status and date per row (never your notes, salary or links), and it shows them inside closed shadow roots. LinkedIn's page scripts do not receive them.
 - Stillhunt never stores or sends LinkedIn data and sends no requests to LinkedIn.
-- It talks only to Google (sign-in, Sheets, Drive) and to one static page that hosts the Google file picker.
+- With Google Sheets it talks only to Google (sign-in, Sheets, Drive) and to one static page that hosts the Google file picker.
 
 ## Update
 

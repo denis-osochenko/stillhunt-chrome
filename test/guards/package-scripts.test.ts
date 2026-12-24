@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { DEFAULT_EXCLUDE, PERF_INCLUDE } from "@@/vitest.include";
+import {
+  DEFAULT_EXCLUDE,
+  OFFICE_INCLUDE,
+  PERF_INCLUDE,
+} from "@@/vitest.include";
 
 const readJson = (file: string): unknown =>
   JSON.parse(
@@ -93,5 +97,11 @@ describe("perf run", () => {
       ),
     ).toBe(true);
     expect(DEFAULT_EXCLUDE).toContain("src/**/*.perf.test.ts");
+  });
+
+  it("keeps the LibreOffice tests out of the default run", () => {
+    expect(pkg.scripts["test:office"]).toContain("vitest.office.config.ts");
+    expect(OFFICE_INCLUDE).toEqual(["test/office/*.office.test.ts"]);
+    expect(DEFAULT_EXCLUDE).toContain("test/office/**");
   });
 });

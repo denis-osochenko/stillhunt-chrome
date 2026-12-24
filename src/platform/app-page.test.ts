@@ -69,7 +69,7 @@ describe("openAppPage", () => {
       browser.runtime.getURL("/options.html") + "?onboarding=1#settings",
     );
   });
-  it("focus path never adds the onboarding flag", async () => {
+  it("adds the onboarding flag to an open tab too", async () => {
     getContexts.mockResolvedValue([optionsContext(7, 3)]);
     await openAppPage("settings", { onboarding: true });
     const [, update] = must(tabUpdate.mock.calls[0]) as [
@@ -77,9 +77,8 @@ describe("openAppPage", () => {
       { active: boolean; url: string },
     ];
     expect(update.url).toBe(
-      browser.runtime.getURL("/options.html") + "#settings",
+      browser.runtime.getURL("/options.html") + "?onboarding=1#settings",
     );
-    expect(update.url).not.toContain("?onboarding=1");
     expect(tabCreate).not.toHaveBeenCalled();
   });
   it("keeps the open tab's query when it switches the view", async () => {

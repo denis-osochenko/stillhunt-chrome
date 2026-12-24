@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "@/config";
 import { darkLinkedinAdapter, linkedinAdapter } from "@@/test/helpers/linkedin";
 import { FIXTURE, loadFixture, parseHTML } from "@@/test/helpers/dom";
@@ -51,6 +51,7 @@ function setup(
     disconnects: 0,
     unsubs: 0,
     opened: 0,
+    boards: 0,
     health: [] as PageHealth[],
     mutation: null as null | ((r: unknown[]) => void),
   };
@@ -82,6 +83,9 @@ function setup(
     },
     openOptions: () => {
       state.opened++;
+    },
+    openBoard: () => {
+      state.boards++;
     },
     reportHealth: (h) => {
       state.health.push(h);
@@ -696,4 +700,60 @@ it("a failing page extension does not stop the decorations", async () => {
     must(document.querySelector(ALTEN)).classList.contains("sh-dim-strong"),
   ).toBe(true);
   warn.mockRestore();
+});
+
+describe("the button for an Excel tracker", () => {
+  const failing = (code: string, message: string): PageSnapshot => ({
+    ...snap([]),
+    loadedAt: 5,
+    error: { code, message },
+  });
+  const press = (d: Document) => inner(d).click();
+
+  async function shown(s: PageSnapshot) {
+    const page = setup(s);
+    await startPage(page.env).ready;
+    return page;
+  }
+
+  it("without access stays a Tracker button and opens the board", async () => {
+    const { document, state } = await shown(
+      failing("FileAccess", "Allow access."),
+    );
+    expect(inner(document).textContent).toContain("Tracker");
+    expect(inner(document).textContent).not.toContain("error");
+    expect(must(btn(document)).classList).not.toContain("sh-refresh-error");
+    expect(inner(document).title).toBe(
+      `Showing the copy from 14:02. Open ${PRODUCT_NAME} to update it.`,
+    );
+    const loads = state.loads.length;
+    press(document);
+    expect(state.boards).toBe(1);
+    expect(state.opened).toBe(0);
+    expect(state.loads).toHaveLength(loads);
+  });
+
+  it("for a file not on this computer offers set-up", async () => {
+    const message = "Your tracker is the Excel file “Jobs.xlsx”.";
+    const { document, state } = await shown(failing("FileNotHere", message));
+    expect(inner(document).textContent).toContain("Set up tracker");
+    expect(inner(document).title).toBe(
+      `Set up tracker. ${message} Click to open settings.`,
+    );
+    press(document);
+    expect(state.opened).toBe(1);
+  });
+
+  it("with a file problem is the error button and tries again", async () => {
+    const { document, state } = await shown(
+      failing("FileProblem", "Can't use “Jobs.xlsx”: it can't be changed."),
+    );
+    expect(inner(document).title).toBe(
+      "Tracker error: Can't use “Jobs.xlsx”: it can't be changed. Click to try again.",
+    );
+    const loads = state.loads.length;
+    press(document);
+    expect(state.loads.length).toBe(loads + 1);
+    expect(state.boards + state.opened).toBe(0);
+  });
 });

@@ -10,6 +10,7 @@
     busy = null,
     disabled = false,
     noteOpen = false,
+    noSwitch = false,
     onToggle,
     extra,
   }: {
@@ -18,6 +19,8 @@
     busy?: string | null;
     disabled?: boolean;
     noteOpen?: boolean;
+    /** Names the sites without offering to turn them on or off. */
+    noSwitch?: boolean;
     onToggle: (siteId: string, next: boolean) => void;
     extra?: Snippet<[SiteEntry]>;
   } = $props();
@@ -30,18 +33,18 @@
     {#each SITES as site (site.id)}
       <li>
         <label class="row">
-          <input
-            type="checkbox"
-            role={variant === "switch" ? "switch" : undefined}
-            checked={on[site.id] ?? false}
-            disabled={disabled || busy === site.id}
-            onchange={(e) => {
-              const next = e.currentTarget.checked;
-              // Controlled: the box shows `on` until the caller changes it (a refused grant stays off).
-              e.currentTarget.checked = on[site.id] ?? false;
-              onToggle(site.id, next);
-            }}
-          />
+          {#if !noSwitch}<input
+              type="checkbox"
+              role={variant === "switch" ? "switch" : undefined}
+              checked={on[site.id] ?? false}
+              disabled={disabled || busy === site.id}
+              onchange={(e) => {
+                const next = e.currentTarget.checked;
+                // Controlled: the box shows `on` until the caller changes it (a refused grant stays off).
+                e.currentTarget.checked = on[site.id] ?? false;
+                onToggle(site.id, next);
+              }}
+            />{/if}
           <span class="name">{site.name}</span>
         </label>
         <p class="blurb">{site.blurb}</p>

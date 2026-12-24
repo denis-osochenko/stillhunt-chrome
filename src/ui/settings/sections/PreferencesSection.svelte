@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { wordsFor } from "@/ui/shared/tracker-words";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import { resolveDefaultStatus } from "@/tracker/settings";
   import { labelCategory, labelColour, toneFromColour } from "@/tracker/tone";
@@ -41,10 +42,7 @@
   );
 </script>
 
-<Section
-  title="Adding jobs"
-  description="Saved in the Settings tab of your sheet, so every browser uses them."
->
+<Section title="Adding jobs" description={wordsFor(snapshot).addingSection}>
   {#if writable}
     <div class="fields">
       <div class="field">

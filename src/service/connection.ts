@@ -1,7 +1,7 @@
 import { TrackerError } from "@/errors";
 import { trackerTitle } from "@/tracker/title";
 import { configKey, type BackendConfig } from "./backend-config";
-import { requireTracker } from "./access";
+import { requireTracker, type Access } from "./access";
 import {
   NOT_CONFIGURED,
   type CreateParams,
@@ -26,6 +26,7 @@ export interface ConnectionCore {
   dropInflight(): void;
   handle(): Promise<BackendHandle | null>;
   loadNow(handle: BackendHandle | null): Promise<TrackerSnapshot>;
+  signOut?: () => Promise<void>;
 }
 
 /** Which tracker the extension is connected to: create, open, reconnect, disconnect. */
@@ -41,6 +42,7 @@ export class TrackerConnection {
       await c.stores.failed.clear();
       await c.stores.config.write(null);
       await c.stores.access.clear();
+      await c.backends.prune(null);
       c.backends.invalidate();
       return c.loadNow(null);
     });
@@ -61,22 +63,50 @@ export class TrackerConnection {
     return true;
   }
 
+  /**
+   * Stores `config` as the connected tracker, editable or not, and forgets what
+   * was held for the one before it (excel LLD §8).
+   */
+  private async connect(config: BackendConfig, access: Access): Promise<void> {
+    const c = this.core;
+    // Access first: a crash between the two leaves the old tracker reading as `edit`, which the Forbidden check corrects.
+    await c.stores.access.write(configKey(config) ?? "", access, c.now());
+    await c.stores.config.write(config);
+    await c.queue.clearDropped(); // a count about the previous tracker
+    await c.stores.failed.clear();
+    await c.backends.prune(config);
+    c.backends.invalidate();
+  }
+
+  /** excel HLD §4: a tracker that moved from Google to a file needs no Google sign-in; best effort. */
+  private async leaveGoogle(
+    previous: BackendConfig | null,
+    next: BackendConfig,
+  ): Promise<void> {
+    if (previous?.type !== "google-sheets" || next.type !== "excel") return;
+    try {
+      await this.core.signOut?.();
+    } catch (e) {
+      console.warn("Could not sign out of Google", e);
+    }
+  }
+
   /** Creates a tracker, stores it as the backend and loads it. */
   create(params: CreateParams): Promise<CreateResult> {
     const c = this.core;
     c.dropInflight();
     return c.serial(async () => {
       const discard = await this.guardPending(params.discardPending);
-      const config = await c.backends.create(params.type, {
+      const previous = await c.stores.config.read();
+      const made = await c.backends.create(params.type, {
         title: params.title ?? trackerTitle(new Date(c.now())),
         statusMode: params.statusMode,
+        ...(params.fileId === undefined ? {} : { fileId: params.fileId }),
       });
       if (discard) await c.queue.clear(); // a failed create keeps the old writes
       // Stored before anything else can fail: the spreadsheet exists now.
-      await c.stores.access.write(configKey(config) ?? "", "edit", c.now());
-      await c.stores.config.write(config);
-      await c.queue.clearDropped(); // a count about the previous tracker
-      await c.stores.failed.clear();
+      const config = await c.backends.adopt(made, previous);
+      await this.connect(config, "edit");
       let folderMoveFailed = false;
       if (params.folderId !== undefined) {
         try {
@@ -88,7 +118,9 @@ export class TrackerConnection {
       }
       const handle = c.backends.forConfig(config);
       await formatQuietly(handle);
-      return { snapshot: await c.loadNow(handle), folderMoveFailed };
+      const snapshot = await c.loadNow(handle);
+      await this.leaveGoogle(previous, config);
+      return { snapshot, folderMoveFailed };
     });
   }
 
@@ -107,23 +139,22 @@ export class TrackerConnection {
         name: params.name,
       };
       const discard = await this.guardPending(params.discardPending);
-      const target = configKey(config) ?? "";
+      const previous = await c.stores.config.read();
       const editable = await c.backends.canEdit(config);
-      const handle = c.backends.forConfig(
-        config,
-        editable ? undefined : { readOnly: true },
-      );
+      const readOnly = editable ? undefined : { readOnly: true };
+      const handle = c.backends.forConfig(config, readOnly);
       if (editable) await handle.backend.ensureSchema();
       else await requireTracker(handle, params.name); // read again by loadNow: accepted cost
       if (discard) await c.queue.clear(); // a failed open keeps the old writes
       // Stored only now: a failed open leaves the current tracker untouched.
-      const access = editable ? "edit" : "read-only";
-      await c.stores.access.write(target, access, c.now()); // before the config: a crash between the two leaves the old tracker reading as `edit`, which the Forbidden check corrects
-      await c.stores.config.write(config);
-      await c.queue.clearDropped(); // a count about the previous tracker
-      await c.stores.failed.clear();
-      if (editable) await formatQuietly(handle);
-      return c.loadNow(handle);
+      const adopted = await c.backends.adopt(config, previous);
+      await this.connect(adopted, editable ? "edit" : "read-only");
+      const connected =
+        adopted === config ? handle : c.backends.forConfig(adopted, readOnly);
+      if (editable) await formatQuietly(connected);
+      const snapshot = await c.loadNow(connected);
+      await this.leaveGoogle(previous, adopted);
+      return snapshot;
     });
   }
 

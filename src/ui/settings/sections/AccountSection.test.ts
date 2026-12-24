@@ -138,3 +138,22 @@ describe("AccountSection", () => {
     expect(onDisconnected).not.toHaveBeenCalled();
   });
 });
+
+describe("AccountSection with an Excel file (excel PRD §6)", () => {
+  it("only disconnects, without any sign-out", async () => {
+    const p = account({
+      snapshot: settingsSnap({
+        backend: "excel",
+        source: { id: "f1", name: "a.xlsx" },
+      }),
+    });
+    expect(screen.queryByText(/Google|Connected to a tracker/)).toBeNull();
+    expect(document.body.textContent).toContain(
+      "forgets this file. The file itself is not changed.",
+    );
+    await clickButton(/^Disconnect$/);
+    await until(() => expect(p.onDisconnected).toHaveBeenCalled());
+    expect(p.signOut).not.toHaveBeenCalled();
+    expect(p.rpc).toHaveBeenCalledWith("tracker.disconnect", undefined);
+  });
+});

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { wordsFor } from "@/ui/shared/tracker-words";
   import { onMount } from "svelte";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import type { SitesRecord } from "@/service/contract/sites";
@@ -49,8 +50,10 @@
       sheet: resolveSiteSetting(snapshot.schema, site.setting).value,
       granted: granted[site.id] ?? false,
       notHere: record[site.id]?.notHere === true,
-      readOnly: !writable,
+      readOnly: snapshot.readOnly === true,
     });
+  /** A file that cannot be used offers no switch (excel LLD §9). */
+  const noSwitch = $derived(!writable && !snapshot.readOnly);
 
   const fresh = $derived(resolveFreshHours(snapshot.schema));
   const freshOptions = $derived(withCurrent(PRESETS, fresh.hours));
@@ -86,11 +89,15 @@
   }
 </script>
 
-<Section
-  title="Job sites"
-  description="Saved in your sheet; Chrome asks for access in each browser."
->
-  <SiteList variant="switch" noteOpen={true} on={granted} {busy} {onToggle}>
+<Section title="Job sites" description={wordsFor(snapshot).sitesSection}>
+  <SiteList
+    variant="switch"
+    noteOpen={true}
+    on={granted}
+    {busy}
+    {noSwitch}
+    {onToggle}
+  >
     {#snippet extra(site)}
       {@const view = viewOf(site)}
       {@const setting = resolveSiteSetting(snapshot.schema, site.setting)}

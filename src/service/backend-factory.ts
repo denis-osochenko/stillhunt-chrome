@@ -29,6 +29,7 @@ export function createBackendFactory(deps: {
       kind: p.type,
       config,
       source: { id: config.id, name: config.name ?? "" },
+      ...(p.immediate ? { immediate: true as const } : {}),
     };
   };
   let cached: { key: string; handle: BackendHandle } | undefined;
@@ -53,6 +54,19 @@ export function createBackendFactory(deps: {
     forConfig: (config, opts) => build(config, opts?.readOnly === true),
     async create(type, opts) {
       return provider(type).create(opts);
+    },
+    async adopt(next, current) {
+      const p = provider(next.type);
+      return p.adopt === undefined ? next : p.adopt(next, current);
+    },
+    async prune(keep) {
+      for (const p of deps.providers) {
+        try {
+          await p.prune?.(keep);
+        } catch (e) {
+          console.warn("Could not forget an old tracker", e);
+        }
+      }
     },
     async moveToFolder(config, folderId) {
       const p = provider(config.type);

@@ -131,6 +131,13 @@ describe("JobSitesSection", () => {
     expect(sites.choose).not.toHaveBeenCalled();
   });
 
+  it("an Excel file that cannot be used offers no switch and no view-only line", () => {
+    const error = { code: "FileProblem" as const, message: "m" };
+    render(snap(undefined, { backend: "excel", error }));
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByText(/View-only/)).toBeNull();
+  });
+
   it("a view-only tracker shows the view-only line and the switch still works", async () => {
     const sites = fakeSiteServices({ grant: vi.fn(async () => true) });
     render(snap(undefined, { readOnly: true }), sites);

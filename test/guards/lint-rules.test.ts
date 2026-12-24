@@ -53,6 +53,7 @@ const stubs = [
   "picker/src/protocol.ts",
   "picker/src/handshake.ts",
   "src/tracker/b.ts",
+  "src/xlsx/mod.ts",
   "src/entrypoints/background.ts",
   "node_modules/svelte/index.js",
 ];
@@ -130,6 +131,12 @@ describe("import zones", () => {
         "import '../../content/mod';",
       ),
     ).toBe(0);
+  });
+
+  it("xlsx imports nothing outside itself", async () => {
+    expect(await zoneErrors("src/xlsx/a.ts", "import './mod';")).toBe(0);
+    for (const mod of ["tracker/b", "errors", "config", "backends/mod"])
+      expect(await zoneErrors("src/xlsx/a.ts", `import '../${mod}';`)).toBe(1);
   });
 
   it("a site may not import another site but may import itself", async () => {

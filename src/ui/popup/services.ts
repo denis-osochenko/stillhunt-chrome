@@ -2,6 +2,7 @@
 import type { Draft } from "@/service/contract/drafts";
 import type { callRpc } from "@/service/contract/tracker-rpc";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import type { FileServices } from "@/ui/shared/file-access";
 import type { SiteServices } from "@/ui/shared/site-access";
 
 export interface PopupServices {
@@ -11,6 +12,7 @@ export interface PopupServices {
     subscribe: (cb: (s: TrackerSnapshot) => void) => () => void;
   };
   sites: SiteServices;
+  files: FileServices;
   /** The focused tab of the current window; null when there is none. */
   activeTab: () => Promise<{ id: number; url: string } | null>;
   drafts: {

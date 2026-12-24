@@ -96,8 +96,14 @@ describe("ci workflow", () => {
     expect(runs).toContain("npm audit --omit=dev --audit-level=high");
   });
 
-  it("ci has the jobs checks, unit, ci (gate) and e2e", () => {
-    expect(Object.keys(ci().jobs)).toEqual(["checks", "unit", "ci", "e2e"]);
+  it("ci has the jobs checks, unit, ci (gate), e2e and office", () => {
+    expect(Object.keys(ci().jobs)).toEqual([
+      "checks",
+      "unit",
+      "ci",
+      "e2e",
+      "office",
+    ]);
   });
 
   it("ci is dispatchable so the bump PR runs it", () => {
@@ -203,6 +209,11 @@ describe("ci workflow", () => {
     expect(step?.run ?? "").toContain('"$CHECKS" = success');
     expect(step?.run ?? "").toContain('"$UNIT" = success');
     expect(step?.run ?? "").toContain("exit 1");
+  });
+
+  it("office runs the LibreOffice check of the written files", () => {
+    const runs = jobOf(ci(), "office").steps.map((s) => s.run ?? "");
+    expect(runs).toContain("npm run test:office");
   });
 
   it("e2e builds and runs the Playwright suite", () => {

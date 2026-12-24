@@ -32,6 +32,12 @@ export const TRACKER_ERROR_CODES = [
   /** The spreadsheet is view-only for this account (add-page HLD §7); never retried. */
   "ReadOnly",
   "PendingWrites",
+  /** Chrome withdrew access to the tracker file (excel HLD §8). */
+  "FileAccess",
+  /** The tracker file cannot be read or written; the message says why. */
+  "FileProblem",
+  /** This browser holds no handle of the tracker file. */
+  "FileNotHere",
   "Unknown",
 ] as const;
 
@@ -108,4 +114,19 @@ export function toErrorInfo(e: unknown): TrackerErrorInfo {
     return info;
   }
   return { code: "Unknown", message: String(e) };
+}
+
+/** excel HLD §8: the codes that say the tracker's file cannot be used. */
+const FILE_CODES: ReadonlySet<string> = new Set<TrackerErrorCode>([
+  "FileAccess",
+  "FileProblem",
+  "FileNotHere",
+]);
+
+export function isFileError(e: unknown): boolean {
+  return (
+    typeof e === "object" &&
+    e !== null &&
+    FILE_CODES.has(String((e as { code?: unknown }).code))
+  );
 }

@@ -2,6 +2,7 @@
 import { SITES, type SiteEntry } from "@/sites/catalog";
 import type { SitesRecord } from "@/service/contract/sites";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import { canWrite } from "./can-write";
 import { resolveSiteSetting } from "@/tracker/settings";
 
 export interface SiteViewInput {
@@ -9,6 +10,8 @@ export interface SiteViewInput {
   granted: boolean;
   notHere: boolean;
   readOnly: boolean;
+  /** The tracker cannot be written though it is not view-only: nothing is offered. */
+  blocked?: boolean;
 }
 
 export interface SiteView {
@@ -25,7 +28,12 @@ export function siteView(i: SiteViewInput): SiteView {
       : i.sheet === "On" && !i.granted
         ? "notAllowed"
         : null,
-    nudge: i.sheet === "On" && !i.granted && !i.notHere && !i.readOnly,
+    nudge:
+      i.sheet === "On" &&
+      !i.granted &&
+      !i.notHere &&
+      !i.readOnly &&
+      i.blocked !== true,
   };
 }
 
@@ -45,6 +53,7 @@ export function nudgeSite(
           granted: granted[site.id] ?? false,
           notHere: sites[site.id]?.notHere === true,
           readOnly: snapshot.readOnly === true,
+          blocked: snapshot.backend === "excel" && !canWrite(snapshot),
         }).nudge,
     ) ?? null
   );

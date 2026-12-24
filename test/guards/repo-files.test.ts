@@ -65,10 +65,10 @@ describe("repository licence and community files", () => {
     expect(readme).toContain(TERMS_NOTE);
   });
 
-  it("README's intro presents the Google Sheets tracker and names LinkedIn as the first supported site", () => {
+  it("README's intro presents both trackers and names LinkedIn as the first supported site", () => {
     const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
     const intro = readme.split("## Is it safe?")[0];
-    expect(intro).toMatch(/google sheet/i);
+    expect(intro).toMatch(/an Excel file or a Google Sheet/);
     expect(intro).toMatch(/job sites?/i);
     expect(intro).toMatch(/first supported site/i);
     expect(intro).not.toMatch(/for people searching for jobs on LinkedIn/i);
@@ -78,13 +78,24 @@ describe("repository licence and community files", () => {
     const pkg = JSON.parse(
       fs.readFileSync(path.join(root, "package.json"), "utf8"),
     );
-    expect(pkg.description).toMatch(/google sheet/i);
+    expect(pkg.description).toMatch(/excel file or google sheet/i);
     const cfg = fs.readFileSync(path.join(root, "wxt.config.ts"), "utf8");
     const m = /description:\s*\n?\s*"([^"]+)"/.exec(cfg);
     const desc = m?.[1] ?? "";
     expect(desc).not.toBe("");
     expect(desc.length).toBeLessThanOrEqual(132);
-    expect(desc).toMatch(/google sheet/i);
+    expect(desc).toMatch(/excel file or google sheet/i);
+  });
+
+  it("README says who needs a Google account and who backs an Excel file up", () => {
+    const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+    expect(readme).toContain(
+      "A Google account is needed only for Google Sheets.",
+    );
+    expect(readme).toContain(
+      "Backing up and syncing an Excel file is up to you.",
+    );
+    expect(readme).toContain("Where should your tracker live?");
   });
 
   it("the owner's release runbook stays out of the repository", () => {

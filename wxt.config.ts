@@ -40,9 +40,10 @@ export default defineConfig({
     // The store assigns the ID of a release build, so a release manifest carries no key.
     const key = extensionKey(process.env);
     return {
-      name: PRODUCT_NAME,
+      name: `${PRODUCT_NAME} – job search tracker in Excel or Google Sheets`,
+      short_name: PRODUCT_NAME,
       description:
-        "Organise your job search in a Google Sheet you own. Optionally, see each job's status on job sites like LinkedIn.",
+        "Organise your job search in an Excel file or Google Sheet you own. Optionally, see each job's status on job sites like LinkedIn.",
       action: { default_title: PRODUCT_NAME },
       // storage.local and storage.sync accept setAccessLevel from Chrome 140 (earlier releases allow it on storage.session only); that is the newest API in use.
       minimum_chrome_version: "140",

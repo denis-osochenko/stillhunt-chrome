@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PRODUCT_NAME } from "@/config";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import { describeError } from "@/ui/shared/error-text";
   import Section from "@/ui/kit/Section.svelte";
@@ -17,6 +18,8 @@
   let busy = $state(false);
   let problem = $state("");
 
+  /** A file has no account: the section only disconnects (excel PRD §6). */
+  const inFile = $derived(snapshot.backend === "excel");
   const description = $derived(
     snapshot.backend !== "google-sheets"
       ? "Connected to a tracker."
@@ -53,7 +56,7 @@
 </script>
 
 {#if snapshot.backend !== null}
-  <Section title="Account" {description}>
+  <Section title="Account" {...inFile ? {} : { description }}>
     <div class="stack">
       <button
         class="danger"
@@ -61,11 +64,15 @@
         aria-describedby="disconnect-note"
         onclick={signOutAndDisconnect}
       >
-        Sign out and disconnect
+        {inFile ? "Disconnect" : "Sign out and disconnect"}
       </button>
       <p id="disconnect-note" class="muted">
-        Signs you out of Google and forgets the tracker in this browser. Your
-        spreadsheet is not changed.
+        {#if inFile}
+          {PRODUCT_NAME} forgets this file. The file itself is not changed.
+        {:else}
+          Signs you out of Google and forgets the tracker in this browser. Your
+          spreadsheet is not changed.
+        {/if}
       </p>
       <p role="alert">{problem}</p>
     </div>

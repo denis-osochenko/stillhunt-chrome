@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { toneFromColour } from "@/tracker/tone";
 import { createPopup } from "./controller.svelte";
+import { fakeFileServices } from "@@/test/helpers/file-services";
 import { fakeSiteServices } from "@@/test/helpers/services";
 import type { PopupServices } from "./services";
 
@@ -47,6 +48,7 @@ function setup(
       }),
     },
     sites: fakeSiteServices(),
+    files: fakeFileServices(),
     activeTab: vi.fn(async () => ({ id: 7, url: "https://x.test/job" })),
     drafts: {
       read: vi.fn(async () => null),
@@ -120,6 +122,13 @@ describe("view order", () => {
     const b = setup({}, snap({ error: { code: "Offline", message: "x" } }));
     await b.ctl.init();
     expect(b.ctl.view).toBe("form");
+  });
+
+  it("an Excel file with an error is not the view-only screen", async () => {
+    const error = { code: "FileAccess" as const, message: "x" };
+    const { ctl } = setup({}, snap({ backend: "excel", error }));
+    await ctl.init();
+    expect(ctl.view).toBe("form");
   });
 
   it("follows snapshot updates", async () => {

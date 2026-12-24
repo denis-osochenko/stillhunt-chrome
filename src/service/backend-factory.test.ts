@@ -45,6 +45,35 @@ describe("createBackendFactory", () => {
     });
   });
 
+  it("passes adopt and prune to the providers, and marks immediate ones", async () => {
+    const adopt = vi.fn(async () => ({ type: "excel" as const, id: "old" }));
+    const prune = vi.fn(async () => {
+      throw new Error("no database");
+    });
+    const excel = {
+      type: "excel",
+      immediate: true,
+      build: () => ({}),
+      adopt,
+      prune,
+    } as unknown as BackendProvider;
+    const factory = createBackendFactory({ providers: [excel] });
+    const next = { type: "excel" as const, id: "new" };
+    expect(await factory.adopt(next, null)).toEqual({
+      type: "excel",
+      id: "old",
+    });
+    expect(adopt).toHaveBeenCalledWith(next, null);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await expect(factory.prune(next)).resolves.toBeUndefined();
+    expect(prune).toHaveBeenCalledWith(next);
+    expect(factory.forConfig(next).immediate).toBe(true);
+    const sheets = setup().factory;
+    const sheet = { type: "google-sheets" as const, id: "s" };
+    expect(await sheets.adopt(sheet, null)).toBe(sheet);
+    expect(sheets.forConfig(sheet).immediate).toBeUndefined();
+  });
+
   it("forConfig builds a SheetsBackend handle", () => {
     const h = setup().factory.forConfig({
       type: "google-sheets",

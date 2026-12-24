@@ -31,6 +31,11 @@ export interface JobFormDeps {
   draft: DraftAdapter;
   /** Link for an empty form; status "" means the sheet's default status. */
   prefill: { link: string; status: string };
+  /**
+   * Runs inside the click, before anything is awaited (excel LLD §9): null to go
+   * on at once, else resolves to why the add cannot happen, or null.
+   */
+  beforeSubmit?: () => Promise<string | null> | null;
   /** Called with the row sent, once it was written or queued. */
   onSubmitted?: (row: NewRow) => void;
 }
@@ -127,18 +132,19 @@ export function createJobForm(deps: JobFormDeps) {
     timer = undefined;
     if (adding || !dirty) return;
     dirty = false;
-    const d: Draft = {
-      company: form.company,
-      title: form.title,
-      link: form.link,
-      linkEdited,
-      status: form.status,
-      salary: form.salary,
-      notes: form.notes,
-      updatedAt: Date.now(),
-    };
-    void draft.write(d).catch(() => {});
+    void draft.write(draftNow()).catch(() => {});
   }
+
+  const draftNow = (): Draft => ({
+    company: form.company,
+    title: form.title,
+    link: form.link,
+    linkEdited,
+    status: form.status,
+    salary: form.salary,
+    notes: form.notes,
+    updatedAt: Date.now(),
+  });
 
   /** Back to an empty form: Link and Status from the prefill. */
   function reset() {
@@ -159,7 +165,13 @@ export function createJobForm(deps: JobFormDeps) {
 
   /** Fills the form from the stored draft, else from the prefill. */
   async function init(): Promise<void> {
-    const d = await draft.read().catch(() => null);
+    let d = await draft.read().catch(() => null);
+    // A sent add that did arrive leaves nothing to restore.
+    const rows = snap()?.rows ?? [];
+    if (d?.sent && findRow(rows, d.company.trim(), d.title.trim())) {
+      d = null;
+      void dropDraft();
+    }
     if (d) {
       form.company = d.company;
       form.title = d.title;
@@ -184,6 +196,25 @@ export function createJobForm(deps: JobFormDeps) {
     timer = setTimeout(writeDraft, DRAFT_DELAY_MS);
   }
 
+  /** Runs `beforeSubmit`: true at once when there is nothing to ask. */
+  function cleared(): true | Promise<boolean> {
+    const asking = deps.beforeSubmit?.() ?? null;
+    if (asking === null) return true;
+    writeDraft(); // the browser's question may close the popup
+    adding = true;
+    result = null;
+    return asking
+      .catch((e) => describeError(e).message)
+      .then((refusal) => {
+        adding = false;
+        if (refusal === null) return true;
+        result = { kind: "failed", text: refusal };
+        dirty = true;
+        writeDraft();
+        return false;
+      });
+  }
+
   /** Adds the row. Resolves with the outcome when it was written or queued, else null (the form stays). */
   async function submit(): Promise<Submitted | null> {
     if (!canSubmit) return null;
@@ -195,7 +226,11 @@ export function createJobForm(deps: JobFormDeps) {
       const v = form[k].trim();
       if (v !== "") row[k] = v;
     }
-    // Drop the draft first: a popup closed during the add must not bring it back.
+    const asked = cleared();
+    if (asked !== true && !(await asked)) return null;
+    // A queued add drops the draft first: a popup closed during it must not
+    // bring it back. A file is saved or not, so its draft stays until it is.
+    const toFile = snap()?.backend === "excel";
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
     let keep = false;
@@ -203,9 +238,12 @@ export function createJobForm(deps: JobFormDeps) {
     adding = true;
     result = null;
     try {
-      await dropDraft();
+      if (toFile)
+        await draft.write({ ...draftNow(), sent: true }).catch(() => {});
+      else await dropDraft();
       const out = await rpc("tracker.insertRow", row);
       if (out.status === "done") {
+        if (toFile) await dropDraft();
         submitted = { outcome: out, row };
         deps.onSubmitted?.(row);
         result = {

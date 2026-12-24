@@ -123,10 +123,14 @@ export function createSiteAccess(d: SiteAccessDeps): SiteAccess {
           const entry: SiteLocal = had ? { ...had } : { seen: null };
           if (entry.choice) {
             // The local choice wins until the sheet has it, while its write is
-            // queued or the tracker is view-only. An editable tracker with an
+            // queued or the tracker is view-only, or its file cannot be used
+            // (excel LLD §8). An editable tracker with an
             // empty queue is final (the write failed, was cancelled, or this
             // is another tracker): re-baseline on the sheet without acting.
-            const waiting = s.readOnly || s.pendingWrites > 0;
+            const waiting =
+              s.readOnly ||
+              s.pendingWrites > 0 ||
+              (s.backend === "excel" && s.error !== undefined);
             if (value !== entry.choice && waiting) continue;
             delete entry.choice;
             entry.seen = value;

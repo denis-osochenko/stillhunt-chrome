@@ -171,8 +171,9 @@ export function schemaGroups(ctx: ContractCtx): void {
         "#00FF00",
       );
       const version = (t: TrackerTables) => settingAt(t, "Formatting version");
+      const versionOf = h.formattingVersion ?? formattingVersion;
       expect(version(await h.read())).toBe(
-        formattingVersion(
+        versionOf(
           schema.labels,
           schema.columns.Status ?? -1,
           schema.categories,

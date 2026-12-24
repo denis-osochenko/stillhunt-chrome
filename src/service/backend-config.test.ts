@@ -96,6 +96,20 @@ describe("backend config", () => {
     });
   });
 
+  it("stores an Excel tracker under its own key names", async () => {
+    const config = { type: "excel", id: "uuid", name: "Jobs.xlsx" } as const;
+    await writeBackendConfig(config);
+    expect(await fakeBrowser.storage.sync.get("sh:backend")).toEqual({
+      "sh:backend": { type: "excel", fileId: "uuid", fileName: "Jobs.xlsx" },
+    });
+    expect(await readBackendConfig()).toEqual(config);
+    expect(configKey(config)).toBe("excel:uuid");
+    await fakeBrowser.storage.sync.set({
+      "sh:backend": { type: "excel", sheetId: "s" },
+    });
+    expect(await readBackendConfig()).toBeNull();
+  });
+
   it("configKey: type plus sheet id", () => {
     expect(configKey(null)).toBeUndefined();
     expect(configKey({ type: "google-sheets", id: "abc" })).toBe(

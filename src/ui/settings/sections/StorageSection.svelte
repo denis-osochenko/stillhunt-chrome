@@ -1,12 +1,18 @@
 <script lang="ts">
   import { PRODUCT_NAME } from "@/config";
   import { trackingSummary } from "./tracker-stats";
+  import ExcelNotes from "@/ui/kit/ExcelNotes.svelte";
   import Notice from "@/ui/kit/Notice.svelte";
   import Section from "@/ui/kit/Section.svelte";
   import { sheetUrl as sheetLink } from "@/ui/shared/sheet-url";
-  import { canWrite } from "@/ui/shared/can-write";
   import { describeError } from "@/ui/shared/error-text";
+  import { createFileGrant } from "@/ui/shared/file-access";
   import { getServices } from "@/ui/shared/services";
+  import {
+    ALLOW_ADVICE,
+    fileNotice,
+    wordsFor,
+  } from "@/ui/shared/tracker-words";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
 
   type Props = {
@@ -24,7 +30,13 @@
     working = $bindable(false),
     onClose,
   }: Props = $props();
-  const { rpc, auth } = getServices();
+  const { rpc, auth, files } = getServices();
+
+  const inFile = $derived(snapshot.backend === "excel");
+  const notice = $derived(fileNotice(snapshot));
+  const grant = createFileGrant(files);
+  $effect(() => void grant.preload(snapshot));
+  let asking = $state(false);
 
   const authExpired = $derived(
     snapshot.error?.code === "AuthExpired" &&
@@ -42,7 +54,7 @@
     working = busy || refreshing || reconnecting;
   });
   // add-page HLD §8: one gate for the alert and the Reconnect button.
-  const viewOnly = $derived(snapshot.backend !== null && !canWrite(snapshot));
+  const viewOnly = $derived(snapshot.backend !== null && snapshot.readOnly);
   // A note about the last Reconnect belongs to that tracker only.
   $effect(() => {
     void snapshot.source?.id;
@@ -58,11 +70,13 @@
   });
   const alertText = $derived(
     problem ||
-      (authExpired
-        ? ""
-        : snapshot.error
-          ? describeError(snapshot.error).message
-          : ""),
+      (notice
+        ? notice.text
+        : authExpired
+          ? ""
+          : snapshot.error
+            ? describeError(snapshot.error).message
+            : ""),
   );
   const statusText = $derived(
     authExpired
@@ -106,12 +120,29 @@
     stillReadOnly = false;
     problem = "";
     try {
-      stillReadOnly = !canWrite(await rpc("tracker.reconnect", undefined));
+      stillReadOnly = (await rpc("tracker.reconnect", undefined)).readOnly;
     } catch (e) {
       problem = describeError(e).message;
     } finally {
       reconnecting = false;
     }
+  }
+
+  async function allow() {
+    // requestPermission must be the click's first call.
+    const asked = grant.allow();
+    asking = true;
+    try {
+      await asked;
+      await refresh();
+    } finally {
+      asking = false;
+    }
+  }
+
+  function setUpAgain(e: Event) {
+    e.preventDefault();
+    onSwitch();
   }
 
   async function discard() {
@@ -132,7 +163,7 @@
 
 <Section
   title="Tracker"
-  description="The Google Sheet your jobs are kept in."
+  description={wordsFor(snapshot).trackerSection}
   id="section-storage"
 >
   {#snippet aside()}
@@ -167,7 +198,17 @@
         <path d="M7 8h10M7 12h10M7 16h10M11.5 8v9" />
       </svg>
       <div class="names">
-        {#if snapshot.source}
+        {#if snapshot.source && inFile}
+          <span class="file">
+            <strong class="file-name" title={snapshot.source.name}>
+              {snapshot.source.name}
+            </strong>
+            <span>· Excel file</span>
+          </span>
+          <span class="muted">
+            On your computer, in the folder where you saved it.
+          </span>
+        {:else if snapshot.source}
           {#if sheetUrl}<a href={sheetUrl} target="_blank" rel="noreferrer">
               <strong>{snapshot.source.name}</strong>
             </a>{:else}<strong>{snapshot.source.name}</strong>{/if}
@@ -211,7 +252,18 @@
       </p>
     {/if}
     <p role="status">{statusText}</p>
-    <p role="alert">{alertText}</p>
+    <p role="alert">
+      {asking ? `${alertText} ${ALLOW_ADVICE}` : alertText}
+    </p>
+    {#if notice?.action === "Allow"}
+      <div class="actions">
+        <button class="primary" onclick={allow}>Allow</button>
+      </div>
+    {:else if notice}
+      <p>
+        <a href="?onboarding=1#settings" onclick={setUpAgain}>Set up again</a>
+      </p>
+    {/if}
 
     <div class="actions">
       {#if authExpired}
@@ -230,6 +282,13 @@
         </button>
       {/if}
     </div>
+    {#if inFile}
+      <p class="muted">
+        Backup and sync are up to you. Keep the file in a folder your cloud
+        storage syncs.
+      </p>
+      <ExcelNotes />
+    {/if}
   </div>
 </Section>
 
@@ -276,7 +335,19 @@
   .sheet-icon rect {
     fill: var(--sh-hover);
   }
+  .file {
+    display: flex;
+    gap: var(--sh-space-2);
+    min-width: 0;
+  }
+  .file-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .names {
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: var(--sh-space-1);

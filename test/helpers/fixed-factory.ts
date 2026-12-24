@@ -15,6 +15,8 @@ export function fixedFactory(
     },
     create: () => Promise.reject(new TrackerError("NotConfigured")),
     moveToFolder: () => Promise.resolve(),
+    adopt: (next) => Promise.resolve(next),
+    prune: () => Promise.resolve(),
     inspect: () => Promise.reject(new TrackerError("NotConfigured")),
     canEdit: () =>
       typeof canEdit === "function" ? canEdit() : Promise.resolve(canEdit),

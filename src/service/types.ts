@@ -1,9 +1,9 @@
 import type {
+  BackendProvider,
   BackendType,
   TrackerBackend,
   TrackerPreview,
 } from "@/backends/types";
-import type { StatusMode } from "@/tracker/types";
 import type { BackendConfig } from "./backend-config";
 import type { TrackerSnapshot } from "./contract/snapshot";
 import type { ServiceStores } from "./stores";
@@ -14,6 +14,8 @@ export interface BackendHandle {
   source: TrackerSnapshot["source"];
   /** The config this handle was built from. */
   config: BackendConfig;
+  /** Writes run at once and pages get no cached copy (excel HLD §4 E2). */
+  immediate?: true;
 }
 
 /** Everything the service needs from a storage backend; hides the concrete one. */
@@ -28,8 +30,15 @@ export interface BackendFactory {
   /** Creates a new tracker and returns the config that points at it. */
   create(
     type: BackendType,
-    opts: { title: string; statusMode: StatusMode },
+    opts: Parameters<BackendProvider["create"]>[0],
   ): Promise<BackendConfig>;
+  /** The config to store for `next`, which may keep the id of `current` (excel LLD §5). */
+  adopt(
+    next: BackendConfig,
+    current: BackendConfig | null,
+  ): Promise<BackendConfig>;
+  /** Drops what is held for trackers other than `keep`; never fails. */
+  prune(keep: BackendConfig | null): Promise<void>;
   /** BadRequest when the backend has no folders. */
   moveToFolder(config: BackendConfig, folderId: string): Promise<void>;
   /** Previews a file: what opening it as a tracker would add. Reads only. */
@@ -45,4 +54,6 @@ export interface TrackerServiceDeps {
   now: () => number;
   /** Storage seam; defaults to `chromeStores()`. */
   stores?: ServiceStores;
+  /** Signs out of Google when the tracker leaves it (excel LLD §8). */
+  signOut?: () => Promise<void>;
 }
