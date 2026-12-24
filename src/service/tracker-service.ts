@@ -23,7 +23,13 @@ import {
   type OpenParams,
   type WriteOutcome,
 } from "./contract/outcomes";
-import { failedSave, sameFailure, stampOnFailure, storedCopy } from "./direct";
+import {
+  failedSave,
+  refusedByFile,
+  sameFailure,
+  stampOnFailure,
+  storedCopy,
+} from "./direct";
 import { runDrain, type DrainContext } from "./drain";
 import { WriteQueue, type QueueEntry } from "./queue";
 import { publishedQueue, toFailedWrite } from "./published";
@@ -184,20 +190,29 @@ export class TrackerService {
       } catch (e) {
         outcome = { status: "failed", error: toErrorInfo(e) };
       }
-      const stale =
-        outcome.status === "failed"
-          ? await failedSave(
-              handle,
-              await this.stores.snapshot.read(),
-              outcome.error,
-            )
-          : null;
-      // The file is the problem: say so until a later read. Anything else: show what it holds now.
-      if (stale !== null) await this.stores.snapshot.write(stale);
+      if (outcome.status === "failed" && refusedByFile(outcome.error))
+        await this.publishRefusal(handle, outcome.error);
       else if (outcome.status === "failed" || this.directWaiting === 0)
         await this.loadNow(handle);
       return outcome;
     });
+  }
+
+  /**
+   * The file is the problem: says so until a later read, over the rows the file
+   * holds now. The stored copy may lack them: earlier changes of a quick run are
+   * saved without a reload, and another program may have saved too.
+   */
+  private async publishRefusal(
+    handle: BackendHandle,
+    error: TrackerErrorInfo,
+  ): Promise<void> {
+    let copy = await storedCopy(handle, await this.stores.snapshot.read());
+    if (copy === null) {
+      copy = await this.loadNow(handle);
+      if (copy.stale) return; // not readable either: that is published, and tried again
+    }
+    await this.stores.snapshot.write(failedSave(handle, copy, error));
   }
 
   async write(op: WriteOp): Promise<WriteOutcome> {
@@ -387,7 +402,7 @@ export class TrackerService {
         if (handle.direct) {
           // Tried again every second while the file is locked: published once.
           if (sameFailure(prev, snapshot)) return prev ?? snapshot;
-          Object.assign(snapshot, await stampOnFailure(handle, snapshot.error));
+          Object.assign(snapshot, stampOnFailure(err));
         }
       }
     }

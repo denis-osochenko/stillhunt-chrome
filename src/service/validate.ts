@@ -91,7 +91,7 @@ function ref(v: unknown): RowRef {
     rowNumber < 0
   )
     bad("ref");
-  return { key: str(o["key"], "ref", 500, 1), rowNumber };
+  return { key: str(o["key"], "ref", 520, 1), rowNumber };
 }
 
 /** Header-keyed cells (board HLD §8.3). A null-prototype object keeps `__proto__` an ordinary key. */

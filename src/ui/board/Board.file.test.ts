@@ -78,16 +78,14 @@ describe("the board of an Excel tracker", () => {
     expect(items.join()).not.toContain("Open row");
   });
 
-  it("duplicates can be edited here or in the file", async () => {
-    const twin = () => row("Acme", ["Saved"], 2, { duplicate: true } as never);
+  it("says that duplicates can be edited here or in the file", async () => {
+    const twin = () => row("Acme", ["Saved"], 2);
     mount(file([twin(), { ...twin(), ref: { ...twin().ref, rowNumber: 3 } }]));
     expect(
-      (
-        await screen.findAllByTitle(
-          "Two rows share this company and title. Edit one of them here or in the file.",
-        )
-      ).length,
-    ).toBeGreaterThan(0);
+      await screen.findAllByTitle(
+        "Two rows share this company and title. Edit one of them here or in the file.",
+      ),
+    ).toHaveLength(2);
   });
 
   it.each(["FileAccess", "FileProblem"] as const)(

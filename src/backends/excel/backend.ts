@@ -1,4 +1,5 @@
 /** Excel HLD §4: a tracker in an .xlsx on the user's computer. Every call reads the file; a write replaces it whole. */
+import { TrackerError } from "@/errors";
 import { todayLocal } from "@/tracker/dates";
 import { rowToCells, type NewRow } from "@/tracker/rows";
 import type { SettingKey } from "@/tracker/settings";
@@ -34,6 +35,16 @@ import { TrackerFile } from "./tracker-file";
 /** How often a save starts over because another program changed the file meanwhile. */
 const MAX_TRIES = 3;
 
+/** Runs `fn` on contents that were read; an error names their version, not the one the file has by then. */
+async function about<T>(stamp: string, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof TrackerError) e.fileStamp = stamp;
+    throw e;
+  }
+}
+
 export interface ExcelBackendOptions {
   today?: () => LocalDate;
   /** Put tabs, colours and dropdowns right on every read and save (default true); the rows are always sorted. */
@@ -64,8 +75,10 @@ export class ExcelBackend implements TrackerBackend {
     const disk = await this.file();
     for (let n = 0; n < MAX_TRIES; n++) {
       const { bytes, stamp } = await disk.read();
-      const file = await TrackerFile.read(bytes);
-      const result = await fn(file);
+      const { file, result } = await about(stamp, async () => {
+        const read = await TrackerFile.read(bytes);
+        return { file: read, result: await fn(read) };
+      });
       if (!file.dirty) return { result, file, stamp };
       const saved = await disk.write(await file.save(), stamp);
       if (saved !== null) return { result, file, stamp: saved };
@@ -195,8 +208,12 @@ export class ExcelBackend implements TrackerBackend {
     if (edits.length === 0) return ref;
     file.writeCells(edits);
     await file.refresh();
+    // The key it has now: that of a row with a twin changes with its content.
+    const edited = ops
+      .parseDocument(file.doc)
+      .rows.find((r) => r.ref.rowNumber === ref.rowNumber);
     if (sort) await sortRows(file);
-    return this.placed(file, ref);
+    return this.placed(file, edited?.ref ?? ref);
   }
 
   ensureSchema(): Promise<void> {

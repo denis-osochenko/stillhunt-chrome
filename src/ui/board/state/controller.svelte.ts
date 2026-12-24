@@ -13,6 +13,7 @@ import { trackerNoun } from "@/ui/file/text";
 import { describeError } from "@/ui/shared/error-text";
 import type { Services } from "@/ui/shared/services";
 import { createEdits, failedSaveText, send } from "./edits";
+import { followTwin } from "./follow-twin";
 import { fold } from "@/tracker/keys";
 import { buildBoard, cardPlace, type Board, type BoardView } from "../model";
 import { msToNextMidnight } from "./midnight";
@@ -134,6 +135,8 @@ export function createBoard(
       (s.loadedAt ?? 0) < (snapshot.loadedAt ?? 0)
     )
       return;
+    if (selected !== null && snapshot !== null)
+      selected = followTwin(selected, snapshot.rows, s.rows);
     snapshot = s;
     overlay.dropSettled();
     overlay.prune(s);
@@ -194,16 +197,18 @@ export function createBoard(
       await reload();
       return;
     }
-    const t =
+    const result =
       outcome.status === "done"
-        ? (outcome.result as { transition?: Moved } | undefined)?.transition
+        ? (outcome.result as { transition?: Moved; ref?: RowRef } | undefined)
         : undefined;
+    const t = result?.transition;
+    const ref = result?.ref ?? row.ref;
     const toastId = toast(`Moved ${row.company} to ${label}`, true);
     last = {
       toast: toastId,
       company: row.company,
-      key,
-      ref: row.ref,
+      key: ref.key,
+      ref,
       ...(outcome.status === "queued" ? { id: outcome.id } : {}),
       undo: t?.undo ?? { kind: "restore", previousCell: formatChain(before) },
       before,
@@ -212,6 +217,7 @@ export function createBoard(
     };
     entry.settled = true;
     await reload();
+    if (selected === key) selected = ref.key; // one of two equal rows: the one that was moved
   }
 
   async function undo(): Promise<void> {

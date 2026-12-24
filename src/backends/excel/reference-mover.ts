@@ -22,7 +22,22 @@ export class ReferenceMover {
   constructor(
     private readonly main: string,
     private readonly move: RowMove,
+    /** The titles of all tabs in order. */
+    private readonly tabs: readonly string[],
   ) {}
+
+  /** `Jan:Mar!D4` is about every tab from one to the other; a row cannot move in one of them only. */
+  private checkSpan(ref: FormulaRef, what: string): void {
+    if (!ref.spans || ref.kind === "columns" || (ref.to ?? ref.from).row < 2)
+      return;
+    const at = (title: string): number =>
+      this.tabs.findIndex((t) => fold(t) === fold(title));
+    const ends = (ref.sheet ?? "").split(":").map(at);
+    if (ends.includes(-1)) return; // names a tab that is gone
+    const main = at(this.main);
+    if (main >= Math.min(...ends) && main <= Math.max(...ends))
+      throw cannotKeep(`${what} over several tabs`);
+  }
 
   private pointsAtMain(ref: FormulaRef, onMain: boolean): boolean {
     return ref.sheet === undefined
@@ -47,8 +62,7 @@ export class ReferenceMover {
   /** A formula in a cell, a chart or a name: its references follow the jobs. */
   formula(text: string, onMain: boolean, what: string, own?: number): string {
     return mapRefs(text, (ref) => {
-      if (ref.spans && ref.kind !== "columns")
-        throw cannotKeep(`${what} over several tabs`);
+      this.checkSpan(ref, what);
       return this.pointsAtMain(ref, onMain) ? this.moved(ref, what, own) : ref;
     });
   }
@@ -63,6 +77,7 @@ export class ReferenceMover {
     const shift = (c: Corner): Corner =>
       c.rowAbs ? c : { ...c, row: wrap(c.row + delta, MAX_ROW) };
     return mapRefs(text, (ref) => {
+      this.checkSpan(ref, what);
       const { from, to } = ref;
       if (from.rowAbs && (to === undefined || to.rowAbs))
         return this.pointsAtMain(ref, onMain) ? this.moved(ref, what) : ref;

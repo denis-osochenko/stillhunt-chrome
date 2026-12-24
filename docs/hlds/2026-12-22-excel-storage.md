@@ -105,6 +105,7 @@ A sort or an insert is a `RowMove`: old row to new row. `moveRows` applies it to
 
 - A reference to one job follows it. A range over all jobs keeps covering all, a new one included.
 - A range over some of the jobs is kept while they stay together. In a chosen file it is refused at once; in the connected tracker a save that would tear it apart is refused.
+- A reference over several tabs (`Jan:Mar!D4`) with the tracker tab among them is refused, also when it does not name that tab: a row cannot move in one of the tabs only. Whole columns and the header row are kept.
 - `OFFSET` counts places, not jobs: from the first row of the list it stays there; from a later job it is refused.
 - What cannot be kept is an error with the thing's name: cells merged across rows, a formula that fills several rows, a pivot table or a table with a totals row on the tracker tab, a chart sheet with the name of a side tab, a digital signature, tracked changes.
 
@@ -117,6 +118,12 @@ A sort or an insert is a `RowMove`: old row to new row. `moveRows` applies it to
 ### 4.6 New tracker
 
 `newTracker(statusMode)` builds an empty workbook and passes it through the code that opens a file, so a created and an opened tracker get the same tabs, seed, rules and dropdowns.
+
+### 4.7 Rows with the same company and title
+
+In Google Sheets such rows have one key and cannot be written. In a file they can (PRD §8.2), so `parseDocument` gives each a key of its own when the document asks for it (`twinKeys`): the usual key plus a hash of the row's content, with a count for equal rows. A sort does not change it. A row that another program changed is not found and the write is refused, so it never lands on the other row.
+
+An edit changes the key, so every write returns the row's new one. The board follows it: `followTwin` on each new snapshot, and the returned key after a write. `jobKey` gives the company and title part, which decides what is a duplicate.
 
 ## 5. Reading and saving
 
@@ -141,8 +148,8 @@ The popup, the board and Settings run the check (`ui/file/watch.ts`), so a chang
 ### 5.3 After a failure
 
 - Refused because of the row (`Conflict`, `Duplicate`, `RowNotFound`): the file is read and the snapshot shows what it holds now.
-- Refused because of the file: the stored copy gets the error and becomes read-only. It stays that way until a page is opened or shown, the user presses Refresh, or the file's stamp changes, because the same file can be read but still not written.
-- A failed read of contents (password, damaged, not compatible) keeps the stamp it was about, so the same file is not read every second. A file that cannot be reached has no stamp and is tried on every check; the same failure is not published twice.
+- Refused because of the file: the stored copy, read again first when the file holds a newer version, gets the error and becomes read-only. It stays that way until a page is opened or shown, the user presses Refresh, or the file's stamp changes, because the same file can be read but still not written.
+- A failed read of contents (password, damaged, not compatible) keeps the stamp of the bytes that were read, which comes with the error, so the same file is not read every second. A file that cannot be reached has no stamp and is tried on every check; the same failure is not published twice.
 
 ## 6. States
 

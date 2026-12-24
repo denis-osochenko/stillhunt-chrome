@@ -76,6 +76,8 @@ export class TrackerError extends Error {
   declare readonly status?: number;
   /** True when it was raised before any request was sent (no token, offline); the queue does not count such a try. */
   declare readonly unsent?: boolean;
+  /** The version of the tracker file whose contents caused it (Excel HLD §5.3); set by the Excel backend, in-process only. */
+  declare fileStamp?: string;
 
   constructor(
     code: TrackerErrorCode,

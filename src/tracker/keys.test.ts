@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fold, normalize, rowKey } from "./keys";
+import { jobKey, shortHash, twinKey, fold, normalize, rowKey } from "./keys";
 
 describe("fold", () => {
   it("trims, collapses inner whitespace, lowercases, applies NFKC", () => {
@@ -45,5 +45,18 @@ describe("keys", () => {
   });
   it("punctuation still counts", () => {
     expect(normalize("C++")).not.toBe(normalize("C"));
+  });
+});
+
+describe("keys of rows with the same company and title", () => {
+  it("differ by their mark and name the same job", () => {
+    const key = rowKey("Acme", "");
+    expect(twinKey(key, "a")).not.toBe(twinKey(key, "b"));
+    expect(jobKey(twinKey(key, "a"))).toBe(key);
+    expect(jobKey(key)).toBe(key);
+  });
+  it("shortHash is FNV-1a", () => {
+    expect(shortHash("")).toBe("811c9dc5");
+    expect(shortHash("a")).toBe("e40c292c");
   });
 });

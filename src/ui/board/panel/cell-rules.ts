@@ -1,6 +1,6 @@
 /** board HLD §7, §8.3: what the panel may edit in a cell, pure. */
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
-import { fold, rowKey } from "@/tracker/keys";
+import { fold, jobKey, rowKey } from "@/tracker/keys";
 import { labelCategory } from "@/tracker/tone";
 import { labelTone } from "../model";
 import { toLocalDate } from "@/tracker/dates";
@@ -26,7 +26,7 @@ export function makesDuplicate(
 ): boolean {
   const k =
     field === "company" ? rowKey(text, row.title) : rowKey(row.company, text);
-  return rows.some((r) => r.ref.key === k && r.ref.key !== row.ref.key);
+  return k !== jobKey(row.ref.key) && rows.some((r) => jobKey(r.ref.key) === k);
 }
 
 /**

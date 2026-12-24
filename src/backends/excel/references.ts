@@ -20,6 +20,9 @@ const names = (formula: string, tab: string): boolean =>
 const mentions = (source: string, tab: string): boolean =>
   names(unescapeXml(source), tab);
 
+/** Whether a formula, or a part's raw text, can hold a reference over several tabs (`Jan:Mar!A1`), which need not name the tab. */
+const spansTabs = (text: string): boolean => /:[^<]*!/.test(text);
+
 function moveMain(sheet: Worksheet, mover: ReferenceMover): void {
   sheet.expandShared();
   for (const { row, cell } of sheet.cells()) {
@@ -160,10 +163,11 @@ async function moveOtherTabs(
     for (const rel of await book.rels(info.part))
       if (rel.type === "table" && book.has(rel.target))
         await moveTableFormulas(book, rel.target, mover, false);
-    if (!mentions(await book.source(info.part), sheet.name)) continue;
+    const source = await book.source(info.part);
+    if (!mentions(source, sheet.name) && !spansTabs(source)) continue;
     const other = await open(info.part);
     let changed = false;
-    other.expandShared((f) => names(f, sheet.name));
+    other.expandShared((f) => names(f, sheet.name) || spansTabs(f));
     for (const { cell } of other.cells()) {
       const f = cell.child("f");
       if (f !== undefined)
@@ -280,7 +284,7 @@ export async function moveRows(
   move: RowMove,
   open: (part: string) => Promise<Worksheet>,
 ): Promise<void> {
-  const mover = new ReferenceMover(sheet.name, move);
+  const mover = new ReferenceMover(sheet.name, move, await book.titles());
   moveMain(sheet, mover);
   sheet.moveRows(move);
   await moveRelated(book, sheet, mover);

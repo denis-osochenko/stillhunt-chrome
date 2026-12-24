@@ -200,12 +200,14 @@ export class Workbook {
     return this.sheets.find((s) => fold(s.name) === fold(title));
   }
 
-  /** Whether any tab has this title, also one without cells (a chart sheet). */
+  /** The titles of all tabs in order, also of those without cells (chart sheets). */
+  async titles(): Promise<string[]> {
+    const list = (await this.tree(this.main)).child("sheets");
+    return (list?.elements("sheet") ?? []).map((s) => s.get("name") ?? "");
+  }
+
   async hasTitle(title: string): Promise<boolean> {
-    const list = (await this.tree(this.main))
-      .child("sheets")
-      ?.elements("sheet");
-    return (list ?? []).some((s) => fold(s.get("name")) === fold(title));
+    return (await this.titles()).some((t) => fold(t) === fold(title));
   }
 
   /** The tab titled "Tracker", else the first one. */

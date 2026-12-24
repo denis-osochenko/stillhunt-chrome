@@ -347,10 +347,12 @@ export function formatNumber(value: number, code: string): string {
     const time = /[hs]/i.test(plain) ? iso.slice(11, 16) : "";
     return `${day} ${time}`.trim();
   }
-  const digits = /[#0?][#0?,]*(?:\.([#0?]+))?/.exec(
-    section.replace(/"[^"]*"|\\./g, (s) => " ".repeat(s.length)),
+  // Text, `[$$-409]`, `[>1000]`, and the character after _ or * hold no digit places.
+  const bare = section.replace(/"[^"]*"|\\.|\[[^\]]*\]|_.|\*./g, (s) =>
+    " ".repeat(s.length),
   );
-  if (digits === null || /general|E[+-]/i.test(section)) return String(value);
+  const digits = /[#0?][#0?,]*(?:\.([#0?]+))?/.exec(bare);
+  if (digits === null || /general|E[+-]/i.test(bare)) return String(value);
   const percent = section.includes("%");
   const decimals = digits[1]?.length ?? 0;
   const least = digits[1]?.replace(/[#?]/g, "").length ?? 0;

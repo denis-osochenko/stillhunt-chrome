@@ -1,13 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import type { WriteOp } from "@/backends/types";
-import type { TrackerErrorCode, TrackerErrorInfo } from "@/errors";
+import {
+  TrackerError,
+  type TrackerErrorCode,
+  type TrackerErrorInfo,
+} from "@/errors";
 import { FakeDisk } from "@@/test/fakes/excel/file-handle";
-import { JOBS, trackerDisk } from "@@/test/helpers/excel-tracker";
+import { backendFor, JOBS, trackerDisk } from "@@/test/helpers/excel-tracker";
 import { excelService } from "@@/test/helpers/excel-service";
 import { stored } from "@@/test/helpers/tracker-service";
 import { readXlsx } from "@@/test/helpers/xlsx";
-import { failedSave, sameFailure, stampOnFailure, storedCopy } from "./direct";
+import {
+  failedSave,
+  refusedByFile,
+  sameFailure,
+  stampOnFailure,
+  storedCopy,
+} from "./direct";
 import type { TrackerSnapshot } from "./contract/snapshot";
 import type { BackendHandle } from "./types";
 
@@ -173,6 +183,71 @@ describe("an Excel tracker through the service", () => {
     expect(now?.error).toBeUndefined();
   });
 
+  it("a quick change that was saved stays shown when the file refuses the next one", async () => {
+    const { disk, service } = await opened();
+    // The second save of the two is refused.
+    const close = disk.replace.bind(disk);
+    disk.replace = (bytes) => {
+      close(bytes);
+      disk.fail.createWritable = "NoModificationAllowedError";
+    };
+    const [first, second] = await Promise.all([
+      service.write(setStatus("Applied", ["Saved"])),
+      service.write(add("Hooli")),
+    ]);
+    expect(first.status).toBe("done");
+    expect(second).toMatchObject({
+      status: "failed",
+      error: { code: "FileProblem", message: "another program is using it" },
+    });
+    for (const check of [false, true]) {
+      if (check) await service.check();
+      const now = await stored();
+      expect(now).toMatchObject({
+        stale: true,
+        error: { message: "another program is using it" },
+      });
+      expect(companies(now)).not.toContain("Hooli");
+      expect(now?.rows.find((r) => r.company === "Globex")?.status).toEqual([
+        "Applied",
+      ]);
+    }
+  });
+
+  it("a refused save also shows what another program changed before it", async () => {
+    const { disk, service } = await opened();
+    // Tidy already, so that reading it needs no save.
+    const theirs = await trackerDisk({
+      rows: JOBS.map((r) => r.map((v) => (v === "Acme" ? "Umbrella" : v))),
+    });
+    await backendFor(theirs).load();
+    disk.replace(theirs.bytes);
+    disk.fail.createWritable = "NoModificationAllowedError";
+    await service.write(add("Hooli"));
+    expect(companies(await stored())).toEqual([
+      "Globex",
+      "Umbrella",
+      "Initech",
+    ]);
+    expect((await stored())?.stale).toBe(true);
+  });
+
+  it("a change it cannot read yet is tried again on every check", async () => {
+    const { disk, service } = await opened();
+    // Not tidy: reading it wants to save, which is refused as well.
+    disk.replace(await changed("Acme", "Umbrella"));
+    disk.fail.createWritable = "NoModificationAllowedError";
+    await service.write(add("Hooli"));
+    expect(await stored()).toMatchObject({
+      stale: true,
+      error: { message: "another program is using it" },
+    });
+    disk.fail = {};
+    await service.check();
+    expect(await stored()).toMatchObject({ stale: false });
+    expect(companies(await stored())).toContain("Umbrella");
+  });
+
   it("the next change by another program also ends that state", async () => {
     const { disk, service } = await opened();
     disk.fail.close = "NoModificationAllowedError";
@@ -220,6 +295,30 @@ describe("an Excel tracker through the service", () => {
     disk.replace(await changed("Acme", "Umbrella"));
     await service.check();
     expect(companies(await stored())).toContain("Umbrella");
+  });
+
+  it("a file still being written when it was read is read again once it is whole", async () => {
+    const { disk, service } = await opened();
+    const whole = await changed("Designer", "Architect");
+    disk.replace(whole.slice(0, whole.length / 2));
+    // The other program finishes just after our read.
+    const getFile = disk.handle.getFile.bind(disk.handle);
+    disk.handle.getFile = async () => {
+      const file = await getFile();
+      const read = file.arrayBuffer.bind(file);
+      file.arrayBuffer = async () => {
+        const bytes = await read();
+        if (disk.bytes.length < whole.length) disk.replace(whole);
+        return bytes;
+      };
+      return file;
+    };
+    await service.check();
+    expect((await stored())?.error?.code).toBe("FileUnreadable");
+    await service.check();
+    const now = await stored();
+    expect(now).toMatchObject({ stale: false });
+    expect(now?.rows[0]?.title).toBe("Architect");
   });
 
   it("a change made for a tracker that was switched away is not written to the new one", async () => {
@@ -316,15 +415,12 @@ describe("the stored copy", () => {
     ).toBeNull();
   });
 
-  it("only a failure about the contents keeps the version it was about", async () => {
-    const h = handle(async () => "a");
-    expect(await stampOnFailure(h, error("FileUnreadable"))).toEqual({
-      fileStamp: "a",
-    });
-    expect(await stampOnFailure(h, error("FileProblem"))).toEqual({});
-    expect(await stampOnFailure(h, undefined)).toEqual({});
-    const gone = handle(() => Promise.reject(new Error("gone")));
-    expect(await stampOnFailure(gone, error("FileUnreadable"))).toEqual({});
+  it("only a failure about the contents names a version", () => {
+    const e = new TrackerError("FileUnreadable");
+    expect(stampOnFailure(e)).toEqual({});
+    e.fileStamp = "a";
+    expect(stampOnFailure(e)).toEqual({ fileStamp: "a" });
+    expect(stampOnFailure(new Error("gone"))).toEqual({});
   });
 
   it("the same failure is the same code and text about the same file", () => {
@@ -347,12 +443,18 @@ describe("the stored copy", () => {
     ["FileUnsupported", true],
     ["FileAccess", true],
     ["FileNotHere", true],
-  ] as const)(
-    "a save refused with %s keeps the copy: %s",
-    async (code, kept) => {
-      const snap = await failedSave(handle(), copy(), error(code));
-      if (kept) expect(snap).toMatchObject({ stale: true, error: { code } });
-      else expect(snap).toBeNull();
-    },
-  );
+  ] as const)("a save refused with %s is about the file: %s", (code, want) => {
+    expect(refusedByFile(error(code))).toBe(want);
+  });
+
+  it("a refused save keeps the stamp of the version its rows are from", () => {
+    const h = handle(async () => "newer");
+    const e = error("FileProblem");
+    expect(failedSave(h, copy({ fileStamp: "a" }), e)).toMatchObject({
+      stale: true,
+      error: e,
+      fileStamp: "a",
+    });
+    expect(failedSave(h, copy(), e)).not.toHaveProperty("fileStamp");
+  });
 });

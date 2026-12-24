@@ -155,6 +155,7 @@ export class TrackerFile {
       rules: [],
       formulas,
       typed,
+      twinKeys: true,
     };
   }
 

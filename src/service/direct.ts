@@ -3,7 +3,12 @@
  * It stands for the file while the file is unchanged, and carries a file
  * problem until something new can be read.
  */
-import { isFileProblem, toErrorInfo, type TrackerErrorInfo } from "@/errors";
+import {
+  isFileProblem,
+  toErrorInfo,
+  TrackerError,
+  type TrackerErrorInfo,
+} from "@/errors";
 import type { TrackerSnapshot } from "./contract/snapshot";
 import { isCopyOf, staleSnapshot } from "./stale-snapshot";
 import type { BackendHandle } from "./types";
@@ -25,28 +30,16 @@ export async function storedCopy(
   }
 }
 
-async function stampOf(handle: BackendHandle): Promise<{ fileStamp?: string }> {
-  try {
-    const fileStamp = await handle.backend.stamp?.();
-    return fileStamp === undefined ? {} : { fileStamp };
-  } catch {
-    return {};
-  }
-}
-
 /**
  * The version a failed read was about, so the same content is not read again.
- * A file that could not be reached or read has none: it is tried on every check.
+ * It comes with the error: asked for now, it could be of a file that another
+ * program finished meanwhile, which nobody would read then. A file that could
+ * not be reached or read has none and is tried on every check.
  */
-export async function stampOnFailure(
-  handle: BackendHandle,
-  error: TrackerErrorInfo | undefined,
-): Promise<{ fileStamp?: string }> {
-  const unreached = ["FileProblem", "FileAccess", "FileNotHere", "Unknown"];
-  return error === undefined || unreached.includes(error.code)
-    ? {}
-    : stampOf(handle);
-}
+export const stampOnFailure = (e: unknown): { fileStamp?: string } =>
+  e instanceof TrackerError && e.fileStamp !== undefined
+    ? { fileStamp: e.fileStamp }
+    : {};
 
 /** Whether a failed read says nothing the stored copy does not say already. */
 export function sameFailure(
@@ -63,27 +56,28 @@ export function sameFailure(
   );
 }
 
+/** Whether a save failed because of the file, not because of the row (a conflict, a duplicate). */
+export const refusedByFile = (error: TrackerErrorInfo): boolean =>
+  isFileProblem(error.code) ||
+  error.code === "FileAccess" ||
+  error.code === "FileNotHere";
+
 /**
- * The snapshot after a save the file refused: the last good copy with the
- * reason, kept until the file changes or the user asks for a read. Null when
- * the change was refused for another reason (a conflict, a duplicate).
+ * The snapshot after a save the file refused: the copy with the reason, kept
+ * until the file changes or the user asks for a read. It keeps the stamp of the
+ * version its rows were read from, never a newer one: the check would take
+ * those rows for what the file holds now.
  */
-export async function failedSave(
+export function failedSave(
   handle: BackendHandle,
-  prev: TrackerSnapshot | null,
+  copy: TrackerSnapshot,
   error: TrackerErrorInfo,
-): Promise<TrackerSnapshot | null> {
-  if (
-    !isFileProblem(error.code) &&
-    error.code !== "FileAccess" &&
-    error.code !== "FileNotHere"
-  )
-    return null;
+): TrackerSnapshot {
   return {
-    ...staleSnapshot(handle, prev, false, error, {
+    ...staleSnapshot(handle, copy, false, error, {
       pendingWrites: 0,
       droppedWrites: 0,
     }),
-    ...(await stampOf(handle)),
+    ...(copy.fileStamp === undefined ? {} : { fileStamp: copy.fileStamp }),
   };
 }

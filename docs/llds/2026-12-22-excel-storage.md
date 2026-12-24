@@ -34,7 +34,7 @@ Date: 2026-12-22. What to know before changing the Excel backend or anything tha
 | `src/backends/excel/local-file.ts` | `LocalFile`: read, write, stamp; maps `DOMException` names to reasons. |
 | `src/backends/excel/backend.ts`, `provider.ts` | `ExcelBackend`; `excelProvider(handles)` with `create`, `inspect`, `claim`, `release`. |
 | `src/platform/file-handles.ts`, `tracker-files.ts` | The handle store; the dialogs and the permission question. |
-| `src/service/direct.ts` | `storedCopy`, `stampOnFailure`, `sameFailure`, `failedSave`. |
+| `src/service/direct.ts` | `storedCopy`, `stampOnFailure`, `sameFailure`, `refusedByFile`, `failedSave`. |
 | `src/ui/file/` | What every view says about a file: `text.ts`, `notes.ts`, `watch.ts`, `FileNotice.svelte` (Allow, Set up again), `FileNotes.svelte`. |
 | `src/ui/onboarding/storage/` | `StorageStep`, `NewFileStep`, `FileAccessStep`, `excel-flow.ts`. |
 | `src/ui/onboarding/shared/` | What the step folders share: `StatusModeField.svelte`, `status-examples.ts`, `focus.ts`. |
@@ -56,6 +56,7 @@ Date: 2026-12-22. What to know before changing the Excel backend or anything tha
 - **Rules** (colour rules, validations): references of a rule for one row follow the jobs they name, like a cell's formula. In a rule for several rows, relative references stay relative and wrap at the sheet's edge as in Excel.
 - **`location` of a link** is a place in the workbook only without a relation id. With one it is the fragment of a web address. LibreOffice keeps inner links as relations with the target `#Tab!A1`.
 - **Tab names in formulas** are compared unescaped (`names`), in the raw text of a part after `unescapeXml` (`mentions`): a part may spell `Ü` as `&#220;`.
+- **References over several tabs** need not name the tracker tab, so `moveOtherTabs` also looks into a part that has any (`spansTabs`).
 - **Side tab titles** that belong to a chart sheet or to the tracker tab itself are refused, since a second tab with that name would damage the file.
 - **Style 0** is the look of every cell without a style. `Styles.seed` creates it, the base lists and the two reserved fills in a file that has none, before anything of ours is added.
 - **The main tab** is the one named `Tracker`, else the first tab.
@@ -65,13 +66,16 @@ Date: 2026-12-22. What to know before changing the Excel backend or anything tha
 - `load({ maxAgeMs })`: for a direct tracker `maxAgeMs > 0` means "the stored copy will do if the file is unchanged"; the number itself is not used.
 - `check()` goes through `load`, so it joins a read that is already running.
 - `writeDirect` counts waiting writes (`directWaiting`); only the last one, or a failed one, reloads.
-- `failedSave` returns null for an error about the row; `isFileProblem(code)` in `errors.ts` lists the codes about the file.
+- `refusedByFile` tells an error about the file from one about the row; `isFileProblem(code)` in `errors.ts` lists the codes. After such an error `publishRefusal` first reads the file when the stored copy is of another version (an earlier change of a quick run skipped its reload, or another program saved).
+- `TrackerError.fileStamp` is the version whose contents caused the error; `ExcelBackend` sets it. Never ask for the stamp after a failure: another program may have finished the file by then, and the check would never read it.
+- `fileStamp` always names the version the snapshot's rows were read from. Never put a newer stamp on older rows: the check would keep them.
 - `connection.ts` claims the id after `ensureSchema` and stores the config after the claim; a refused file leaves the current tracker connected.
 - `fakeBrowser` has no IndexedDB: tests pass `memoryHandles()` (`test/helpers/excel-service.ts`) or `fakeIndexedDb()`.
 
 ## 5. UI details
 
 - **Job form.** `allow` in `JobFormDeps` runs inside the click. It returns null, not a promise, when there is nothing to ask: a promise would delay the add for Google Sheets too. The draft is stored before the question, because Chrome's question may close the popup.
+- **Row keys.** `ref.key` names one card, also among rows with the same company and title (HLD §4.7), and may change with every write to such a row: use the key the write returns. Compare `jobKey(key)` with `rowKey(…)` to ask whether two rows are the same job.
 - **`FileNotice`** renders nothing unless `fileState` has something to say. On the board it comes before every notice of the board PRD.
 - **App shell.** For a stored Excel snapshot the first call is `tracker.refresh`, not `tracker.load`. `FileNotHere` counts as unconfigured in `router.ts`.
 - **Onboarding.** `current` (the snapshot in use) decides the switch texts, the sign-out at the end and the start step. A refused file is `ui.refused`, shown on the choice step; other errors use the error step.

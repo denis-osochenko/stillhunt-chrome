@@ -1,6 +1,9 @@
 /** References whose first row is not simply "the job on that row": links to the web, OFFSET, rules, views, other tabs. */
 import { describe, expect, it } from "vitest";
 import { JOBS, refTo, setup } from "@@/test/helpers/excel-tracker";
+import { LocalFile } from "./local-file";
+import { inspectFile } from "./provider";
+import { Zip } from "./zip";
 import { readXlsx, type BookSpec, type SheetSpec } from "@@/test/helpers/xlsx";
 
 const CHART =
@@ -281,5 +284,66 @@ describe("tables and views", () => {
     expect(await part(SHEET)).toContain(
       '<customSheetView guid="{1}"><autoFilter ref="A1:F5"/>',
     );
+  });
+});
+
+describe("a reference over several tabs", () => {
+  const tabs = (formula: string): Setup => [
+    {},
+    {},
+    {
+      tabs: [
+        { name: "Zz" },
+        { name: "Yy" },
+        { name: "Stats", cells: { A1: f("A1", formula) } },
+      ],
+    },
+  ];
+  /** Puts the tracker tab between Statuses and Categories. */
+  async function between(formula: string) {
+    const made = await setup(...tabs(formula));
+    const zip = Zip.read(made.disk.bytes);
+    const xml = new TextDecoder().decode(await zip.bytes(BOOK));
+    const [main, next] = [...xml.matchAll(/<sheet [^>]*\/>/g)].map((m) => m[0]);
+    await zip.set(
+      BOOK,
+      new TextEncoder().encode(xml.replace(`${main}${next}`, `${next}${main}`)),
+    );
+    made.disk.replace(zip.toBytes());
+    return made;
+  }
+
+  it.each([
+    "SUM(Statuses:Categories!D4)",
+    "SUM('Categories:Statuses'!$D$2:$D$4)",
+    "1+SUM(statuses:zz!D4)",
+  ])("%s is refused: it holds the tracker tab without naming it", async (x) => {
+    const { disk } = await between(x);
+    await expect(
+      inspectFile(new LocalFile(disk.handle, "read")),
+    ).rejects.toMatchObject({
+      code: "FileUnsupported",
+      message: expect.stringContaining("a formula over several tabs"),
+    });
+  });
+
+  it("is refused in a named range too", async () => {
+    const { disk } = await setup({}, names("SUM(Tracker:Settings!$D$4)"));
+    await expect(
+      inspectFile(new LocalFile(disk.handle, "read")),
+    ).rejects.toMatchObject({ code: "FileUnsupported" });
+  });
+
+  it.each([
+    "SUM(Zz:Yy!D4)",
+    "SUM(Statuses:Categories!D1)",
+    "SUM(Statuses:Categories!D:D)",
+    "SUM(Statuses:Gone!D4)",
+  ])("%s is kept: no job's row is in it", async (x) => {
+    const { disk, backend } = await between(x);
+    await backend.load();
+    await backend.insertRow(HOOLI);
+    const { part } = await readXlsx(disk.bytes);
+    expect(await part("xl/worksheets/sheet7.xml")).toContain(`<f>${x}</f>`);
   });
 });
