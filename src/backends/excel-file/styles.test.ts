@@ -29,8 +29,14 @@ const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 const SHEET_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" s="2" t="inlineStr"><is><t>coloured</t></is></c></row><row r="2"><c r="A2" s="1"><v>45000</v></c><c r="B2" s="0"><v>1</v></c><c r="C2"><v>2</v></c><c r="D2" s="2"><v>3</v></c></row></sheetData></worksheet>`;
 
+const THEME_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Office"><a:themeElements><a:clrScheme name="Office"><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="C00000"/></a:dk2><a:lt2><a:srgbClr val="EFEFEF"/></a:lt2><a:accent1><a:srgbClr val="4472C4"/></a:accent1><a:accent2><a:srgbClr val="ED7D31"/></a:accent2><a:accent3><a:srgbClr val="A5A5A5"/></a:accent3><a:accent4><a:srgbClr val="FFC000"/></a:accent4><a:accent5><a:srgbClr val="5B9BD5"/></a:accent5><a:accent6><a:srgbClr val="70AD47"/></a:accent6><a:hlink><a:srgbClr val="0563C1"/></a:hlink><a:folHlink><a:srgbClr val="954F72"/></a:folHlink></a:clrScheme></a:themeElements></a:theme>`;
+
+const PALETTE_XML =
+  '<dxfs count="0"/><colors><indexedColors><rgbColor rgb="FF000000"/><rgbColor rgb="FFFFFFFF"/><rgbColor rgb="FFFF0000"/><rgbColor rgb="FF00FF00"/><rgbColor rgb="FF0000FF"/><rgbColor rgb="FFFFFF00"/><rgbColor rgb="FFFF00FF"/><rgbColor rgb="FF00FFFF"/></indexedColors></colors>';
+
 async function load(
-  opts: { styles?: string } = {},
+  opts: { styles?: string; theme?: string } = {},
 ): Promise<{ x: Xlsx; sheet: XlSheet }> {
   const bytes = await writeZip([
     {
@@ -51,6 +57,9 @@ async function load(
     ...(opts.styles === undefined
       ? []
       : [{ name: "xl/styles.xml", bytes: enc.encode(opts.styles) }]),
+    ...(opts.theme === undefined
+      ? []
+      : [{ name: "xl/theme/theme1.xml", bytes: enc.encode(opts.theme) }]),
     { name: "xl/worksheets/sheet1.xml", bytes: enc.encode(SHEET_XML) },
   ]);
   const x = await readXlsx(bytes);
@@ -88,7 +97,60 @@ describe("fillHexAt", () => {
         '<fgColor theme="3"/>',
       ),
     });
-    expect(fillHexAt(themed.x, themed.sheet, 1, 0)).toBeNull(); // a theme colour has no rgb
+    expect(fillHexAt(themed.x, themed.sheet, 1, 0)).toBeNull(); // no theme part to resolve against
+  });
+
+  it("resolves a theme fill through the workbook's colour scheme", async () => {
+    const themed = await load({
+      styles: STYLES_XML.replace(
+        '<fgColor rgb="FFB6D7A8"/>',
+        '<fgColor theme="3"/>',
+      ),
+      theme: THEME_XML,
+    });
+    expect(fillHexAt(themed.x, themed.sheet, 1, 0)).toBe("#C00000"); // theme 3 is dark 2
+  });
+
+  it("applies the tint factor to a theme fill", async () => {
+    const tinted = await load({
+      styles: STYLES_XML.replace(
+        '<fgColor rgb="FFB6D7A8"/>',
+        '<fgColor theme="7" tint="-0.5"/>',
+      ),
+      theme: THEME_XML,
+    });
+    expect(fillHexAt(tinted.x, tinted.sheet, 1, 0)).toBe("#806000"); // accent 4, half darker
+  });
+
+  it("treats a white theme fill as uncoloured", async () => {
+    const white = await load({
+      styles: STYLES_XML.replace(
+        '<fgColor rgb="FFB6D7A8"/>',
+        '<fgColor theme="0"/>',
+      ),
+      theme: THEME_XML,
+    });
+    expect(fillHexAt(white.x, white.sheet, 1, 0)).toBeNull(); // light 1 is white
+  });
+
+  it("resolves an indexed fill through the styles palette", async () => {
+    const indexed = await load({
+      styles: STYLES_XML.replace(
+        '<fgColor rgb="FFB6D7A8"/>',
+        '<fgColor indexed="2"/>',
+      ).replace('<dxfs count="0"/>', PALETTE_XML),
+    });
+    expect(fillHexAt(indexed.x, indexed.sheet, 1, 0)).toBe("#FF0000");
+  });
+
+  it("keeps an indexed fill unresolvable without a palette", async () => {
+    const noPalette = await load({
+      styles: STYLES_XML.replace(
+        '<fgColor rgb="FFB6D7A8"/>',
+        '<fgColor indexed="23"/>',
+      ),
+    });
+    expect(fillHexAt(noPalette.x, noPalette.sheet, 1, 0)).toBeNull();
   });
 });
 

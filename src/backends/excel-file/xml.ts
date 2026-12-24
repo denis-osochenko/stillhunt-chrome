@@ -155,8 +155,35 @@ export function parseXml(source: string): XmlNode[] {
   return nodes;
 }
 
+/**
+ * Drops the code points XML 1.0 forbids — most C0 and C1 controls, the two
+ * non-characters and lone surrogates — keeping tab, newline and carriage
+ * return (ECMA-376 §22.2). Cell text carrying them would corrupt the part.
+ */
+function stripIllegal(raw: string): string {
+  let out = "";
+  for (const ch of raw) {
+    const cp = ch.codePointAt(0) ?? 0;
+    if (
+      cp <= 8 ||
+      (cp >= 11 && cp <= 12) ||
+      (cp >= 14 && cp <= 31) ||
+      cp === 0xfeff ||
+      (cp >= 0xd800 && cp <= 0xdfff) ||
+      cp === 0xfffe ||
+      cp === 0xffff
+    )
+      continue;
+    out += ch;
+  }
+  return out;
+}
+
 export function escapeText(raw: string): string {
-  return raw.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return stripIllegal(raw)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
 export function escapeAttr(raw: string): string {

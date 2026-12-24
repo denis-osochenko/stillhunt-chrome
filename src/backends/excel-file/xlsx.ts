@@ -386,10 +386,15 @@ function dropCalcChain(x: Xlsx): void {
     markDirty(x, CONTENT_TYPES);
   }
   const { root: relsRoot } = workbookRels(x);
-  if (relsRoot !== null)
+  if (relsRoot !== null) {
+    let dropped = false;
     for (const rel of childrenNamed(relsRoot, "Relationship"))
-      if (resolveTarget(attr(rel, "Target") ?? "") === chain)
+      if (resolveTarget(attr(rel, "Target") ?? "") === chain) {
         relsRoot.children.splice(relsRoot.children.indexOf(rel), 1);
+        dropped = true;
+      }
+    if (dropped) markDirty(x, WORKBOOK_RELS);
+  }
 }
 
 function setFullCalcOnLoad(x: Xlsx): void {

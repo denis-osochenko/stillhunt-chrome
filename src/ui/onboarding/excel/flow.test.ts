@@ -87,19 +87,18 @@ describe("createExcelFlow", () => {
     expect(s.ui.saving).toBe(false);
   });
 
-  it("a failed create retries into the same file without opening the dialog again", async () => {
+  it("a failed create asks for the save location again on retry", async () => {
     const rpc = vi.fn();
     rpc.mockRejectedValueOnce(new Error("boom"));
     rpc.mockResolvedValue({ snapshot: snap() });
-    const s = setup({
-      rpc: rpc as never,
-      files: fakeFiles({ save: vi.fn(async () => handle("Job tracker.xlsx")) }),
-    });
+    const save = vi.fn(async () => handle("Job tracker.xlsx"));
+    const s = setup({ rpc: rpc as never, files: fakeFiles({ save }) });
     await s.flow.create();
     expect(s.failures).toHaveLength(1);
     expect(s.failures[0]?.backTo).toBe("excelForm");
     await must(s.failures[0]).again(false);
-    expect(s.files.save).toHaveBeenCalledOnce();
+    // The failed create leaves nothing behind, so the retry starts fresh.
+    expect(save).toHaveBeenCalledTimes(2);
     expect((rpc.mock.calls as unknown[][]).map((c) => c[1])).toEqual([
       { type: "excel-file", statusMode: "history", fileId: "file-id" },
       { type: "excel-file", statusMode: "history", fileId: "file-id" },

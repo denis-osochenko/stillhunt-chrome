@@ -15,7 +15,7 @@ import {
 } from "./errors";
 import { XmlError } from "./xml";
 import { XlsxError } from "./xlsx";
-import { ZipError } from "./zip";
+import { readZip, ZipError } from "./zip";
 
 const NAME = "Job tracker 2026-12.xlsx";
 
@@ -54,6 +54,26 @@ describe("readError", () => {
       NAME,
       new ZipError("encrypted", `ZIP entry "xl/workbook.xml" is encrypted`),
     );
+    expect(e.code).toBe("SchemaInvalid");
+    expect(e.message).toBe(
+      `"${NAME}" has a password, so ${PRODUCT_NAME} can't read it. Remove the password in Excel, or pick another file.`,
+    );
+    expect(e.reason).toBe(REASON_UNREADABLE);
+  });
+  it("maps a password-protected container to the password refusal", async () => {
+    // A legacy Office container whose UTF-16LE stream names include
+    // "EncryptedPackage" — readZip refuses it as encrypted (PRD §4.4).
+    const head = Uint8Array.from([
+      0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1,
+    ]);
+    const names = Uint8Array.from(
+      [..."EncryptedPackage"].flatMap((ch) => [ch.charCodeAt(0), 0]),
+    );
+    const bytes = new Uint8Array(head.length + names.length);
+    bytes.set(head, 0);
+    bytes.set(names, head.length);
+    const error = await readZip(bytes).catch((e: unknown) => e);
+    const e = readError(NAME, error);
     expect(e.code).toBe("SchemaInvalid");
     expect(e.message).toBe(
       `"${NAME}" has a password, so ${PRODUCT_NAME} can't read it. Remove the password in Excel, or pick another file.`,

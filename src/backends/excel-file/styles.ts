@@ -16,6 +16,7 @@ import {
   setAttr,
   type XmlElement,
 } from "./xml";
+import { colourArgb } from "./theme";
 
 const NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 /** The date format the tracker writes, as in the Google Sheets backend. */
@@ -338,7 +339,9 @@ export function argbToHex(rgb: string): string | null {
 
 /**
  * The fill colour of a cell as `#RRGGBB`, or null when it has no style, a
- * theme or indexed colour, a non-solid pattern, or white (Categories tab).
+ * theme or indexed colour the file cannot resolve, a non-solid pattern, or
+ * white (Categories tab). Theme fills resolve through the workbook's colour
+ * scheme and indexed ones through the styles' palette (HLD §6.1).
  */
 export function fillHexAt(
   x: Xlsx,
@@ -359,8 +362,9 @@ export function fillHexAt(
   const pf = find(fill, "patternFill");
   if (pf === null || attr(pf, "patternType") !== "solid") return null;
   const fg = find(pf, "fgColor");
-  const rgb = fg === null ? undefined : attr(fg, "rgb");
-  return rgb === undefined ? null : argbToHex(rgb);
+  if (fg === null) return null;
+  const argb = colourArgb(x, fg);
+  return argb === null ? null : argbToHex(argb);
 }
 
 /**

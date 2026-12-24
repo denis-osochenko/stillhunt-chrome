@@ -67,6 +67,36 @@ export function isOfficeContainer(bytes: Uint8Array): boolean {
   return magic.every((b, i) => bytes[i] === b);
 }
 
+/** True when `needle` occurs in `haystack`. */
+function contains(haystack: Uint8Array, needle: Uint8Array): boolean {
+  if (needle.length > haystack.length) return false;
+  for (let p = 0; p + needle.length <= haystack.length; p++) {
+    let hit = true;
+    for (let i = 0; i < needle.length; i++)
+      if (haystack[p + i] !== needle[i]) {
+        hit = false;
+        break;
+      }
+    if (hit) return true;
+  }
+  return false;
+}
+
+/**
+ * A legacy Office container is a password-protected workbook — its "Encrypted
+ * Package" stream marks one, and stream names live in UTF-16LE inside the
+ * container — or not a workbook at all. The first gets the §4.4 password
+ * refusal, the second the unreadable one (PRD §4.4).
+ */
+function officeContainerError(bytes: Uint8Array): ZipError {
+  const marker = Uint8Array.from(
+    [..."EncryptedPackage"].flatMap((ch) => [ch.charCodeAt(0), 0]),
+  );
+  return contains(bytes, marker)
+    ? new ZipError("encrypted", "The container holds an encrypted package")
+    : new ZipError("corrupt", "Not a ZIP archive");
+}
+
 interface CentralEntry {
   name: string;
   method: number;
@@ -127,6 +157,7 @@ async function inflateRaw(compressed: Uint8Array): Promise<Uint8Array> {
 
 /** Decompress every entry of an archive, verifying each CRC-32. */
 export async function readZip(bytes: Uint8Array): Promise<ZipPart[]> {
+  if (isOfficeContainer(bytes)) throw officeContainerError(bytes);
   const parts: ZipPart[] = [];
   for (const entry of readCentral(bytes)) {
     if (entry.encrypted)
@@ -143,8 +174,17 @@ export async function readZip(bytes: Uint8Array): Promise<ZipPart[]> {
     const raw = bytes.subarray(start, start + entry.compSize);
     let data: Uint8Array;
     if (entry.method === 0) data = raw.slice();
-    else if (entry.method === 8) data = await inflateRaw(raw);
-    else
+    else if (entry.method === 8) {
+      try {
+        data = await inflateRaw(raw);
+      } catch {
+        // A broken DEFLATE stream is a broken archive, not a crash (PRD §4.4).
+        throw new ZipError(
+          "corrupt",
+          `"${entry.name}" could not be decompressed`,
+        );
+      }
+    } else
       throw new ZipError(
         "unsupported",
         `ZIP entry "${entry.name}" uses compression method ${entry.method}`,

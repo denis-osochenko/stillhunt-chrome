@@ -65,6 +65,21 @@ export function excelFileState(
   return { kind: "problem", name, reason, at: clock(s.loadedAt) };
 }
 
+/**
+ * The snapshot as the pages see it: an Excel file with a problem is read-only
+ * from the last good copy, whatever the worker's own flag says (PRD §7.1, §7.2).
+ */
+export function withProblemReadOnly(s: TrackerSnapshot): TrackerSnapshot;
+export function withProblemReadOnly(
+  s: TrackerSnapshot | null,
+): TrackerSnapshot | null;
+export function withProblemReadOnly(
+  s: TrackerSnapshot | null,
+): TrackerSnapshot | null {
+  if (s === null || excelFileState(s) === null) return s;
+  return { ...s, readOnly: true };
+}
+
 /** The §7.2 notice; the copy time appears only with a last good copy. */
 export function fileProblemText(p: FileProblem): string {
   const time = p.at === "" ? "" : ` Showing the copy from ${p.at}.`;

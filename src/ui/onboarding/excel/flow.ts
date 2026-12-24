@@ -26,7 +26,8 @@ export interface ExcelFlowDeps {
 
 export function createExcelFlow(deps: ExcelFlowDeps) {
   const { rpc, files, ui, form, go, fail, inspectThenOpen, created } = deps;
-  // The file the save dialog produced; a failed create retries into the same file.
+  // The file the save dialog produced; a failed create leaves nothing behind,
+  // so a retry asks for the save location again.
   let excelFileId: string | null = null;
 
   /** PRD §4.3: the save dialog proposes the name; saving there creates the tracker. */
@@ -67,6 +68,7 @@ export function createExcelFlow(deps: ExcelFlowDeps) {
       ui.result = { snapshot: r.snapshot, folderMoveFailed: false };
       created();
     } catch (e) {
+      excelFileId = null;
       await fail(e, (again) => create(again), "excelForm");
     }
   }

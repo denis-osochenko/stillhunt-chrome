@@ -1,3 +1,4 @@
+import type { TrackerErrorInfo } from "@/errors";
 import type { NewRow } from "@/tracker/rows";
 import type { SettingKey } from "@/tracker/settings";
 import type {
@@ -39,6 +40,8 @@ export interface LoadResult {
   unknownLabels: string[];
   /** Formatting or sort got Forbidden: the service checks whether the sheet is view-only (add-page HLD §4.2). */
   writeRefused?: true;
+  /** A cosmetic write was refused: the file's problem for this read (PRD §7.2); the pages show it as the file's state. */
+  writeError?: TrackerErrorInfo;
   /** The backend-specific id of the main tab (board HLD §11); absent when the backend has none. */
   mainTabId?: number;
 }

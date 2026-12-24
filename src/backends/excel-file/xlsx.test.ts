@@ -253,6 +253,11 @@ describe("writeXlsx", () => {
       must(again.parts.get("[Content_Types].xml")),
     );
     expect(types).not.toContain("calcChain");
+    // The relationship to the chain goes too: a dangling rel makes Excel complain.
+    const rels = new TextDecoder().decode(
+      must(again.parts.get("xl/_rels/workbook.xml.rels")),
+    );
+    expect(rels).not.toContain("calcChain");
   });
 
   it("adds a sheet that reads back with its rows", async () => {

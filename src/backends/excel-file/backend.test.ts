@@ -14,11 +14,13 @@ import { must } from "@@/test/helpers/must";
 import { ExcelBackend } from "./backend";
 import { createWorkbook } from "./create";
 import type { ExcelFile } from "./file";
-import { solidFillXfIndex } from "./styles";
+import { solidFillXfIndex, xfAt, xfIsDate } from "./styles";
+import { isLocalDate } from "./format";
 import { setCellValue } from "./mutate";
 import {
   cellEl,
   markDirty,
+  parsePart,
   readXlsx,
   sheetRoot,
   writeXlsx,
@@ -27,10 +29,14 @@ import {
 } from "./xlsx";
 import { writeZip, type ZipEntry } from "./zip";
 import {
+  attr,
   childrenNamed,
   element,
   escapeAttr,
   escapeText,
+  findAll,
+  find,
+  rootOf,
   setAttr,
   setText,
   textOf,
@@ -95,6 +101,12 @@ interface BuildOptions {
   chart?: boolean;
   /** Adds a defined name over the main sheet. */
   namedRange?: string;
+  /** Uses Excel's own `_xlnm.` name for the defined name instead of a user one. */
+  builtinName?: boolean;
+  /** Anchors a hyperlink and a merged range on the main sheet's row 2. */
+  links?: boolean;
+  /** Adds a comments part anchored on the main sheet's row 2. */
+  comments?: boolean;
 }
 
 function cellXml(ref: string, value: Cell, formula: boolean): string {
@@ -106,7 +118,11 @@ function cellXml(ref: string, value: Cell, formula: boolean): string {
   return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${escapeText(value)}</t></is></c>`;
 }
 
-function sheetXml(table: Cell[][], formulaKeys: Set<string>): string {
+function sheetXml(
+  table: Cell[][],
+  formulaKeys: Set<string>,
+  extra = "",
+): string {
   const rows = table
     .map((row, r) => {
       const cells = row
@@ -121,7 +137,7 @@ function sheetXml(table: Cell[][], formulaKeys: Set<string>): string {
       return `<row r="${r + 1}">${cells}</row>`;
     })
     .join("");
-  return `${DECL}<worksheet xmlns="${NS}"><sheetData>${rows}</sheetData></worksheet>`;
+  return `${DECL}<worksheet xmlns="${NS}"><sheetData>${rows}</sheetData>${extra}</worksheet>`;
 }
 
 /**
@@ -168,7 +184,7 @@ async function buildWorkbook(
       )
       .join(
         "",
-      )}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
+      )}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${opts.comments === true ? '<Override PartName="/xl/comments1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>' : ""}</Types>`;
   const workbook =
     DECL +
     `<workbook xmlns="${NS}" xmlns:r="${DOC_TYPE}"><bookViews><workbookView/></bookViews><sheets>${specs
@@ -178,7 +194,7 @@ async function buildWorkbook(
       )
       .join(
         "",
-      )}</sheets>${opts.namedRange === undefined ? "" : `<definedNames><definedName name="TrackerRows">${escapeAttr(opts.namedRange)}</definedName></definedNames>`}</workbook>`;
+      )}</sheets>${opts.namedRange === undefined ? "" : `<definedNames><definedName name="${opts.builtinName === true ? "_xlnm._FilterDatabase" : "TrackerRows"}">${escapeAttr(opts.namedRange)}</definedName></definedNames>`}</workbook>`;
   const rels =
     DECL +
     `<Relationships xmlns="${REL_NS}">${specs
@@ -203,8 +219,31 @@ async function buildWorkbook(
     part("xl/_rels/workbook.xml.rels", rels),
     part("xl/styles.xml", styles),
     ...specs.map((s, i) =>
-      part(`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s.table, formulaKeys)),
+      part(
+        `xl/worksheets/sheet${i + 1}.xml`,
+        sheetXml(
+          s.table,
+          formulaKeys,
+          i === 0 && opts.links === true
+            ? '<hyperlinks><hyperlink ref="A2" location="A1"/></hyperlinks><mergeCells count="1"><mergeCell ref="B2:C2"/></mergeCells>'
+            : "",
+        ),
+      ),
     ),
+    ...(opts.comments === true
+      ? [
+          part(
+            "xl/comments1.xml",
+            DECL +
+              `<comments xmlns="${NS}"><commentList><comment ref="A2" authorId="0"><text><t xml:space="preserve">note on the first job</t></text></comment></commentList></comments>`,
+          ),
+          part(
+            "xl/worksheets/_rels/sheet1.xml.rels",
+            DECL +
+              `<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${DOC_TYPE}/comments" Target="../comments1.xml"/></Relationships>`,
+          ),
+        ]
+      : []),
     ...(opts.chart === true
       ? [
           part(
@@ -290,7 +329,10 @@ runBackendContract("excel-file", async (seed) => {
 
 // ---- file-specific behaviour ----
 
-describe("formulas stop every physical move (PRD §5)", () => {
+describe("references stop every move that would break them (PRD §5)", () => {
+  const REFUSAL = (what: string): string =>
+    `"Job tracker.xlsx" contains ${what}, which ${PRODUCT_NAME} can't keep safely. Pick another file, or create a new tracker.`;
+
   const withFormula = async (formulas: string[]): Promise<FakeFile> =>
     new FakeFile(
       await buildWorkbook(
@@ -305,13 +347,40 @@ describe("formulas stop every physical move (PRD §5)", () => {
       ),
     );
 
-  it("insertRow appends after the last row instead of sorting", async () => {
+  it("insertRow refuses when the new row would sort above an existing one", async () => {
     const file = await withFormula(["1:3"]);
+    const backend = new ExcelBackend(file, { today: () => "2026-03-15" });
+    await expect(
+      backend.insertRow({
+        company: "Umbrella",
+        title: "Researcher",
+        status: "Offer",
+      }),
+    ).rejects.toMatchObject({
+      code: "SchemaInvalid",
+      message: REFUSAL("formulas"),
+    });
+    expect(file.writes).toBe(0); // nothing was written
+  });
+
+  it("insertRow appends when the new row lands after the last one", async () => {
+    const file = new FakeFile(
+      await buildWorkbook(
+        {
+          main: [
+            ["Company", "Title", "Status", "Added on", "Updated on"],
+            ["Globex", "Designer", "Offer", "2026-03-01", "2026-03-02"],
+            ["Acme", "Engineer", "Saved", "2026-03-01", "2026-03-01"],
+          ],
+        },
+        { formulas: ["1:3"] },
+      ),
+    );
     const backend = new ExcelBackend(file, { today: () => "2026-03-15" });
     const ref = await backend.insertRow({
       company: "Umbrella",
       title: "Researcher",
-      status: "Offer",
+      status: "Applied",
     });
     expect(ref.rowNumber).toBe(4);
     const t = await readWorkbook(file.bytes);
@@ -323,7 +392,7 @@ describe("formulas stop every physical move (PRD §5)", () => {
     ]);
   });
 
-  it("charts and defined names stop the moves too (PRD §5 references)", async () => {
+  it("charts and defined names stop the moves too", async () => {
     const tables = {
       main: [
         ["Company", "Title", "Status", "Added on", "Updated on"],
@@ -333,28 +402,57 @@ describe("formulas stop every physical move (PRD §5)", () => {
     };
     const chart = new FakeFile(await buildWorkbook(tables, { chart: true }));
     const chartBackend = new ExcelBackend(chart, { today: () => "2026-03-15" });
-    const chartRef = await chartBackend.insertRow({
-      company: "Umbrella",
-      title: "Researcher",
-      status: "Offer",
+    await expect(
+      chartBackend.insertRow({
+        company: "Umbrella",
+        title: "Researcher",
+        status: "Offer",
+      }),
+    ).rejects.toMatchObject({
+      code: "SchemaInvalid",
+      message: REFUSAL("charts"),
     });
-    expect(chartRef.rowNumber).toBe(4);
-    expect((await chartBackend.load()).rows.map((r) => r.company)).toEqual([
-      "Globex",
-      "Acme",
-      "Umbrella",
-    ]);
     const named = new FakeFile(
       await buildWorkbook(tables, { namedRange: "Tracker!$A$1:$A$100" }),
     );
     const namedBackend = new ExcelBackend(named, { today: () => "2026-03-15" });
-    const res = await namedBackend.setStatus(
-      { key: rowKey("Globex", "Designer"), rowNumber: 2 },
-      "Applied",
-      ["Offer"],
+    await expect(
+      namedBackend.setStatus(
+        { key: rowKey("Acme", "Engineer"), rowNumber: 3 },
+        "Offer",
+        ["Applied"],
+      ),
+    ).rejects.toMatchObject({
+      code: "SchemaInvalid",
+      message: REFUSAL("named ranges"),
+    });
+    expect(named.writes).toBe(0);
+  });
+
+  it("a built-in name does not stop the moves (PRD §5 references)", async () => {
+    const file = new FakeFile(
+      await buildWorkbook(
+        {
+          main: [
+            ["Company", "Title", "Status", "Added on", "Updated on"],
+            ["Globex", "Designer", "Offer", "2026-03-01", "2026-03-02"],
+            ["Acme", "Engineer", "Applied", "2026-03-01", "2026-03-01"],
+          ],
+        },
+        { namedRange: "Tracker!$A$1:$A$100", builtinName: true },
+      ),
     );
-    expect(res.ref.rowNumber).toBe(2);
-    expect((await namedBackend.load()).rows.map((r) => r.company)).toEqual([
+    const backend = new ExcelBackend(file, { today: () => "2026-03-15" });
+    const ref = await backend.insertRow({
+      company: "Umbrella",
+      title: "Researcher",
+      status: "Offer",
+    });
+    expect(ref.rowNumber).toBe(2);
+    const t = await readWorkbook(file.bytes);
+    expect(t.doc.tables.main.map((r) => r[0])).toEqual([
+      "Company",
+      "Umbrella",
       "Globex",
       "Acme",
     ]);
@@ -371,6 +469,116 @@ describe("formulas stop every physical move (PRD §5)", () => {
     expect(res.ref.rowNumber).toBe(2);
     const loaded = await backend.load();
     expect(loaded.rows.map((r) => r.company)).toEqual(["Globex", "Acme"]);
+  });
+
+  it("setStatus refuses when the new status re-sorts the rows", async () => {
+    const file = await withFormula(["1:3"]);
+    const backend = new ExcelBackend(file, { today: () => "2026-03-15" });
+    await expect(
+      backend.setStatus(
+        { key: rowKey("Acme", "Engineer"), rowNumber: 3 },
+        "Offer",
+        ["Applied"],
+      ),
+    ).rejects.toMatchObject({
+      code: "SchemaInvalid",
+      message: REFUSAL("formulas"),
+    });
+    expect(file.writes).toBe(0);
+  });
+
+  it("load refuses a formulas file whose rows are out of order", async () => {
+    const file = new FakeFile(
+      await buildWorkbook(
+        {
+          main: [
+            ["Company", "Title", "Status", "Added on", "Updated on"],
+            ["Globex", "Designer", "Applied", "2026-03-01", "2026-03-01"],
+            ["Acme", "Engineer", "Offer", "2026-03-01", "2026-03-02"],
+          ],
+        },
+        { formulas: ["1:3"] },
+      ),
+    );
+    const backend = new ExcelBackend(file, {
+      today: () => "2026-03-15",
+      formatOnLoad: false,
+      sortOnLoad: true,
+    });
+    await expect(backend.load()).rejects.toMatchObject({
+      code: "SchemaInvalid",
+      message: REFUSAL("formulas"),
+    });
+  });
+});
+
+describe("row moves carry links and comments along (PRD §5)", () => {
+  const anchored = async (): Promise<FakeFile> =>
+    new FakeFile(
+      await buildWorkbook(
+        {
+          main: [
+            ["Company", "Title", "Status", "Added on", "Updated on"],
+            ["Globex", "Designer", "Offer", "2026-03-01", "2026-03-02"],
+            ["Acme", "Engineer", "Applied", "2026-03-01", "2026-03-01"],
+          ],
+        },
+        { links: true, comments: true },
+      ),
+    );
+
+  /** The anchors of the main sheet: hyperlink, merged range and comment refs. */
+  const anchorsOf = async (bytes: Uint8Array): Promise<string[]> => {
+    const book = await readXlsx(bytes);
+    const tabs = findTabs(book);
+    const root = sheetRoot(book, must(tabs.main));
+    const out: string[] = [];
+    for (const link of findAll(root, "hyperlink"))
+      out.push(`link:${attr(link, "ref") ?? ""}`);
+    const merges = find(root, "mergeCells");
+    if (merges !== null)
+      for (const merge of childrenNamed(merges, "mergeCell"))
+        out.push(`merge:${attr(merge, "ref") ?? ""}`);
+    const nodes = parsePart(book, "xl/comments1.xml");
+    const commentsRoot = nodes === null ? null : rootOf(nodes);
+    if (commentsRoot !== null)
+      for (const comment of findAll(commentsRoot, "comment"))
+        out.push(`comment:${attr(comment, "ref") ?? ""}`);
+    return out;
+  };
+
+  it("an inserted row shifts the anchors down with it", async () => {
+    const file = await anchored();
+    const backend = new ExcelBackend(file, { today: () => "2026-03-15" });
+    const ref = await backend.insertRow({
+      company: "Umbrella",
+      title: "Researcher",
+      status: "Offer",
+    });
+    expect(ref.rowNumber).toBe(2);
+    // The anchors sat on Globex's row 2; the new row pushed it to row 3.
+    expect(await anchorsOf(file.bytes)).toEqual([
+      "link:A3",
+      "merge:B3:C3",
+      "comment:A3",
+    ]);
+  });
+
+  it("a reorder carries the anchors to their new rows", async () => {
+    const file = await anchored();
+    const backend = new ExcelBackend(file, { today: () => "2026-03-15" });
+    const res = await backend.setStatus(
+      { key: rowKey("Acme", "Engineer"), rowNumber: 3 },
+      "Offer",
+      ["Applied"],
+    );
+    // Acme overtakes Globex; the anchors sit on Globex, now on row 3.
+    expect(res.ref.rowNumber).toBe(2);
+    expect(await anchorsOf(file.bytes)).toEqual([
+      "link:A3",
+      "merge:B3:C3",
+      "comment:A3",
+    ]);
   });
 });
 
@@ -406,7 +614,7 @@ describe("load formats and sorts (PRD §5)", () => {
     expect(file.writes).toBe(1);
   });
 
-  it("a refused formatting write is reported once and not retried", async () => {
+  it("a refused formatting write is reported and retried on the next load", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const bytes = await buildWorkbook({
       main: [
@@ -422,10 +630,48 @@ describe("load formats and sorts (PRD §5)", () => {
     const first = await backend.load();
     expect(first.writeRefused).toBe(true);
     expect(first.rows).toHaveLength(1);
+    // PRD §7.2: the refusal travels with the read so the page shows the file's state.
+    expect(first.writeError).toMatchObject({
+      code: "NoFileAccess",
+      message: `Can't use "${file.name}": access to it was withdrawn.`,
+    });
     file.failWrite = null;
     const before = file.writes;
-    await backend.load();
-    expect(file.writes).toBe(before); // formatOnLoad stopped after the refusal
+    const second = await backend.load();
+    expect(second.writeRefused).toBeUndefined();
+    expect(second.writeError).toBeUndefined();
+    expect(file.writes).toBe(before + 1); // the retry formats the file
+  });
+});
+
+describe("written rows carry their date styles (PRD §5)", () => {
+  it("insertRow stores date cells as serials with a date format", async () => {
+    const file = new FakeFile(
+      await buildWorkbook({
+        main: [
+          ["Company", "Title", "Status", "Added on", "Updated on"],
+          ["Globex", "Designer", "Offer", "2026-03-01", "2026-03-02"],
+        ],
+      }),
+    );
+    const backend = new ExcelBackend(file, { today: () => "2026-03-15" });
+    await backend.insertRow({
+      company: "Umbrella",
+      title: "Researcher",
+      status: "Applied",
+    });
+    const state = await readWorkbook(file.bytes);
+    const sheet = must(state.tabs.main);
+    // The new row sorted below Globex (Offer rank 0 before Applied rank 2).
+    for (const col of [3, 4]) {
+      const cell = must(cellEl(state.book, sheet, 3, col));
+      const v = childrenNamed(cell, "v")[0];
+      expect(v).toBeDefined();
+      expect(isLocalDate(textOf(must(v)))).toBe(false); // stored as a serial
+      expect(
+        xfIsDate(state.book, xfAt(state.book, Number(attr(cell, "s") ?? "0"))),
+      ).toBe(true); // and carries a date format
+    }
   });
 });
 

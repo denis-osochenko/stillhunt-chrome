@@ -4,6 +4,7 @@ import {
   attr,
   childrenNamed,
   element,
+  escapeText,
   findAll,
   find,
   parseXml,
@@ -85,6 +86,22 @@ describe("DOM helpers", () => {
     setText(root, "5 < 6 & 7");
     expect(serializeXml([root])).toBe("<t>5 &lt; 6 &amp; 7</t>");
     expect(textOf(root)).toBe("5 < 6 & 7");
+  });
+
+  it("strips the code points XML forbids from text", () => {
+    // Only tab, newline, carriage return and the rest of the printable range
+    // survive; the others would make the part unreadable (ECMA-376 §22.2).
+    expect(
+      escapeText(
+        "a\u0000b\tc\nd\re\u0007f\u000Bg\u000Ch\u001Fi\uFEFFj\uFFFEk\uFFFFl",
+      ),
+    ).toBe("ab\tc\nd\refghijkl");
+  });
+
+  it("keeps paired surrogates and strips lone ones", () => {
+    expect(escapeText("a\uD83D\uDE00b")).toBe("a\uD83D\uDE00b"); // an emoji pair
+    expect(escapeText("a\uD83Db")).toBe("ab"); // a lone high surrogate
+    expect(escapeText("a\uDE00b")).toBe("ab"); // a lone low surrogate
   });
 
   it("concatenates rich text runs", () => {

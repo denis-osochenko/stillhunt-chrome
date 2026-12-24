@@ -9,8 +9,10 @@ import {
   attr,
   childrenNamed,
   element,
+  findAll,
   find,
   removeAttr,
+  rootOf,
   serializeXml,
   setAttr,
   setText,
@@ -21,6 +23,7 @@ import {
   ensureSheetData,
   lastRowNumber,
   markDirty,
+  parsePart,
   refCol,
   sheetDataEl,
   sheetRoot,
@@ -133,6 +136,78 @@ function reletter(row: XmlElement, rowNumber: number): void {
   }
 }
 
+/** Remaps one "A2" or "A2:B3" ref through `map`; null when it is not plain cell refs. */
+function shiftRef(ref: string, map: (row: number) => number): string | null {
+  const parts = ref.split(":").map((part) => {
+    const m = /^([A-Za-z]+)(\d+)$/.exec(part.trim());
+    return m === null ? null : `${m[1]}${map(Number(m[2]))}`;
+  });
+  return parts.some((p) => p === null) ? null : parts.join(":");
+}
+
+/** The sheet's comments parts, found through its relationships; empty when it has none. */
+function commentParts(x: Xlsx, sheet: XlSheet): string[] {
+  const slash = sheet.path.lastIndexOf("/");
+  const dir = sheet.path.slice(0, slash + 1);
+  const relsPath = `${dir}_rels/${sheet.path.slice(slash + 1)}.rels`;
+  const nodes = parsePart(x, relsPath);
+  const root = nodes === null ? null : rootOf(nodes);
+  if (root === null) return [];
+  const out: string[] = [];
+  for (const rel of childrenNamed(root, "Relationship")) {
+    if (!/\/comments$/.test(attr(rel, "Type") ?? "")) continue;
+    const target = attr(rel, "Target");
+    if (target === undefined) continue;
+    const stack: string[] = [];
+    for (const seg of `${dir}${target}`.split("/")) {
+      if (seg === "" || seg === ".") continue;
+      if (seg === "..") stack.pop();
+      else stack.push(seg);
+    }
+    out.push(stack.join("/"));
+  }
+  return out;
+}
+
+/**
+ * Remaps every ref in the sheet and its comments that points at a row —
+ * hyperlink cells, merged ranges and comment anchors — through `map`. Rows the
+ * map does not mention keep their number: a row move carries its links and
+ * comments with it (PRD §5), so they never point at another job.
+ */
+function remapRowRefs(
+  x: Xlsx,
+  sheet: XlSheet,
+  map: (row: number) => number,
+): void {
+  const root = sheetRoot(x, sheet);
+  const shift = (el: XmlElement): void => {
+    const ref = attr(el, "ref");
+    const next = ref === undefined ? null : shiftRef(ref, map);
+    if (next !== null && next !== ref) setAttr(el, "ref", next);
+  };
+  for (const link of findAll(root, "hyperlink")) shift(link);
+  const merges = find(root, "mergeCells");
+  if (merges !== null)
+    for (const merge of childrenNamed(merges, "mergeCell")) shift(merge);
+  for (const path of commentParts(x, sheet)) {
+    const nodes = parsePart(x, path);
+    if (nodes === null) continue;
+    const commentsRoot = rootOf(nodes);
+    if (commentsRoot === null) continue;
+    let changed = false;
+    for (const comment of findAll(commentsRoot, "comment")) {
+      const ref = attr(comment, "ref");
+      const next = ref === undefined ? null : shiftRef(ref, map);
+      if (next !== null && next !== ref) {
+        setAttr(comment, "ref", next);
+        changed = true;
+      }
+    }
+    if (changed) markDirty(x, path);
+  }
+}
+
 /**
  * Reorder the sheet's data rows (sheet rows 2..n+1) so position i holds the
  * row that was at `order[i] + 2`; rows below stay. `order` must be a
@@ -171,6 +246,9 @@ export function reorderRows(x: Xlsx, sheet: XlSheet, order: number[]): void {
     next.push(el);
   }
   data.children = [...next, ...kept.filter((r) => r !== header)];
+  const moved = new Map<number, number>();
+  order.forEach((from, i) => moved.set(from + 2, i + 2));
+  remapRowRefs(x, sheet, (row) => moved.get(row) ?? row);
   markDirty(x, sheet.path);
 }
 
@@ -184,6 +262,7 @@ export function insertRow(x: Xlsx, sheet: XlSheet, at: number): void {
   const row = element("row");
   setAttr(row, "r", String(at));
   insertRowElement(data, row, at);
+  remapRowRefs(x, sheet, (r) => (r >= at ? r + 1 : r));
   markDirty(x, sheet.path);
 }
 

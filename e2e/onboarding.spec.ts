@@ -8,7 +8,8 @@ test("an unseeded onboarding", async ({ context, extensionId, onboarding }) => {
     await expect.poll(find, { timeout: 10_000 }).toBeDefined();
     const tab = find();
     if (!tab) throw new Error("onboarding tab missing");
-    await expect(tab.signInButton).toBeVisible();
+    // Set-up starts on the storage choice, not on sign-in (PRD §4.1).
+    await expect(tab.storageHeading).toBeVisible();
   });
 
   await onboarding.open();
@@ -29,6 +30,9 @@ test("an unseeded onboarding", async ({ context, extensionId, onboarding }) => {
     await expect(onboarding.progressCaption).toHaveText(
       "Step 1 of 3: connect, pick a tracker, done",
     );
+    // The promises live on the sign-in step: the Google card leads there when no session exists (PRD §4.1).
+    await onboarding.googleCard.click();
+    await expect(onboarding.signInButton).toBeVisible();
     await expect(onboarding.neverReadsPromise).toBeVisible();
   });
 
@@ -68,4 +72,13 @@ test("choice cards and page margins", async ({ onboarding }) => {
     expect(narrow.left).toBe(16);
     expect(narrow.width).toBe(400 - 2 * 16);
   });
+});
+
+test("the Excel card leads to the Excel choice step", async ({
+  onboarding,
+}) => {
+  await onboarding.open();
+  // PRD §4.4: the Excel branch starts with create or open; no dialog yet.
+  await onboarding.excelCard.click();
+  await expect(onboarding.excelChoiceHeading).toBeVisible();
 });

@@ -34,6 +34,17 @@ import { emptySnapshot, type TrackerSnapshot } from "./contract/snapshot";
 import { freshSnapshot, staleSnapshot } from "./stale-snapshot";
 
 /**
+ * True when the error describes a problem with the tracker file itself
+ * (PRD §7.1, §7.2): the pages show it as the file's state, not as a failed
+ * edit. Errors carry a §7.2 reason, or are one of the codes a file problem
+ * maps to without one (withdrawn access, a moved file, a locked file).
+ */
+const FILE_PROBLEM_CODES = new Set(["NoFileAccess", "NotFound", "ReadOnly"]);
+function isFileProblem(info: TrackerErrorInfo): boolean {
+  return info.reason !== undefined || FILE_PROBLEM_CODES.has(info.code);
+}
+
+/**
  * HLD §7. The one owner of tracker state, living in the worker. Loads and queue
  * drains run one at a time on a single promise chain.
  */
@@ -223,9 +234,33 @@ export class TrackerService {
         await this.loadNow(handle);
         return { status: "done", result };
       } catch (e) {
-        return { status: "failed", error: toErrorInfo(e) };
+        const info = toErrorInfo(e);
+        // PRD §7.2: a write the file refused puts the copy in the problem state.
+        if (isFileProblem(info)) await this.noteFileProblem(handle, info);
+        return { status: "failed", error: info };
       }
     });
+  }
+
+  /**
+   * PRD §7.2: records a file problem in the stored snapshot — the pages show
+   * the problem state and the last good copy until a read succeeds again.
+   */
+  private async noteFileProblem(
+    handle: BackendHandle,
+    error: TrackerErrorInfo,
+  ): Promise<void> {
+    const counts = {
+      pendingWrites: await this.queue.length(),
+      droppedWrites: await this.queue.dropped(),
+    };
+    const prev = await this.stores.snapshot.read();
+    const snapshot = await this.withQueue(
+      staleSnapshot(handle, prev, true, error, counts),
+      [],
+      prev,
+    );
+    await this.stores.snapshot.write(snapshot);
   }
 
   /** board HLD §8.4: removes a waiting entry; `notFound` once it ran or was dropped. */
@@ -324,10 +359,21 @@ export class TrackerService {
       snapshot = emptySnapshot(NOT_CONFIGURED, counts);
     } else {
       try {
-        const { schema, rows, unknownLabels, writeRefused, mainTabId } =
-          await handle.backend.load();
+        const {
+          schema,
+          rows,
+          unknownLabels,
+          writeRefused,
+          writeError,
+          mainTabId,
+        } = await handle.backend.load();
+        // PRD §7.2: for an Excel file a refused cosmetic write is the file's
+        // problem state, shown with the rows that were read fine.
+        const excelProblem =
+          handle.kind === "excel-file" && writeError !== undefined;
         // add-page HLD §4.2: a refused cosmetic write may mean view-only.
         const flipped =
+          !excelProblem &&
           writeRefused === true &&
           access === "edit" &&
           (await demoteIfViewOnly(
@@ -349,10 +395,11 @@ export class TrackerService {
           schema,
           rows,
           unknownLabels,
-          readOnly: flipped || access === "read-only",
+          readOnly: flipped || access === "read-only" || excelProblem,
           loadedAt: this.deps.now(),
           stale: false,
           ...counts,
+          ...(excelProblem ? { error: writeError } : {}),
           ...(mainTabId !== undefined ? { mainTabId } : {}),
         };
       } catch (err) {

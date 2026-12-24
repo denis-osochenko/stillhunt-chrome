@@ -6,6 +6,7 @@ import {
   excelFileState,
   fileProblemText,
   isExcel,
+  withProblemReadOnly,
 } from "./file-problem";
 
 /** 14:02 UTC on the test date; the snapshot clock reads local time (TZ=UTC). */
@@ -103,6 +104,39 @@ describe("excelFileState", () => {
       loadedAt: null,
     });
     expect(excelFileState(s)).toMatchObject({ at: "" });
+  });
+});
+
+describe("withProblemReadOnly", () => {
+  it("forces read-only when the file has a problem, whatever the flag says", () => {
+    // A snapshot stored while the file was fine must not keep pages editable
+    // after the file broke (PRD §7.2).
+    const s = excelSnap({
+      error: {
+        code: "ReadOnly",
+        message: "m",
+        reason: "another program is using it",
+      },
+      stale: true,
+    });
+    expect(s.readOnly).toBe(false);
+    const view = withProblemReadOnly(s);
+    expect(view).toMatchObject({ readOnly: true });
+    expect(view).not.toBe(s);
+    expect(s.readOnly).toBe(false); // the stored snapshot is untouched
+  });
+
+  it("forces read-only for withdrawn access too", () => {
+    const s = excelSnap({ error: { code: "NoFileAccess", message: "m" } });
+    expect(withProblemReadOnly(s)?.readOnly).toBe(true);
+  });
+
+  it("leaves a healthy snapshot, other backends and null alone", () => {
+    const ok = excelSnap();
+    expect(withProblemReadOnly(ok)).toBe(ok);
+    const google = settingsSnap();
+    expect(withProblemReadOnly(google)).toBe(google);
+    expect(withProblemReadOnly(null)).toBeNull();
   });
 });
 

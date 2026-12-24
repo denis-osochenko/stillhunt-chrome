@@ -16,6 +16,58 @@ function entry(name: string, text: string): ZipEntry {
   return { name, bytes: enc.encode(text) };
 }
 
+/** Legacy Office container: the CFB magic followed by UTF-16LE stream names. */
+function officeContainer(streamNames: string[]): Uint8Array {
+  const head = Uint8Array.from([
+    0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1,
+  ]);
+  const names = Uint8Array.from(
+    streamNames.flatMap((s) => [...s].flatMap((ch) => [ch.charCodeAt(0), 0])),
+  );
+  const bytes = new Uint8Array(head.length + names.length);
+  bytes.set(head, 0);
+  bytes.set(names, head.length);
+  return bytes;
+}
+
+/** Build a single-entry archive by hand: the given method and raw body bytes. */
+function handBuilt(name: string, method: number, body: Uint8Array): Uint8Array {
+  const n = enc.encode(name);
+  const local = new Uint8Array(30 + n.length);
+  const lv = new DataView(local.buffer);
+  lv.setUint32(0, 0x04034b50, true);
+  lv.setUint16(4, 20, true);
+  lv.setUint16(8, method, true);
+  lv.setUint32(18, body.length, true);
+  lv.setUint32(22, body.length, true);
+  lv.setUint16(26, n.length, true);
+  local.set(n, 30);
+  const central = new Uint8Array(46 + n.length);
+  const cv = new DataView(central.buffer);
+  cv.setUint32(0, 0x02014b50, true);
+  cv.setUint16(10, method, true);
+  cv.setUint32(20, body.length, true);
+  cv.setUint32(24, body.length, true);
+  cv.setUint16(28, n.length, true);
+  cv.setUint32(42, 0, true);
+  central.set(n, 46);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, 1, true);
+  ev.setUint16(10, 1, true);
+  ev.setUint32(12, central.length, true);
+  ev.setUint32(16, local.length + body.length, true);
+  const bytes = new Uint8Array(
+    local.length + body.length + central.length + eocd.length,
+  );
+  bytes.set(local, 0);
+  bytes.set(body, local.length);
+  bytes.set(central, local.length + body.length);
+  bytes.set(eocd, local.length + body.length + central.length);
+  return bytes;
+}
+
 describe("crc32", () => {
   it("matches the standard check value", () => {
     expect(crc32(enc.encode("123456789"))).toBe(0xcbf43926);
@@ -146,6 +198,32 @@ describe("readZip failures", () => {
     const centralOffset = v.getUint32(eocd + 16, true);
     v.setUint16(centralOffset + 8, 1, true); // general purpose bit 0
     await expect(readZip(bytes)).rejects.toThrow(ZipError);
+  });
+
+  it("rejects a password-protected Office container as encrypted", async () => {
+    // The container carries the "EncryptedPackage" stream in UTF-16LE.
+    const error = await readZip(officeContainer(["EncryptedPackage"])).catch(
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(ZipError);
+    expect((error as ZipError).reason).toBe("encrypted");
+  });
+
+  it("rejects an Office container without the encryption stream as corrupt", async () => {
+    const error = await readZip(officeContainer(["Workbook"])).catch(
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(ZipError);
+    expect((error as ZipError).reason).toBe("corrupt");
+  });
+
+  it("rejects a broken DEFLATE stream as corrupt, not a raw error", async () => {
+    // Method 8 with a body that is not a DEFLATE stream at all.
+    const error = await readZip(
+      handBuilt("d.txt", 8, Uint8Array.from([0xff, 0xff, 0xff, 0xff])),
+    ).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ZipError);
+    expect((error as ZipError).reason).toBe("corrupt");
   });
 
   it("rejects a ZIP64 archive", async () => {

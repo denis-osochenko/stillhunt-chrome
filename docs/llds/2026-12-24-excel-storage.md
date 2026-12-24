@@ -6,7 +6,7 @@ Date: 2026-12-24. What to know before changing the code of this feature. Extends
 
 1. **The file is the tracker** (HLD §3). Every Excel backend method re-reads the file, applies the pure ops from `src/backends/ops` to what it just read and saves once. No shadow store, no cached window, no write queue: `TrackerService.write` returns `writeDirect` for `type === "excel-file"` and `load` never joins the queue for it (tracker-service.ts).
 2. **The backend never prompts and never touches the DOM** (HLD §4). It works through the `ExcelFile` seam (`file.ts`) the registry hands it: `read`/`write` plus the name. All `window` dialogs and Chrome access questions stay in `src/platform` and are driven by a page click (PRD §7.1).
-3. **A workbook that holds a formula anywhere is never reordered** (PRD §5). Row moves in `mutate.ts` are physical; `workbook.ts` detects formula tabs and refuses the move with the §4.4 message instead.
+3. **Rows never move under a reference** (PRD §5). Row moves in `mutate.ts` are physical and carry the file's own anchors — hyperlinks, merged cells, comments — with the rows; `workbook.ts`'s `positionRefKinds` finds formulas, charts and user defined names (Excel's own `_xlnm.` names do not count), and any move or sort that would shift rows under one of them is refused with the §4.4 message.
 4. **Only an id is stored in `storage.sync`** (HLD §4). `sh:backend` keeps the Sheets key names (`type`, `sheetId`, `sheetName`); for Excel, `sheetId` is the IndexedDB registry id. The `FileSystemFileHandle` itself lives only in IndexedDB (`sh-files` store).
 5. **Every file failure carries a plain reason** (PRD §7.2). Map new failures in `errors.ts` with a `REASON_*` constant; `fileProblemMessage` = `Can't use "<name>": <reason>.` with straight quotes. The snapshot stores `TrackerErrorInfo.reason`, and all page notices compose from it — never invent page-side wording per backend.
 6. **The product name is never a literal** outside `src/config.ts` (initial HLD); UI text uses `${PRODUCT_NAME}`.
@@ -17,8 +17,8 @@ Date: 2026-12-24. What to know before changing the code of this feature. Extends
 | File | Holds |
 | --- | --- |
 | `src/backends/excel-file/zip.ts`, `xml.ts`, `xlsx.ts` | The pure OOXML stack: ZIP reader/writer, minimal XML parser/serializer, package-level read/write of an `.xlsx` (HLD §6). |
-| `src/backends/excel-file/workbook.ts` | Book ↔ rows, sheet order, the formula detection that guards moves. |
-| `src/backends/excel-file/mutate.ts`, `format.ts`, `sheetfmt.ts`, `styles.ts` | Cell/row/sheet edits, number formats, worksheet formatting (frozen bold header, filter), colour rules and styles. |
+| `src/backends/excel-file/workbook.ts` | Book ↔ rows, sheet order, the position-reference detection that guards moves (`positionRefKinds`). |
+| `src/backends/excel-file/mutate.ts`, `format.ts`, `sheetfmt.ts`, `styles.ts`, `theme.ts` | Cell/row/sheet edits (row moves remap anchors), number formats, worksheet formatting (frozen bold header, filter), colour rules and styles, theme and indexed colour resolution. |
 | `src/backends/excel-file/create.ts` | A new tracker (PRD §9): four tabs, seed, header style, filter, dropdowns, colour rules. |
 | `src/backends/excel-file/inspect.ts` | The §4.4 preview of a picked file (tabs, shape, Stillhunt markers). |
 | `src/backends/excel-file/errors.ts` | `REASON_MOVED`/`REASON_LOCKED`/`REASON_NOWRITABLE`/`REASON_UNREADABLE`, `fileProblemMessage`, the mapping from every thrown failure to a `TrackerError` with its reason. |
@@ -54,7 +54,7 @@ Date: 2026-12-24. What to know before changing the code of this feature. Extends
 
 ## 4. Testing notes
 
-- The OOXML stack is tested unit-first (`zip`, `xml`, `xlsx`, `workbook`, `mutate`); backend behaviour is tested against a fake `ExcelFile` in `backend.test.ts` and a fake registry in `provider.test.ts`.
+- The OOXML stack is tested unit-first (`zip`, `xml`, `xlsx`, `workbook`, `mutate`, `styles`, `theme`); backend behaviour is tested against a fake `ExcelFile` in `backend.test.ts` and a fake registry in `provider.test.ts`.
 - `file-handles.test.ts` runs against the fake IndexedDB the suite provides; dialog code is tested through the injected `window` lookups, never the real APIs.
 - Job-site states are tested in `page.test.ts` with a stub env (`openBoards` counter); the RPC contract pins live in `tracker-rpc.test.ts` (`EXPECTED`) and `validate.test.ts` ("covers every RPC method").
 - Coverage floors: lines 94, branches 88 (`npm run coverage`). Test files ≤ 800 lines, non-test src ≤ 450, folder ≤ 12 non-test files.

@@ -84,6 +84,7 @@ describe("TrackerService over the Excel file", () => {
       .mockRejectedValue(new TrackerError("ReadOnly", "no"));
     const service = await excelService(b);
     await service.load(); // a snapshot exists: the failed save must not queue anything
+    const before = await stored();
     const outcome = await service.write({
       type: "insertRow",
       fields: { company: "Acme", title: "Engineer" },
@@ -95,6 +96,47 @@ describe("TrackerService over the Excel file", () => {
     expect(spy).toHaveBeenCalledTimes(1);
     const snap = await stored();
     expect(snap?.pendingWrites).toBe(0);
+    // PRD §7.2: the refused write puts the copy in the file's problem state,
+    // keeping the last good copy until a read succeeds again.
+    expect(snap?.readOnly).toBe(true);
+    expect(snap?.stale).toBe(true);
+    expect(snap?.error).toMatchObject({ code: "ReadOnly" });
+    expect(snap?.rows).toEqual(before?.rows);
+  });
+
+  it("a failed save that is not a file problem leaves the snapshot alone (PRD §7.2)", async () => {
+    const b = await seeded();
+    vi.spyOn(b, "insertRow").mockRejectedValue(
+      new TrackerError("SchemaInvalid", "duplicate row"),
+    );
+    const service = await excelService(b);
+    await service.load();
+    const before = await stored();
+    const outcome = await service.write({
+      type: "insertRow",
+      fields: { company: "Acme", title: "Engineer" },
+    });
+    expect(outcome.status).toBe("failed");
+    expect(await stored()).toEqual(before);
+  });
+
+  it("a refused cosmetic write shows the file's problem state (PRD §7.2)", async () => {
+    const b = await seeded();
+    const real = await b.load();
+    vi.spyOn(b, "load").mockResolvedValue({
+      ...real,
+      writeError: {
+        code: "ReadOnly",
+        message: 'Can\'t use "Job tracker.xlsx": another program is using it.',
+        reason: "another program is using it",
+      },
+    });
+    const service = await excelService(b);
+    const snap = await service.load();
+    expect(snap.readOnly).toBe(true);
+    expect(snap.error).toMatchObject({ code: "ReadOnly" });
+    expect(snap.stale).toBe(false); // the rows were read fine
+    expect(snap.rows).toEqual(real.rows);
   });
 
   it("queues nothing for a view-only tracker (M11)", async () => {

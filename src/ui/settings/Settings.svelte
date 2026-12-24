@@ -6,6 +6,7 @@
   import Notice from "@/ui/kit/Notice.svelte";
   import { getServices } from "@/ui/shared/services";
   import { goTo } from "@/ui/shared/app-view";
+  import { withProblemReadOnly } from "@/ui/shared/file-problem";
   import AccountSection from "./sections/AccountSection.svelte";
   import { sheetUrl } from "@/ui/shared/sheet-url";
   import AppearanceSection from "./sections/AppearanceSection.svelte";
@@ -39,6 +40,9 @@
   let trackerWorking = $state(false);
   const sheet = $derived(sheetUrl(snapshot));
   const toBoard = () => goTo("board");
+  // PRD §7.1, §7.2: the editing sections see the problem-aware copy, so a
+  // broken file reads as read-only even when the stored flag says otherwise.
+  const shown = $derived(withProblemReadOnly(snapshot));
 </script>
 
 <!-- The bar stays on screen while the settings scroll under it. -->
@@ -83,12 +87,12 @@
   />
   <!-- board HLD §9.2: Appearance goes right after Tracker. -->
   <AppearanceSection />
-  <LabelsSection {snapshot} />
-  <StatusModeSection {snapshot} />
-  <PreferencesSection {snapshot} />
-  <JobSitesSection {snapshot} />
+  <LabelsSection snapshot={shown} />
+  <StatusModeSection snapshot={shown} />
+  <PreferencesSection snapshot={shown} />
+  <JobSitesSection snapshot={shown} />
   <!-- board HLD §9.2: Board goes right after Adding jobs. -->
-  <BoardSection {snapshot} />
+  <BoardSection snapshot={shown} />
   <AccountSection {snapshot} disabled={trackerWorking} {onDisconnected} />
 </main>
 <AboutFooter />

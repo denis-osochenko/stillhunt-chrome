@@ -41,11 +41,21 @@ export function fileProblemMessage(name: string, reason: string): string {
   return `Can't use "${name}": ${reason}.`;
 }
 
+/**
+ * A §4.4 refusal for content the file holds but we cannot keep right. The
+ * backend throws it when a read or a move would damage references; load()
+ * lets it through instead of treating a failed cosmetic write as one.
+ */
+export class UnkeepableError extends TrackerError {}
+
 /** The §4.4 refusal for a file whose content we cannot keep right. */
 export function unkeepableError(name: string, what: string): TrackerError {
-  return problemError(
+  return new UnkeepableError(
     "SchemaInvalid",
     `"${name}" contains ${what}, which ${PRODUCT_NAME} can't keep safely. Pick another file, or create a new tracker.`,
+    undefined,
+    undefined,
+    undefined,
     unkeepableReason(what),
   );
 }

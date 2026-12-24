@@ -1,9 +1,10 @@
 /**
  * The Excel-file backend (PRD §5, HLD §6.1): "the file is the tracker". Every
  * method re-reads the file, applies the pure ops, writes only the cells that
- * changed and saves once. Row moves are physical, and a workbook that holds a
- * formula anywhere is never reordered, so references keep pointing at the same
- * jobs.
+ * changed and saves once. Row moves are physical; a workbook that holds
+ * position-dependent content (a formula, a chart, a defined name) is refused
+ * with the §4.4 message when a move would break its references, so references
+ * keep pointing at the same jobs or the file is never damaged.
  */
 import { mapHeader } from "@/tracker/columns";
 import { formattingVersion, headerWidth } from "@/tracker/colors";
@@ -20,7 +21,7 @@ import type {
   StatusMode,
   UndoRecord,
 } from "@/tracker/types";
-import { TrackerError } from "@/errors";
+import { TrackerError, toErrorInfo, type TrackerErrorInfo } from "@/errors";
 import { withFormulas, withTyped } from "../ops/formula-cells";
 import * as rowOps from "../ops/row-ops";
 import * as ops from "../ops/table-ops";
@@ -31,7 +32,12 @@ import type {
   StatusResult,
   TrackerBackend,
 } from "../types";
-import { readError, unkeepableError, writeError } from "./errors";
+import {
+  readError,
+  unkeepableError,
+  UnkeepableError,
+  writeError,
+} from "./errors";
 import type { ExcelFile } from "./file";
 import { formatBook, isLocalDate, writeEdits, writeSide } from "./format";
 import { ensureDateStyle } from "./styles";
@@ -45,7 +51,7 @@ import {
 import { writeXlsx, type XlSheet, type Xlsx } from "./xlsx";
 import {
   formulaSideTabs,
-  hasPositionRefs,
+  positionRefKinds,
   readWorkbook,
   STATUSES_TITLE,
   type WorkbookState,
@@ -77,8 +83,8 @@ export interface ExcelBackendOptions {
 export class ExcelBackend implements TrackerBackend {
   private readonly file: ExcelFile;
   private readonly today: () => LocalDate;
-  private formatOnLoad: boolean;
-  private sortOnLoad: boolean;
+  private readonly formatOnLoad: boolean;
+  private readonly sortOnLoad: boolean;
 
   constructor(file: ExcelFile, opts?: ExcelBackendOptions) {
     this.file = file;
@@ -107,18 +113,15 @@ export class ExcelBackend implements TrackerBackend {
   }
 
   /**
-   * A cosmetic write was refused: stop trying on each load and tell the
-   * service (add-page HLD §4.2, PRD §7).
+   * A cosmetic write was refused because the file is locked or access was
+   * withdrawn: tell the service (add-page HLD §4.2, PRD §7). The next load
+   * tries again — a file that becomes writable formats and sorts again.
    */
   private noteReadOnly(e: unknown): boolean {
-    if (!(
+    return (
       e instanceof TrackerError &&
       (e.code === "ReadOnly" || e.code === "NoFileAccess")
-    ))
-      return false;
-    this.formatOnLoad = false;
-    this.sortOnLoad = false;
-    return true;
+    );
   }
 
   /** The sort order of a document, null when the rows are already in order. */
@@ -166,6 +169,7 @@ export class ExcelBackend implements TrackerBackend {
   async load(): Promise<LoadResult> {
     const state = await this.readState();
     let refused = false;
+    let writeErrorInfo: TrackerErrorInfo | undefined;
     let doc = state.doc;
     let parsed = ops.parseDocument(doc);
     const { schema } = parsed;
@@ -191,6 +195,7 @@ export class ExcelBackend implements TrackerBackend {
         // Formatting is cosmetic; the rows were read fine. The next load retries.
         console.warn("Could not update the tracker formatting", e);
         refused = this.noteReadOnly(e) || refused;
+        writeErrorInfo ??= toErrorInfo(e);
       }
     }
     if (this.sortOnLoad) {
@@ -201,9 +206,13 @@ export class ExcelBackend implements TrackerBackend {
           parsed = ops.parseDocument(doc);
         }
       } catch (e) {
+        // A file with references that sorting would break is refused, not
+        // degraded (PRD §5 References, §4.4): it is not a compatible file.
+        if (e instanceof UnkeepableError) throw e;
         // Sorting is cosmetic too: show the rows as they are; the next load retries.
         console.warn("Could not sort the tracker rows", e);
         refused = this.noteReadOnly(e) || refused;
+        writeErrorInfo ??= toErrorInfo(e);
       }
     }
     return {
@@ -211,21 +220,25 @@ export class ExcelBackend implements TrackerBackend {
       rows: withTyped(doc, withFormulas(doc, parsed.rows)),
       unknownLabels: parsed.unknownLabels,
       ...(refused ? { writeRefused: true as const } : {}),
+      ...(writeErrorInfo !== undefined ? { writeError: writeErrorInfo } : {}),
     };
   }
 
   /**
    * Sorts the file's rows when they are out of order and returns the sorted
-   * document; null when nothing moved. A workbook with a formula anywhere is
-   * left as it is: rows never move under references (PRD §5).
+   * document; null when nothing moved. A workbook with position-dependent
+   * content is refused when the sort would move rows under its references
+   * (PRD §5 References): the file is then not compatible.
    */
   private async loadSort(
     state: WorkbookState,
   ): Promise<ops.TrackerDocument | null> {
-    if (hasPositionRefs(state.book)) return null;
     const sortDoc = ops.withSeedTabs(state.doc);
     const order = this.orderOf(sortDoc);
     if (order === null) return null;
+    const kinds = positionRefKinds(state.book);
+    if (kinds.length > 0)
+      throw unkeepableError(this.file.name, kinds.join(", "));
     const sorted = this.reorder(state, sortDoc, order);
     await this.save(state);
     return sorted;
@@ -243,11 +256,22 @@ export class ExcelBackend implements TrackerBackend {
     const dateCols = ops.DATE_COLUMNS.map((c) => schema.columns[c]).filter(
       (i): i is number => i !== undefined,
     );
-    const cells = rowToCells(filled, schema.columns, width).map((c, i) =>
-      dateCols.includes(i) && isLocalDate(c) ? localDateToSerial(c) : c,
-    );
-    if (hasPositionRefs(state.book)) {
-      // No physical moves: the row lands after the last one (PRD §5 references).
+    const cells = rowToCells(filled, schema.columns, width);
+    const kinds = positionRefKinds(state.book);
+    if (kinds.length > 0) {
+      // PRD §5 References: rows never move under references, so the row may
+      // only land after the last one — and only when that is where the sort
+      // puts it. Anything else would break a reference: refuse the file.
+      const main = after.tables.main;
+      const appended: ops.TrackerDocument = {
+        ...after,
+        tables: {
+          ...after.tables,
+          main: [main[0] ?? [], ...main.slice(2), main[1] ?? []],
+        },
+      };
+      if (this.orderOf(appended) !== null)
+        throw unkeepableError(this.file.name, kinds.join(", "));
       const rowNumber = appendRow(state.book, state.tabs.main);
       this.writeRow(state.book, state.tabs.main, rowNumber, cells, dateCols);
       await this.save(state);
@@ -265,6 +289,10 @@ export class ExcelBackend implements TrackerBackend {
     return { ...ref, rowNumber };
   }
 
+  /**
+   * Writes one new row's cells. A date column gets its serial value and the
+   * date format, so the cell reads as a date in Excel (PRD §5).
+   */
   private writeRow(
     book: Xlsx,
     sheet: XlSheet,
@@ -273,9 +301,12 @@ export class ExcelBackend implements TrackerBackend {
     dateCols: readonly number[],
   ): void {
     cells.forEach((c, i) => {
-      setCellValue(book, sheet, rowNumber, i, c);
-      if (dateCols.includes(i) && isLocalDate(String(c ?? "")))
+      if (dateCols.includes(i) && isLocalDate(c)) {
+        setCellValue(book, sheet, rowNumber, i, localDateToSerial(c));
         ensureDateStyle(book, sheet, rowNumber, i);
+      } else {
+        setCellValue(book, sheet, rowNumber, i, c);
+      }
     });
   }
 
@@ -291,8 +322,11 @@ export class ExcelBackend implements TrackerBackend {
       edits,
     } = ops.setStatus(state.doc, ref, label, expected, this.today());
     if (!result.transition.changed) return result;
+    const order = this.orderOf(after);
+    const kinds = positionRefKinds(state.book);
+    if (order !== null && kinds.length > 0)
+      throw unkeepableError(this.file.name, kinds.join(", "));
     writeEdits(state.book, state.tabs.main, edits);
-    const order = hasPositionRefs(state.book) ? null : this.orderOf(after);
     if (order !== null) reorderRows(state.book, state.tabs.main, order);
     await this.save(state);
     return {
@@ -317,12 +351,12 @@ export class ExcelBackend implements TrackerBackend {
       ref: next,
     } = rowOps.updateCells(state.doc, ref, changes, expected);
     if (edits.length === 0) return ref;
-    writeEdits(state.book, state.tabs.main, edits);
     // board HLD §8.3: only a new Updated on re-sorts.
-    const order =
-      !hasPositionRefs(state.book) && rowOps.resortsRows(changes)
-        ? this.orderOf(after)
-        : null;
+    const order = rowOps.resortsRows(changes) ? this.orderOf(after) : null;
+    const kinds = positionRefKinds(state.book);
+    if (order !== null && kinds.length > 0)
+      throw unkeepableError(this.file.name, kinds.join(", "));
+    writeEdits(state.book, state.tabs.main, edits);
     if (order !== null) reorderRows(state.book, state.tabs.main, order);
     await this.save(state);
     return { ...next, rowNumber: finalRowNumber(next.rowNumber, order) };
@@ -341,8 +375,11 @@ export class ExcelBackend implements TrackerBackend {
       edits,
       ref: row,
     } = rowOps.undoStatus(state.doc, ref, undo, updatedOn, expected);
+    const order = this.orderOf(after);
+    const kinds = positionRefKinds(state.book);
+    if (order !== null && kinds.length > 0)
+      throw unkeepableError(this.file.name, kinds.join(", "));
     writeEdits(state.book, state.tabs.main, edits);
-    const order = hasPositionRefs(state.book) ? null : this.orderOf(after);
     if (order !== null) reorderRows(state.book, state.tabs.main, order);
     await this.save(state);
     return { ...row, rowNumber: finalRowNumber(row.rowNumber, order) };

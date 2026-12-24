@@ -15,6 +15,7 @@ import { fillHexAt, xfAt, xfIsDate } from "./styles";
 import { setCellValue } from "./mutate";
 import {
   cellEl,
+  parsePart,
   readXlsx,
   sheetGrid,
   sheetHasFormulas,
@@ -22,7 +23,7 @@ import {
   type XlSheet,
   type Xlsx,
 } from "./xlsx";
-import { attr } from "./xml";
+import { attr, childrenNamed, find, rootOf } from "./xml";
 
 export const MAIN_TITLE = "Tracker";
 export const STATUSES_TITLE = "Statuses";
@@ -188,16 +189,40 @@ export function hasAnyFormulas(x: Xlsx): boolean {
 }
 
 /**
+ * True when the workbook defines a name of its own. Excel's `_xlnm.` names —
+ * the autofilter range, print ranges — do not pin rows, so they do not count
+ * (PRD §5 references).
+ */
+function userDefinedNames(x: Xlsx): boolean {
+  const nodes = parsePart(x, WORKBOOK_PART);
+  const root = nodes === null ? null : rootOf(nodes);
+  const names = root === null ? null : find(root, "definedNames");
+  if (names === null) return false;
+  return childrenNamed(names, "definedName").some(
+    (n) => !(attr(n, "name") ?? "").startsWith("_xlnm."),
+  );
+}
+
+/**
+ * The kinds of position-dependent content the workbook holds (HLD §5
+ * "References"): cell formulas, chart parts or the workbook's own defined
+ * names. A move that would break any of them is refused, not made.
+ */
+export function positionRefKinds(x: Xlsx): string[] {
+  const kinds: string[] = [];
+  if (hasAnyFormulas(x)) kinds.push("formulas");
+  if ([...x.parts.keys()].some((p) => /^xl\/charts\//.test(p)))
+    kinds.push("charts");
+  if (userDefinedNames(x)) kinds.push("named ranges");
+  return kinds;
+}
+
+/**
  * True when the workbook holds anything position-dependent: a cell formula, a
- * chart part or a defined name. The backend then never moves rows physically
- * (HLD §5 "References"), so every reference keeps pointing at the same jobs.
+ * chart part or a defined name. The backend then refuses every move that
+ * would break a reference (HLD §5 "References", PRD §5), so every reference
+ * keeps pointing at the same jobs.
  */
 export function hasPositionRefs(x: Xlsx): boolean {
-  if (hasAnyFormulas(x)) return true;
-  if ([...x.parts.keys()].some((p) => /^xl\/charts\//.test(p))) return true;
-  const book = x.parts.get(WORKBOOK_PART);
-  return (
-    book !== undefined &&
-    new TextDecoder().decode(book).includes("<definedNames")
-  );
+  return positionRefKinds(x).length > 0;
 }

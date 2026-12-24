@@ -11,7 +11,7 @@ import type {
   UndoRecord,
 } from "@/tracker/types";
 import { describeError } from "@/ui/shared/error-text";
-import { excelFileState, isExcel } from "@/ui/shared/file-problem";
+import { isExcel, withProblemReadOnly } from "@/ui/shared/file-problem";
 import type { Services } from "@/ui/shared/services";
 import { createEdits, failedSaveText, send } from "./edits";
 import { fold } from "@/tracker/keys";
@@ -363,12 +363,9 @@ export function createBoard(
       return board;
     },
     get snapshot() {
-      const s = snapshot;
-      // PRD §7.1, §7.2: an Excel file with a problem is read-only from the last
-      // good copy, whatever the worker's own read-only flag says.
-      if (s !== null && excelFileState(s) !== null)
-        return { ...s, readOnly: true };
-      return s;
+      // PRD §7.1, §7.2: an Excel file with a problem is read-only from the
+      // last good copy, whatever the worker's own read-only flag says.
+      return withProblemReadOnly(snapshot);
     },
     get loadError() {
       return loadError;

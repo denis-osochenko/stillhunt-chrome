@@ -8,6 +8,7 @@ import {
   formulaSideTabs,
   hasAnyFormulas,
   hasPositionRefs,
+  positionRefKinds,
   readWorkbook,
   writeTableDiff,
 } from "./workbook";
@@ -37,6 +38,8 @@ interface Overrides {
   chart?: boolean;
   /** Adds a defined name to the workbook part. */
   definedNames?: boolean;
+  /** Uses Excel's own `_xlnm.` name for the defined name instead of a user one. */
+  builtinNames?: boolean;
 }
 
 async function loadBytes(over: Overrides = {}): Promise<Uint8Array> {
@@ -54,7 +57,7 @@ async function loadBytes(over: Overrides = {}): Promise<Uint8Array> {
       bytes: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${sheetsEl}${
         over.definedNames === true
-          ? '<definedNames><definedName name="TrackerRows">Tracker!$A$1:$A$100</definedName></definedNames>'
+          ? `<definedNames><definedName name="${over.builtinNames === true ? "_xlnm._FilterDatabase" : "TrackerRows"}">Tracker!$A$1:$A$100</definedName></definedNames>`
           : ""
       }</workbook>`),
     },
@@ -207,6 +210,21 @@ describe("hasPositionRefs", () => {
     expect(hasPositionRefs(await load())).toBe(true); // the D4 formula
     expect(hasPositionRefs(await load({ chart: true }))).toBe(true);
     expect(hasPositionRefs(await load({ definedNames: true }))).toBe(true);
+  });
+
+  it("names the kinds of position-dependent content", async () => {
+    const x = await load({ chart: true, definedNames: true });
+    expect(positionRefKinds(x)).toEqual(["formulas", "charts", "named ranges"]);
+  });
+
+  it("ignores Excel's own _xlnm. names, like the autofilter range (PRD §5)", async () => {
+    const x = await load({
+      tracker: TRACKER_XML.replace(/<f>SUM\(D2:D3\)<\/f>/, ""),
+      definedNames: true,
+      builtinNames: true,
+    });
+    expect(hasPositionRefs(x)).toBe(false);
+    expect(positionRefKinds(x)).toEqual([]);
   });
 });
 
