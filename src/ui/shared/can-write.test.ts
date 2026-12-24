@@ -28,6 +28,13 @@ describe("canWrite", () => {
     expect(canWrite(snap({ readOnly: true }))).toBe(false);
   });
 
+  it("is false for an Excel file with any error", () => {
+    const error = { code: "FileAccess" as const, message: "m" };
+    expect(canWrite(snap({ backend: "excel", error }))).toBe(false);
+    expect(canWrite(snap({ backend: "excel" }))).toBe(true);
+    expect(canWrite(snap({ error }))).toBe(true);
+  });
+
   it("is true with a backend and an editable sheet", () => {
     expect(canWrite(snap({}))).toBe(true);
   });

@@ -37,6 +37,13 @@ function snapshot(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
   };
 }
 
+describe("toPageSnapshot", () => {
+  it("leaves the file stamp out", () => {
+    const page = toPageSnapshot(snapshot({ fileStamp: "1:2" }));
+    expect(page).not.toHaveProperty("fileStamp");
+  });
+});
+
 describe("toPageSnapshot freshMinutes", () => {
   const schema = (freshHours?: string) =>
     ({

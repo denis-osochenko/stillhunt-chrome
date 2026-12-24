@@ -44,8 +44,14 @@
   </div>
 
   <footer class="pp-footer">
-    <button type="button" onclick={() => ctl.addAnother()}>Add another</button>
-    {#if ctl.sheetName !== ""}
+    <button
+      type="button"
+      class={ctl.isFile ? "primary only" : ""}
+      onclick={() => ctl.addAnother()}
+    >
+      Add another
+    </button>
+    {#if !ctl.isFile && ctl.sheetName !== ""}
       <button
         type="button"
         class="primary"
@@ -121,6 +127,9 @@
     margin-top: var(--sh-space-2);
     font-size: var(--sh-text-xs);
     color: var(--sh-muted);
+  }
+  .only {
+    margin-left: auto;
   }
   .hint {
     margin: 0;

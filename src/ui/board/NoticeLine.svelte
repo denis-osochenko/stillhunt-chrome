@@ -3,10 +3,16 @@
   import { getServices } from "@/ui/shared/services";
   import { describeError } from "@/ui/shared/error-text";
   import { goTo } from "@/ui/shared/app-view";
+  import { createFileGrant } from "@/ui/shared/file-access";
+  import { ALLOW_ADVICE } from "@/ui/shared/tracker-words";
   import type { BoardController } from "./state/controller.svelte";
 
-  let { ctl }: { ctl: BoardController } = $props();
-  const { auth, rpc } = getServices();
+  let { ctl, onsetup }: { ctl: BoardController; onsetup?: () => void } =
+    $props();
+  const { auth, rpc, files } = getServices();
+  const grant = createFileGrant(files);
+  $effect(() => void grant.preload(ctl.snapshot));
+  let asking = $state(false);
   const notice = $derived(ctl.notice);
   /** PRD §4: a first load that fails shows the error with Try again (no snapshot yet). */
   const firstLoad = $derived(
@@ -33,8 +39,26 @@
     }
   }
 
+  async function allowFile() {
+    // requestPermission must be the click's first call.
+    const asked = grant.allow();
+    asking = true;
+    try {
+      await asked;
+      await ctl.refresh();
+    } finally {
+      asking = false;
+    }
+  }
+
+  function setUpAgain(e: Event) {
+    e.preventDefault();
+    onsetup?.();
+  }
+
   function act() {
-    if (notice?.action === "Settings") goTo("settings");
+    if (notice?.kind === "fileAccess") void allowFile();
+    else if (notice?.action === "Settings") goTo("settings");
     else if (notice?.action === "Sign in") void signIn();
     else if (notice?.action === "Try again") void ctl.refresh();
     // permissions.request must be the click's first call.
@@ -50,8 +74,13 @@
   </div>
 {:else if notice}
   <div class="notice sh-notice" role="status">
-    <span>{problem || notice.text}</span>
-    {#if notice.action}
+    <span>
+      {problem || notice.text}
+      {#if asking && notice.kind === "fileAccess"}{ALLOW_ADVICE}{/if}
+    </span>
+    {#if notice.action === "Set up again"}
+      <a href="?onboarding=1#settings" onclick={setUpAgain}>Set up again</a>
+    {:else if notice.action}
       <button onclick={act}>{notice.action}</button>
     {/if}
     {#if notice.secondary && notice.siteId}

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { MAX_NAME_LENGTH } from "@/config";
-  import { STATUS_EXAMPLES } from "../status-examples";
   import { focusOnMount } from "../focus";
-  import AccountButton from "./AccountButton.svelte";
+  import AccountButton from "../google/AccountButton.svelte";
+  import StatusModeField from "./StatusModeField.svelte";
   import type { Onboarding } from "../controller.svelte";
 
   let { ctl }: { ctl: Onboarding } = $props();
@@ -15,35 +15,7 @@
     if (ctl.nameOk && !ctl.pickingFolder) void ctl.create();
   }}
 >
-  <fieldset>
-    <legend>Status mode</legend>
-    <label>
-      <input
-        type="radio"
-        name="status-mode"
-        value="history"
-        bind:group={ctl.form.statusMode}
-      />
-      <span class="option">
-        <span>Status history (several labels)</span><span class="muted">
-          {STATUS_EXAMPLES.history}
-        </span>
-      </span>
-    </label>
-    <label>
-      <input
-        type="radio"
-        name="status-mode"
-        value="single"
-        bind:group={ctl.form.statusMode}
-      />
-      <span class="option">
-        <span>One status per job</span><span class="muted">
-          {STATUS_EXAMPLES.single}
-        </span>
-      </span>
-    </label>
-  </fieldset>
+  <StatusModeField bind:value={ctl.form.statusMode} />
   <div class="form-grid" role="group" aria-labelledby="tracker-file">
     <span id="tracker-file" class="caption">Tracker file</span>
     <label class="form-label" for="tracker-name">Name</label>
@@ -84,12 +56,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--sh-space-5);
-  }
-
-  fieldset {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sh-space-3);
   }
 
   .form-grid {

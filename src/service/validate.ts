@@ -17,8 +17,10 @@ import { FILE_ID } from "@/platform/picker-client";
 import { FAILED_CAP } from "./published";
 import type { RpcMap } from "./contract/tracker-rpc";
 
-const QUEUE_ID =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The form of `crypto.randomUUID()`. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The longest file name a filesystem gives. */
+const FILE_NAME_MAX = 255;
 /** A cell edit may be as long as the longest field allows. */
 const CELL_MAX = Math.max(...Object.values(FIELD_LIMITS));
 /** The whole prior Status cell (a label chain), not a job field. */
@@ -54,7 +56,7 @@ function id(v: unknown, what: string): string {
 
 /** The queue's entry id: a `crypto.randomUUID()` (board HLD §11). */
 function queueId(v: unknown, what: string): string {
-  if (typeof v !== "string" || !QUEUE_ID.test(v)) bad(what);
+  if (typeof v !== "string" || !UUID.test(v)) bad(what);
   return v;
 }
 
@@ -125,6 +127,13 @@ function discriminator(o: Record<string, unknown>): BackendType {
   return t as BackendType;
 }
 
+/** The file of a tracker: a Drive id, or the id a page stored a file handle under. */
+function trackerFile(v: unknown, type: BackendType): string {
+  if (type !== "excel") return id(v, "fileId");
+  if (typeof v !== "string" || !UUID.test(v)) bad("fileId");
+  return v;
+}
+
 function none(): undefined {
   return undefined;
 }
@@ -168,6 +177,7 @@ export const VALIDATORS: Validators = {
   "tracker.discardPending": none,
   "tracker.disconnect": none,
   "ui.openOptions": none,
+  "ui.openBoard": none,
   "tracker.insertRow": newRow,
   "tracker.setStatus": (p) => {
     const o = obj(p, "params");
@@ -218,16 +228,28 @@ export const VALIDATORS: Validators = {
     if (title !== undefined) out.title = title;
     const discard = optBool(o, "discardPending");
     if (discard !== undefined) out.discardPending = discard;
+    // Excel creates into the file a page picked; folders are Drive's.
+    if (out.type === "excel") {
+      out.fileId = trackerFile(o["fileId"], out.type);
+      if (o["folderId"] !== undefined) bad("folderId");
+      return out;
+    }
+    if (o["fileId"] !== undefined) bad("fileId");
     if (o["folderId"] !== undefined)
       out.folderId = id(o["folderId"], "folderId");
     return out;
   },
   "tracker.open": (p) => {
     const o = obj(p, "params");
+    const type = discriminator(o);
     const out: RpcMap["tracker.open"]["params"] = {
-      type: discriminator(o),
-      fileId: id(o["fileId"], "fileId"),
-      name: str(o["name"], "name", MAX_NAME_LENGTH),
+      type,
+      fileId: trackerFile(o["fileId"], type),
+      name: str(
+        o["name"],
+        "name",
+        type === "excel" ? FILE_NAME_MAX : MAX_NAME_LENGTH,
+      ),
     };
     const discard = optBool(o, "discardPending");
     if (discard !== undefined) out.discardPending = discard;
@@ -242,9 +264,12 @@ export const VALIDATORS: Validators = {
     return { key: key as SettingKey, value: str(o["value"], "value", max) };
   },
   "tracker.reconnect": none,
-  "tracker.inspect": (p) => ({
-    fileId: id(obj(p, "params")["fileId"], "fileId"),
-  }),
+  "tracker.check": none,
+  "tracker.inspect": (p) => {
+    const o = obj(p, "params");
+    const type = discriminator(o);
+    return { type, fileId: trackerFile(o["fileId"], type) };
+  },
   "auth.changed": (p) => ({
     signedIn: bool(obj(p, "params")["signedIn"], "signedIn"),
   }),

@@ -6,7 +6,7 @@ import { createHealthWriter } from "./contract/site-health";
 import { toPageSnapshot } from "./contract/page-snapshot";
 import { RPC_CALLERS, registerRpc } from "./contract/tracker-rpc";
 import type { RpcMap } from "./contract/tracker-rpc";
-import type { RpcHandlers } from "@/platform/rpc";
+import type { RpcContext, RpcHandlers } from "@/platform/rpc";
 import { VALIDATORS } from "./validate";
 import type { SiteGrants } from "@/platform/site-grants";
 import type { TrackerSnapshot } from "./contract/snapshot";
@@ -27,10 +27,12 @@ export interface WorkerDeps {
     | "reconnect"
     | "cancelPending"
     | "ackFailed"
+    | "check"
   >;
   /** Drops the cached backend (account switch). */
   invalidate?: () => void;
   openOptions: () => Promise<void>;
+  openBoard: () => Promise<void>;
   /** Subscribes to the `online` event. */
   onOnline: (cb: () => void) => void;
   /** Storage setup (idempotent, never throws); resolves false while storage is not restricted: then every tracker call fails and the stored snapshot is dropped. */
@@ -59,6 +61,7 @@ export function startWorker({
   service,
   invalidate,
   openOptions,
+  openBoard,
   onOnline,
   ready,
   now = Date.now,
@@ -100,16 +103,22 @@ export function startWorker({
     await dropSnapshot();
     throw new TrackerError("Unknown", UNPROTECTED);
   };
-  const reload = async (maxAgeMs: number) => {
+  /** `live`: an extension page asks, which never takes a copy of a file (excel LLD §8). */
+  const reload = async (maxAgeMs: number, live?: true) => {
     await service.retry();
-    return service.load({ maxAgeMs });
+    return service.load({ maxAgeMs, ...(live ? { live } : {}) });
   };
   type Write = Parameters<typeof service.write>[0];
+  /** Passes on which page asked, when the browser says. */
+  const write = (op: Write, { documentId }: RpcContext) =>
+    documentId === undefined
+      ? service.write(op)
+      : service.write(op, documentId);
   type WriteName = Exclude<Write["type"], "insertRow">;
   const forward =
     <N extends WriteName>(type: N) =>
-    (params: Omit<Extract<Write, { type: N }>, "type">) =>
-      service.write({ type, ...params } as unknown as Write);
+    (params: Omit<Extract<Write, { type: N }>, "type">, ctx: RpcContext) =>
+      write({ type, ...params } as unknown as Write, ctx);
   /** Methods that only forward their params to `service.write`. */
   const WRITE_METHODS = {
     "tracker.setStatus": forward("setStatus"),
@@ -120,7 +129,10 @@ export function startWorker({
     "tracker.setSetting": forward("setSetting"),
   } as const;
   const handlers: RpcHandlers<RpcMap> = {
-    "tracker.load": () => reload(30_000),
+    "tracker.load": () => reload(30_000, true),
+    "tracker.check": async () => {
+      await service.check();
+    },
     "tracker.refresh": () => reload(0),
     "page.load": async ({ force }, { caller }) => {
       let maxAge = force ? 0 : 30_000;
@@ -156,8 +168,8 @@ export function startWorker({
       return snapshot;
     },
     "tracker.reconnect": () => service.reconnect(),
-    "tracker.insertRow": (fields) =>
-      service.write({ type: "insertRow", fields }),
+    "tracker.insertRow": (fields, ctx) =>
+      write({ type: "insertRow", fields }, ctx),
     ...WRITE_METHODS,
     "tracker.cancelPending": (params) => service.cancelPending(params),
     "tracker.ackFailed": async (params) => {
@@ -176,11 +188,14 @@ export function startWorker({
     "ui.openOptions": async () => {
       await openOptions();
     },
+    "ui.openBoard": async () => {
+      await openBoard();
+    },
   };
   const gated = Object.fromEntries(
     Object.entries(handlers).map(([name, fn]) => [
       name,
-      name === "ui.openOptions"
+      name.startsWith("ui.")
         ? fn
         : async (params: unknown, ctx: unknown) => {
             await gate();

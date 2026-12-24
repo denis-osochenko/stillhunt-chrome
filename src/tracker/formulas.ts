@@ -44,6 +44,71 @@ export function ruleFormula(spec: RuleSpec, statusCol: string): string {
   return `${head}OR(${branches.join(",")}))`;
 }
 
+/** Excel's limits for a conditional format's formula and for one literal in it. */
+const FORMULA_MAX = 8192;
+const LITERAL_MAX = 255;
+
+/** `,a,b,` as literals short enough for Excel, joined by `&`. */
+function literals(labels: readonly string[]): string {
+  const list = `,${labels.map((l) => wrapped(l).slice(1, -1)).join(",")},`;
+  const out = [""];
+  for (const c of list) {
+    const escaped = q(c);
+    if ((out[out.length - 1] as string).length + escaped.length > LITERAL_MAX)
+      out.push("");
+    out[out.length - 1] += escaped;
+  }
+  return out.map((chunk) => `"${chunk}"`).join("&");
+}
+
+/**
+ * The colour rule of a file (excel LLD §4.5): the latest label is taken out of
+ * the chain once and looked up in a list, so the formula stays short as labels
+ * are added. Uses only what Excel and Google Sheets share. One formula per
+ * rule; several when the labels do not fit in one.
+ */
+export function fileRuleFormula(spec: RuleSpec, statusCol: string): string[] {
+  const n = norm(statusCol);
+  const latest = `TRIM(RIGHT(SUBSTITUTE(${n},",",REPT(" ",120)),240))`;
+  const found = (list: readonly string[]): string =>
+    `FIND(","&${latest}&",",${literals(list)})`;
+  const write = (
+    labels: readonly string[],
+    fallback: RuleSpec["fallback"],
+  ): string => {
+    const branches: string[] = [];
+    if (labels.length > 0) branches.push(`ISNUMBER(${found(labels)})`);
+    if (fallback) {
+      const some = `${latest}<>""`;
+      branches.push(
+        fallback.known.length === 0
+          ? some
+          : `AND(${some},ISERROR(${found(fallback.known)}))`,
+      );
+    }
+    const body =
+      branches.length > 1 ? `OR(${branches.join(",")})` : (branches[0] ?? "");
+    return `AND(${MARKER},ROW()>1,${body || "ROW()<1"})`;
+  };
+  const split = (
+    labels: readonly string[],
+    fallback: RuleSpec["fallback"],
+  ): string[] => {
+    const formula = write(labels, fallback);
+    if (formula.length <= FORMULA_MAX) return [formula];
+    if (labels.length > 1) {
+      const half = Math.ceil(labels.length / 2);
+      return [
+        ...split(labels.slice(0, half), fallback),
+        ...split(labels.slice(half), undefined),
+      ];
+    }
+    // The fallback alone is too long for Excel: unknown labels stay uncoloured.
+    return labels.length > 0 ? split(labels, undefined) : [];
+  };
+  return split(spec.labels, spec.fallback);
+}
+
 export type ArgSeparator = "," | ";";
 
 /**

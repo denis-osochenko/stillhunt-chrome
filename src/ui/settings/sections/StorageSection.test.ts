@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "@/config";
 import { TrackerError } from "@/errors";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import { FakeFileHandle } from "@@/test/fakes/excel/handle";
+import { fakeFileServices } from "@@/test/helpers/file-services";
 import { renderSection } from "@@/test/helpers/services";
 import { clickButton, settingsSnap } from "@@/test/helpers/settings";
 import { until } from "@@/test/helpers/until";
@@ -374,6 +376,16 @@ describe("read-only tracker (add-page HLD §8)", () => {
     );
   });
 
+  it("an Excel file that cannot be used is not called view-only", () => {
+    const error = { code: "FileProblem" as const, message: "m" };
+    renderSection(StorageSection, {
+      snapshot: settingsSnap({ backend: "excel", error }),
+      onSwitch: () => {},
+    });
+    expect(screen.queryByText(/is view-only/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reconnect" })).toBeNull();
+  });
+
   it("an editable sheet shows no alert and no Reconnect", () => {
     renderSection(StorageSection, {
       snapshot: settingsSnap(),
@@ -432,5 +444,67 @@ describe("read-only tracker (add-page HLD §8)", () => {
     renderSection(StorageSection, { snapshot: ro(), onSwitch });
     clickButton("Switch tracker");
     expect(onSwitch).toHaveBeenCalled();
+  });
+});
+
+describe("StorageSection with an Excel file (excel PRD §6)", () => {
+  const NAME = "Job tracker 2026-12.xlsx";
+  const excel = (over: Partial<TrackerSnapshot> = {}) =>
+    settingsSnap({
+      backend: "excel",
+      source: { id: "f1", name: NAME },
+      ...over,
+    });
+
+  it("names the file and its type, with the hints and notes and no link", () => {
+    storage({ snapshot: excel() });
+    expect(screen.getByTitle(NAME).textContent?.trim()).toBe(NAME);
+    for (const text of [
+      "· Excel file",
+      "The Excel file your jobs are kept in.",
+      "On your computer, in the folder where you saved it.",
+      "Good to know",
+    ])
+      expect(screen.getByText(text)).toBeTruthy();
+    expect(document.body.textContent).toContain(
+      "Backup and sync are up to you.",
+    );
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Switch tracker" })).toBeTruthy();
+  });
+
+  it("offers Set up again on a file problem", async () => {
+    const message = `Can't use “${NAME}”: it can't be changed.`;
+    const p = storage({
+      snapshot: excel({ error: { code: "FileProblem", message } }),
+    });
+    expect(screen.getByRole("alert").textContent).toContain(message);
+    await fireEvent.click(screen.getByRole("link", { name: "Set up again" }));
+    expect(p.onSwitch).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for access first on Allow, then reads again", async () => {
+    const message = `Allow access to “${NAME}” to see the latest copy and make changes.`;
+    const files = fakeFileServices();
+    const handle = new FakeFileHandle(NAME);
+    handle.permission = "prompt";
+    await files.handles.put("f1", handle.asHandle());
+    const rpc = vi.fn(async () => excel());
+    renderSection(
+      StorageSection,
+      {
+        snapshot: excel({ error: { code: "FileAccess", message } }),
+        onSwitch: () => {},
+        rpc,
+      },
+      { files },
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    void fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    expect(files.ask).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(rpc).toHaveBeenCalledWith("tracker.refresh", undefined),
+    );
   });
 });

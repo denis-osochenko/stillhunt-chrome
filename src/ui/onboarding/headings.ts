@@ -3,6 +3,8 @@ import type { Result, Step } from "./types";
 
 export interface HeadingContext {
   confirmName: string;
+  /** The Excel file that was not allowed to be changed. */
+  accessName: string;
   /** Pending writes the discard step would drop; null when unknown. */
   discardCount: number | null;
   loadProblem: boolean;
@@ -10,6 +12,12 @@ export interface HeadingContext {
 
 export function headingOf(step: Step, c: HeadingContext): string {
   switch (step) {
+    case "storage":
+      return "Where should your tracker live?";
+    case "newFile":
+      return "New tracker";
+    case "fileAccess":
+      return `Allow access to “${c.accessName}”`;
     case "signIn":
       return "Connect your Google account";
     case "newOrExisting":

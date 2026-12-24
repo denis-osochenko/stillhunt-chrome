@@ -10,7 +10,17 @@ export class OnboardingPage extends ExtensionPage {
     await super.open(ONBOARDING_PATH);
   }
 
-  /** Opens the onboarding view with a stubbed silent sign-in, so it lands on the choose step. */
+  /** A card of the first step, the storage choice. */
+  storageCard(name: "Excel file" | "Google Sheets"): Locator {
+    return this.page.getByRole("button", { name, exact: true });
+  }
+
+  /** Picks Google Sheets on the first step. */
+  async chooseGoogle(): Promise<void> {
+    await this.storageCard("Google Sheets").click();
+  }
+
+  /** Opens the onboarding view with a stubbed silent sign-in and picks Google Sheets, landing on the choose step. */
   async openSignedIn(): Promise<void> {
     await this.page.addInitScript(() => {
       (
@@ -21,9 +31,10 @@ export class OnboardingPage extends ExtensionPage {
         Promise.resolve({ token: "e2e-token" });
     });
     await this.open();
+    await this.chooseGoogle();
   }
 
-  /** The choose step's two cards. */
+  /** The two cards of the storage choice and of the choose step. */
   get choiceCards(): Locator {
     return this.page.locator("button.choice");
   }
@@ -64,7 +75,7 @@ export class OnboardingPage extends ExtensionPage {
     });
   }
 
-  /** The sign-in button every step shows. */
+  /** The sign-in step's button. */
   get signInButton(): Locator {
     return this.page.getByRole("button", { name: "Sign in with Google" });
   }

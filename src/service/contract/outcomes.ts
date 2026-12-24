@@ -15,6 +15,8 @@ export type CreateParams = {
   discardPending?: boolean;
   /** Drive folder picked by the user; the new file is moved there, best effort. */
   folderId?: string;
+  /** Excel: the id the page stored the new file's handle under (excel LLD §4.1). */
+  fileId?: string;
 };
 
 export type CreateResult = {

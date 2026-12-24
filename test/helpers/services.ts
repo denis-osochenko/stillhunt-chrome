@@ -3,6 +3,7 @@ import type { Component } from "svelte";
 import { vi } from "vitest";
 import { SERVICES_KEY, type Services } from "@/ui/shared/services";
 import type { SiteServices } from "@/ui/shared/site-access";
+import { fakeFileServices } from "./file-services";
 
 export const ABOUT = {
   version: "1.2.3",
@@ -44,6 +45,7 @@ export function fakeServices(over: Partial<Services> = {}): Services {
       subscribe: vi.fn(() => () => {}),
     },
     sites: fakeSiteServices(),
+    files: fakeFileServices(),
     about: ABOUT,
     ...over,
   };

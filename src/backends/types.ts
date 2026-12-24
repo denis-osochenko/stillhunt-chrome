@@ -15,7 +15,7 @@ import type {
 
 export type { CellValues };
 
-export const BACKEND_TYPES = ["google-sheets"] as const;
+export const BACKEND_TYPES = ["google-sheets", "excel"] as const;
 export type BackendType = (typeof BACKEND_TYPES)[number];
 export const DEFAULT_BACKEND: BackendType = "google-sheets";
 
@@ -41,6 +41,8 @@ export interface LoadResult {
   writeRefused?: true;
   /** The backend-specific id of the main tab (board HLD §11); absent when the backend has none. */
   mainTabId?: number;
+  /** An immediate backend's identity of the data as left by the load (excel LLD §8). */
+  stamp?: string;
 }
 
 /** What `tracker.inspect` tells the user about a file before it is connected. */
@@ -57,11 +59,22 @@ export interface TrackerPreview {
 /** What the service needs from one kind of storage; the factory picks the provider by `BackendConfig.type`. */
 export interface BackendProvider {
   readonly type: BackendType;
+  /** Writes run at once, are never queued, and pages are never served a cached copy (excel HLD §4 E2). */
+  readonly immediate?: true;
   build(config: BackendConfig, opts?: { readOnly?: boolean }): TrackerBackend;
   create(opts: {
     title: string;
     statusMode: StatusMode;
+    /** The id a page stored the new file's handle under; Excel only. */
+    fileId?: string;
   }): Promise<BackendConfig>;
+  /** Called before the config is stored; may return it under another id (excel LLD §5). */
+  adopt?(
+    next: BackendConfig,
+    current: BackendConfig | null,
+  ): Promise<BackendConfig>;
+  /** Forgets everything held for trackers other than `keep`. */
+  prune?(keep: BackendConfig | null): Promise<void>;
   inspect(id: string): Promise<TrackerPreview>;
   /** Absent: every tracker is editable. */
   canEdit?(id: string): Promise<boolean>;
@@ -97,6 +110,8 @@ export interface TrackerBackend {
   addLabels(defs: LabelDef[]): Promise<void>;
   /** Writes one Settings row (add-page HLD §6); SchemaInvalid on a bad value. */
   setSetting(key: SettingKey, value: string): Promise<void>;
+  /** A cheap identity of the stored data: "no-access", "missing", "unreadable" or "<lastModified>:<size>"; never throws. */
+  probe?(): Promise<string>;
 }
 
 export type WriteOp =

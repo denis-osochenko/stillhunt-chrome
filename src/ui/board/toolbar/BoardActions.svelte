@@ -3,6 +3,8 @@
   import type { BoardController } from "../state/controller.svelte";
   import IconButton from "@/ui/kit/IconButton.svelte";
   import { goTo } from "@/ui/shared/app-view";
+  import { canWrite } from "@/ui/shared/can-write";
+  import { wordsFor } from "@/ui/shared/tracker-words";
   import DateFilter from "./DateFilter.svelte";
   import StatusFilter from "./StatusFilter.svelte";
   import { countText } from "./count-text";
@@ -14,7 +16,7 @@
   }: { ctl: BoardController; filtered: boolean; onadd(): void } = $props();
 
   const snapshot = $derived(ctl.snapshot);
-  const readOnly = $derived(snapshot?.readOnly === true);
+  const readOnly = $derived(snapshot !== null && !canWrite(snapshot));
   const text = $derived(
     countText(ctl.board.visible, ctl.board.total, filtered, snapshot?.loadedAt),
   );
@@ -61,7 +63,7 @@
   <span class="icons">
     <IconButton
       label="Refresh"
-      tip="Reload from sheet"
+      tip={wordsFor(snapshot).refresh}
       onclick={() => void ctl.refresh()}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

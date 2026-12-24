@@ -14,8 +14,13 @@
   import NoticeLine from "./NoticeLine.svelte";
   import Toasts from "./Toasts.svelte";
 
-  /** Called whenever a load fails because no tracker is connected, so the shell can start set-up. */
-  let { onunconfigured }: { onunconfigured?: () => void } = $props();
+  interface Props {
+    /** A load failed because no tracker is connected: the shell starts set-up. */
+    onunconfigured?: () => void;
+    /** "Set up again" on a file problem (excel PRD §7.2). */
+    onsetup?: () => void;
+  }
+  let { onunconfigured, onsetup }: Props = $props();
 
   const ctl = createBoard(getServices());
   let adding = $state(false);
@@ -44,14 +49,18 @@
         {#if url}<a href={url} target="_blank" rel="noreferrer">
             {snapshot.source.name} ↗
           </a>
-        {:else}{snapshot.source.name}{/if}
+        {:else}
+          <span class="file-name" title={snapshot.source.name}>
+            {snapshot.source.name}
+          </span>
+        {/if}
       {/if}
     {/snippet}
     {#snippet actions()}
       <BoardActions {ctl} {filtered} onadd={() => (adding = true)} />
     {/snippet}
   </AppHeader>
-  <NoticeLine {ctl} />
+  <NoticeLine {ctl} {onsetup} />
   <div class="main">
     <main
       class="board"

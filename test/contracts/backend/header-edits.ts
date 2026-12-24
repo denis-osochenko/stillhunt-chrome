@@ -71,7 +71,7 @@ export function headerEditsGroups(ctx: ContractCtx): void {
         "TypedCell",
       );
       expect(err.message).toBe(
-        "This cell holds a number or a date in the sheet. Edit it there.",
+        `This cell holds a number or a date in the ${h.storageWord ?? "sheet"}. Edit it there.`,
       );
       await h.backend.updateCells(
         ref("Acme", "Engineer", 3),

@@ -11,6 +11,7 @@
   import { onSnapshot, readSnapshot } from "@/service/contract/snapshot";
   import AppShell from "@/ui/app/App.svelte";
   import { clearOnboardingFlag } from "@/ui/onboarding/flag";
+  import { browserFileServices } from "@/ui/shared/file-access";
   import { browserSiteServices } from "@/ui/shared/site-access";
   import type { Services } from "@/ui/shared/services";
 
@@ -21,6 +22,7 @@
     snapshots: { read: readSnapshot, subscribe: onSnapshot },
     health: { read: readSiteHealths, subscribe: onSiteHealths },
     sites: browserSiteServices(),
+    files: browserFileServices(),
     about: {
       version: browser.runtime.getManifest().version,
       privacyUrl: `${SITE_URL}privacy.html`,

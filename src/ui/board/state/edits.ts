@@ -1,5 +1,5 @@
 /** board HLD §8.3: panel edits through `tracker.updateCells`, with conflicts kept for "use mine". */
-import type { TrackerErrorInfo } from "@/errors";
+import { isFileError, type TrackerErrorInfo } from "@/errors";
 import type { WriteOutcome } from "@/service/contract/outcomes";
 import type { PendingWrite } from "@/service/contract/snapshot";
 import { fold, rowKey } from "@/tracker/keys";
@@ -94,7 +94,8 @@ export function createEdits(d: EditDeps) {
     // The field that would show the failure is gone (panel closed or on another card): say it here (PRD §3).
     if (d.selected() !== key)
       d.toast(failedSaveText(row.company, outcome.error));
-    await d.reload();
+    // excel LLD §9: a re-read would clear the read-only state at once.
+    if (!isFileError(outcome.error)) await d.reload();
     if (outcome.error.code === "Conflict") {
       const cur = outcome.error.current ?? {};
       const theirs = Object.hasOwn(cur, header)

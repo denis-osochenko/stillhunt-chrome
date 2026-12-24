@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ExcelNotes from "@/ui/kit/ExcelNotes.svelte";
   import Notice from "@/ui/kit/Notice.svelte";
   import { focusOnMount } from "../focus";
   import type { Onboarding } from "../controller.svelte";
@@ -27,6 +28,9 @@
   <p>
     <a href={ctl.sheetUrl} target="_blank" rel="noreferrer"> Open sheet </a>
   </p>
+{/if}
+{#if ctl.result?.snapshot.backend === "excel"}
+  <ExcelNotes />
 {/if}
 {#if ctl.canFinish}
   <div class="actions">

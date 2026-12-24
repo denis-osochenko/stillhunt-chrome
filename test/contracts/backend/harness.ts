@@ -6,6 +6,7 @@
  */
 import { expect } from "vitest";
 import { categoriesTable, SEED_CATEGORIES } from "@/tracker/categories";
+import type { formattingVersion } from "@/tracker/colors";
 import { toLocalDate } from "@/tracker/dates";
 import { rowKey } from "@/tracker/keys";
 import { SEED_LABELS } from "@/tracker/labels";
@@ -38,6 +39,10 @@ export interface ContractHarness {
   read: () => Promise<TrackerTables>;
   /** Stored formatting rules. */
   readRules: () => Promise<{ ours: number; user: string[] }>;
+  /** The version of the backend's rule form, when it is not the Sheets one. */
+  formattingVersion?: typeof formattingVersion;
+  /** What the backend's messages call its storage ("sheet" when absent). */
+  storageWord?: "file";
 }
 
 export type ContractFactory = (seed: ContractSeed) => Promise<ContractHarness>;

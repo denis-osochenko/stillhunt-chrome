@@ -45,6 +45,7 @@ function fakeService() {
     reconnect: vi.fn(async () => snap),
     cancelPending: vi.fn(async () => "cancelled" as const),
     ackFailed: vi.fn(async () => {}),
+    check: vi.fn(async () => {}),
   };
 }
 
@@ -64,6 +65,7 @@ describe("startWorker", () => {
     startWorker({
       service,
       openOptions: async () => {},
+      openBoard: async () => {},
       onOnline: (cb) => {
         online = cb;
       },
@@ -75,7 +77,12 @@ describe("startWorker", () => {
 
   it("tracker.load and tracker.refresh retry, then load", async () => {
     const service = fakeService();
-    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    startWorker({
+      service,
+      openOptions: async () => {},
+      openBoard: async () => {},
+      onOnline: () => {},
+    });
     service.calls.length = 0;
     expect(await callRpc("tracker.load", undefined)).toEqual(snap);
     expect(await callRpc("tracker.refresh", undefined)).toEqual(snap);
@@ -84,18 +91,28 @@ describe("startWorker", () => {
 
   it("tracker.load and tracker.refresh pass the cache age to the service", async () => {
     const service = fakeService();
-    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    startWorker({
+      service,
+      openOptions: async () => {},
+      openBoard: async () => {},
+      onOnline: () => {},
+    });
     await callRpc("tracker.load", undefined);
     await callRpc("tracker.refresh", undefined);
     expect(service.load.mock.calls).toEqual([
-      [{ maxAgeMs: 30_000 }],
+      [{ maxAgeMs: 30_000, live: true }],
       [{ maxAgeMs: 0 }],
     ]);
   });
 
   it("every write and admin method is refused to a content script", async () => {
     const service = fakeService();
-    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    startWorker({
+      service,
+      openOptions: async () => {},
+      openBoard: async () => {},
+      onOnline: () => {},
+    });
     for (const rpc of [
       "tracker.load",
       "tracker.refresh",
@@ -127,7 +144,12 @@ describe("startWorker", () => {
 
   it("a malformed write never reaches the service", async () => {
     const service = fakeService();
-    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    startWorker({
+      service,
+      openOptions: async () => {},
+      openBoard: async () => {},
+      onOnline: () => {},
+    });
     const res = await sendAs(PAGE_SENDER, {
       rpc: "tracker.setStatusMode",
       params: { mode: "bogus" },
@@ -155,7 +177,12 @@ describe("startWorker", () => {
         },
       ],
     } as unknown as TrackerSnapshot);
-    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    startWorker({
+      service,
+      openOptions: async () => {},
+      openBoard: async () => {},
+      onOnline: () => {},
+    });
     const res = await sendAs(CONTENT_SENDER, {
       rpc: "page.load",
       params: { force: true },
@@ -197,6 +224,7 @@ describe("startWorker", () => {
       startWorker({
         service,
         openOptions: async () => {},
+        openBoard: async () => {},
         onOnline: () => {},
         now: () => t,
       });
@@ -245,6 +273,7 @@ describe("startWorker", () => {
     startWorker({
       service,
       openOptions: async () => {},
+      openBoard: async () => {},
       onOnline: () => {},
       now: () => 1234,
     });
@@ -262,6 +291,7 @@ describe("startWorker", () => {
     startWorker({
       service: fakeService(),
       openOptions: async () => {},
+      openBoard: async () => {},
       onOnline: () => {},
       now: () => 3,
     });
@@ -281,6 +311,7 @@ describe("startWorker", () => {
     startWorker({
       service: fakeService(),
       openOptions: async () => {},
+      openBoard: async () => {},
       onOnline: () => {},
     });
     const res = await sendAs(CONTENT_SENDER, {
@@ -293,19 +324,33 @@ describe("startWorker", () => {
 
   it("tracker.inspect and tracker.disconnect reach the service", async () => {
     const service = fakeService();
-    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    startWorker({
+      service,
+      openOptions: async () => {},
+      openBoard: async () => {},
+      onOnline: () => {},
+    });
     expect(await callRpc("tracker.disconnect", undefined)).toEqual(snap);
     await expect(
-      callRpc("tracker.inspect", { fileId: "1AbCdEfGhIjKlMnOp" }),
+      callRpc("tracker.inspect", {
+        type: "google-sheets",
+        fileId: "1AbCdEfGhIjKlMnOp",
+      }),
     ).rejects.toMatchObject({ code: "Unknown" });
     expect(service.inspect).toHaveBeenCalledWith({
+      type: "google-sheets",
       fileId: "1AbCdEfGhIjKlMnOp",
     });
   });
 
   it("tracker.setSetting writes a setSetting op and tracker.reconnect reaches the service", async () => {
     const service = fakeService();
-    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    startWorker({
+      service,
+      openOptions: async () => {},
+      openBoard: async () => {},
+      onOnline: () => {},
+    });
     await callRpc("tracker.setSetting", { key: "freshHours", value: "24" });
     expect(service.write).toHaveBeenCalledWith({
       type: "setSetting",
@@ -318,7 +363,12 @@ describe("startWorker", () => {
 
   it("maps each write RPC to its WriteOp", async () => {
     const service = fakeService();
-    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    startWorker({
+      service,
+      openOptions: async () => {},
+      openBoard: async () => {},
+      onOnline: () => {},
+    });
     const changes = { Notes: "hi" };
     const expected = { Notes: "" };
     expect(
@@ -353,7 +403,12 @@ describe("startWorker", () => {
 
   it("tracker.undoStatus runs the undoStatus op", async () => {
     const service = fakeService();
-    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    startWorker({
+      service,
+      openOptions: async () => {},
+      openBoard: async () => {},
+      onOnline: () => {},
+    });
     const params = {
       ref,
       undo: { kind: "restore" as const, previousCell: "Saved" },
@@ -368,7 +423,12 @@ describe("startWorker", () => {
 
   it("tracker.cancelPending and tracker.ackFailed route to the service", async () => {
     const service = fakeService();
-    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    startWorker({
+      service,
+      openOptions: async () => {},
+      openBoard: async () => {},
+      onOnline: () => {},
+    });
     const id = "123e4567-e89b-42d3-a456-426614174000";
     expect(await callRpc("tracker.cancelPending", { id })).toBe("cancelled");
     expect(service.cancelPending).toHaveBeenCalledWith({ id });
@@ -376,19 +436,58 @@ describe("startWorker", () => {
     expect(service.ackFailed).toHaveBeenCalledWith({ ids: [id] });
   });
 
+  it("a write carries the calling document, and tracker.check reaches the service", async () => {
+    const service = fakeService();
+    startWorker({
+      service,
+      openOptions: async () => {},
+      openBoard: async () => {},
+      onOnline: () => {},
+    });
+    sendMessagesAs({ ...PAGE_SENDER, documentId: "doc-1" });
+    const fields = { company: "Acme", title: "Engineer" };
+    await callRpc("tracker.insertRow", fields);
+    await callRpc("tracker.setStatusMode", { mode: "history" });
+    expect(service.write.mock.calls).toEqual([
+      [{ type: "insertRow", fields }, "doc-1"],
+      [{ type: "setStatusMode", mode: "history" }, "doc-1"],
+    ]);
+    expect(await callRpc("tracker.check", undefined)).toBeUndefined();
+    expect(service.check).toHaveBeenCalledTimes(1);
+  });
+
   it("ui.openOptions opens the options page", async () => {
     const service = fakeService();
     const openOptions = vi.fn(async () => {});
-    startWorker({ service, openOptions, onOnline: () => {} });
+    startWorker({
+      service,
+      openOptions,
+      openBoard: async () => {},
+      onOnline: () => {},
+    });
     await callRpc("ui.openOptions", undefined);
     expect(openOptions).toHaveBeenCalledTimes(1);
+  });
+
+  it("ui.openBoard opens the board, without waiting for storage", async () => {
+    const service = fakeService();
+    const openBoard = vi.fn(async () => {});
+    const openOptions = async () => {};
+    startWorker({ service, openOptions, openBoard, onOnline: () => {} });
+    await callRpc("ui.openBoard", undefined);
+    expect(openBoard).toHaveBeenCalledTimes(1);
   });
 
   it("a start-up retry failure does not escape", async () => {
     const service = fakeService();
     service.retry.mockRejectedValueOnce(new Error("storage down"));
     expect(() =>
-      startWorker({ service, openOptions: async () => {}, onOnline: () => {} }),
+      startWorker({
+        service,
+        openOptions: async () => {},
+        openBoard: async () => {},
+        onOnline: () => {},
+      }),
     ).not.toThrow();
     await Promise.resolve();
   });
@@ -405,7 +504,12 @@ describe("startWorker", () => {
       }),
       now: () => 5,
     });
-    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    startWorker({
+      service,
+      openOptions: async () => {},
+      openBoard: async () => {},
+      onOnline: () => {},
+    });
     const out = await callRpc("tracker.insertRow", {
       company: "Acme",
       title: "Engineer",
@@ -417,7 +521,12 @@ describe("startWorker", () => {
 
   it("tracker.create, tracker.open and tracker.discardPending reach the service", async () => {
     const service = fakeService();
-    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    startWorker({
+      service,
+      openOptions: async () => {},
+      openBoard: async () => {},
+      onOnline: () => {},
+    });
     const c = { type: "google-sheets", statusMode: "single" } as const;
     const o = {
       type: "google-sheets",
@@ -444,6 +553,7 @@ describe("startWorker", () => {
       service,
       invalidate,
       openOptions: async () => {},
+      openBoard: async () => {},
       onOnline: () => {},
     });
     service.calls.length = 0;
@@ -469,7 +579,12 @@ describe("startWorker", () => {
       }),
       now: () => 5,
     });
-    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    startWorker({
+      service,
+      openOptions: async () => {},
+      openBoard: async () => {},
+      onOnline: () => {},
+    });
     const out = await callRpc("tracker.insertRow", {
       company: "Acme",
       title: "Engineer",
@@ -499,7 +614,13 @@ describe("startWorker", () => {
       const service = fakeService();
       const openOptions = vi.fn(async () => {});
       const ready = vi.fn(async () => false);
-      startWorker({ service, openOptions, onOnline: () => {}, ready });
+      startWorker({
+        service,
+        openOptions,
+        openBoard: async () => {},
+        onOnline: () => {},
+        ready,
+      });
       await new Promise((r) => setTimeout(r, 0));
       for (const [rpc, params] of [
         ["tracker.load", undefined],
@@ -540,6 +661,7 @@ describe("startWorker", () => {
       startWorker({
         service,
         openOptions: async () => {},
+        openBoard: async () => {},
         onOnline: () => {},
         ready: async () => false,
       });
@@ -556,6 +678,7 @@ describe("startWorker", () => {
       startWorker({
         service,
         openOptions: async () => {},
+        openBoard: async () => {},
         onOnline: () => {},
         ready: async () => ok,
       });

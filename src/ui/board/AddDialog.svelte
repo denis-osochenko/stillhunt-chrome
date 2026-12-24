@@ -9,6 +9,7 @@
   import JobForm from "@/ui/job-form/JobForm.svelte";
   import { getServices } from "@/ui/shared/services";
   import { sheetUrl } from "@/ui/shared/sheet-url";
+  import { BOARD_DUPLICATE_HINT } from "@/ui/shared/tracker-words";
   import { boardDraft } from "./board-draft";
   import type { BoardController } from "./state/controller.svelte";
   import { cardEl } from "./shared/card-el";
@@ -112,7 +113,9 @@
       <JobForm
         ctl={form}
         onDone={(o, r) => void done(o, r)}
-        onOpenSheet={openSheet}
+        {...ctl.snapshot?.backend === "excel"
+          ? { duplicateHint: BOARD_DUPLICATE_HINT }
+          : { onOpenSheet: openSheet }}
       />
     {/if}
   {/if}

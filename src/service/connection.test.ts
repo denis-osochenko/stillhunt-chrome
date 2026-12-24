@@ -82,6 +82,8 @@ async function setup(
     forConfig,
     create: createBackend as unknown as BackendFactory["create"],
     moveToFolder: async () => {},
+    adopt: async (next) => next,
+    prune: async () => {},
     inspect: () => Promise.reject(new TrackerError("NotConfigured")),
     canEdit: async () => opts.canEdit ?? true,
     invalidate,

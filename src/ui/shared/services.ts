@@ -5,6 +5,7 @@ import type { pickFolder, pickSpreadsheet } from "@/platform/picker-client";
 import type { callRpc } from "@/service/contract/tracker-rpc";
 import type { SiteHealth } from "@/service/contract/site-health";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import type { FileServices } from "./file-access";
 import type { SiteServices } from "./site-access";
 
 export interface Services {
@@ -21,6 +22,7 @@ export interface Services {
     subscribe: (cb: (h: SiteHealth[]) => void) => () => void;
   };
   sites: SiteServices;
+  files: FileServices;
   about: { version: string; privacyUrl: string; issuesUrl: string };
 }
 

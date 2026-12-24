@@ -1,7 +1,7 @@
 import { PRODUCT_NAME } from "@/config";
 import { describe, expect, it } from "vitest";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
-import { titleFor, viewFor } from "./router";
+import { titleFor, unconfigured, viewFor } from "./router";
 
 const configured = { backend: "google-sheets" } as TrackerSnapshot;
 const none = { backend: null } as TrackerSnapshot;
@@ -22,6 +22,16 @@ describe("viewFor", () => {
     [notConfigured, "#settings", false, "setup"],
   ] as const)("%j %j force=%j -> %s", (snap, hash, force, want) => {
     expect(viewFor(snap, hash, force)).toBe(want);
+  });
+});
+
+describe("unconfigured", () => {
+  it("includes a file this computer has not opened", () => {
+    const snapshot = {
+      backend: "excel",
+      error: { code: "FileNotHere", message: "m" },
+    } as TrackerSnapshot;
+    expect(unconfigured(snapshot)).toBe(true);
   });
 });
 

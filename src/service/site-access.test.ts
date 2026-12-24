@@ -204,6 +204,16 @@ describe("onSnapshot", () => {
     expect(count("remove")).toBe(0);
   });
 
+  it("a file that cannot be used keeps the choice (excel LLD §8)", async () => {
+    record = { linkedin: { seen: null, choice: "On" } };
+    grants.granted.add(ORIGIN);
+    const error = { code: "FileAccess" as const, message: "m" };
+    await access.onSnapshot({ ...snap("Off"), backend: "excel", error });
+    expect(record.linkedin?.choice).toBe("On");
+    await access.onSnapshot({ ...snap("Off"), backend: "excel" });
+    expect(record.linkedin?.choice).toBeUndefined();
+  });
+
   it("no schema is skipped", async () => {
     record = { linkedin: { seen: "On" } };
     grants.granted.add(ORIGIN);

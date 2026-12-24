@@ -597,3 +597,116 @@ describe("hooks", () => {
     expect(ctl.form.status).toBe("Applied");
   });
 });
+
+describe("the draft of an add to an Excel file", () => {
+  const file = (rows: TrackerRow[] = []) => snap({ backend: "excel", rows });
+  const stored: Draft = {
+    company: "Acme",
+    title: "Dev",
+    link: "",
+    linkEdited: false,
+    status: "",
+    salary: "",
+    notes: "call them",
+    updatedAt: 1,
+    sent: true,
+  };
+  const holding = (d: Draft) => ({
+    read: vi.fn(async () => d),
+    write: vi.fn<DraftAdapter["write"]>(async () => {}),
+    drop: vi.fn(async () => {}),
+  });
+
+  it("is kept, marked sent, during the call and dropped on done", async () => {
+    let finish: (v: unknown) => void = () => {};
+    const rpc = vi.fn(() => new Promise((r) => (finish = r)));
+    const { ctl, services } = setup({ rpc }, file());
+    ctl.setField("company", "Acme");
+    const done = ctl.submit();
+    await until(() => expect(rpc).toHaveBeenCalled());
+    expect(services.draft.write).toHaveBeenLastCalledWith(
+      expect.objectContaining({ company: "Acme", sent: true }),
+    );
+    expect(services.draft.drop).not.toHaveBeenCalled();
+    finish({ status: "done", result: null });
+    await done;
+    expect(services.draft.drop).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays, no longer sent, when the save fails", async () => {
+    const error = { code: "FileProblem", message: "Can't use it." };
+    const rpc = vi.fn(async () => ({ status: "failed", error }));
+    const { ctl, services } = setup({ rpc }, file());
+    ctl.setField("company", "Acme");
+    await ctl.submit();
+    expect(services.draft.drop).not.toHaveBeenCalled();
+    const last = vi.mocked(services.draft.write).mock.calls.at(-1)?.[0];
+    expect(last).toMatchObject({ company: "Acme" });
+    expect(last).not.toHaveProperty("sent");
+  });
+
+  it("is dropped on open when its job arrived", async () => {
+    const draft = holding(stored);
+    const { ctl } = setup({ draft }, file([row()]));
+    await ctl.init();
+    expect(ctl.form.company).toBe("");
+    expect(draft.drop).toHaveBeenCalled();
+  });
+
+  it("comes back when its job did not arrive", async () => {
+    const draft = holding(stored);
+    const { ctl } = setup({ draft }, file());
+    await ctl.init();
+    expect(ctl.form.company).toBe("Acme");
+    expect(ctl.form.notes).toBe("call them");
+    expect(draft.drop).not.toHaveBeenCalled();
+  });
+});
+
+describe("beforeSubmit", () => {
+  const form = (beforeSubmit: () => Promise<string | null> | null) => {
+    const rpc = vi.fn(async () => ({ status: "done", result: null }));
+    const write = vi.fn(async () => {});
+    const ctl = createJobForm({
+      rpc: rpc as never,
+      snapshot: () => snap(),
+      draft: { read: async () => null, write, drop: async () => {} },
+      prefill: { link: "", status: "" },
+      beforeSubmit,
+    });
+    ctl.setField("company", "Acme");
+    return { ctl, rpc, write };
+  };
+
+  it("is called at once, and the draft written while it asks", () => {
+    const hook = vi.fn(() => new Promise<string | null>(() => {}));
+    const { ctl, write } = form(hook);
+    void ctl.submit();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(hook).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the fields and says why when it refuses", async () => {
+    const { ctl, rpc } = form(async () => "No access.");
+    expect(await ctl.submit()).toBeNull();
+    expect(rpc).not.toHaveBeenCalled();
+    expect(ctl.status).toEqual({ kind: "failed", text: "No access." });
+    expect(ctl.form.company).toBe("Acme");
+    expect(ctl.canSubmit).toBe(true);
+  });
+
+  it("goes on when it allows", async () => {
+    const { ctl, rpc } = form(async () => null);
+    await ctl.submit();
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not let a second submit through while it asks", async () => {
+    const hook = vi.fn(() => new Promise<string | null>(() => {}));
+    const { ctl } = form(hook);
+    void ctl.submit();
+    void ctl.submit();
+    expect(hook).toHaveBeenCalledTimes(1);
+    expect(ctl.canSubmit).toBe(false);
+  });
+});

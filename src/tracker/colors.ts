@@ -65,6 +65,8 @@ export function formattingVersion(
   statusColumnIndex: number,
   categories: readonly CategoryDef[],
   width: number,
+  /** The form of the rules when it is not the Sheets one (excel LLD §4.5). */
+  dialect?: "file1",
 ): string {
   const s = JSON.stringify([
     RULE_VERSION,
@@ -72,6 +74,7 @@ export function formattingVersion(
     labels,
     categories.map((c) => [c.name, c.color]),
     width,
+    ...(dialect === undefined ? [] : [dialect]),
   ]);
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {

@@ -1,5 +1,5 @@
 /** board HLD §7, §8.1–8.2, §8.4: the board's state, its writes and its freshness. The components only render it. */
-import type { TrackerErrorInfo } from "@/errors";
+import { isFileError, type TrackerErrorInfo } from "@/errors";
 import type { WriteOutcome } from "@/service/contract/outcomes";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { todayLocal } from "@/tracker/dates";
@@ -11,6 +11,7 @@ import type {
   UndoRecord,
 } from "@/tracker/types";
 import { describeError } from "@/ui/shared/error-text";
+import { wordsFor, type TrackerWords } from "@/ui/shared/tracker-words";
 import type { Services } from "@/ui/shared/services";
 import { createEdits, failedSaveText, send } from "./edits";
 import { fold } from "@/tracker/keys";
@@ -49,13 +50,13 @@ interface LastMove {
 
 type Moved = { newCell: string; undo: UndoRecord };
 
-function conflictText(company: string): string {
-  return `${company} changed in the sheet. Showing its current status.`;
-}
-
-function reason(company: string, e: TrackerErrorInfo | unknown): string {
+function reason(
+  company: string,
+  e: TrackerErrorInfo | unknown,
+  words: TrackerWords,
+): string {
   return (e as { code?: string } | null)?.code === "Conflict"
-    ? conflictText(company)
+    ? words.conflict(company)
     : describeError(e).message;
 }
 
@@ -159,6 +160,11 @@ export function createBoard(
     tick++;
   }
 
+  /** excel LLD §9: after a file error a re-read would clear the read-only state at once. */
+  async function reloadAfter(error: unknown): Promise<void> {
+    if (!isFileError(error)) await reload();
+  }
+
   /** Failed writes nobody was waiting for: each is shown once, then acknowledged (board HLD §8.4). */
   function ackFailed() {
     const fresh = (snapshot?.failed ?? []).filter((f) => !shown.has(f.id));
@@ -167,7 +173,7 @@ export function createBoard(
       shown.add(f.id);
       toast(
         f.error.code === "Conflict" && f.type === "setStatus"
-          ? conflictText(f.company)
+          ? wordsFor(snapshot).conflict(f.company)
           : failedSaveText(f.company, f.error),
       );
     }
@@ -193,8 +199,8 @@ export function createBoard(
     );
     if (outcome.status === "failed") {
       overlay.untrack(entry);
-      toast(reason(row.company, outcome.error));
-      await reload();
+      toast(reason(row.company, outcome.error, wordsFor(snapshot)));
+      await reloadAfter(outcome.error);
       return;
     }
     const t =
@@ -251,8 +257,11 @@ export function createBoard(
     );
     if (outcome.status === "failed") {
       overlay.untrack(entry);
-      toast(reason(u.company, outcome.error));
-    } else entry.settled = true;
+      toast(reason(u.company, outcome.error, wordsFor(snapshot)));
+      await reloadAfter(outcome.error);
+      return;
+    }
+    entry.settled = true;
     await reload();
   }
 

@@ -4,6 +4,7 @@ import { fakeBrowser } from "wxt/testing/fake-browser";
 export interface TestSender {
   id?: string;
   url?: string;
+  documentId?: string;
 }
 
 /** An extension page of this extension (options, popup). */

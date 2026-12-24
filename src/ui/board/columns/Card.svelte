@@ -1,5 +1,7 @@
 <!-- board HLD §7, PRD §6: one card. Click opens the panel; the menu button opens the card menu. -->
 <script lang="ts">
+  import { canWrite } from "@/ui/shared/can-write";
+  import { wordsFor } from "@/ui/shared/tracker-words";
   import StatusPill from "@/ui/kit/StatusPill.svelte";
   import CardMenu from "./CardMenu.svelte";
   import type { BoardController } from "../state/controller.svelte";
@@ -13,7 +15,7 @@
   let more: HTMLButtonElement | undefined;
   let article: HTMLElement | undefined;
   let endDrag: (() => void) | null = null;
-  const draggable = $derived(ctl.snapshot?.readOnly === false);
+  const draggable = $derived(canWrite(ctl.snapshot));
 
   /** Closes the menu; focus returns to its menu button (PRD §12) unless the user moved on (outside click, scroll). */
   function close(focus = true) {
@@ -57,10 +59,7 @@
       <span class="ti none">Whole company</span>
     {/if}
     {#if card.duplicate}
-      <span
-        class="dup"
-        title="Two rows share this company and title. Edit one of them in the sheet."
-      >
+      <span class="dup" title={wordsFor(ctl.snapshot).duplicateCard}>
         Duplicate row
       </span>
     {/if}

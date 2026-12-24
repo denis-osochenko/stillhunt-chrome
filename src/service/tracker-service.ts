@@ -1,6 +1,6 @@
-import { toErrorInfo, type TrackerErrorInfo } from "@/errors";
+import type { TrackerErrorInfo } from "@/errors";
 import {
-  DEFAULT_BACKEND,
+  type BackendType,
   type TrackerPreview,
   type WriteOp,
 } from "@/backends/types";
@@ -22,6 +22,8 @@ import {
   type WriteOutcome,
 } from "./contract/outcomes";
 import { runDrain, type DrainContext } from "./drain";
+import { loadError, writeNow, type ImmediateContext } from "./immediate";
+import { createCheck } from "./watch";
 import { WriteQueue, type QueueEntry } from "./queue";
 import { publishedQueue, toFailedWrite } from "./published";
 import { chromeStores, type ServiceStores } from "./stores";
@@ -41,7 +43,12 @@ export class TrackerService {
   private chain: Promise<unknown> = Promise.resolve();
   private inflight:
     // the load running or queued; later callers share it
-    { promise: Promise<TrackerSnapshot>; maxAgeMs: number } | undefined;
+    | { promise: Promise<TrackerSnapshot>; maxAgeMs: number; live: boolean }
+    | undefined;
+  /** The order writes arrived in: each takes its place before its first await (excel LLD §8). */
+  private order: Promise<unknown> = Promise.resolve();
+  /** excel LLD §8: reads the file again when it changed. */
+  readonly check: () => Promise<void>;
   /** Outcome of each entry run by this instance until its caller takes it; entries of an earlier worker have no caller and are dropped with it. */
   private readonly outcomes = new Map<string, WriteOutcome>();
   /** Entry ids whose `write()` call still waits for an answer (board HLD §8.4). */
@@ -62,6 +69,13 @@ export class TrackerService {
       },
       handle: () => this.handle(),
       loadNow: (handle) => this.loadNow(handle),
+      ...(deps.signOut ? { signOut: deps.signOut } : {}),
+    });
+    this.check = createCheck({
+      serial: (fn) => this.serial(fn),
+      handle: () => this.handle(),
+      snapshot: () => this.stores.snapshot.read(),
+      loadNow: (handle) => this.loadNow(handle),
     });
   }
 
@@ -70,16 +84,21 @@ export class TrackerService {
    * fresh, error-free stored snapshot of the current tracker is returned
    * without a fetch (queue empty). A `maxAgeMs: 0` caller never joins a load
    * that may still resolve from cache; it queues its own fetch, which later
-   * callers then share.
+   * callers then share. A `live` caller never takes a stored copy of an
+   * immediate tracker (excel LLD §8).
    */
-  load(opts?: { maxAgeMs?: number }): Promise<TrackerSnapshot> {
+  load(opts?: { maxAgeMs?: number; live?: true }): Promise<TrackerSnapshot> {
     const maxAgeMs = opts?.maxAgeMs ?? 0;
+    const live = opts?.live === true;
     const shared = this.inflight;
-    if (shared && (maxAgeMs > 0 || shared.maxAgeMs === 0))
+    if (
+      shared &&
+      (shared.maxAgeMs === 0 || (maxAgeMs > 0 && (!live || shared.live)))
+    )
       return shared.promise;
     const promise: Promise<TrackerSnapshot> = this.serial(async () => {
       const handle = await this.handle();
-      if (maxAgeMs > 0 && handle !== null) {
+      if (maxAgeMs > 0 && handle !== null && !(live && handle.immediate)) {
         const hit = freshSnapshot(
           await this.stores.snapshot.read(),
           handle,
@@ -93,7 +112,7 @@ export class TrackerService {
     }).finally(() => {
       if (this.inflight?.promise === promise) this.inflight = undefined;
     });
-    this.inflight = { promise, maxAgeMs };
+    this.inflight = { promise, maxAgeMs, live };
     return promise;
   }
 
@@ -109,8 +128,11 @@ export class TrackerService {
   }
 
   /** What opening the file as a tracker would add; reads only. */
-  inspect(params: { fileId: string }): Promise<TrackerPreview> {
-    return this.deps.backends.inspect(DEFAULT_BACKEND, params.fileId);
+  inspect(params: {
+    type: BackendType;
+    fileId: string;
+  }): Promise<TrackerPreview> {
+    return this.deps.backends.inspect(params.type, params.fileId);
   }
 
   disconnect(): Promise<TrackerSnapshot> {
@@ -144,15 +166,40 @@ export class TrackerService {
     return this.connection.reconnect();
   }
 
-  async write(op: WriteOp): Promise<WriteOutcome> {
-    if ((await this.handle()) === null)
-      return { status: "failed", error: NOT_CONFIGURED };
+  /** `documentId`: the calling page, told of a failure elsewhere once it is gone. */
+  async write(op: WriteOp, documentId?: string): Promise<WriteOutcome> {
+    // Calls are saved in the order they arrive (excel LLD §8).
+    const placed = this.order.then(() => this.place(op, documentId));
+    this.order = placed.catch(() => undefined);
+    return (await placed).outcome;
+  }
+
+  /** Puts the write in its line: the queue, or the chain for an immediate backend. */
+  private async place(
+    op: WriteOp,
+    documentId: string | undefined,
+  ): Promise<{ outcome: Promise<WriteOutcome> }> {
+    const answer = (error: TrackerErrorInfo) => ({
+      outcome: Promise.resolve<WriteOutcome>({ status: "failed", error }),
+    });
+    const handle = await this.handle();
+    if (handle === null) return answer(NOT_CONFIGURED);
     // add-page HLD §4.3: nothing is queued for a view-only tracker.
-    if ((await this.access()) === "read-only")
-      return { status: "failed", error: READ_ONLY_ERROR };
+    if ((await this.access()) === "read-only") return answer(READ_ONLY_ERROR);
     // Stamped with the tracker it was made for, so a switch cannot redirect it.
     const target = configKey(await this.stores.config.read());
+    if (handle.immediate) {
+      const context = this.immediateContext();
+      return {
+        outcome: this.serial(() => writeNow(context, op, target, documentId)),
+      };
+    }
     const entry = await this.queue.push(op, target); // persisted before any attempt
+    return { outcome: this.queued(entry) };
+  }
+
+  /** Drains the queue for `entry` and answers what became of it. */
+  private async queued(entry: QueueEntry): Promise<WriteOutcome> {
     this.waiters.add(entry.id);
     try {
       return await this.serial(async () => {
@@ -181,6 +228,28 @@ export class TrackerService {
       this.outcomes.delete(entry.id);
       this.waiters.delete(entry.id);
     }
+  }
+
+  /** The service as an immediate write sees it. */
+  private immediateContext(): ImmediateContext {
+    return {
+      stores: this.stores,
+      now: this.deps.now,
+      handle: () => this.handle(),
+      loadNow: (handle) => this.loadNow(handle),
+      publishNow: () => this.publishNow(),
+      publishFailure: async (handle, error, stamp) => {
+        const prev = await this.stores.snapshot.read();
+        const snapshot = staleSnapshot(handle, prev, false, error, {
+          pendingWrites: await this.queue.length(),
+          droppedWrites: await this.queue.dropped(),
+        });
+        if (stamp !== undefined) snapshot.fileStamp = stamp;
+        await this.stores.snapshot.write(
+          await this.withQueue(snapshot, [], prev),
+        );
+      },
+    };
   }
 
   /** board HLD §8.4: removes a waiting entry; `notFound` once it ran or was dropped. */
@@ -278,8 +347,12 @@ export class TrackerService {
     if (handle === null) {
       snapshot = emptySnapshot(NOT_CONFIGURED, counts);
     } else {
+      // excel LLD §8: probed first, so a change during a failing read is seen.
+      const probed = handle.immediate
+        ? await handle.backend.probe?.()
+        : undefined;
       try {
-        const { schema, rows, unknownLabels, writeRefused, mainTabId } =
+        const { schema, rows, unknownLabels, writeRefused, mainTabId, stamp } =
           await handle.backend.load();
         // add-page HLD §4.2: a refused cosmetic write may mean view-only.
         const flipped =
@@ -309,6 +382,7 @@ export class TrackerService {
           stale: false,
           ...counts,
           ...(mainTabId !== undefined ? { mainTabId } : {}),
+          ...(stamp !== undefined ? { fileStamp: stamp } : {}),
         };
       } catch (err) {
         kept = done; // rows still old: overlay stays until a load succeeds
@@ -317,9 +391,10 @@ export class TrackerService {
           handle,
           prev,
           access === "read-only",
-          toErrorInfo(err),
+          loadError(handle, err),
           counts,
         );
+        if (probed !== undefined) snapshot.fileStamp = probed;
       }
     }
     snapshot = await this.withQueue(snapshot, kept, prev);

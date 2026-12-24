@@ -15,6 +15,8 @@ export interface Draft {
   salary: string;
   notes: string;
   updatedAt: number;
+  /** Sent to an Excel file, the outcome unknown (excel LLD §9). */
+  sent?: boolean;
 }
 
 type DraftMap = Record<string, Draft>;
