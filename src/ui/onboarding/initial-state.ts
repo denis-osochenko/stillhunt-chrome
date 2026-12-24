@@ -8,16 +8,22 @@ import type { Folder, PickedFile, Result, Step } from "./types";
 type Preview = { file: PickedFile; preview: TrackerPreview };
 
 export const initialUi = () => ({
-  checking: true,
-  step: "signIn" as Step,
+  // The silent Google check runs when the Google Sheets card is picked (PRD §4.1).
+  checking: false,
+  step: "storage" as Step,
   picking: false,
   pickingFolder: false,
   signingIn: false,
   switchingAccount: false,
+  saving: false,
   error: null as { copy: ErrorCopy; backTo: Step } | null,
   discard: null as { count: number | null } | null,
   confirm: null as Preview | null,
   readOnly: null as Preview | null,
+  /** The picked file whose change access Chrome refused (PRD §4.4). */
+  permission: null as { file: PickedFile } | null,
+  /** The file name of the profile's Excel tracker when this computer never opened it (PRD §7.3). */
+  excelNote: null as string | null,
   result: null as Result | null,
 });
 

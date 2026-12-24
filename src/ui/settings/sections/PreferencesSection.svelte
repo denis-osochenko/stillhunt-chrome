@@ -3,6 +3,7 @@
   import { resolveDefaultStatus } from "@/tracker/settings";
   import { labelCategory, labelColour, toneFromColour } from "@/tracker/tone";
   import { canWrite } from "@/ui/shared/can-write";
+  import { isExcel } from "@/ui/shared/file-problem";
   import Section from "@/ui/kit/Section.svelte";
   import StatusSelect from "@/ui/kit/StatusSelect.svelte";
   import { getServices } from "@/ui/shared/services";
@@ -12,6 +13,8 @@
   type Props = { snapshot: TrackerSnapshot };
   let { snapshot }: Props = $props();
   const { rpc } = getServices();
+  // PRD §8.2: "sheet" becomes "file" wherever the text speaks about the tracker.
+  const excel = $derived(isExcel(snapshot));
 
   const writable = $derived(canWrite(snapshot));
   const labels = $derived(snapshot.schema?.labels ?? []);
@@ -43,7 +46,9 @@
 
 <Section
   title="Adding jobs"
-  description="Saved in the Settings tab of your sheet, so every browser uses them."
+  description={excel
+    ? "Saved in the Settings tab of your file, so every browser uses them."
+    : "Saved in the Settings tab of your sheet, so every browser uses them."}
 >
   {#if writable}
     <div class="fields">

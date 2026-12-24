@@ -23,5 +23,10 @@ export interface PopupServices {
   /** Opens the app page on the Board view (board HLD §10). */
   openBoard: () => Promise<void>;
   openSheet: (sheetId: string) => Promise<void>;
+  /**
+   * PRD §7.1: asks Chrome for the registered file's change access in the
+   * page's click; true when it was allowed. Only the Excel file needs it.
+   */
+  requestAccess: (fileId: string) => Promise<boolean>;
   close: () => void;
 }

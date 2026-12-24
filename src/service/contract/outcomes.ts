@@ -15,11 +15,26 @@ export type CreateParams = {
   discardPending?: boolean;
   /** Drive folder picked by the user; the new file is moved there, best effort. */
   folderId?: string;
+  /**
+   * Registry id of the file the page picked (PRD §4.3); the Excel-file backend
+   * writes the new tracker into it. Absent for a backend that creates its own file.
+   */
+  fileId?: string;
 };
 
 export type CreateResult = {
   snapshot: TrackerSnapshot;
   folderMoveFailed: boolean;
+};
+
+/**
+ * What the Chrome profile knows about the tracker's storage (PRD §6, §7.3).
+ * `hasFile` is false for an Excel file this computer has never opened.
+ */
+export type StorageInfo = {
+  type: BackendType;
+  name: string;
+  hasFile: boolean;
 };
 
 export type OpenParams = {

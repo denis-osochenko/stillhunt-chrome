@@ -218,6 +218,54 @@ describe("Card panel", () => {
     expect(screen.queryByText("Number or date in the sheet")).toBeNull();
   });
 
+  it("on the Excel file the notes say file and no row link shows (PRD §8.1, §8.2)", async () => {
+    mountPanel(
+      tabSnap(
+        [
+          {
+            ...ACME(),
+            extra: { Source: "Referral", Rating: "4.5" },
+            formulas: ["Salary"],
+            typed: ["Rating"],
+          },
+        ],
+        { backend: "excel-file", source: { name: "Jobs.xlsx", id: "f1" } },
+      ),
+    );
+    await openAcme();
+    expect(
+      screen.getByText(
+        "Formula in the file. Updates when the file is opened in Excel or Google Sheets.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("Formula in the sheet")).toBeNull();
+    expect(screen.getByText("Number or date in the file")).toBeTruthy();
+    expect(screen.queryByText("Number or date in the sheet")).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: "Open row in sheet ↗" }),
+    ).toBeNull();
+  });
+
+  it("on the Excel file a conflict says the file changed (PRD §8.2)", async () => {
+    mountPanel(
+      tabSnap([ACME()], {
+        backend: "excel-file",
+        source: { name: "Jobs.xlsx", id: "f1" },
+      }),
+      {
+        "tracker.updateCells": () => ({
+          status: "failed",
+          error: { code: "Conflict", message: "x", current: { Salary: "90k" } },
+        }),
+      },
+    );
+    await openAcme();
+    await fireEvent.input(panelField("Salary"), { target: { value: "120k" } });
+    await fireEvent.blur(panelField("Salary"));
+    expect(await screen.findByText("Changed in the file.")).toBeTruthy();
+    expect(screen.queryByText("Changed in the sheet.")).toBeNull();
+  });
+
   it("shows a conflict with the sheet's value and Use my text", async () => {
     let n = 0;
     const t = mountPanel(tabSnap([ACME()]), {

@@ -6,7 +6,7 @@ import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { SiteServices } from "@/ui/shared/site-access";
 import type { Services } from "@/ui/shared/services";
 import { until as poll } from "@@/test/helpers/until";
-import { fakeSiteServices } from "@@/test/helpers/services";
+import { fakeFiles, fakeSiteServices } from "@@/test/helpers/services";
 import { createOnboarding } from "./controller.svelte";
 
 function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
@@ -43,6 +43,7 @@ type Fakes = {
   spreadsheet: ReturnType<typeof vi.fn>;
   folder: ReturnType<typeof vi.fn>;
   signOut: ReturnType<typeof vi.fn>;
+  files: Services["files"];
 };
 
 function setup(
@@ -57,18 +58,22 @@ function setup(
           ? { snapshot: snap(), folderMoveFailed: false }
           : method === "tracker.inspect"
             ? preview()
-            : snap(),
+            : method === "tracker.storage"
+              ? null
+              : snap(),
       ),
     sites: over.sites ?? fakeSiteServices(),
     getToken: over.getToken ?? vi.fn(async () => "tok"),
     spreadsheet: over.spreadsheet ?? vi.fn(),
     folder: over.folder ?? vi.fn(),
     signOut: over.signOut ?? vi.fn(async () => {}),
+    files: fakeFiles(over.files),
   };
   const services = {
     rpc: fakes.rpc,
     auth: { getToken: fakes.getToken, signOut: fakes.signOut },
     pick: { spreadsheet: fakes.spreadsheet, folder: fakes.folder },
+    files: fakes.files,
     snapshots: { read: vi.fn(), subscribe: vi.fn() },
     sites: fakes.sites,
   } as unknown as Services;
@@ -76,52 +81,51 @@ function setup(
   return { ctl, ...fakes };
 }
 
-/** Signed out until the interactive call succeeds, like the real auth. */
-function signedOutToken() {
-  let signedIn = false;
-  return vi.fn(async (interactive: boolean) => {
-    if (interactive) {
-      signedIn = true;
-      return "tok";
-    }
-    if (!signedIn) throw new TrackerError("AuthExpired", "Signed out");
-    return "tok";
-  });
-}
-
 const settle = () => poll(() => {});
 const until = (f: () => boolean) => poll(() => expect(f()).toBe(true));
 
+/** Past the storage step and the Google card's silent check: the choice step. */
 async function toChoice(over: Partial<Fakes> = {}, opts = {}) {
-  const s = setup({ getToken: signedOutToken(), ...over }, opts);
-  await until(() => !s.ctl.checking);
-  await s.ctl.signIn();
+  const s = setup(over, opts);
+  await settle();
+  expect(s.ctl.step).toBe("storage");
+  await s.ctl.pickGoogle();
   return s;
 }
 
 describe("onboarding controller", () => {
-  it("starts on a silent check and skips sign-in when a token is cached", async () => {
+  it("starts on the storage choice; the Google card's silent check skips sign-in", async () => {
     const { ctl, getToken, rpc } = setup();
-    expect(ctl.checking).toBe(true);
-    await until(() => !ctl.checking);
+    await settle();
+    expect(ctl.step).toBe("storage");
+    expect(rpc).toHaveBeenCalledWith("tracker.storage", undefined);
+    expect(getToken).not.toHaveBeenCalled();
+    await ctl.pickGoogle();
     expect(getToken).toHaveBeenCalledWith(false);
     expect(ctl.step).toBe("newOrExisting");
-    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("stays on signIn when the silent check fails", async () => {
     const { ctl } = setup({
-      getToken: vi.fn(async () => {
-        throw new Error("boom");
-      }),
+      getToken: vi.fn(async () => Promise.reject(new Error("boom"))),
     });
-    await until(() => !ctl.checking);
+    await settle();
+    await ctl.pickGoogle();
     expect(ctl.step).toBe("signIn");
     expect(ctl.error).toBeNull();
   });
 
   it("signIn: interactive token, auth.changed, then the choice", async () => {
-    const { ctl, rpc, getToken } = await toChoice();
+    let signedIn = false;
+    const getToken = vi.fn(async (i: boolean) => {
+      if (i) return ((signedIn = true), "tok");
+      if (!signedIn) throw new TrackerError("AuthExpired", "Signed out");
+      return "tok";
+    });
+    const { ctl, rpc } = setup({ getToken });
+    await settle();
+    await ctl.pickGoogle(); // the silent check fails: the sign-in step
+    await ctl.signIn();
     expect(getToken).toHaveBeenCalledWith(true);
     expect(rpc).toHaveBeenCalledWith("auth.changed", { signedIn: true });
     expect(ctl.step).toBe("newOrExisting");
@@ -133,12 +137,13 @@ describe("onboarding controller", () => {
         throw new TrackerError(i ? "SignInCancelled" : "AuthExpired", "x");
       }),
     });
-    await until(() => !ctl.checking);
+    await settle();
+    await ctl.pickGoogle(); // the silent check fails: the sign-in step
     await ctl.signIn();
     expect(ctl.step).toBe("signIn");
     expect(ctl.error).toBeNull();
     expect(ctl.signingIn).toBe(false);
-    expect(rpc).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalledWith("auth.changed", expect.anything());
   });
 
   it("a sign-in failure shows friendly copy; Back returns to signIn and Try again signs in", async () => {
@@ -149,7 +154,8 @@ describe("onboarding controller", () => {
       return "tok";
     });
     const { ctl } = setup({ getToken });
-    await until(() => !ctl.checking);
+    await settle();
+    await ctl.pickGoogle();
     await ctl.signIn();
     expect(ctl.step).toBe("error");
     expect(ctl.error?.copy.message).toMatch(/Can't reach Google/);
@@ -352,10 +358,7 @@ describe("onboarding controller", () => {
           .fn()
           .mockResolvedValueOnce({ fileId: "f1", name: "Mine" })
           .mockImplementationOnce(
-            () =>
-              new Promise((resolve) => {
-                finishPick = resolve;
-              }),
+            () => new Promise((resolve) => void (finishPick = resolve)),
           );
         const { ctl } = await toChoice({ rpc, spreadsheet });
         await ctl.chooseExisting();
@@ -467,7 +470,8 @@ describe("onboarding controller", () => {
     });
     const spreadsheet = vi.fn(async () => null);
     const { ctl } = setup({ getToken, spreadsheet });
-    await until(() => !ctl.checking); // consumes "cached"
+    await settle();
+    await ctl.pickGoogle(); // consumes "cached"
     await ctl.chooseExisting();
     expect(spreadsheet).toHaveBeenCalledWith(
       expect.objectContaining({ token: "fresh" }),
@@ -480,7 +484,8 @@ describe("onboarding controller", () => {
     const getToken = vi.fn(async () => tokens.shift() as string);
     const folder = vi.fn(async () => null);
     const { ctl } = setup({ getToken, folder });
-    await until(() => !ctl.checking);
+    await settle();
+    await ctl.pickGoogle(); // consumes "cached"
     ctl.chooseNew();
     await ctl.changeFolder();
     expect(folder).toHaveBeenCalledWith(
@@ -496,7 +501,8 @@ describe("onboarding controller", () => {
     });
     const spreadsheet = vi.fn();
     const { ctl } = setup({ getToken, spreadsheet });
-    await until(() => !ctl.checking);
+    await settle();
+    await ctl.pickGoogle(); // consumes the first silent "tok"
     ctl.form.name = "Mine";
     ctl.form.statusMode = "history";
     await ctl.chooseExisting();
@@ -519,7 +525,8 @@ describe("onboarding controller", () => {
     });
     const folder = vi.fn();
     const { ctl } = setup({ getToken, folder });
-    await until(() => !ctl.checking);
+    await settle();
+    await ctl.pickGoogle(); // consumes the first silent "tok"
     ctl.chooseNew();
     ctl.form.name = "Mine";
     ctl.form.statusMode = "history";
@@ -532,15 +539,13 @@ describe("onboarding controller", () => {
     expect(ctl.form.statusMode).toBe("history");
   });
 
-  it("sets the page title on the first step when the silent check fails", async () => {
+  it("sets the page title on the storage step", async () => {
     const setTitle = vi.fn();
-    const { ctl } = setup(
-      { getToken: vi.fn(async () => Promise.reject(new Error("x"))) },
-      { setTitle },
-    );
-    await until(() => !ctl.checking);
+    const { ctl } = setup({}, { setTitle });
+    await settle();
+    expect(ctl.step).toBe("storage");
     expect(setTitle).toHaveBeenLastCalledWith(
-      expect.stringMatching(/ – Connect your Google account$/),
+      expect.stringMatching(/ – Where should your tracker live\?$/),
     );
   });
 
@@ -697,11 +702,12 @@ describe("onboarding controller", () => {
   });
 
   it("sets the page title on every step and calls the callbacks", async () => {
-    const setTitle = vi.fn();
-    const onFinished = vi.fn();
-    const onCancel = vi.fn();
+    const setTitle = vi.fn(),
+      onFinished = vi.fn(),
+      onCancel = vi.fn();
     const { ctl } = setup({}, { setTitle, onFinished, onCancel });
-    await until(() => !ctl.checking);
+    await settle();
+    await ctl.pickGoogle();
     expect(setTitle).toHaveBeenLastCalledWith(
       expect.stringMatching(/ – Start a new tracker/),
     );
@@ -724,9 +730,7 @@ describe("onboarding controller", () => {
     let finish!: (t: string) => void;
     const getToken = vi.fn((i: boolean) =>
       i
-        ? new Promise<string>((r) => {
-            finish = r;
-          })
+        ? new Promise<string>((r) => void (finish = r))
         : Promise.reject(new TrackerError("AuthExpired", "x")),
     );
     const { ctl } = setup({ getToken });
@@ -771,21 +775,19 @@ describe("onboarding controller", () => {
     });
 
     it("still returns to sign-in when the worker cannot be told", async () => {
-      const rpc = vi.fn(async (method: string) => {
-        if (method === "auth.changed") throw new Error("worker asleep");
-        return snap();
-      });
+      const rpc = vi.fn(async (m: string) =>
+        m === "auth.changed" ? Promise.reject(new Error("asleep")) : snap(),
+      );
       const s = setup({ getToken: vi.fn(async () => "tok"), rpc });
-      await until(() => !s.ctl.checking);
+      await settle();
+      await s.ctl.pickGoogle();
       await s.ctl.switchAccount();
       expect(s.ctl.step).toBe("signIn");
       expect(s.ctl.error).toBeNull();
     });
 
     it("shows the error and stays signed in when signing out fails; Back returns to the step", async () => {
-      const signOut = vi.fn(async () => {
-        throw new Error("storage broken");
-      });
+      const signOut = vi.fn(async () => Promise.reject(new Error("broken")));
       const { ctl, rpc } = await toChoice({ signOut });
       ctl.chooseNew();
       await ctl.switchAccount();

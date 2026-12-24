@@ -58,7 +58,7 @@ describe("site pages", () => {
       "The unfinished add-job form, with the company, title, link, salary and notes you typed. It stays on this device until you save or discard it.",
     );
     expect(stored).toContain(
-      "A list of changes that failed to save to the sheet, with the company name, the error and the time. It stays on this device.",
+      "A list of changes that failed to save to the tracker, with the company name, the error and the time. It stays on this device.",
     );
     expect(stored).toContain(
       "Your light or dark theme choice. It syncs through your Chrome profile, and a copy stays in this device's page storage so pages paint in the right colours at once.",
@@ -95,7 +95,7 @@ describe("site pages", () => {
   it("the homepage describes the chip and says LinkedIn is the first supported site", () => {
     const t = text(read("index.html"));
     expect(t).toContain(
-      "Labels each dimmed card with a chip: your status in the colour you gave its category in the sheet, and when you added it.",
+      "Labels each dimmed card with a chip: your status in the colour you gave its category in your tracker, and when you added it.",
     );
     expect(t).toContain(
       "LinkedIn is the first supported site. This view is off until you turn it on",
@@ -141,7 +141,7 @@ describe("site pages", () => {
     expect(heads).toEqual([
       "How a job gets on your board",
       "Work from the board",
-      "The sheet stays yours",
+      "The tracker stays yours",
       "Optional: your tracker on LinkedIn",
       "Is it safe?",
     ]);
@@ -158,7 +158,7 @@ describe("site pages", () => {
     for (const step of [
       "Open the posting, on any job site.",
       "Click Stillhunt in the toolbar.",
-      "Add to tracker writes a new row to your sheet.",
+      "Add to tracker writes a new row to your tracker.",
       "The job is a card on your board",
     ])
       expect(t).toContain(step);
@@ -170,7 +170,7 @@ describe("site pages", () => {
   it("the homepage describes moving and editing jobs on the board", () => {
     const t = text(read("index.html"));
     expect(t).toContain(
-      "See every application on a board and move it along in a click; the sheet stays yours.",
+      "See every application on a board and move it along in a click; the tracker stays yours.",
     );
     expect(t).toContain("Drag a card onto the exact status.");
     expect(t).toContain("Open a card to edit any field.");
@@ -185,7 +185,7 @@ describe("site pages", () => {
     );
     expect(hero).toContain("<h1>");
     expect(text(hero)).toContain(
-      "Stillhunt keeps your tracker in your own Google Sheet and shows it as a board you work from.",
+      "Stillhunt keeps your tracker in a spreadsheet you own — an Excel file or a Google Sheet — and shows it as a board you work from.",
     );
     const cta = hero.slice(hero.indexOf('<div class="cta">'));
     expect(cta).toMatch(/<span class="pond" aria-hidden="true"/);
@@ -200,7 +200,7 @@ describe("site pages", () => {
     expect(dot).toMatch(/width: 10px/);
     expect(ring).toMatch(/left: calc\(var\(--sh-space-5\) \+ 5px\)/);
     for (const h of [
-      "The sheet stays yours",
+      "The tracker stays yours",
       "Optional: your tracker on LinkedIn",
       "Is it safe?",
     ]) {
@@ -212,7 +212,7 @@ describe("site pages", () => {
   it("the homepage says there are no servers and links the source and the policy", () => {
     const t = text(read("index.html"));
     expect(t).toContain(
-      "There are no servers: the extension runs entirely in your browser and talks only to your own Google Sheet.",
+      "There are no servers: the extension runs entirely in your browser and talks only to your own tracker.",
     );
     expect(t).toContain("Dimmed cards stay readable and clickable");
   });
@@ -240,7 +240,7 @@ describe("site pages", () => {
     );
   });
 
-  it("the homepage presents the Google Sheets tracker and names LinkedIn as the first supported site", () => {
+  it("the homepage presents the spreadsheet you own and names LinkedIn as the first supported site", () => {
     const html = read("index.html");
     const t = text(html);
     const intro = t.split("Is it safe?")[0];
@@ -278,7 +278,7 @@ describe("site pages", () => {
     const html = read("privacy.html");
     const sections = html.split('<section class="section">').slice(1);
     const noted = sections.filter((s) => s.includes('<p class="in-short">'));
-    expect(noted.length).toBe(7);
+    expect(noted.length).toBe(8);
     for (const s of noted) {
       // The note is the section's last child, after the policy text.
       expect(s.indexOf('<p class="in-short">')).toBeGreaterThan(

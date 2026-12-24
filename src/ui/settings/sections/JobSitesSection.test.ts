@@ -194,3 +194,14 @@ describe("JobSitesSection", () => {
     expect(screen.getByText(/"abc" in the Settings tab/)).not.toBeNull();
   });
 });
+
+describe("JobSitesSection on the Excel file (PRD §8.2)", () => {
+  it("the description says file instead of sheet", () => {
+    render(snap(undefined, { backend: "excel-file" }));
+    expect(
+      screen.getByText(
+        "Saved in your file; Chrome asks for access in each browser.",
+      ),
+    ).not.toBeNull();
+  });
+});

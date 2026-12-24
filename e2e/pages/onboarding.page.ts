@@ -28,6 +28,30 @@ export class OnboardingPage extends ExtensionPage {
     return this.page.locator("button.choice");
   }
 
+  /** The storage step's heading; set-up starts there (PRD §4.1). */
+  get storageHeading(): Locator {
+    return this.page.getByRole("heading", {
+      name: "Where should your tracker live?",
+    });
+  }
+
+  /** The Google Sheets card on the storage step. */
+  get googleCard(): Locator {
+    return this.page.getByRole("button", { name: "Google Sheets" });
+  }
+
+  /** The Excel file card on the storage step. */
+  get excelCard(): Locator {
+    return this.page.getByRole("button", { name: "Excel file" });
+  }
+
+  /** The Excel choice step's heading: create or open (PRD §4.4). */
+  get excelChoiceHeading(): Locator {
+    return this.page.getByRole("heading", {
+      name: "Start a new tracker or use one you already have?",
+    });
+  }
+
   /** The gap between the choose step's grid columns, and the cards' side margins and edges. */
   async choiceGeometry(): Promise<{
     gap: number;

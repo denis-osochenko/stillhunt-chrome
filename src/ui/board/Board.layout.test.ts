@@ -361,6 +361,19 @@ describe("Board layout", () => {
     expect(settings.hasAttribute("title")).toBe(false);
   });
 
+  it("on the Excel file Refresh says the copy comes from the file (PRD §8.2)", async () => {
+    mount(
+      snap(boardRows(), {
+        backend: "excel-file",
+        source: { name: "Jobs.xlsx", id: "f1" },
+      }),
+    );
+    await screen.findByText("Acme");
+    expect(
+      screen.getByRole("button", { name: "Refresh" }).getAttribute("data-tip"),
+    ).toBe("Reload from file");
+  });
+
   it("draws Refresh and Settings as 22px SVG icons", async () => {
     mount(snap(boardRows()));
     await screen.findByRole("button", { name: "Settings" });
@@ -403,6 +416,26 @@ describe("duplicate rows", () => {
     expect(notes).toHaveLength(2);
     expect(notes[0]?.getAttribute("title")).toBe(
       "Two rows share this company and title. Edit one of them in the sheet.",
+    );
+  });
+
+  it("on the Excel file the duplicate tip speaks of the card and the file", async () => {
+    const dup = (n: number) =>
+      row("Acme", ["Saved"], n, {
+        ref: { key: rowKey("Acme", "Engineer"), rowNumber: n },
+        title: "Engineer",
+        updatedOn: "2026-12-16",
+      });
+    mount(
+      snap([dup(2), dup(3)], {
+        mainTabId: 7,
+        backend: "excel-file",
+        source: { name: "Jobs.xlsx", id: "f1" },
+      }),
+    );
+    const [note] = await screen.findAllByText("Duplicate row");
+    expect(note?.getAttribute("title")).toBe(
+      "Two rows share this company and title. Edit one of them here or in the file.",
     );
   });
 });

@@ -52,6 +52,7 @@ interface Services {
   draft: DraftAdapter;
   prefill: { link: string; status: string };
   onSubmitted: ReturnType<typeof vi.fn>;
+  guard?: () => Promise<boolean>;
 }
 
 function setup(
@@ -75,6 +76,7 @@ function setup(
     draft: services.draft,
     prefill: services.prefill,
     onSubmitted: services.onSubmitted as never,
+    guard: services.guard,
   });
   return { ctl, services };
 }
@@ -332,6 +334,43 @@ describe("submit", () => {
     expect(ctl.canSubmit).toBe(false);
     await ctl.submit();
     expect(services.rpc).not.toHaveBeenCalled();
+  });
+
+  it("the guard runs before the write and a false guard keeps the form (PRD §7.1)", async () => {
+    const guard = vi.fn(async () => false);
+    const { ctl, services } = await ready({ guard });
+    ctl.setField("company", "Acme");
+    expect(await ctl.submit()).toBeNull();
+    expect(guard).toHaveBeenCalled();
+    expect(services.rpc).not.toHaveBeenCalled();
+    expect(ctl.form.company).toBe("Acme");
+    expect(ctl.status.kind).toBe("idle");
+    // The form stays usable: the guard left it not adding.
+    expect(ctl.canSubmit).toBe(true);
+  });
+
+  it("a true guard lets the write through", async () => {
+    const guard = vi.fn(async () => true);
+    const { ctl, services } = await ready({ guard });
+    ctl.setField("company", "Acme");
+    expect(await ctl.submit()).not.toBeNull();
+    expect(guard).toHaveBeenCalled();
+    expect(services.rpc).toHaveBeenCalledWith(
+      "tracker.insertRow",
+      expect.objectContaining({ company: "Acme" }),
+    );
+  });
+
+  it("accessRefused keeps what was typed and reports the refusal (PRD §7.1)", async () => {
+    const { ctl, services } = await ready();
+    ctl.setField("company", "Acme");
+    ctl.accessRefused("Chrome did not allow access.");
+    expect(ctl.status.kind).toBe("failed");
+    expect(ctl.status.text).toBe("Chrome did not allow access.");
+    expect(ctl.form.company).toBe("Acme");
+    expect(services.draft.write).toHaveBeenCalledWith(
+      expect.objectContaining({ company: "Acme" }),
+    );
   });
 
   it("shows Adding… while running", async () => {

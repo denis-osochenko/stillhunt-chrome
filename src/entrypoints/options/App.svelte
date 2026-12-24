@@ -2,6 +2,8 @@
   import { browser } from "wxt/browser";
   import { REPO_URL, SITE_URL } from "@/config";
   import { getToken, signOut } from "@/platform/auth";
+  import { pickWorkbook, saveWorkbook } from "@/platform/file-picker";
+  import { registerFile, requestRegistered } from "@/platform/file-handles";
   import { pickFolder, pickSpreadsheet } from "@/platform/picker-client";
   import { callRpc } from "@/service/contract/tracker-rpc";
   import {
@@ -18,6 +20,12 @@
     rpc: callRpc,
     auth: { getToken, signOut },
     pick: { spreadsheet: pickSpreadsheet, folder: pickFolder },
+    files: {
+      open: pickWorkbook,
+      save: saveWorkbook,
+      register: (handle) => registerFile(handle, handle.name),
+      requestAccess: requestRegistered,
+    },
     snapshots: { read: readSnapshot, subscribe: onSnapshot },
     health: { read: readSiteHealths, subscribe: onSiteHealths },
     sites: browserSiteServices(),

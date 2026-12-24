@@ -9,6 +9,8 @@ import { parseSiteHealths } from "./contract/site-health";
 import { VALIDATORS } from "./validate";
 
 const FILE = "1AbCdEfGhIjKlMnOp";
+/** A file-registry id: a `crypto.randomUUID()` (PRD §4.3). */
+const REGISTRY = "11111111-2222-4333-8444-555555555555";
 const REF = { key: "acme|engineer", rowNumber: 2 };
 
 function rejects(method: keyof RpcMap, params: unknown): void {
@@ -36,6 +38,7 @@ describe("VALIDATORS", () => {
         "tracker.discardPending",
         "auth.changed",
         "ui.openOptions",
+        "ui.openBoard",
         "page.load",
         "site.health",
         "site.choose",
@@ -44,6 +47,7 @@ describe("VALIDATORS", () => {
         "tracker.disconnect",
         "tracker.setSetting",
         "tracker.reconnect",
+        "tracker.storage",
         "tracker.undoStatus",
         "tracker.cancelPending",
         "tracker.ackFailed",
@@ -350,6 +354,28 @@ describe("VALIDATORS", () => {
     });
     rejects("tracker.inspect", { fileId: "x".repeat(201) });
     rejects("tracker.inspect", {});
+  });
+
+  it("the Excel file arrives as a registry id (PRD §4.3, §4.4)", () => {
+    const create = {
+      type: "excel-file",
+      statusMode: "history",
+      title: "Job tracker 2026",
+      fileId: REGISTRY,
+    };
+    expect(VALIDATORS["tracker.create"](create)).toEqual(create);
+    rejects("tracker.create", { ...create, folderId: FILE });
+    rejects("tracker.create", { ...create, fileId: FILE });
+    const open = {
+      type: "excel-file",
+      fileId: REGISTRY,
+      name: "Job tracker 2026.xlsx",
+    };
+    expect(VALIDATORS["tracker.open"](open)).toEqual(open);
+    rejects("tracker.open", { ...open, fileId: FILE });
+    const inspect = { type: "excel-file", fileId: REGISTRY };
+    expect(VALIDATORS["tracker.inspect"](inspect)).toEqual(inspect);
+    rejects("tracker.inspect", { type: "excel-file", fileId: FILE });
   });
 
   it("auth.changed", () => {

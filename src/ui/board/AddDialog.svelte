@@ -7,7 +7,9 @@
   import { rowKey } from "@/tracker/keys";
   import { createJobForm } from "@/ui/job-form/controller.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
+  import { DUPLICATE_HINT_FILE } from "@/ui/job-form/types";
   import { getServices } from "@/ui/shared/services";
+  import { isExcel } from "@/ui/shared/file-problem";
   import { sheetUrl } from "@/ui/shared/sheet-url";
   import { boardDraft } from "./board-draft";
   import type { BoardController } from "./state/controller.svelte";
@@ -22,6 +24,8 @@
   let { ctl, open, onclose }: Props = $props();
 
   const { rpc } = getServices();
+  // PRD §8.1: the Excel file's Add dialog speaks of the card, not a sheet row.
+  const excel = $derived(isExcel(ctl.snapshot));
   let sent: NewRow | null = null;
   const form = createJobForm({
     rpc,
@@ -112,7 +116,8 @@
       <JobForm
         ctl={form}
         onDone={(o, r) => void done(o, r)}
-        onOpenSheet={openSheet}
+        onOpenSheet={excel ? undefined : openSheet}
+        dupHint={excel ? DUPLICATE_HINT_FILE : undefined}
       />
     {/if}
   {/if}

@@ -121,6 +121,22 @@ describe("card menu", () => {
     ).toEqual(["Open details", "Open link ↗", "Open row in sheet ↗"]);
   });
 
+  it("on the Excel file there is no row to open in a sheet (PRD §8.1)", async () => {
+    mount(
+      tabSnap(columnRows(), {
+        backend: "excel-file",
+        source: { name: "Jobs.xlsx", id: "f1" },
+      }),
+    );
+    const { menu } = await openMenu("Acme");
+    expect(
+      within(menu).queryByRole("menuitem", { name: /Open row in sheet/ }),
+    ).toBeNull();
+    expect(
+      within(menu).getByRole("menuitem", { name: "Open link ↗" }),
+    ).toBeTruthy();
+  });
+
   it("arrow keys move inside the menu, wrapping; right/left open and close the submenu", async () => {
     mount(tabSnap(columnRows()));
     const { menu } = await openMenu("Globex");

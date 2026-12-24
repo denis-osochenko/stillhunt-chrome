@@ -68,6 +68,7 @@ function mountPopup(
     openOptions: vi.fn(async () => {}),
     openBoard: vi.fn(async () => {}),
     openSheet: vi.fn(async () => {}),
+    requestAccess: vi.fn(async () => true),
     close: vi.fn(),
     ...over,
   };
@@ -145,18 +146,20 @@ describe("Popup", () => {
     await fireEvent.input(company, { target: { value: "Acme" } });
     expect((add as HTMLButtonElement).disabled).toBe(false);
     await fireEvent.keyDown(company, { key: "Enter" });
+    expect(await inMain().findByText("Added to My tracker.")).toBeTruthy();
     expect(s.rpc).toHaveBeenCalledWith("tracker.insertRow", {
       company: "Acme",
       title: "",
       link: "https://x.test/j",
       status: "Saved",
     });
-    expect(await inMain().findByText("Added to My tracker.")).toBeTruthy();
   });
 
   it("failure shows the reason and Try again", async () => {
     const rpc = vi
       .fn()
+      // init asks the worker about the storage first.
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({
         status: "failed",
         error: { code: "Offline", message: "x" },
@@ -193,7 +196,8 @@ describe("Popup", () => {
 
   it("no Try again once the view turns read-only", async () => {
     let push: (s: TrackerSnapshot) => void = () => {};
-    const rpc = vi.fn(async () => {
+    const rpc = vi.fn(async (method: string) => {
+      if (method === "tracker.storage") return null;
       push(snap({ readOnly: true }));
       return {
         status: "failed",
@@ -221,7 +225,11 @@ describe("Popup", () => {
 
   it("Clear is disabled while an add is running", async () => {
     let finish: (v: unknown) => void = () => {};
-    const rpc = vi.fn(() => new Promise((r) => (finish = r)));
+    const rpc = vi.fn((method: string) =>
+      method === "tracker.storage"
+        ? Promise.resolve(null)
+        : new Promise((r) => (finish = r)),
+    );
     mountPopup(snap(), { rpc: rpc as never });
     const company = await screen.findByLabelText(/^Company/);
     await fireEvent.input(company, { target: { value: "Acme" } });
@@ -253,7 +261,11 @@ describe("Popup keyboard", () => {
     const company = await screen.findByLabelText(/^Company/);
     await fireEvent.input(company, { target: { value: "Acme" } });
     await fireEvent.keyDown(company, { key: "Enter", isComposing: true });
-    expect(s.rpc).not.toHaveBeenCalled();
+    // init's storage question is the one call allowed.
+    expect(s.rpc).not.toHaveBeenCalledWith(
+      "tracker.insertRow",
+      expect.anything(),
+    );
   });
 
   it("marks Company as required", async () => {

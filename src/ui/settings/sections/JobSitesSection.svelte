@@ -8,6 +8,7 @@
   import Section from "@/ui/kit/Section.svelte";
   import { canWrite } from "@/ui/shared/can-write";
   import { describeError } from "@/ui/shared/error-text";
+  import { isExcel } from "@/ui/shared/file-problem";
   import { getServices } from "@/ui/shared/services";
   import { siteView } from "@/ui/shared/site-state";
   import { describeOutcome } from "./outcome";
@@ -17,6 +18,9 @@
   type Props = { snapshot: TrackerSnapshot };
   let { snapshot }: Props = $props();
   const { rpc, sites } = getServices();
+
+  // PRD §8.2: "sheet" becomes "file" wherever the text speaks about the tracker.
+  const excel = $derived(isExcel(snapshot));
 
   const PRESETS = [6, 12, 24, 48, 72, 168];
   const hoursText = (n: number) => (n === 168 ? "7 days" : `${n} hours`);
@@ -88,7 +92,9 @@
 
 <Section
   title="Job sites"
-  description="Saved in your sheet; Chrome asks for access in each browser."
+  description={excel
+    ? "Saved in your file; Chrome asks for access in each browser."
+    : "Saved in your sheet; Chrome asks for access in each browser."}
 >
   <SiteList variant="switch" noteOpen={true} on={granted} {busy} {onToggle}>
     {#snippet extra(site)}

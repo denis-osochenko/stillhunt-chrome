@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { PRODUCT_NAME } from "@/config";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import { describeError } from "@/ui/shared/error-text";
+  import { isExcel } from "@/ui/shared/file-problem";
   import Section from "@/ui/kit/Section.svelte";
   import { getServices } from "@/ui/shared/services";
 
@@ -13,6 +15,9 @@
   };
   let { snapshot, disabled = false, onDisconnected }: Props = $props();
   const { rpc, auth } = getServices();
+
+  // PRD §6: an Excel tracker gets one Disconnect button; the file itself is not changed.
+  const excel = $derived(isExcel(snapshot));
 
   let busy = $state(false);
   let problem = $state("");
@@ -61,11 +66,15 @@
         aria-describedby="disconnect-note"
         onclick={signOutAndDisconnect}
       >
-        Sign out and disconnect
+        {excel ? "Disconnect" : "Sign out and disconnect"}
       </button>
       <p id="disconnect-note" class="muted">
-        Signs you out of Google and forgets the tracker in this browser. Your
-        spreadsheet is not changed.
+        {#if excel}
+          {PRODUCT_NAME} forgets this file. The file itself is not changed.
+        {:else}
+          Signs you out of Google and forgets the tracker in this browser. Your
+          spreadsheet is not changed.
+        {/if}
       </p>
       <p role="alert">{problem}</p>
     </div>

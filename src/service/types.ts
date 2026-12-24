@@ -28,7 +28,7 @@ export interface BackendFactory {
   /** Creates a new tracker and returns the config that points at it. */
   create(
     type: BackendType,
-    opts: { title: string; statusMode: StatusMode },
+    opts: { title: string; statusMode: StatusMode; fileId?: string },
   ): Promise<BackendConfig>;
   /** BadRequest when the backend has no folders. */
   moveToFolder(config: BackendConfig, folderId: string): Promise<void>;
@@ -36,6 +36,10 @@ export interface BackendFactory {
   inspect(type: BackendType, id: string): Promise<TrackerPreview>;
   /** add-page HLD §4.2: whether the signed-in user may edit the tracker; true when the backend cannot tell. */
   canEdit(config: BackendConfig): Promise<boolean>;
+  /** PRD §6 "Disconnect": the backend forgets the storage; a backend without a forget step keeps it. */
+  forget(config: BackendConfig): Promise<void>;
+  /** PRD §7.3: whether the tracker's storage is on this computer; true when the backend cannot tell. */
+  hasFile(config: BackendConfig): Promise<boolean>;
   /** Drops the cached handle (account switch, disconnect). */
   invalidate(): void;
 }

@@ -6,6 +6,7 @@ import { PRODUCT_NAME } from "@/config";
 import {
   click,
   defaultTitle,
+  goGoogle,
   PICKER_COPY,
   setup,
   signedOut,
@@ -22,8 +23,9 @@ describe("Onboarding", () => {
   describe("when already signed in", () => {
     const signedIn = () => vi.fn(async () => "cached");
 
-    it("shows a status while the silent check is pending", () => {
+    it("shows a status while the silent check is pending", async () => {
       setup({ getToken: vi.fn(() => new Promise<string>(() => {})) });
+      await click(/Google Sheets/);
       expect(screen.getByRole("status").textContent).toBe("Checking sign-in…");
       expect(screen.queryByRole("button")).toBeNull();
     });
@@ -31,6 +33,7 @@ describe("Onboarding", () => {
     it("skips the sign-in step without a rpc auth.changed", async () => {
       const getToken = signedIn();
       const { rpc } = setup({ getToken });
+      await click(/Google Sheets/);
       expect(
         await screen.findByText(
           "Start a new tracker or use one you already have?",
@@ -48,17 +51,15 @@ describe("Onboarding", () => {
           throw new Error("boom");
         }),
       });
+      await click(/Google Sheets/);
       expect(
         await screen.findByRole("button", { name: /Sign in with Google/ }),
       ).toBeTruthy();
       expect(screen.queryByRole("alert")).toBeNull();
-      expect(
-        screen.queryByText(/Where should your job tracker live/),
-      ).toBeNull();
-      expect(screen.queryByText(/Excel|CSV|XLSX/i)).toBeNull();
+      expect(screen.queryByText(/Where should your tracker live/)).toBeNull();
     });
 
-    it("offers Cancel on the choice step", async () => {
+    it("offers Cancel on the storage step", async () => {
       const onCancel = vi.fn();
       setup({ getToken: signedIn(), extra: { onCancel } });
       await click(/Cancel/);
@@ -70,6 +71,7 @@ describe("Onboarding", () => {
         getToken: signedIn(),
         spreadsheet: vi.fn(() => new Promise(() => {})),
       });
+      await goGoogle(true);
       await click(/Open an existing tracker/);
       expect(spreadsheet).toHaveBeenCalledWith(
         expect.objectContaining({ token: "cached" }),
@@ -77,17 +79,18 @@ describe("Onboarding", () => {
     });
   });
 
-  it("step 1: no page title, one primary action, progress, promises; step 2: two cards", async () => {
+  it("step 1: the storage choice; then sign-in; then the two Google cards", async () => {
     setup();
-    await screen.findByRole("button", { name: /Sign in/ });
+    await screen.findByRole("heading", {
+      name: "Where should your tracker live?",
+    });
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
     const primary = () =>
       screen
         .getAllByRole("button")
         .filter((b) => b.classList.contains("primary"));
-    expect(primary().map((b) => b.textContent?.trim())).toEqual([
-      "Sign in with Google",
-    ]);
+    // The storage cards are choices, not one filled action.
+    expect(primary()).toEqual([]);
     expect(
       screen.getByText("Step 1 of 3: connect, pick a tracker, done"),
     ).toBeTruthy();
@@ -96,6 +99,14 @@ describe("Onboarding", () => {
       document.querySelector(".segments")?.getAttribute("aria-hidden"),
     ).toBe("true");
     expect(segs()).toBe(1);
+    expect(screen.getByText("You can switch later in Settings.")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/User Agreement|LinkedIn/);
+    await click(/Google Sheets/);
+    // The silent check fails (signed out): the sign-in step, still segment 1.
+    await screen.findByRole("button", { name: /Sign in with Google/ });
+    expect(primary().map((b) => b.textContent?.trim())).toEqual([
+      "Sign in with Google",
+    ]);
     expect(
       screen.getByText(
         `${PRODUCT_NAME} opens only the spreadsheets it creates or you pick.`,
@@ -104,9 +115,9 @@ describe("Onboarding", () => {
     expect(
       screen.getByText("It never reads your email, contacts or other files."),
     ).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/User Agreement|LinkedIn/);
     await click(/Sign in/);
     // Step 2: two equal choice cards, neither filled as primary.
+    await screen.findByText("Start a new tracker or use one you already have?");
     expect(primary()).toEqual([]);
     expect(document.querySelectorAll("button.choice").length).toBe(2);
     expect(
@@ -117,7 +128,7 @@ describe("Onboarding", () => {
 
   it("signs in, creates with the chosen mode and shows the link", async () => {
     const { rpc, getToken } = setup();
-    await click(/Sign in/);
+    await goGoogle();
     expect(getToken).toHaveBeenCalledWith(true);
     expect(rpc).toHaveBeenCalledWith("auth.changed", { signedIn: true });
     await click(/Create a new tracker/);
@@ -148,7 +159,7 @@ describe("Onboarding", () => {
       rpc,
       spreadsheet: vi.fn(async () => ({ fileId: "f1", name: "Mine" })),
     });
-    await click(/Sign in/);
+    await goGoogle();
     await click(/Open an existing tracker/);
     expect(await screen.findByText("Someone changed the file")).toBeTruthy();
   });
@@ -170,7 +181,7 @@ describe("Onboarding", () => {
       rpc,
       spreadsheet: vi.fn(async () => ({ fileId: "f1", name: "Mine" })),
     });
-    await click(/Sign in/);
+    await goGoogle();
     await click(/Open an existing tracker/);
     expect(
       await screen.findByRole("heading", {
@@ -208,7 +219,7 @@ describe("Onboarding", () => {
       rpc,
       spreadsheet: vi.fn(async () => ({ fileId: "f1", name: "Mine" })),
     });
-    await click(/Sign in/);
+    await goGoogle();
     await click(/Open an existing tracker/);
     const copy = await screen.findByText(
       `It doesn't look like a tracker yet. ${PRODUCT_NAME} will add to the tab “Budget”: the columns Company; and the tabs Statuses. It has 1 row; nothing is removed, and rows are then kept sorted by status and date.`,
@@ -234,7 +245,7 @@ describe("Onboarding", () => {
       rpc,
       spreadsheet: vi.fn(async () => ({ fileId: "f1", name: "Mine" })),
     });
-    await click(/Sign in/);
+    await goGoogle();
     await click(/Open an existing tracker/);
     const copy = await screen.findByText(
       `It doesn't look like a tracker yet. ${PRODUCT_NAME} will add to the tab “Budget”: the tabs Statuses. It has 3 rows; nothing is removed, and rows are then kept sorted by status and date.`,
@@ -251,7 +262,7 @@ describe("Onboarding", () => {
         }),
     );
     const { rpc } = setup({ spreadsheet });
-    await click(/Sign in/);
+    await goGoogle();
     await click(/Open an existing tracker/);
     const button = screen.getByRole("button", {
       name: /Open an existing tracker/,
@@ -275,7 +286,7 @@ describe("Onboarding", () => {
       .mockRejectedValueOnce(new TrackerError("PickerUnavailable", "x"))
       .mockResolvedValue({ fileId: "f", name: "n" });
     setup({ spreadsheet });
-    await click(/Sign in/);
+    await goGoogle();
     await click(/Open an existing tracker/);
     expect(await screen.findByText(PICKER_COPY)).toBeTruthy();
     await click(/Try again/);
@@ -295,6 +306,7 @@ describe("Onboarding", () => {
       rpc: vi.fn(async () => undefined),
       getToken: signedOut(interactive),
     });
+    await click(/Google Sheets/);
     await click(/Sign in/);
     const b = screen.getByRole("button", {
       name: /Sign in/,
@@ -311,7 +323,7 @@ describe("Onboarding", () => {
       rpc: vi.fn(async () => undefined),
       spreadsheet: vi.fn(() => new Promise(() => {})),
     });
-    await click(/Sign in/);
+    await goGoogle();
     await click(/Open an existing tracker/);
     const b = screen.getByRole("button", {
       name: /Create a new tracker/,
@@ -325,7 +337,7 @@ describe("Onboarding", () => {
       throw new TrackerError("SchemaInvalid", "The Status column is missing");
     });
     setup({ rpc });
-    await click(/Sign in/);
+    await goGoogle();
     await click(/Create a new tracker/);
     await click(/Create tracker/);
     await screen.findByText("The Status column is missing");
@@ -345,7 +357,7 @@ describe("Onboarding", () => {
         : s;
     });
     setup({ rpc });
-    await click(/Sign in/);
+    await goGoogle();
     await click(/Create a new tracker/);
     await click(/Create tracker/);
     await click("Continue");
@@ -360,7 +372,7 @@ describe("Onboarding", () => {
     setup({ extra: { onFinished, onCancel } });
     await click(/Cancel/);
     expect(onCancel).toHaveBeenCalledTimes(1);
-    await click(/Sign in/);
+    await goGoogle();
     await click(/Create a new tracker/);
     await click(/Create tracker/);
     await skipSites();
@@ -381,7 +393,7 @@ describe("Onboarding", () => {
       rpc,
       spreadsheet: vi.fn(async () => ({ fileId: "f1", name: "Mine" })),
     });
-    await click(/Sign in/);
+    await goGoogle();
     await click(/Open an existing tracker/);
     expect(await screen.findByText("Discard 3 pending writes?")).toBeTruthy();
     await click(/Discard and continue/);
@@ -401,7 +413,7 @@ describe("Onboarding", () => {
       throw new TrackerError("PendingWrites", "Some changes are pending");
     });
     setup({ rpc });
-    await click(/Sign in/);
+    await goGoogle();
     await click(/Create a new tracker/);
     await click(/Create tracker/);
     await screen.findByText("Discard 2 pending writes?");
@@ -418,7 +430,7 @@ describe("Onboarding", () => {
   describe("steps", () => {
     it("focus moves to the step heading and the title follows", async () => {
       setup();
-      await click(/Sign in/);
+      await goGoogle();
       const choose = await screen.findByRole("heading", { level: 2 });
       expect(choose.getAttribute("tabindex")).toBe("-1");
       expect(document.activeElement).toBe(choose);
@@ -433,9 +445,11 @@ describe("Onboarding", () => {
     it("the page title is restored when onboarding goes away", async () => {
       document.title = "Settings";
       const { unmount } = setup();
-      await screen.findByRole("button", { name: /Sign in/ });
+      await screen.findByRole("heading", {
+        name: "Where should your tracker live?",
+      });
       expect(document.title).toBe(
-        `${PRODUCT_NAME} – Connect your Google account`,
+        `${PRODUCT_NAME} – Where should your tracker live?`,
       );
       unmount();
       expect(document.title).toBe("Settings");
@@ -443,7 +457,7 @@ describe("Onboarding", () => {
 
     it("Enter in the name field creates the tracker", async () => {
       const { rpc } = setup();
-      await click(/Sign in/);
+      await goGoogle();
       await click(/Create a new tracker/);
       const name = (await screen.findByLabelText("Name")) as HTMLInputElement;
       const form = name.closest("form") as HTMLFormElement;
@@ -459,7 +473,7 @@ describe("Onboarding", () => {
 
     it("Enter does not create with a blank name", async () => {
       const { rpc } = setup();
-      await click(/Sign in/);
+      await goGoogle();
       await click(/Create a new tracker/);
       const name = (await screen.findByLabelText("Name")) as HTMLInputElement;
       await fireEvent.input(name, { target: { value: " " } });
@@ -473,7 +487,7 @@ describe("Onboarding", () => {
         return undefined;
       });
       setup({ rpc });
-      await click(/Sign in/);
+      await goGoogle();
       await click(/Create a new tracker/);
       await click(/Create tracker/);
       const alert = await screen.findByRole("alert");
@@ -492,6 +506,7 @@ describe("Onboarding", () => {
 
     it("is offered on the new-or-existing choice and goes back to sign-in", async () => {
       const { signOut, rpc } = setup({ getToken: signedIn() });
+      await click(/Google Sheets/);
       await click("Use another account");
       expect(signOut).toHaveBeenCalledTimes(1);
       expect(rpc).toHaveBeenCalledWith("auth.changed", { signedIn: false });
@@ -503,6 +518,7 @@ describe("Onboarding", () => {
 
     it("is offered on the new tracker form", async () => {
       const { signOut } = setup({ getToken: signedIn() });
+      await click(/Google Sheets/);
       await click(/Create a new tracker/);
       await screen.findByText("How should statuses work?");
       await click("Use another account");
@@ -514,6 +530,7 @@ describe("Onboarding", () => {
 
     it("step 2: choice cards with descriptions; account link placement", async () => {
       setup({ getToken: signedIn() });
+      await click(/Google Sheets/);
       for (const [name, desc] of [
         ["Create a new tracker", /new Google Sheet, set up and ready/],
         ["Open an existing tracker", /sheet you already use/],
@@ -538,6 +555,7 @@ describe("Onboarding", () => {
 
     it("is not offered before sign-in", async () => {
       setup();
+      await click(/Google Sheets/);
       await screen.findByRole("button", { name: /Sign in with Google/ });
       expect(
         screen.queryByRole("button", { name: "Use another account" }),

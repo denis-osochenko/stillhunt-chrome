@@ -44,15 +44,25 @@
   </div>
 
   <footer class="pp-footer">
-    <button type="button" onclick={() => ctl.addAnother()}>Add another</button>
-    {#if ctl.sheetName !== ""}
-      <button
-        type="button"
-        class="primary"
-        onclick={() => void ctl.openSheet()}
-      >
-        Open sheet
+    {#if ctl.excel}
+      <!-- PRD §8.1: on the file "Add another" alone, at the right of the footer and filled: the board is one click away in the header. -->
+      <span aria-hidden="true"></span>
+      <button type="button" class="primary" onclick={() => ctl.addAnother()}>
+        Add another
       </button>
+    {:else}
+      <button type="button" onclick={() => ctl.addAnother()}>
+        Add another
+      </button>
+      {#if ctl.sheetName !== ""}
+        <button
+          type="button"
+          class="primary"
+          onclick={() => void ctl.openSheet()}
+        >
+          Open sheet
+        </button>
+      {/if}
     {/if}
   </footer>
 {/if}

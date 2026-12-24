@@ -33,6 +33,11 @@ export interface JobFormDeps {
   prefill: { link: string; status: string };
   /** Called with the row sent, once it was written or queued. */
   onSubmitted?: (row: NewRow) => void;
+  /**
+   * PRD §7.1: runs before the write, in the submit click. False keeps the
+   * form as typed; the popup uses it to ask the Excel file's access back.
+   */
+  guard?: () => Promise<boolean>;
 }
 
 /** What a finished add (done or queued) hands back. */
@@ -202,6 +207,11 @@ export function createJobForm(deps: JobFormDeps) {
     let submitted: Submitted | null = null;
     adding = true;
     result = null;
+    // PRD §7.1: the host may ask for the file's access first; a refusal keeps the form.
+    if (deps.guard !== undefined && !(await deps.guard())) {
+      adding = false;
+      return null;
+    }
     try {
       await dropDraft();
       const out = await rpc("tracker.insertRow", row);
@@ -251,6 +261,16 @@ export function createJobForm(deps: JobFormDeps) {
     reset();
   }
 
+  /**
+   * PRD §7.1: the host asked the file's access in the submit click and it was
+   * refused. Nothing was written: the form keeps its text and says why.
+   */
+  function accessRefused(text: string) {
+    result = { kind: "failed", text };
+    dirty = true;
+    writeDraft();
+  }
+
   return {
     form,
     get labels() {
@@ -287,6 +307,7 @@ export function createJobForm(deps: JobFormDeps) {
     submit,
     clear,
     addAnother,
+    accessRefused,
     /** Writes the draft now (the host is closing). */
     flush: writeDraft,
   };

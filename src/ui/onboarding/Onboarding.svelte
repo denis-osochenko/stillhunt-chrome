@@ -9,11 +9,15 @@
   import DiscardStep from "./steps/DiscardStep.svelte";
   import DoneStep from "./steps/DoneStep.svelte";
   import ErrorStep from "./steps/ErrorStep.svelte";
+  import ExcelChoiceStep from "./excel/ExcelChoiceStep.svelte";
+  import ExcelFormStep from "./excel/ExcelFormStep.svelte";
   import NewTrackerStep from "./steps/NewTrackerStep.svelte";
+  import PermissionRefusedStep from "./excel/PermissionRefusedStep.svelte";
   import ReadOnlyConfirmStep from "./steps/ReadOnlyConfirmStep.svelte";
   import ReadOnlyRefusedStep from "./steps/ReadOnlyRefusedStep.svelte";
   import SitesStep from "./steps/SitesStep.svelte";
   import SignInStep from "./steps/SignInStep.svelte";
+  import StorageStep from "./excel/StorageStep.svelte";
   import WorkingStep from "./steps/WorkingStep.svelte";
 
   type Props = {
@@ -21,8 +25,10 @@
     onCancel?: () => void;
     /** Shown on the done step. */
     onFinished?: () => void;
+    /** The storage step explains what switching does (PRD §6). */
+    switching?: boolean;
   };
-  let { onCancel, onFinished }: Props = $props();
+  let { onCancel, onFinished, switching }: Props = $props();
 
   const previousTitle = document.title;
   onDestroy(() => {
@@ -37,6 +43,9 @@
     get onFinished() {
       return onFinished;
     },
+    get switching() {
+      return switching;
+    },
     setTitle: (title) => {
       document.title = title;
     },
@@ -48,8 +57,16 @@
 
   {#if ctl.checking}
     <p role="status">Checking sign-in…</p>
+  {:else if ctl.step === "storage"}
+    <StorageStep {ctl} />
   {:else if ctl.step === "signIn"}
     <SignInStep {ctl} />
+  {:else if ctl.step === "excelChoice"}
+    <ExcelChoiceStep {ctl} />
+  {:else if ctl.step === "excelForm"}
+    <ExcelFormStep {ctl} />
+  {:else if ctl.step === "permissionRefused"}
+    <PermissionRefusedStep {ctl} />
   {:else if ctl.step === "newOrExisting"}
     <ChooseStep {ctl} />
   {:else if ctl.step === "statusMode"}

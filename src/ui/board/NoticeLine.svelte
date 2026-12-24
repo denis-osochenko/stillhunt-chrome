@@ -5,8 +5,15 @@
   import { goTo } from "@/ui/shared/app-view";
   import type { BoardController } from "./state/controller.svelte";
 
-  let { ctl }: { ctl: BoardController } = $props();
-  const { auth, rpc } = getServices();
+  let {
+    ctl,
+    onSetUpAgain,
+  }: {
+    ctl: BoardController;
+    /** PRD §7.2: "Set up again" re-enters set-up at the storage choice. */
+    onSetUpAgain?: () => void;
+  } = $props();
+  const { auth, files, rpc } = getServices();
   const notice = $derived(ctl.notice);
   /** PRD §4: a first load that fails shows the error with Try again (no snapshot yet). */
   const firstLoad = $derived(
@@ -33,8 +40,22 @@
     }
   }
 
+  /** PRD §7.1: asks for the file's access back in the click, then reads it again. */
+  async function allowFile() {
+    const s = ctl.snapshot;
+    if (s === null || s.source === null) return;
+    try {
+      if (await files.requestAccess(s.source.id)) await ctl.refresh();
+    } catch {
+      // The notice stays; the next click asks again.
+    }
+  }
+
   function act() {
-    if (notice?.action === "Settings") goTo("settings");
+    // The file states come first: their "Allow" is not the site nudge's.
+    if (notice?.kind === "fileAccess") void allowFile();
+    else if (notice?.kind === "fileProblem") onSetUpAgain?.();
+    else if (notice?.action === "Settings") goTo("settings");
     else if (notice?.action === "Sign in") void signIn();
     else if (notice?.action === "Try again") void ctl.refresh();
     // permissions.request must be the click's first call.

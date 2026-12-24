@@ -15,6 +15,18 @@ describe("TrackerError", () => {
     expect(new TrackerError("Offline").message).toBe("Offline");
     expect("current" in new TrackerError("Offline")).toBe(false);
   });
+  it("carries the §7.2 reason when one is given (PRD §7.2)", () => {
+    const e = new TrackerError(
+      "NotFound",
+      "m",
+      undefined,
+      undefined,
+      undefined,
+      "it was moved, renamed or deleted",
+    );
+    expect(e.reason).toBe("it was moved, renamed or deleted");
+    expect("reason" in new TrackerError("Offline")).toBe(false);
+  });
 });
 
 describe("toErrorInfo", () => {
@@ -36,6 +48,18 @@ describe("toErrorInfo", () => {
       code: "RowNotFound",
       message: "gone",
     });
+  });
+  it("keeps the §7.2 reason across RPC and storage (PRD §7.2)", () => {
+    const info = toErrorInfo({
+      code: "ReadOnly",
+      message: "m",
+      reason: "another program is using it",
+    });
+    expect(info.reason).toBe("another program is using it");
+    expect(JSON.parse(JSON.stringify(info))).toEqual(info);
+    expect(toErrorInfo({ code: "ReadOnly", message: "m", reason: "" })).toEqual(
+      { code: "ReadOnly", message: "m" },
+    );
   });
   it("maps anything else to Unknown", () => {
     expect(toErrorInfo(new Error("boom"))).toEqual({
@@ -69,6 +93,7 @@ describe("new error codes", () => {
     "RateLimited",
     "PopupBlocked",
     "PickerUnavailable",
+    "NoFileAccess",
     "BadRequest",
   ])("toErrorInfo keeps each new code: %s", (code) => {
     expect(toErrorInfo({ code, message: "m" })).toEqual({ code, message: "m" });

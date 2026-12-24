@@ -1,12 +1,25 @@
 /** The notice line of PRD §5.2: the first condition that applies. */
 import { PRODUCT_NAME } from "@/config";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import {
+  accessNoticeText,
+  excelFileState,
+  fileProblemText,
+} from "@/ui/shared/file-problem";
 
 export interface Notice {
-  kind: "readOnly" | "signIn" | "readFailed" | "pending" | "siteNudge";
+  kind:
+    | "readOnly"
+    | "signIn"
+    | "readFailed"
+    | "pending"
+    | "siteNudge"
+    | "fileAccess"
+    | "fileProblem";
   text: string;
   /** Label of the button, null when the notice has none. */
-  action: "Settings" | "Sign in" | "Try again" | "Allow" | null;
+  action:
+    "Settings" | "Sign in" | "Try again" | "Allow" | "Set up again" | null;
   /** Second button; only the site nudge has one. */
   secondary?: "Not here";
   /** The site a siteNudge is for. */
@@ -26,6 +39,20 @@ export function noticeOf(
   nudge: { siteId: string; name: string } | null = null,
 ): Notice | null {
   if (s === null) return null;
+  // PRD §7.1, §7.2: the Excel file's own states come first.
+  const file = excelFileState(s);
+  if (file?.kind === "access")
+    return {
+      kind: "fileAccess",
+      text: accessNoticeText(file.name),
+      action: "Allow",
+    };
+  if (file !== null)
+    return {
+      kind: "fileProblem",
+      text: fileProblemText(file),
+      action: "Set up again",
+    };
   if (s.readOnly) {
     return {
       kind: "readOnly",

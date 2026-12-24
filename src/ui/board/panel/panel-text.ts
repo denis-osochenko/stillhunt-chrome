@@ -17,6 +17,11 @@ export const COMPANY_REQUIRED = "Company is required.";
 export const FORMULA_NOTE = "Formula in the sheet";
 export const TYPED_NOTE = "Number or date in the sheet";
 export const CONFLICT_NOTE = "Changed in the sheet.";
+/** PRD §8.2: the same notes when the tracker is the Excel file. */
+export const FORMULA_NOTE_FILE =
+  "Formula in the file. Updates when the file is opened in Excel or Google Sheets.";
+export const TYPED_NOTE_FILE = "Number or date in the file";
+export const CONFLICT_NOTE_FILE = "Changed in the file.";
 /** The panel's notice for a Company/Title that makes the row a duplicate (the add form has its own, `DUPLICATE_HINT`). */
 export const PANEL_DUPLICATE_HINT =
   "Another job already has this company and title.";

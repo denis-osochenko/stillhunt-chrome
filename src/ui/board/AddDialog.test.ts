@@ -240,6 +240,24 @@ describe("AddDialog", () => {
     );
   });
 
+  it("on the Excel file the duplicate hint speaks of the card and offers no sheet", async () => {
+    mountAdd([addRow("Acme", 2)], undefined, {
+      backend: "excel-file",
+      source: { name: "Jobs.xlsx", id: "f1" },
+    });
+    const { dialog } = await openDialog();
+    const company = await within(dialog).findByLabelText("Company");
+    await fireEvent.input(company, { target: { value: "Acme" } });
+    expect(
+      await within(dialog).findByText(
+        "Change the company or title to add a different role. To update this one, close this and open its card.",
+      ),
+    ).toBeTruthy();
+    expect(
+      within(dialog).queryByRole("button", { name: "Open sheet" }),
+    ).toBeNull();
+  });
+
   it("treats a job still waiting to be saved as already in the tracker", async () => {
     mountAdd([addRow("Initech", 1)], undefined, {
       pending: [

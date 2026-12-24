@@ -251,6 +251,47 @@ describe("createBackendFactory", () => {
       expect(res.folderMoveFailed).toBe(true);
     });
 
+    it("forget reaches the provider; without one it changes nothing (PRD §6)", async () => {
+      const forgotten: string[] = [];
+      const factory = createBackendFactory({
+        providers: [
+          fakeProvider("google-sheets", {
+            forget: async (id: string) => void forgotten.push(id),
+          }).provider,
+          fakeProvider("excel-file").provider,
+        ],
+      });
+      await factory.forget({ type: "google-sheets", id: "1" });
+      expect(forgotten).toEqual(["1"]);
+      // A provider without a forget step keeps its storage; nothing to assert but no throw.
+      await factory.forget({ type: "excel-file", id: "1" });
+      await expect(
+        factory.forget({ type: "excel-file", id: "" }),
+      ).rejects.toMatchObject({ code: "NotConfigured" });
+    });
+
+    it("hasFile asks the provider; without one the storage is here (PRD §7.3)", async () => {
+      const factory = createBackendFactory({
+        providers: [
+          fakeProvider("google-sheets").provider,
+          fakeProvider("excel-file", {
+            hasFile: async (id: string) => id === "here",
+          }).provider,
+        ],
+      });
+      expect(await factory.hasFile({ type: "google-sheets", id: "1" })).toBe(
+        true,
+      );
+      expect(await factory.hasFile({ type: "excel-file", id: "here" })).toBe(
+        true,
+      );
+      expect(await factory.hasFile({ type: "excel-file", id: "gone" })).toBe(
+        false,
+      );
+      // A config without an id points at no storage on this computer.
+      expect(await factory.hasFile({ type: "excel-file", id: "" })).toBe(false);
+    });
+
     it("imports nothing from the Sheets backend", () => {
       const src = readFileSync(
         new URL("./backend-factory.ts", import.meta.url),

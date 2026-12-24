@@ -14,12 +14,16 @@
     ctl,
     onDone,
     onOpenSheet,
+    // PRD §8.1: a page may word the duplicate hint for its own tracker.
+    dupHint,
   }: {
     ctl: JobFormController;
     /** Called after a row was written or queued. */
     onDone?: (outcome: WriteOutcome, ref: RowRef | null) => void;
     /** Shows "Open sheet" in the duplicate notice. */
     onOpenSheet?: () => void;
+    /** Replaces the default duplicate hint. */
+    dupHint?: string;
   } = $props();
   let company = $state<HTMLInputElement>();
   let notes = $state<HTMLTextAreaElement>();
@@ -126,7 +130,7 @@
               {/if}
             </div>
           {/if}
-          <p class="dup-hint">{DUPLICATE_HINT}</p>
+          <p class="dup-hint">{dupHint ?? DUPLICATE_HINT}</p>
           {#if onOpenSheet}
             <button type="button" class="link" onclick={() => onOpenSheet()}>
               Open sheet

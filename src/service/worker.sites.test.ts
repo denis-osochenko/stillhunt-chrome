@@ -35,6 +35,7 @@ function fakeService(log: string[] = []) {
     open: vi.fn(),
     discardPending: vi.fn(),
     inspect: vi.fn(),
+    storage: vi.fn(),
     disconnect: vi.fn(async () => {
       log.push("service.disconnect");
       return snap;

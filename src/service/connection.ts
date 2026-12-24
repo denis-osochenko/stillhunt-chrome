@@ -26,21 +26,31 @@ export interface ConnectionCore {
   dropInflight(): void;
   handle(): Promise<BackendHandle | null>;
   loadNow(handle: BackendHandle | null): Promise<TrackerSnapshot>;
+  /** PRD §6: signing out of Google; called when a switch to Excel finishes. */
+  signOutGoogle?(): Promise<void>;
 }
 
 /** Which tracker the extension is connected to: create, open, reconnect, disconnect. */
 export class TrackerConnection {
   constructor(private readonly core: ConnectionCore) {}
 
-  /** Forgets the tracker: empties the queue, removes the config, stores the empty snapshot. */
+  /** Forgets the tracker: empties the queue, removes the config, stores the empty snapshot. A file the backend holds (PRD §6) is forgotten too; the file itself is not changed. */
   disconnect(): Promise<TrackerSnapshot> {
     const c = this.core;
     c.dropInflight();
     return c.serial(async () => {
+      const config = await c.stores.config.read();
       await c.queue.clear();
       await c.stores.failed.clear();
       await c.stores.config.write(null);
       await c.stores.access.clear();
+      if (config !== null) {
+        try {
+          await c.backends.forget(config);
+        } catch (e) {
+          console.warn("Could not forget the tracker's storage", e);
+        }
+      }
       c.backends.invalidate();
       return c.loadNow(null);
     });
@@ -61,20 +71,38 @@ export class TrackerConnection {
     return true;
   }
 
+  /** PRD §6: finishing a switch from Google Sheets to Excel also signs out of Google; a failing sign-out does not fail the switch. */
+  private async signOutIfSwitched(
+    previous: BackendConfig | null,
+    config: BackendConfig,
+  ): Promise<void> {
+    if (previous?.type !== "google-sheets" || config.type !== "excel-file")
+      return;
+    try {
+      await this.core.signOutGoogle?.();
+    } catch (e) {
+      console.warn("Could not sign out of Google after the switch", e);
+    }
+  }
+
   /** Creates a tracker, stores it as the backend and loads it. */
   create(params: CreateParams): Promise<CreateResult> {
     const c = this.core;
     c.dropInflight();
     return c.serial(async () => {
+      const previous = await c.stores.config.read();
       const discard = await this.guardPending(params.discardPending);
       const config = await c.backends.create(params.type, {
         title: params.title ?? trackerTitle(new Date(c.now())),
         statusMode: params.statusMode,
+        // PRD §4.3: the Excel tracker is written into the file the page picked.
+        ...(params.fileId !== undefined ? { fileId: params.fileId } : {}),
       });
       if (discard) await c.queue.clear(); // a failed create keeps the old writes
       // Stored before anything else can fail: the spreadsheet exists now.
       await c.stores.access.write(configKey(config) ?? "", "edit", c.now());
       await c.stores.config.write(config);
+      await this.signOutIfSwitched(previous, config);
       await c.queue.clearDropped(); // a count about the previous tracker
       await c.stores.failed.clear();
       let folderMoveFailed = false;
@@ -106,6 +134,7 @@ export class TrackerConnection {
         id: params.fileId,
         name: params.name,
       };
+      const previous = await c.stores.config.read();
       const discard = await this.guardPending(params.discardPending);
       const target = configKey(config) ?? "";
       const editable = await c.backends.canEdit(config);
@@ -120,6 +149,7 @@ export class TrackerConnection {
       const access = editable ? "edit" : "read-only";
       await c.stores.access.write(target, access, c.now()); // before the config: a crash between the two leaves the old tracker reading as `edit`, which the Forbidden check corrects
       await c.stores.config.write(config);
+      await this.signOutIfSwitched(previous, config);
       await c.queue.clearDropped(); // a count about the previous tracker
       await c.stores.failed.clear();
       if (editable) await formatQuietly(handle);

@@ -6,6 +6,7 @@
   import type { LabelDef } from "@/tracker/types";
   import { canWrite } from "@/ui/shared/can-write";
   import { describeError } from "@/ui/shared/error-text";
+  import { isExcel } from "@/ui/shared/file-problem";
   import Section from "@/ui/kit/Section.svelte";
   import StatusPill from "@/ui/kit/StatusPill.svelte";
   import StatusSelect from "@/ui/kit/StatusSelect.svelte";
@@ -16,6 +17,9 @@
   type Props = { snapshot: TrackerSnapshot };
   let { snapshot }: Props = $props();
   const { rpc } = getServices();
+
+  // PRD §8.2: "sheet" becomes "file" wherever the text speaks about the tracker.
+  const excel = $derived(isExcel(snapshot));
 
   // add-page HLD §8: no Add controls on a view-only tracker.
   const writable = $derived(canWrite(snapshot));
@@ -92,7 +96,9 @@
 
 <Section
   title="Statuses"
-  description="Labels you give each job, grouped by category. A category's colour comes from the Categories tab in your sheet and tints its rows and status pills."
+  description={excel
+    ? "Labels you give each job, grouped by category. A category's colour comes from the Categories tab in your file and tints its rows and status pills."
+    : "Labels you give each job, grouped by category. A category's colour comes from the Categories tab in your sheet and tints its rows and status pills."}
 >
   {#each groups as g (g.name)}
     <div class="group">

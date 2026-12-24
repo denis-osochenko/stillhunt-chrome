@@ -70,6 +70,21 @@ export function createBackendFactory(deps: {
       const p = provider(config.type);
       return p.canEdit === undefined ? true : p.canEdit(config.id);
     },
+    // PRD §6: forgetting is a no-op for a backend that keeps its storage.
+    async forget(config) {
+      const p = provider(config.type);
+      if (!config.id)
+        throw new TrackerError("NotConfigured", "Could not open the tracker.");
+      if (p.forget === undefined) return;
+      await p.forget(config.id);
+    },
+    // PRD §7.3: a config without an id points at no storage on this computer.
+    async hasFile(config) {
+      const p = provider(config.type);
+      if (!config.id) return false;
+      if (p.hasFile === undefined) return true;
+      return p.hasFile(config.id);
+    },
     invalidate() {
       cached = undefined;
     },

@@ -235,3 +235,17 @@ describe("PreferencesSection", () => {
     expect(screen.queryByText(/Fresh posts/)).toBeNull();
   });
 });
+
+describe("PreferencesSection on the Excel file (PRD §8.2)", () => {
+  it("the description says file instead of sheet", () => {
+    renderSection(PreferencesSection, {
+      snapshot: snap(undefined, { backend: "excel-file" }),
+      rpc: vi.fn(),
+    });
+    expect(
+      screen.getByText(
+        "Saved in the Settings tab of your file, so every browser uses them.",
+      ),
+    ).not.toBeNull();
+  });
+});

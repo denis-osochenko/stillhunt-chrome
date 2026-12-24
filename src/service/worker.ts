@@ -23,6 +23,7 @@ export interface WorkerDeps {
     | "open"
     | "discardPending"
     | "inspect"
+    | "storage"
     | "disconnect"
     | "reconnect"
     | "cancelPending"
@@ -31,6 +32,8 @@ export interface WorkerDeps {
   /** Drops the cached backend (account switch). */
   invalidate?: () => void;
   openOptions: () => Promise<void>;
+  /** Opens the board page; the job-site button uses it when file access is withdrawn (PRD §7.1). */
+  openBoard?: () => Promise<void>;
   /** Subscribes to the `online` event. */
   onOnline: (cb: () => void) => void;
   /** Storage setup (idempotent, never throws); resolves false while storage is not restricted: then every tracker call fails and the stored snapshot is dropped. */
@@ -59,6 +62,7 @@ export function startWorker({
   service,
   invalidate,
   openOptions,
+  openBoard,
   onOnline,
   ready,
   now = Date.now,
@@ -146,6 +150,7 @@ export function startWorker({
     "site.health": ({ siteId, state }) =>
       reportHealth(siteId, state).then(() => undefined),
     "tracker.inspect": (params) => service.inspect(params),
+    "tracker.storage": () => service.storage(),
     "tracker.disconnect": async () => {
       const snapshot = await service.disconnect();
       try {
@@ -176,11 +181,14 @@ export function startWorker({
     "ui.openOptions": async () => {
       await openOptions();
     },
+    "ui.openBoard": async () => {
+      await openBoard?.();
+    },
   };
   const gated = Object.fromEntries(
     Object.entries(handlers).map(([name, fn]) => [
       name,
-      name === "ui.openOptions"
+      name === "ui.openOptions" || name === "ui.openBoard"
         ? fn
         : async (params: unknown, ctx: unknown) => {
             await gate();

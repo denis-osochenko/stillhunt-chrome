@@ -5,6 +5,7 @@ import { renderSection } from "@@/test/helpers/services";
 import { clickButton, settingsSnap } from "@@/test/helpers/settings";
 import { until } from "@@/test/helpers/until";
 import type { BackendType } from "@/backends/types";
+import { PRODUCT_NAME } from "@/config";
 import AccountSection from "./AccountSection.svelte";
 
 function account(over: Record<string, unknown> = {}) {
@@ -136,5 +137,42 @@ describe("AccountSection", () => {
     );
     expect(rpc).toHaveBeenCalledWith("auth.changed", { signedIn: false });
     expect(onDisconnected).not.toHaveBeenCalled();
+  });
+});
+
+describe("AccountSection on the Excel file (PRD §6)", () => {
+  const excel = () =>
+    settingsSnap({
+      backend: "excel-file",
+      source: { name: "Job tracker 2026-12.xlsx", id: "file-1" },
+    });
+
+  it("the button is Disconnect and the note says the file itself is not changed", () => {
+    account({ snapshot: excel() });
+    expect(screen.getByRole("button", { name: /^Disconnect$/ })).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: /^Sign out and disconnect$/ }),
+    ).toBeNull();
+    expect(screen.queryByText(/Signed in with Google\./)).toBeNull();
+    const btn = screen.getByRole("button", { name: /^Disconnect$/ });
+    const note = document.getElementById(
+      btn.getAttribute("aria-describedby") ?? "",
+    );
+    expect(note?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      `${PRODUCT_NAME} forgets this file. The file itself is not changed.`,
+    );
+  });
+
+  it("Disconnect skips the Google sign-out and only tells the worker", async () => {
+    const signOut = vi.fn();
+    const rpc = vi.fn(async () =>
+      settingsSnap({ backend: null, source: null }),
+    );
+    const onDisconnected = vi.fn();
+    account({ snapshot: excel(), rpc, signOut, onDisconnected });
+    await clickButton(/^Disconnect$/);
+    await until(() => expect(onDisconnected).toHaveBeenCalledTimes(1));
+    expect(signOut).not.toHaveBeenCalled();
+    expect(rpc).toHaveBeenCalledWith("tracker.disconnect", undefined);
   });
 });
