@@ -1,11 +1,14 @@
 <!-- board HLD §7: the first applicable notice of PRD §5.2. -->
 <script lang="ts">
+  import FileNotice from "@/ui/file/FileNotice.svelte";
+  import { fileState } from "@/ui/file/text";
   import { getServices } from "@/ui/shared/services";
   import { describeError } from "@/ui/shared/error-text";
   import { goTo } from "@/ui/shared/app-view";
   import type { BoardController } from "./state/controller.svelte";
 
-  let { ctl }: { ctl: BoardController } = $props();
+  let { ctl, onsetup }: { ctl: BoardController; onsetup?: () => void } =
+    $props();
   const { auth, rpc } = getServices();
   const notice = $derived(ctl.notice);
   /** PRD §4: a first load that fails shows the error with Try again (no snapshot yet). */
@@ -48,6 +51,8 @@
     <span>{firstLoad}</span>
     <button onclick={() => void ctl.refresh()}>Try again</button>
   </div>
+{:else if fileState(ctl.snapshot)}
+  <FileNotice snapshot={ctl.snapshot} {onsetup} line />
 {:else if notice}
   <div class="notice sh-notice" role="status">
     <span>{problem || notice.text}</span>

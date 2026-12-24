@@ -21,5 +21,10 @@ export interface DraftAdapter {
 
 export type JobFormController = ReturnType<typeof createJobForm>;
 
+/** What to do about a job that is there already; an Excel file has no link to follow (Excel PRD §8.1). */
+export const POPUP_FILE_DUPLICATE_HINT =
+  "Change the company or title to add a different role. To update this one, find it on the board.";
+export const BOARD_FILE_DUPLICATE_HINT =
+  "Change the company or title to add a different role. To update this one, close this and open its card.";
 export const DUPLICATE_HINT =
   "Change the company or title to add a different role. To update this one, edit its row in the sheet.";

@@ -1,4 +1,4 @@
-import type { TrackerErrorCode } from "@/errors";
+import { isFileProblem, type TrackerErrorCode } from "@/errors";
 
 export interface ErrorCopy {
   message: string;
@@ -21,6 +21,8 @@ const CODE_COPY: Partial<Record<TrackerErrorCode, string>> = {
   PickerUnavailable:
     "The file picker didn't load. Check your connection and try again.",
   NotConfigured: "No tracker is connected yet.",
+  FileAccess: "Chrome needs your permission to use the tracker file.",
+  FileNotHere: "The tracker file has not been opened on this computer.",
 };
 
 /** Reads `code`/`message` defensively; `e` may be any value. */
@@ -44,6 +46,8 @@ export function describeError(e: unknown): ErrorCopy {
   if (own !== undefined) return { message: own };
 
   const message = readMessage(e);
+  if (isFileProblem(code) && message !== undefined)
+    return { message: `Can't use the tracker file: ${message}.` };
   if (
     code !== undefined &&
     PASS_THROUGH_CODES.has(code) &&

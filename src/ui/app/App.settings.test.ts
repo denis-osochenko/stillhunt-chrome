@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "@/config";
 import { TrackerError } from "@/errors";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
-import { ABOUT, fakeSiteServices } from "@@/test/helpers/services";
+import { ABOUT, fakeFiles, fakeSiteServices } from "@@/test/helpers/services";
 import {
   clickButton,
   doneOutcome,
@@ -40,6 +40,7 @@ function optionsProps(first: TrackerSnapshot | null, over = {}) {
     health: { read: async () => [], subscribe: () => () => {} },
     about: ABOUT,
     sites: fakeSiteServices(),
+    files: fakeFiles(),
     snapshots: {
       read: vi.fn(async () => first),
       subscribe: vi.fn((cb: (s: TrackerSnapshot) => void) => {
@@ -69,7 +70,7 @@ describe("Options page", () => {
       const { props } = optionsProps(first, { forceOnboarding: force });
       render(App, props as never);
       expect(
-        await screen.findByRole("button", { name: /Sign in with Google/ }),
+        await screen.findByText("Where should your tracker live?"),
       ).toBeTruthy();
       cleanup();
     }
@@ -112,15 +113,13 @@ describe("Options page", () => {
     expect(await screen.findByText("B")).toBeTruthy();
   });
 
-  it("Switch re-enters onboarding at sign-in; Cancel returns to the sections", async () => {
+  it("Switch re-enters onboarding at the storage choice; Cancel returns to the sections", async () => {
     const { props } = optionsProps(settingsSnap());
     render(App, props as never);
     await fireEvent.click(
       await screen.findByRole("button", { name: /Switch/ }),
     );
-    expect(
-      screen.getByRole("button", { name: /Sign in with Google/ }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Google Sheets" })).toBeTruthy();
     await clickButton(/Cancel/);
     expect(
       await screen.findByRole("heading", { name: "Tracker" }),
@@ -155,6 +154,7 @@ describe("Options page", () => {
     await fireEvent.click(
       await screen.findByRole("button", { name: /Switch/ }),
     );
+    await clickButton("Google Sheets");
     await clickButton(/Sign in/);
     await clickButton(/Open an existing tracker/);
     await screen.findByRole("button", { name: /Discard and continue/ });

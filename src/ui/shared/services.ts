@@ -1,6 +1,7 @@
 /** The side-effecting dependencies of the options page, passed down through Svelte context. */
 import { getContext, setContext } from "svelte";
 import type { getToken } from "@/platform/auth";
+import type { TrackerFiles } from "@/platform/tracker-files";
 import type { pickFolder, pickSpreadsheet } from "@/platform/picker-client";
 import type { callRpc } from "@/service/contract/tracker-rpc";
 import type { SiteHealth } from "@/service/contract/site-health";
@@ -11,6 +12,8 @@ export interface Services {
   rpc: typeof callRpc;
   auth: { getToken: typeof getToken; signOut: () => Promise<void> };
   pick: { spreadsheet: typeof pickSpreadsheet; folder: typeof pickFolder };
+  /** The file dialogs and Chrome's permission question for an Excel tracker. */
+  files: TrackerFiles;
   snapshots: {
     read: () => Promise<TrackerSnapshot | null>;
     subscribe: (cb: (s: TrackerSnapshot) => void) => () => void;

@@ -3,6 +3,7 @@
   import { callRpc } from "@/service/contract/tracker-rpc";
   import { dropDraft, readDraft, writeDraft } from "@/service/contract/drafts";
   import { onSnapshot, readSnapshot } from "@/service/contract/snapshot";
+  import { createTrackerFiles } from "@/platform/tracker-files";
   import { openAppPage } from "@/platform/app-page";
   import Popup from "@/ui/popup/Popup.svelte";
   import type { PopupServices } from "@/ui/popup/services";
@@ -13,6 +14,7 @@
     rpc: callRpc,
     snapshots: { read: readSnapshot, subscribe: onSnapshot },
     sites: browserSiteServices(),
+    files: createTrackerFiles(),
     activeTab: async () => {
       const [t] = await browser.tabs.query({
         active: true,

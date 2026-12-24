@@ -1,5 +1,4 @@
 /** board HLD §7, §8.1–8.2, §8.4: the board's state, its writes and its freshness. The components only render it. */
-import type { TrackerErrorInfo } from "@/errors";
 import type { WriteOutcome } from "@/service/contract/outcomes";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { todayLocal } from "@/tracker/dates";
@@ -10,9 +9,11 @@ import type {
   TrackerRow,
   UndoRecord,
 } from "@/tracker/types";
+import { trackerNoun } from "@/ui/file/text";
 import { describeError } from "@/ui/shared/error-text";
 import type { Services } from "@/ui/shared/services";
 import { createEdits, failedSaveText, send } from "./edits";
+import { followTwin } from "./follow-twin";
 import { fold } from "@/tracker/keys";
 import { buildBoard, cardPlace, type Board, type BoardView } from "../model";
 import { msToNextMidnight } from "./midnight";
@@ -48,16 +49,6 @@ interface LastMove {
 }
 
 type Moved = { newCell: string; undo: UndoRecord };
-
-function conflictText(company: string): string {
-  return `${company} changed in the sheet. Showing its current status.`;
-}
-
-function reason(company: string, e: TrackerErrorInfo | unknown): string {
-  return (e as { code?: string } | null)?.code === "Conflict"
-    ? conflictText(company)
-    : describeError(e).message;
-}
 
 export function createBoard(
   services: Services,
@@ -107,6 +98,13 @@ export function createBoard(
   const siteNudge = createSiteNudge(services.sites, () => snapshot);
   const notice = $derived(noticeOf(snapshot, siteNudge.value));
 
+  const conflictText = (company: string): string =>
+    `${company} changed in the ${trackerNoun(snapshot)}. Showing its current status.`;
+  const reason = (company: string, e: unknown): string =>
+    (e as { code?: string } | null)?.code === "Conflict"
+      ? conflictText(company)
+      : describeError(e).message;
+
   const rowOf = (key: string) => overlay.rows().find((r) => r.ref.key === key);
 
   const toast = (text: string, undo = false) => toasts.push(text, undo);
@@ -137,6 +135,8 @@ export function createBoard(
       (s.loadedAt ?? 0) < (snapshot.loadedAt ?? 0)
     )
       return;
+    if (selected !== null && snapshot !== null)
+      selected = followTwin(selected, snapshot.rows, s.rows);
     snapshot = s;
     overlay.dropSettled();
     overlay.prune(s);
@@ -197,16 +197,18 @@ export function createBoard(
       await reload();
       return;
     }
-    const t =
+    const result =
       outcome.status === "done"
-        ? (outcome.result as { transition?: Moved } | undefined)?.transition
+        ? (outcome.result as { transition?: Moved; ref?: RowRef } | undefined)
         : undefined;
+    const t = result?.transition;
+    const ref = result?.ref ?? row.ref;
     const toastId = toast(`Moved ${row.company} to ${label}`, true);
     last = {
       toast: toastId,
       company: row.company,
-      key,
-      ref: row.ref,
+      key: ref.key,
+      ref,
       ...(outcome.status === "queued" ? { id: outcome.id } : {}),
       undo: t?.undo ?? { kind: "restore", previousCell: formatChain(before) },
       before,
@@ -215,6 +217,7 @@ export function createBoard(
     };
     entry.settled = true;
     await reload();
+    if (selected === key) selected = ref.key; // one of two equal rows: the one that was moved
   }
 
   async function undo(): Promise<void> {

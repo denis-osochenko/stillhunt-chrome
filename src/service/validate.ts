@@ -17,8 +17,7 @@ import { FILE_ID } from "@/platform/picker-client";
 import { FAILED_CAP } from "./published";
 import type { RpcMap } from "./contract/tracker-rpc";
 
-const QUEUE_ID =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A cell edit may be as long as the longest field allows. */
 const CELL_MAX = Math.max(...Object.values(FIELD_LIMITS));
 /** The whole prior Status cell (a label chain), not a job field. */
@@ -52,9 +51,9 @@ function id(v: unknown, what: string): string {
   return v;
 }
 
-/** The queue's entry id: a `crypto.randomUUID()` (board HLD §11). */
-function queueId(v: unknown, what: string): string {
-  if (typeof v !== "string" || !QUEUE_ID.test(v)) bad(what);
+/** A `crypto.randomUUID()`: a queue entry (board HLD §11) or a stored file handle. */
+function uuid(v: unknown, what: string): string {
+  if (typeof v !== "string" || !UUID.test(v)) bad(what);
   return v;
 }
 
@@ -92,7 +91,7 @@ function ref(v: unknown): RowRef {
     rowNumber < 0
   )
     bad("ref");
-  return { key: str(o["key"], "ref", 500, 1), rowNumber };
+  return { key: str(o["key"], "ref", 520, 1), rowNumber };
 }
 
 /** Header-keyed cells (board HLD §8.3). A null-prototype object keeps `__proto__` an ordinary key. */
@@ -123,6 +122,11 @@ function discriminator(o: Record<string, unknown>): BackendType {
   const t = o["type"];
   if (!(BACKEND_TYPES as readonly unknown[]).includes(t)) bad("type");
   return t as BackendType;
+}
+
+/** The id of a tracker file, in the shape its storage type gives. */
+function fileId(type: BackendType, v: unknown): string {
+  return type === "excel" ? uuid(v, "fileId") : id(v, "fileId");
 }
 
 function none(): undefined {
@@ -165,9 +169,11 @@ type Validators = { [K in keyof RpcMap]: (p: unknown) => RpcMap[K]["params"] };
 export const VALIDATORS: Validators = {
   "tracker.load": none,
   "tracker.refresh": none,
+  "tracker.check": none,
   "tracker.discardPending": none,
   "tracker.disconnect": none,
   "ui.openOptions": none,
+  "ui.openBoard": none,
   "tracker.insertRow": newRow,
   "tracker.setStatus": (p) => {
     const o = obj(p, "params");
@@ -197,12 +203,12 @@ export const VALIDATORS: Validators = {
     };
   },
   "tracker.cancelPending": (p) => ({
-    id: queueId(obj(p, "params")["id"], "id"),
+    id: uuid(obj(p, "params")["id"], "id"),
   }),
   "tracker.ackFailed": (p) => {
     const ids = obj(p, "params")["ids"];
     if (!Array.isArray(ids) || ids.length > FAILED_CAP) bad("ids");
-    return { ids: ids.map((x) => queueId(x, "ids")) };
+    return { ids: ids.map((x) => uuid(x, "ids")) };
   },
   "tracker.setStatusMode": (p) => ({
     mode: statusMode(obj(p, "params")["mode"]),
@@ -218,15 +224,17 @@ export const VALIDATORS: Validators = {
     if (title !== undefined) out.title = title;
     const discard = optBool(o, "discardPending");
     if (discard !== undefined) out.discardPending = discard;
-    if (o["folderId"] !== undefined)
+    if (out.type === "excel") out.fileId = fileId(out.type, o["fileId"]);
+    else if (o["folderId"] !== undefined)
       out.folderId = id(o["folderId"], "folderId");
     return out;
   },
   "tracker.open": (p) => {
     const o = obj(p, "params");
+    const type = discriminator(o);
     const out: RpcMap["tracker.open"]["params"] = {
-      type: discriminator(o),
-      fileId: id(o["fileId"], "fileId"),
+      type,
+      fileId: fileId(type, o["fileId"]),
       name: str(o["name"], "name", MAX_NAME_LENGTH),
     };
     const discard = optBool(o, "discardPending");
@@ -242,9 +250,11 @@ export const VALIDATORS: Validators = {
     return { key: key as SettingKey, value: str(o["value"], "value", max) };
   },
   "tracker.reconnect": none,
-  "tracker.inspect": (p) => ({
-    fileId: id(obj(p, "params")["fileId"], "fileId"),
-  }),
+  "tracker.inspect": (p) => {
+    const o = obj(p, "params");
+    const type = discriminator(o);
+    return { type, fileId: fileId(type, o["fileId"]) };
+  },
   "auth.changed": (p) => ({
     signedIn: bool(obj(p, "params")["signedIn"], "signedIn"),
   }),

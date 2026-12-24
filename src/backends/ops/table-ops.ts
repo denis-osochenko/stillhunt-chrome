@@ -11,7 +11,7 @@ import {
   type RuleSpec,
 } from "@/tracker/colors";
 import { mapHeader, STANDARD_COLUMNS } from "@/tracker/columns";
-import { rowKey } from "@/tracker/keys";
+import { jobKey, rowKey, shortHash, twinKey } from "@/tracker/keys";
 import { SEED_LABELS, findLabel, validateLabel } from "@/tracker/labels";
 import {
   parseTracker,
@@ -57,6 +57,8 @@ export interface TrackerDocument {
   formulas?: ReadonlySet<string>;
   /** "rowIndex:columnIndex" (as `formulas`) of user-column cells whose unformatted value is a number or boolean, mapped to the text the sheet shows (board HLD §8.3). */
   typed?: ReadonlyMap<string, string>;
+  /** Rows that share a company and title get a key each (Excel HLD §4.7); without it they cannot be written. */
+  twinKeys?: boolean;
 }
 
 const text = (c: Cell | undefined): string => String(c ?? "").trim();
@@ -72,12 +74,39 @@ export function parseDocument(
   doc: TrackerDocument,
 ): ReturnType<typeof parseTracker> {
   try {
-    return parseTracker(doc.tables);
+    const parsed = parseTracker(doc.tables);
+    return doc.twinKeys
+      ? { ...parsed, rows: withTwinKeys(doc.tables.main, parsed.rows) }
+      : parsed;
   } catch (e) {
     if (e instanceof SchemaError)
       throw new TrackerError("SchemaInvalid", e.message);
     throw e;
   }
+}
+
+/**
+ * Gives rows with the same company and title a key by their content: it stays
+ * right when rows move, and a row that changed is not found rather than taken
+ * for the other. Equal rows are counted; which of them is written is the same.
+ */
+function withTwinKeys(main: Cell[][], rows: TrackerRow[]): TrackerRow[] {
+  const count = new Map<string, number>();
+  const nth = (key: string): number => {
+    const n = (count.get(key) ?? 0) + 1;
+    count.set(key, n);
+    return n;
+  };
+  for (const r of rows) nth(r.ref.key);
+  return rows.map((r) => {
+    const { key, rowNumber } = r.ref;
+    if ((count.get(key) ?? 0) < 2) return r;
+    const cells = (main[rowNumber - 1] ?? []).map(text);
+    while (cells[cells.length - 1] === "") cells.pop();
+    const mine = twinKey(key, shortHash(JSON.stringify(cells)));
+    const n = nth(mine);
+    return { ...r, ref: { key: n > 1 ? `${mine}#${n}` : mine, rowNumber } };
+  });
 }
 
 /** resolveRow with its failure codes turned into TrackerError. */
@@ -118,7 +147,7 @@ export function insertRow(
   }
   const { schema, rows } = parseDocument(doc);
   const key = rowKey(fields.company, fields.title);
-  if (rows.some((r) => r.ref.key === key))
+  if (rows.some((r) => jobKey(r.ref.key) === key))
     throw new TrackerError("Duplicate", "This job is already in the tracker.");
   // A new row is added and updated today, unless the caller passed dates.
   const filled: NewRow = {

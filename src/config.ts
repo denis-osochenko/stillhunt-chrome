@@ -18,8 +18,8 @@ export const PROD_PICKER_URL =
 export const PICKER_URL: string =
   import.meta.env?.WXT_PICKER_URL?.trim() ||
   (import.meta.env?.COMMAND === "serve" ? DEV_PICKER_URL : PROD_PICKER_URL);
-export const PICKER_API_KEY: string = import.meta.env.WXT_PICKER_API_KEY ?? "";
-export const PICKER_APP_ID: string = import.meta.env.WXT_PICKER_APP_ID ?? "";
+export const PICKER_API_KEY: string = import.meta.env?.WXT_PICKER_API_KEY ?? "";
+export const PICKER_APP_ID: string = import.meta.env?.WXT_PICKER_APP_ID ?? "";
 export const SITE_URL: string =
   import.meta.env?.WXT_SITE_URL ||
   "https://denis-osochenko.github.io/stillhunt-chrome/";

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="How Stillhunt handles your data: no servers, no analytics, and Google access limited to your own tracker spreadsheet."
+      content="How Stillhunt handles your data: no servers, no analytics, and access only to your own tracker: one Excel file, or the Google spreadsheets you pick."
     />
     <title>Privacy policy – Stillhunt</title>
     <link rel="stylesheet" href="site.css" />
@@ -37,7 +37,7 @@
       <div class="container">
         <div class="page-head">
           <h1>Privacy policy</h1>
-          <p>Effective date: 19 December 2026.</p>
+          <p>Effective date: 24 December 2026.</p>
         </div>
       </div>
     </header>
@@ -70,8 +70,28 @@
         </p>
       </section>
       <section class="section">
-        <h2>Google access</h2>
+        <h2>If your tracker is an Excel file</h2>
         <div class="prose">
+          <p>
+            Stillhunt reads and writes only the file you choose, and sends
+            nothing to Google or anyone else. Chrome gives it that one file and
+            its name, not the folder or anything else on your computer, and
+            Chrome may ask you again before Stillhunt can use it.
+          </p>
+          <p>
+            If you keep the file in a folder your cloud storage syncs, that
+            service uploads it under your agreement with it.
+          </p>
+        </div>
+        <p class="in-short">Only the file you choose. Nothing is sent.</p>
+      </section>
+      <section class="section">
+        <h2>If your tracker is a Google Sheet</h2>
+        <div class="prose">
+          <p>
+            This section, the file-picker page and Google API Services below
+            apply to Google Sheets trackers only.
+          </p>
           <p>
             The extension asks for two Google permissions:
             <code>drive.file</code> and <code>openid</code>. The
@@ -95,11 +115,19 @@
         <h2>What is stored in your browser</h2>
         <div class="prose">
           <p>
-            Stillhunt keeps a copy of your tracker, pending changes that haven't
-            reached the sheet yet, and which spreadsheet is connected. That last
-            item syncs through your Chrome profile. It also keeps the ID of the
-            Google account you signed in with; that stays on this device. It
-            also keeps a small page-health record: whether the last LinkedIn
+            Stillhunt keeps a copy of your tracker and which one is connected:
+            the storage type, and the Excel file's name or the Google
+            spreadsheet's name and ID. Which one is connected syncs through your
+            Chrome profile. For an Excel file it also keeps a reference to the
+            file; that stays on this device.
+          </p>
+          <p>
+            For a Google Sheet it also keeps pending changes that haven't
+            reached the sheet yet and the ID of the Google account you signed in
+            with; both stay on this device.
+          </p>
+          <p>
+            It also keeps a small page-health record: whether the last LinkedIn
             page could be read, and when. That record holds no personal data.
           </p>
           <p>The board adds four more items:</p>
@@ -115,7 +143,7 @@
               discard it.
             </li>
             <li>
-              A list of changes that failed to save to the sheet, with the
+              A list of changes that failed to save to a Google Sheet, with the
               company name, the error and the time. It stays on this device.
             </li>
             <li>
@@ -126,7 +154,7 @@
           </ul>
         </div>
         <p class="in-short">
-          It stays on this device, except the connected spreadsheet and your
+          It stays on this device, except which tracker is connected and your
           theme, which sync through your Chrome profile.
         </p>
       </section>
@@ -165,11 +193,17 @@
         <h2>How to remove everything</h2>
         <div class="prose">
           <ul>
-            <li>Click "Disconnect tracker" in the extension settings.</li>
-            <li>Sign out with Google from the settings page.</li>
+            <li>
+              Click "Disconnect tracker" ("Disconnect" for an Excel file) in the
+              extension settings. Your Excel file or Google Sheet itself is not
+              changed.
+            </li>
+            <li>
+              Google Sheets only: sign out with Google from the settings page.
+            </li>
             <li>Uninstall the extension.</li>
             <li>
-              Remove Stillhunt's access at
+              Google Sheets only: remove Stillhunt's access at
               <a href="https://myaccount.google.com/connections"
                 >myaccount.google.com/connections</a
               >.

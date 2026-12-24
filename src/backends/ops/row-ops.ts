@@ -5,7 +5,7 @@
 import { TrackerError } from "@/errors";
 import { columnNames } from "@/tracker/column-names";
 import { toLocalDate } from "@/tracker/dates";
-import { rowKey } from "@/tracker/keys";
+import { jobKey, rowKey } from "@/tracker/keys";
 import type { Cell } from "@/tracker/parse";
 import { dropLastLabel, sameChain } from "@/tracker/status";
 import type { LocalDate, RowRef, UndoRecord } from "@/tracker/types";
@@ -35,6 +35,8 @@ export function updateCells(
   ref: RowRef,
   changes: CellChanges,
   expected: CellValues,
+  /** What the user calls the tracker, for the messages. */
+  noun: "sheet" | "file" = "sheet",
 ): { doc: TrackerDocument; edits: CellEdit[]; ref: RowRef } {
   const names = columnNames(doc.tables.main[0] ?? []);
   for (const k of Object.keys(changes)) {
@@ -64,13 +66,13 @@ export function updateCells(
     if (doc.formulas?.has(`${rowIndex}:${names.get(k)}`))
       throw new TrackerError(
         "FormulaCell",
-        "This cell holds a formula in the sheet.",
+        `This cell holds a formula in the ${noun}.`,
       );
   for (const k of Object.keys(changes))
     if (doc.typed?.has(`${rowIndex}:${names.get(k)}`))
       throw new TrackerError(
         "TypedCell",
-        "This cell holds a number or a date in the sheet. Edit it there.",
+        `This cell holds a number or a date in the ${noun}. Edit it there.`,
       );
 
   // Null prototype: a `__proto__` header stays an ordinary key.
@@ -104,7 +106,11 @@ export function updateCells(
   if ("Company" in changes && company === "")
     throw new TrackerError("SchemaInvalid", "Company cannot be empty.");
   const key = rowKey(company, after("Title"));
-  if (rows.some((r) => r !== row && r.ref.key === key))
+  // A row that has a twin already may keep its name, to be told apart by something else.
+  if (
+    key !== jobKey(row.ref.key) &&
+    rows.some((r) => jobKey(r.ref.key) === key)
+  )
     throw new TrackerError("Duplicate", "This job is already in the tracker.");
 
   const edits: CellEdit[] = Object.entries(changes).map(([k, value]) => ({

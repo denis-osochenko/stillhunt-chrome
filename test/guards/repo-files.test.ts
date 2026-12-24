@@ -55,8 +55,11 @@ describe("repository licence and community files", () => {
     expect(readme).not.toContain("A LinkedIn page's scripts can see");
   });
 
-  it("branding.md makes no false claims", () => {
+  it("branding.md names both kinds of tracker and makes no false claims", () => {
     const brand = fs.readFileSync(path.join(root, "docs/branding.md"), "utf8");
+    expect(brand).toContain(
+      "**Stillhunt – job search tracker in Excel or Google Sheets**",
+    );
     expect(brand).not.toMatch(/open source|local file|logs every Apply/i);
   });
 
@@ -65,10 +68,17 @@ describe("repository licence and community files", () => {
     expect(readme).toContain(TERMS_NOTE);
   });
 
-  it("README's intro presents the Google Sheets tracker and names LinkedIn as the first supported site", () => {
+  it("README presents both kinds of tracker, says who needs a Google account, and names LinkedIn as the first supported site", () => {
     const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
     const intro = readme.split("## Is it safe?")[0];
-    expect(intro).toMatch(/google sheet/i);
+    expect(intro).toContain(
+      "Stillhunt organises your job search in a spreadsheet you own, an Excel file or a Google Sheet, and shows it on the job sites you browse.",
+    );
+    expect(readme).toContain("1. **Choose where your tracker lives.**");
+    expect(readme).toContain(
+      "A Google account is needed only if you keep your tracker in Google Sheets.",
+    );
+    expect(readme).toContain("backing the file up and syncing it is up to you");
     expect(intro).toMatch(/job sites?/i);
     expect(intro).toMatch(/first supported site/i);
     expect(intro).not.toMatch(/for people searching for jobs on LinkedIn/i);
@@ -78,13 +88,15 @@ describe("repository licence and community files", () => {
     const pkg = JSON.parse(
       fs.readFileSync(path.join(root, "package.json"), "utf8"),
     );
-    expect(pkg.description).toMatch(/google sheet/i);
+    expect(pkg.description).toMatch(/excel file or a google sheet/i);
     const cfg = fs.readFileSync(path.join(root, "wxt.config.ts"), "utf8");
     const m = /description:\s*\n?\s*"([^"]+)"/.exec(cfg);
     const desc = m?.[1] ?? "";
     expect(desc).not.toBe("");
     expect(desc.length).toBeLessThanOrEqual(132);
-    expect(desc).toMatch(/google sheet/i);
+    expect(desc).toBe(
+      "Organise your job search in an Excel file or Google Sheet you own. Optionally, see each job's status on job sites like LinkedIn.",
+    );
   });
 
   it("the owner's release runbook stays out of the repository", () => {

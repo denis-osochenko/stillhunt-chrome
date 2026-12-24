@@ -52,6 +52,7 @@ interface Services {
   draft: DraftAdapter;
   prefill: { link: string; status: string };
   onSubmitted: ReturnType<typeof vi.fn>;
+  allow?: () => Promise<string | null> | null;
 }
 
 function setup(
@@ -75,6 +76,7 @@ function setup(
     draft: services.draft,
     prefill: services.prefill,
     onSubmitted: services.onSubmitted as never,
+    ...(services.allow && { allow: services.allow }),
   });
   return { ctl, services };
 }
@@ -595,5 +597,50 @@ describe("hooks", () => {
     ctl.setField("status", "Saved");
     ctl.addAnother();
     expect(ctl.form.status).toBe("Applied");
+  });
+});
+
+describe("asking before the add", () => {
+  const typed = (over: Partial<Services>) => {
+    const t = setup(over);
+    t.ctl.setField("company", "Acme");
+    return t;
+  };
+
+  it("adds after a yes, asked before anything else", async () => {
+    const order: string[] = [];
+    const { ctl } = typed({
+      allow: () => {
+        order.push("ask");
+        return Promise.resolve(null);
+      },
+      rpc: vi.fn(async () => {
+        order.push("add");
+        return { status: "done", result: null };
+      }),
+    });
+    const adding = ctl.submit();
+    expect(order).toEqual(["ask"]); // within the click
+    expect(ctl.status.kind).toBe("adding");
+    expect((await adding)?.row.company).toBe("Acme");
+    expect(order).toEqual(["ask", "add"]);
+  });
+
+  it("a refusal says why, sends nothing and keeps what was typed, also when the question closed the popup", async () => {
+    let answer!: (text: string) => void;
+    const t = typed({
+      allow: () => new Promise((r) => (answer = r)),
+    });
+    const adding = t.ctl.submit();
+    expect(t.services.draft.write).toHaveBeenCalledWith(
+      expect.objectContaining({ company: "Acme" }),
+    );
+    answer("No access.");
+    expect(await adding).toBeNull();
+    expect(t.services.rpc).not.toHaveBeenCalled();
+    expect(t.services.draft.drop).not.toHaveBeenCalled();
+    expect(t.ctl.status).toEqual({ kind: "failed", text: "No access." });
+    expect(t.ctl.form.company).toBe("Acme");
+    expect(t.ctl.canSubmit).toBe(true);
   });
 });

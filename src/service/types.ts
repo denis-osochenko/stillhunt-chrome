@@ -14,6 +14,8 @@ export interface BackendHandle {
   source: TrackerSnapshot["source"];
   /** The config this handle was built from. */
   config: BackendConfig;
+  /** Writes are saved at once or fail (Excel HLD §5). */
+  direct?: true;
 }
 
 /** Everything the service needs from a storage backend; hides the concrete one. */
@@ -28,7 +30,7 @@ export interface BackendFactory {
   /** Creates a new tracker and returns the config that points at it. */
   create(
     type: BackendType,
-    opts: { title: string; statusMode: StatusMode },
+    opts: { title: string; statusMode: StatusMode; fileId?: string },
   ): Promise<BackendConfig>;
   /** BadRequest when the backend has no folders. */
   moveToFolder(config: BackendConfig, folderId: string): Promise<void>;
@@ -36,6 +38,13 @@ export interface BackendFactory {
   inspect(type: BackendType, id: string): Promise<TrackerPreview>;
   /** add-page HLD §4.2: whether the signed-in user may edit the tracker; true when the backend cannot tell. */
   canEdit(config: BackendConfig): Promise<boolean>;
+  /** The config to store for a file just opened, given the tracker it replaces. */
+  claim(
+    config: BackendConfig,
+    previous: BackendConfig | null,
+  ): Promise<BackendConfig>;
+  /** `current` is the tracker now: forgets every other file kept in this browser. */
+  release(current: BackendConfig | null): Promise<void>;
   /** Drops the cached handle (account switch, disconnect). */
   invalidate(): void;
 }

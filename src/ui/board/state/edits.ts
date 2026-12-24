@@ -87,7 +87,13 @@ export function createEdits(d: EditDeps) {
       entry.settled = true;
       conflicts.delete(slot(key, header));
       await d.reload();
-      return { ok: true, key: next };
+      // The key of a row with a twin changes with its content (Excel HLD §4.7).
+      const now =
+        outcome.status === "done"
+          ? ((outcome.result as { key?: string } | null)?.key ?? next)
+          : next;
+      if (now !== next && d.selected() === next) d.select(now);
+      return { ok: true, key: now };
     }
     d.untrack(entry);
     if (d.selected() === next) d.select(key);

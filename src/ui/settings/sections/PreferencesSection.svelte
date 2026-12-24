@@ -2,6 +2,7 @@
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import { resolveDefaultStatus } from "@/tracker/settings";
   import { labelCategory, labelColour, toneFromColour } from "@/tracker/tone";
+  import { trackerNoun } from "@/ui/file/text";
   import { canWrite } from "@/ui/shared/can-write";
   import Section from "@/ui/kit/Section.svelte";
   import StatusSelect from "@/ui/kit/StatusSelect.svelte";
@@ -43,7 +44,7 @@
 
 <Section
   title="Adding jobs"
-  description="Saved in the Settings tab of your sheet, so every browser uses them."
+  description={`Saved in the Settings tab of your ${trackerNoun(snapshot)}, so every browser uses them.`}
 >
   {#if writable}
     <div class="fields">

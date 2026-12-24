@@ -4,6 +4,7 @@
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import AppHeader from "@/ui/app/AppHeader.svelte";
   import Notice from "@/ui/kit/Notice.svelte";
+  import { isFile } from "@/ui/file/text";
   import { getServices } from "@/ui/shared/services";
   import { goTo } from "@/ui/shared/app-view";
   import AccountSection from "./sections/AccountSection.svelte";
@@ -15,6 +16,8 @@
   import LabelsSection from "./sections/LabelsSection.svelte";
   import StatusModeSection from "./sections/StatusModeSection.svelte";
   import StorageSection from "./sections/StorageSection.svelte";
+  import DisconnectSection from "./DisconnectSection.svelte";
+  import FileSection from "./FileSection.svelte";
   import AboutFooter from "./AboutFooter.svelte";
 
   type Props = {
@@ -66,12 +69,16 @@
       </Notice>
     </div>
   {/each}
-  <StorageSection
-    {snapshot}
-    {onSwitch}
-    bind:working={trackerWorking}
-    onClose={toBoard}
-  />
+  {#if isFile(snapshot)}
+    <FileSection {snapshot} {onSwitch} onClose={toBoard} />
+  {:else}
+    <StorageSection
+      {snapshot}
+      {onSwitch}
+      bind:working={trackerWorking}
+      onClose={toBoard}
+    />
+  {/if}
   <!-- board HLD §9.2: Appearance goes right after Tracker. -->
   <AppearanceSection />
   <LabelsSection {snapshot} />
@@ -80,7 +87,11 @@
   <JobSitesSection {snapshot} />
   <!-- board HLD §9.2: Board goes right after Adding jobs. -->
   <BoardSection {snapshot} />
-  <AccountSection {snapshot} disabled={trackerWorking} {onDisconnected} />
+  {#if isFile(snapshot)}
+    <DisconnectSection {onDisconnected} />
+  {:else}
+    <AccountSection {snapshot} disabled={trackerWorking} {onDisconnected} />
+  {/if}
 </main>
 <AboutFooter />
 

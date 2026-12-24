@@ -2,6 +2,7 @@
   import { PRODUCT_NAME } from "@/config";
   import { trackingSummary } from "./tracker-stats";
   import Notice from "@/ui/kit/Notice.svelte";
+  import CloseButton from "../CloseButton.svelte";
   import Section from "@/ui/kit/Section.svelte";
   import { sheetUrl as sheetLink } from "@/ui/shared/sheet-url";
   import { canWrite } from "@/ui/shared/can-write";
@@ -11,7 +12,7 @@
 
   type Props = {
     snapshot: TrackerSnapshot;
-    /** Re-enters onboarding at sign-in. */
+    /** Re-enters onboarding at the storage choice. */
     onSwitch: () => void;
     /** True while Refresh, Reconnect, Discard or Sign in runs; lets the page hold back Sign out. */
     working?: boolean;
@@ -137,16 +138,7 @@
 >
   {#snippet aside()}
     {#if onClose}
-      <button
-        class="close"
-        aria-label="Close settings"
-        title="Close settings"
-        onclick={onClose}
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M6 6l12 12M18 6L6 18" />
-        </svg>
-      </button>
+      <CloseButton onclick={onClose} />
     {/if}
   {/snippet}
   <div class="stack">
@@ -234,25 +226,6 @@
 </Section>
 
 <style>
-  /* A round X: big enough to find at a glance, quiet until hovered. */
-  button.close {
-    display: grid;
-    place-items: center;
-    box-sizing: border-box;
-    width: var(--sh-control);
-    height: var(--sh-control);
-    padding: 0;
-    border-radius: var(--sh-radius-pill);
-    color: var(--sh-heading);
-  }
-  .close svg {
-    width: 20px; /* style-ok: icon glyph size */
-    height: 20px; /* style-ok: icon glyph size */
-    fill: none;
-    stroke: currentcolor;
-    stroke-width: 2.2;
-    stroke-linecap: round;
-  }
   /* Space sits above each filled child, so the empty live regions leave no gap. */
   .stack > :global(:not(:first-child, :empty)) {
     margin-top: var(--sh-space-4);

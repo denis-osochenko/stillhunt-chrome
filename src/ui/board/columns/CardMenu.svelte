@@ -2,6 +2,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { fold } from "@/tracker/keys";
+  import { canWrite } from "@/ui/shared/can-write";
   import { rowUrl } from "@/ui/shared/sheet-url";
   import { claimEscape } from "../shared/escape";
   import { isHttp } from "../shared/http-link";
@@ -32,7 +33,7 @@
 
   const snap = $derived(ctl.snapshot);
   const schema = $derived(snap?.schema ?? null);
-  const editable = $derived(snap !== null && !snap.readOnly);
+  const editable = $derived(canWrite(snap));
   const used = $derived(
     editable && schema !== null && snap !== null
       ? mostUsed(snap.rows, schema.labels, card.label)

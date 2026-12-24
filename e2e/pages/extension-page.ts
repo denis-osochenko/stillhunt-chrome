@@ -7,9 +7,15 @@ export class ExtensionPage {
     protected readonly extensionId: string,
   ) {}
 
-  /** Opens an extension page by path, e.g. `options.html?onboarding=1`. */
+  /** Opens an extension page by path, e.g. `options.html?onboarding=1`, and shows its tab: Chrome draws a hidden one once a second, which slows every click. */
   async open(path: string): Promise<void> {
+    await this.page.bringToFront();
     await this.page.goto(`chrome-extension://${this.extensionId}/${path}`);
+  }
+
+  /** The browser page itself, for navigation events and one-off locators. */
+  get tab(): Page {
+    return this.page;
   }
 
   /** The page's first h2; onboarding steps announce their heading. */

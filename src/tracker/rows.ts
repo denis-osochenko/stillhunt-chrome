@@ -1,4 +1,4 @@
-import { rowKey } from "./keys";
+import { jobKey, rowKey } from "./keys";
 import type { Cell } from "./parse";
 import type { LocalDate, RowRef, StandardColumn, TrackerRow } from "./types";
 
@@ -50,7 +50,11 @@ export function resolveRow(
   | { ok: false; code: "RowNotFound" | "AmbiguousRow" } {
   const matches = rows.filter((r) => r.ref.key === ref.key);
   const [first, second] = matches;
-  if (first === undefined) return { ok: false, code: "RowNotFound" };
+  if (first === undefined) {
+    // Several rows of that job, and the ref is of none of them as they are now.
+    const job = rows.filter((r) => jobKey(r.ref.key) === jobKey(ref.key));
+    return { ok: false, code: job.length > 1 ? "AmbiguousRow" : "RowNotFound" };
+  }
   if (second !== undefined) return { ok: false, code: "AmbiguousRow" };
   return { ok: true, row: first };
 }

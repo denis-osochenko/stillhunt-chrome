@@ -1,3 +1,4 @@
+import { isFileProblem } from "@/errors";
 import type { PageHealth, SiteAdapter } from "@/sites/types";
 import { PRODUCT_NAME } from "@/config";
 import type { PageSnapshot, PageTones } from "@/tracker/page-view";
@@ -24,6 +25,7 @@ export interface PageEnv {
   /** location.reload in production. */
   reload: () => void;
   openOptions: () => void;
+  openBoard: () => void;
   reportHealth: (state: PageHealth) => void;
   formatTime: (ms: number) => string;
   debounceMs?: number;
@@ -71,7 +73,12 @@ export function startPage(env: PageEnv): PageHandle {
   let unsubscribe: (() => void) | null = null;
   let unextend: (() => void) | undefined;
 
-  const notConfigured = (): boolean => snap?.error?.code === "NotConfigured";
+  // Set-up is the way out: no tracker, or a file this computer has never opened.
+  const notConfigured = (): boolean =>
+    snap?.error?.code === "NotConfigured" ||
+    snap?.error?.code === "FileNotHere";
+  // Routine for an Excel tracker: Chrome gives access back on a click in the extension (Excel PRD §7.1).
+  const noFileAccess = (): boolean => snap?.error?.code === "FileAccess";
   // Sheets sign-in lapsed (for example after Sign out); only the options page can sign in again.
   const authExpired = (): boolean => snap?.error?.code === "AuthExpired";
 
@@ -97,12 +104,23 @@ export function startPage(env: PageEnv): PageHandle {
         description:
           "Sign in again. Google sign-in expired. Click to open settings.",
       };
-    if (error !== null)
+    if (failure === null && noFileAccess())
+      return {
+        kind: "loaded",
+        label: "Tracker",
+        description:
+          snap?.loadedAt == null
+            ? `Open ${PRODUCT_NAME} to load the tracker.`
+            : `Showing the copy from ${env.formatTime(snap.loadedAt)}. Open ${PRODUCT_NAME} to update it.`,
+      };
+    if (error !== null) {
+      const file = failure === null && isFileProblem(snap?.error?.code);
       return {
         kind: "error",
         label: "Tracker error",
-        description: `Tracker error: ${error}. Click to try again.`,
+        description: `Tracker error: ${file ? "can't use the file, " : ""}${error}. Click to try again.`,
       };
+    }
     if (health === "layout-changed")
       return {
         kind: "layout",
@@ -229,6 +247,7 @@ export function startPage(env: PageEnv): PageHandle {
     b.addEventListener("click", () => {
       if (state === "orphaned") env.reload();
       else if (notConfigured() || authExpired()) env.openOptions();
+      else if (noFileAccess()) env.openBoard();
       else void refresh(true);
     });
     document.body.appendChild(b);

@@ -31,6 +31,8 @@ export interface JobFormDeps {
   draft: DraftAdapter;
   /** Link for an empty form; status "" means the sheet's default status. */
   prefill: { link: string; status: string };
+  /** Asks for what the add needs, within the click; a text refuses it and the form stays (Excel PRD §7.1). Null: nothing to ask. */
+  allow?: () => Promise<string | null> | null;
   /** Called with the row sent, once it was written or queued. */
   onSubmitted?: (row: NewRow) => void;
 }
@@ -194,6 +196,19 @@ export function createJobForm(deps: JobFormDeps) {
     for (const k of ["link", "status", "salary", "notes"] as const) {
       const v = form[k].trim();
       if (v !== "") row[k] = v;
+    }
+    const asked = deps.allow?.() ?? null;
+    if (asked !== null) {
+      // Chrome's question may close the popup: what was typed is stored before it.
+      writeDraft();
+      adding = true;
+      result = null;
+      const refused = await asked;
+      if (refused !== null) {
+        adding = false;
+        result = { kind: "failed", text: refused };
+        return null;
+      }
     }
     // Drop the draft first: a popup closed during the add must not bring it back.
     if (timer !== undefined) clearTimeout(timer);

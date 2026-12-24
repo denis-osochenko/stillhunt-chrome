@@ -112,4 +112,21 @@ describe("backend config", () => {
     await writeBackendConfig(null);
     expect(await readBackendConfig()).toBeNull();
   });
+
+  it("an Excel tracker is stored under its own keys and read back", async () => {
+    const config = { type: "excel" as const, id: "u1", name: "Jobs.xlsx" };
+    await writeBackendConfig(config);
+    expect(await fakeBrowser.storage.sync.get("sh:backend")).toEqual({
+      "sh:backend": { type: "excel", fileId: "u1", fileName: "Jobs.xlsx" },
+    });
+    expect(await readBackendConfig()).toEqual(config);
+    expect(configKey(config)).toBe("excel:u1");
+  });
+
+  it("a config with the other type's keys is no config", async () => {
+    await fakeBrowser.storage.sync.set({
+      "sh:backend": { type: "excel", sheetId: "S" },
+    });
+    expect(await readBackendConfig()).toBeNull();
+  });
 });

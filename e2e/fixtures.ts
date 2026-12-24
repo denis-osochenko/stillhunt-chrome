@@ -93,7 +93,25 @@ export const test = base.extend<Fixtures>({
   worker: async ({ serviceWorker }, use) => {
     await use(new ExtensionWorker(serviceWorker));
   },
-  linkedin: async ({ context }, use) => {
+  linkedin: async ({ context, serviceWorker }, use) => {
+    // The worker registers the site scripts just after it starts; a page opened before that gets none.
+    await baseExpect
+      .poll(
+        () =>
+          serviceWorker.evaluate(async () => {
+            const { chrome } = globalThis as unknown as {
+              chrome: {
+                scripting: {
+                  getRegisteredContentScripts(): Promise<unknown[]>;
+                };
+              };
+            };
+            return (await chrome.scripting.getRegisteredContentScripts())
+              .length;
+          }),
+        { timeout: 10_000 },
+      )
+      .toBeGreaterThan(0);
     const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));

@@ -51,6 +51,7 @@ function setup(
     disconnects: 0,
     unsubs: 0,
     opened: 0,
+    boards: 0,
     health: [] as PageHealth[],
     mutation: null as null | ((r: unknown[]) => void),
   };
@@ -82,6 +83,9 @@ function setup(
     },
     openOptions: () => {
       state.opened++;
+    },
+    openBoard: () => {
+      state.boards++;
     },
     reportHealth: (h) => {
       state.health.push(h);
@@ -149,6 +153,7 @@ it("error snapshots mark the button and keep rows applied", async () => {
 it.each([
   ["NotConfigured", "no tracker", "Set up tracker"],
   ["AuthExpired", "Sign in again.", "Sign in again"],
+  ["FileNotHere", "The file has not been opened here.", "Set up tracker"],
 ])(
   "%s shows %p and a click opens options instead of refreshing",
   async (code, message, title) => {
@@ -166,6 +171,45 @@ it.each([
     expect(state.loads).toEqual([false]);
   },
 );
+
+it("an Excel tracker without access keeps the last copy and a normal button that opens the board", async () => {
+  const error = { code: "FileAccess", message: "m" };
+  const { env, state, emit, document } = setup(
+    snap([altenRow("Other")], { error }),
+  );
+  await startPage(env).ready;
+  expect(label(document)).toMatch(/^\W*Tracker$/);
+  expect(must(btn(document)).classList.contains("sh-refresh-error")).toBe(
+    false,
+  );
+  expect(descr(document)).toContain(
+    `Showing the copy from 14:02. Open ${PRODUCT_NAME} to update it.`,
+  );
+  expect(
+    must(document.querySelector(ALTEN)).classList.contains("sh-dim-light"),
+  ).toBe(true);
+  must(btn(document)).click();
+  await flush();
+  expect([state.boards, state.opened, state.loads]).toEqual([1, 0, [false]]);
+  emit(snap([], { error, loadedAt: null }));
+  await flush();
+  expect(descr(document)).toContain(
+    `Open ${PRODUCT_NAME} to load the tracker.`,
+  );
+});
+
+it("a file problem is a tracker error with the reason", async () => {
+  const { env, document } = setup(
+    snap([], {
+      error: { code: "FileProblem", message: "it can't be changed" },
+    }),
+  );
+  await startPage(env).ready;
+  expect(label(document)).toContain("Tracker error");
+  expect(descr(document)).toBe(
+    "Tracker error: can't use the file, it can't be changed. Click to try again.",
+  );
+});
 
 it("a click without an error refreshes", async () => {
   const { env, state, document } = setup(snap([]));

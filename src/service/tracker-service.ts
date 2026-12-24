@@ -1,6 +1,7 @@
 import { toErrorInfo, type TrackerErrorInfo } from "@/errors";
 import {
-  DEFAULT_BACKEND,
+  runOp,
+  type BackendType,
   type TrackerPreview,
   type WriteOp,
 } from "@/backends/types";
@@ -16,11 +17,19 @@ import {
   DISCARDED,
   NOT_CONFIGURED,
   STILL_QUEUED,
+  SWITCHED,
   type CreateParams,
   type CreateResult,
   type OpenParams,
   type WriteOutcome,
 } from "./contract/outcomes";
+import {
+  failedSave,
+  refusedByFile,
+  sameFailure,
+  stampOnFailure,
+  storedCopy,
+} from "./direct";
 import { runDrain, type DrainContext } from "./drain";
 import { WriteQueue, type QueueEntry } from "./queue";
 import { publishedQueue, toFailedWrite } from "./published";
@@ -46,6 +55,8 @@ export class TrackerService {
   private readonly outcomes = new Map<string, WriteOutcome>();
   /** Entry ids whose `write()` call still waits for an answer (board HLD §8.4). */
   private readonly waiters = new Set<string>();
+  /** Direct writes not run yet: the last one reloads for all of them. */
+  private directWaiting = 0;
 
   constructor(deps: TrackerServiceDeps) {
     this.deps = deps;
@@ -70,7 +81,8 @@ export class TrackerService {
    * fresh, error-free stored snapshot of the current tracker is returned
    * without a fetch (queue empty). A `maxAgeMs: 0` caller never joins a load
    * that may still resolve from cache; it queues its own fetch, which later
-   * callers then share.
+   * callers then share. A direct tracker has no age: its stored copy stands in
+   * while the file is unchanged.
    */
   load(opts?: { maxAgeMs?: number }): Promise<TrackerSnapshot> {
     const maxAgeMs = opts?.maxAgeMs ?? 0;
@@ -79,7 +91,13 @@ export class TrackerService {
       return shared.promise;
     const promise: Promise<TrackerSnapshot> = this.serial(async () => {
       const handle = await this.handle();
-      if (maxAgeMs > 0 && handle !== null) {
+      if (maxAgeMs > 0 && handle?.direct) {
+        const copy = await storedCopy(
+          handle,
+          await this.stores.snapshot.read(),
+        );
+        if (copy !== null) return copy;
+      } else if (maxAgeMs > 0 && handle !== null) {
         const hit = freshSnapshot(
           await this.stores.snapshot.read(),
           handle,
@@ -97,6 +115,12 @@ export class TrackerService {
     return promise;
   }
 
+  /** Excel HLD §5: re-reads a direct tracker whose file changed; leaves any other alone. */
+  async check(): Promise<undefined> {
+    if ((await this.handle())?.direct) await this.load({ maxAgeMs: 1 });
+    return undefined;
+  }
+
   /** add-page HLD §4: the stored access of the current tracker. */
   private async access(): Promise<Access> {
     return this.stores.access.read(configKey(await this.stores.config.read()));
@@ -109,8 +133,11 @@ export class TrackerService {
   }
 
   /** What opening the file as a tracker would add; reads only. */
-  inspect(params: { fileId: string }): Promise<TrackerPreview> {
-    return this.deps.backends.inspect(DEFAULT_BACKEND, params.fileId);
+  inspect(params: {
+    type: BackendType;
+    fileId: string;
+  }): Promise<TrackerPreview> {
+    return this.deps.backends.inspect(params.type, params.fileId);
   }
 
   disconnect(): Promise<TrackerSnapshot> {
@@ -144,9 +171,54 @@ export class TrackerService {
     return this.connection.reconnect();
   }
 
+  /** Excel HLD §5: saved now, in call order, or failed; never queued. */
+  private writeDirect(
+    op: WriteOp,
+    target: string | undefined,
+  ): Promise<WriteOutcome> {
+    this.directWaiting++;
+    return this.serial(async (): Promise<WriteOutcome> => {
+      this.directWaiting--;
+      const handle = await this.handle();
+      if (handle === null) return { status: "failed", error: NOT_CONFIGURED };
+      if (configKey(handle.config) !== target)
+        return { status: "failed", error: SWITCHED };
+      let outcome: WriteOutcome;
+      try {
+        const result = await runOp(handle.backend, op);
+        outcome = { status: "done", result: result ?? null };
+      } catch (e) {
+        outcome = { status: "failed", error: toErrorInfo(e) };
+      }
+      if (outcome.status === "failed" && refusedByFile(outcome.error))
+        await this.publishRefusal(handle, outcome.error);
+      else if (outcome.status === "failed" || this.directWaiting === 0)
+        await this.loadNow(handle);
+      return outcome;
+    });
+  }
+
+  /**
+   * The file is the problem: says so until a later read, over the rows the file
+   * holds now. The stored copy may lack them: earlier changes of a quick run are
+   * saved without a reload, and another program may have saved too.
+   */
+  private async publishRefusal(
+    handle: BackendHandle,
+    error: TrackerErrorInfo,
+  ): Promise<void> {
+    let copy = await storedCopy(handle, await this.stores.snapshot.read());
+    if (copy === null) {
+      copy = await this.loadNow(handle);
+      if (copy.stale) return; // not readable either: that is published, and tried again
+    }
+    await this.stores.snapshot.write(failedSave(handle, copy, error));
+  }
+
   async write(op: WriteOp): Promise<WriteOutcome> {
-    if ((await this.handle()) === null)
-      return { status: "failed", error: NOT_CONFIGURED };
+    const now = await this.handle();
+    if (now === null) return { status: "failed", error: NOT_CONFIGURED };
+    if (now.direct) return this.writeDirect(op, configKey(now.config));
     // add-page HLD §4.3: nothing is queued for a view-only tracker.
     if ((await this.access()) === "read-only")
       return { status: "failed", error: READ_ONLY_ERROR };
@@ -279,8 +351,14 @@ export class TrackerService {
       snapshot = emptySnapshot(NOT_CONFIGURED, counts);
     } else {
       try {
-        const { schema, rows, unknownLabels, writeRefused, mainTabId } =
-          await handle.backend.load();
+        const {
+          schema,
+          rows,
+          unknownLabels,
+          writeRefused,
+          mainTabId,
+          fileStamp,
+        } = await handle.backend.load();
         // add-page HLD §4.2: a refused cosmetic write may mean view-only.
         const flipped =
           writeRefused === true &&
@@ -309,6 +387,7 @@ export class TrackerService {
           stale: false,
           ...counts,
           ...(mainTabId !== undefined ? { mainTabId } : {}),
+          ...(fileStamp !== undefined ? { fileStamp } : {}),
         };
       } catch (err) {
         kept = done; // rows still old: overlay stays until a load succeeds
@@ -320,6 +399,11 @@ export class TrackerService {
           toErrorInfo(err),
           counts,
         );
+        if (handle.direct) {
+          // Tried again every second while the file is locked: published once.
+          if (sameFailure(prev, snapshot)) return prev ?? snapshot;
+          Object.assign(snapshot, stampOnFailure(err));
+        }
       }
     }
     snapshot = await this.withQueue(snapshot, kept, prev);

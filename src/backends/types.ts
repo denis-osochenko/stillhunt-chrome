@@ -15,9 +15,8 @@ import type {
 
 export type { CellValues };
 
-export const BACKEND_TYPES = ["google-sheets"] as const;
+export const BACKEND_TYPES = ["google-sheets", "excel"] as const;
 export type BackendType = (typeof BACKEND_TYPES)[number];
-export const DEFAULT_BACKEND: BackendType = "google-sheets";
 
 /** Which tracker file a backend works on: its kind, the file's id and its display name. */
 export interface BackendConfig {
@@ -41,6 +40,8 @@ export interface LoadResult {
   writeRefused?: true;
   /** The backend-specific id of the main tab (board HLD §11); absent when the backend has none. */
   mainTabId?: number;
+  /** A tracker file's version (Excel HLD §5); absent for a backend that is not a local file. */
+  fileStamp?: string;
 }
 
 /** What `tracker.inspect` tells the user about a file before it is connected. */
@@ -57,21 +58,34 @@ export interface TrackerPreview {
 /** What the service needs from one kind of storage; the factory picks the provider by `BackendConfig.type`. */
 export interface BackendProvider {
   readonly type: BackendType;
+  /** Writes are saved at once or fail; nothing is queued (Excel PRD §3). */
+  readonly direct?: true;
   build(config: BackendConfig, opts?: { readOnly?: boolean }): TrackerBackend;
   create(opts: {
     title: string;
     statusMode: StatusMode;
+    /** The file the user chose, for a backend whose files are chosen by the page. */
+    fileId?: string;
   }): Promise<BackendConfig>;
   inspect(id: string): Promise<TrackerPreview>;
   /** Absent: every tracker is editable. */
   canEdit?(id: string): Promise<boolean>;
   /** Absent: the backend has no folders. */
   moveToFolder?(id: string, folderId: string): Promise<void>;
+  /** The config to store for a file just opened, given the tracker it replaces; absent: `config` as it is. */
+  claim?(
+    config: BackendConfig,
+    previous: BackendConfig | null,
+  ): Promise<BackendConfig>;
+  /** Forgets what this browser keeps about files other than `keep`. */
+  release?(keep: string | null): Promise<void>;
 }
 
 /** HLD §6. Every method fails with a TrackerError. */
 export interface TrackerBackend {
   load(): Promise<LoadResult>;
+  /** The file's version now, as in `LoadResult.fileStamp`; absent for a backend that is not a local file. */
+  stamp?(): Promise<string>;
   insertRow(fields: NewRow): Promise<RowRef>; // lands in its sorted place
   setStatus(
     ref: RowRef,

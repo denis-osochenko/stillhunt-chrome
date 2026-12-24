@@ -1,4 +1,5 @@
 /** add-page HLD §5: the side-effecting dependencies of the toolbar popup. */
+import type { TrackerFiles } from "@/platform/tracker-files";
 import type { Draft } from "@/service/contract/drafts";
 import type { callRpc } from "@/service/contract/tracker-rpc";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
@@ -11,6 +12,7 @@ export interface PopupServices {
     subscribe: (cb: (s: TrackerSnapshot) => void) => () => void;
   };
   sites: SiteServices;
+  files: Pick<TrackerFiles, "requestAccess">;
   /** The focused tab of the current window; null when there is none. */
   activeTab: () => Promise<{ id: number; url: string } | null>;
   drafts: {

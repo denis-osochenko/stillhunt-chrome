@@ -16,6 +16,7 @@
   let {
     column,
     url,
+    noun,
     row,
     readOnly,
     duplicateOf,
@@ -25,6 +26,7 @@
   }: {
     column: string;
     url: string | null;
+    noun: "sheet" | "file";
     row: TrackerRow;
     readOnly: boolean;
     duplicateOf: (field: "company" | "title") => (text: string) => CheckResult;
@@ -58,6 +60,7 @@
   <div class="band-co">
     <PanelField
       band
+      {noun}
       required
       label="Company"
       value={row.company}
@@ -71,6 +74,7 @@
   </div>
   <PanelField
     band
+    {noun}
     label="Title"
     value={row.title}
     limit={LIMITS.Title}
@@ -82,6 +86,7 @@
   />
   <PanelField
     band
+    {noun}
     link
     label="Link"
     value={row.link ?? ""}

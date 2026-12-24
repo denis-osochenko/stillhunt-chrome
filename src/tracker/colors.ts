@@ -1,4 +1,4 @@
-import { fold } from "./keys";
+import { fold, shortHash } from "./keys";
 import type { CategoryDef, LabelDef } from "./types";
 
 // 5: the In progress rule also colours a latest label without a valid category (the fallback).
@@ -59,7 +59,7 @@ export function headerWidth(header: readonly unknown[]): number {
   );
 }
 
-// FNV-1a 32-bit over the UTF-16 code units of the JSON string; lowercase hex, 8 chars.
+/** A short hash of everything our colour rules are made from. */
 export function formattingVersion(
   labels: readonly LabelDef[],
   statusColumnIndex: number,
@@ -73,10 +73,5 @@ export function formattingVersion(
     categories.map((c) => [c.name, c.color]),
     width,
   ]);
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h.toString(16).padStart(8, "0");
+  return shortHash(s);
 }

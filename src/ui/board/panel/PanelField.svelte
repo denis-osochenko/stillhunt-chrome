@@ -3,7 +3,7 @@
   import { untrack } from "svelte";
   import type { EditResult } from "../state/edits";
   import { createFieldEdit, type CheckResult } from "./field-edit.svelte";
-  import { CONFLICT_NOTE, FORMULA_NOTE, TYPED_NOTE } from "./panel-text";
+  import { NOTES } from "./panel-text";
   import { isHttp } from "../shared/http-link";
   import Notice from "@/ui/kit/Notice.svelte";
 
@@ -22,6 +22,7 @@
     save,
     useMine,
     link = false,
+    noun = "sheet",
   }: {
     label: string;
     /** The grey note after the label ("· your column"). */
@@ -45,6 +46,8 @@
     useMine: (text: string) => Promise<EditResult>;
     /** Shows Open ↗ for an http(s) value. */
     link?: boolean;
+    /** What the tracker is kept in. */
+    noun?: keyof typeof NOTES;
   } = $props();
 
   const uid = $props.id();
@@ -116,17 +119,17 @@
       {/if}
     </div>
   {/if}
-  {#if formula}<span class="hint">{FORMULA_NOTE}</span>{:else if typed}<span
-      class="hint"
-    >
-      {TYPED_NOTE}
+  {#if formula}<span class="hint">
+      {NOTES[noun].formula}
+    </span>{:else if typed}<span class="hint">
+      {NOTES[noun].typed}
     </span>{/if}
   {#if required && edit.draft.trim() === ""}<span class="hint">
       Required
     </span>{/if}
   {#if edit.mine !== null}
     <div class="conflict" role="status" id="{uid}-conflict">
-      <span class="hint">{CONFLICT_NOTE}</span>
+      <span class="hint">{NOTES[noun].conflict}</span>
       <span class="mine">{edit.mine}</span>
       <button type="button" onclick={() => void edit.keepMine()}>
         Use my text

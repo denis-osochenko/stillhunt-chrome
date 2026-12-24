@@ -251,6 +251,32 @@ describe("createBackendFactory", () => {
       expect(res.folderMoveFailed).toBe(true);
     });
 
+    it("claim and release reach the providers that keep files", async () => {
+      const release = vi.fn(async () => {});
+      const kept = { type: "excel" as const, id: "old" };
+      const claim = vi.fn(async () => kept);
+      const excel: BackendProvider = {
+        ...fakeProvider("excel").provider,
+        claim,
+        release,
+        direct: true,
+      };
+      const factory = createBackendFactory({
+        providers: [fakeProvider("google-sheets").provider, excel],
+      });
+      const sheet = { type: "google-sheets" as const, id: "1" };
+      const file = { type: "excel" as const, id: "new" };
+      expect(await factory.claim(sheet, file)).toBe(sheet);
+      expect(await factory.claim(file, sheet)).toBe(kept);
+      expect(claim).toHaveBeenCalledWith(file, sheet);
+      await factory.release(file);
+      await factory.release(sheet);
+      await factory.release(null);
+      expect(release.mock.calls).toEqual([["new"], [null], [null]]);
+      expect(factory.forConfig(file).direct).toBe(true);
+      expect(factory.forConfig(sheet).direct).toBeUndefined();
+    });
+
     it("imports nothing from the Sheets backend", () => {
       const src = readFileSync(
         new URL("./backend-factory.ts", import.meta.url),

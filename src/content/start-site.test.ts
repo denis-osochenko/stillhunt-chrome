@@ -39,6 +39,7 @@ function services(over: Partial<SiteServices> = {}): SiteServices {
       tones: {},
     })),
     openOptions: vi.fn(async () => {}),
+    openBoard: vi.fn(async () => {}),
     reportHealth: vi.fn(async () => {}),
     readSiteOn: vi.fn(async () => ({})),
     watchSiteOn: vi.fn(() => () => {}),
