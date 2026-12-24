@@ -233,7 +233,7 @@ describe("import zones", () => {
 
   it("the popup may not import the onboarding or settings UI", async () => {
     for (const mod of [
-      "onboarding/focus",
+      "onboarding/shared/focus",
       "settings/sections/outcome",
       "settings/Settings.svelte",
     ])
@@ -297,7 +297,7 @@ describe("import zones", () => {
     for (const mod of [
       "settings/sections/outcome",
       "settings/Settings.svelte",
-      "onboarding/focus",
+      "onboarding/shared/focus",
       "popup/services",
     ])
       expect(await zoneErrors("src/ui/board/a.ts", `import '../${mod}';`)).toBe(

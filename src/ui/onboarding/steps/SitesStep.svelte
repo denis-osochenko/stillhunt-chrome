@@ -1,7 +1,7 @@
 <script lang="ts">
   import { PRODUCT_NAME } from "@/config";
   import SiteList from "@/ui/kit/SiteList.svelte";
-  import { focusOnMount } from "../focus";
+  import { focusOnMount } from "../shared/focus";
   import type { Onboarding } from "../controller.svelte";
 
   let { ctl }: { ctl: Onboarding } = $props();

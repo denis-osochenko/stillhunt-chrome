@@ -43,9 +43,16 @@
     {/if}
   </div>
 
-  <footer class="pp-footer">
-    <button type="button" onclick={() => ctl.addAnother()}>Add another</button>
-    {#if ctl.sheetName !== ""}
+  <!-- One main button: Add another when there is no sheet to open (Excel PRD §8.1). -->
+  <footer class="pp-footer" class:only={ctl.isFile}>
+    <button
+      type="button"
+      class:primary={ctl.isFile}
+      onclick={() => ctl.addAnother()}
+    >
+      Add another
+    </button>
+    {#if ctl.sheetName !== "" && !ctl.isFile}
       <button
         type="button"
         class="primary"
@@ -121,6 +128,9 @@
     margin-top: var(--sh-space-2);
     font-size: var(--sh-text-xs);
     color: var(--sh-muted);
+  }
+  .only {
+    justify-content: flex-end;
   }
   .hint {
     margin: 0;

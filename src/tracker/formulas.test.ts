@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { evaluate } from "@@/test/helpers/formula-eval";
 import { SEED_CATEGORIES as C } from "./categories";
 import { ruleSpecs, type RuleSpec } from "./colors";
 import { SEED_LABELS as P, categoryOf } from "./labels";
@@ -6,6 +7,7 @@ import type { LabelDef } from "./types";
 import {
   argSeparator,
   columnLetter,
+  compactRuleFormula,
   isOurFormula,
   localizeFormula,
   matchesSpec,
@@ -200,5 +202,76 @@ describe("formula semantics agree with the category oracle", () => {
       .map((x) => x.trim())
       .filter(Boolean);
     expect(evaluate(cell)).toBe(oracle(chain));
+  });
+});
+
+describe("compactRuleFormula", () => {
+  const CELLS = [
+    "",
+    "  ",
+    ",",
+    "Offer",
+    "offer",
+    "Saved, Applied",
+    "Applied; Rejected",
+    "Applied\nTech interview",
+    "Offer,,",
+    "Offer , Mystery",
+    "Offers",
+    "an offer",
+    "Something new",
+    "x".repeat(150),
+  ];
+
+  it("paints the same cells as the long form and the JS mirror", () => {
+    for (const spec of specsP)
+      for (const value of CELLS) {
+        const cell = { row: 2, value };
+        const want = matchesSpec(value, spec);
+        expect(evaluate(ruleFormula(spec, "D"), cell), value).toBe(want);
+        expect(evaluate(compactRuleFormula(spec, "D"), cell), value).toBe(want);
+      }
+  });
+
+  it("never paints the header row", () => {
+    const spec = specsP[0] as RuleSpec;
+    expect(
+      evaluate(compactRuleFormula(spec, "D"), { row: 1, value: "Offer" }),
+    ).toBe(false);
+  });
+
+  it("finds a label with quotes in a list longer than one Excel literal", () => {
+    const labels = Array.from({ length: 60 }, (_, i) => `Stage "${i}" 😀`);
+    const spec: RuleSpec = {
+      kind: "category",
+      category: "In progress",
+      labels,
+      color: "#FF0000",
+      fallback: { known: labels },
+    };
+    const formula = compactRuleFormula(spec, "D");
+    for (const literal of formula.match(/"(?:[^"]|"")*"/g) ?? [])
+      expect(literal.length).toBeLessThanOrEqual(257);
+    for (const value of [...labels, "Other"])
+      expect(evaluate(formula, { row: 5, value })).toBe(true);
+    expect(evaluate(formula, { row: 5, value: "" })).toBe(false);
+  });
+
+  it("stays within Excel's 8192 characters with 100 labels, and is ours", () => {
+    const many = Array.from({ length: 100 }, (_, i) => ({
+      label: `Interview stage number ${i}`,
+      category: "In progress",
+    }));
+    for (const spec of ruleSpecs(many, C)) {
+      expect(compactRuleFormula(spec, "D").length).toBeLessThan(8192);
+      expect(isOurFormula(compactRuleFormula(spec, "D"))).toBe(true);
+    }
+  });
+
+  it("without labels never matches", () => {
+    const spec = { ...(specsP[0] as RuleSpec), labels: [] };
+    expect(
+      evaluate(compactRuleFormula(spec, "D"), { row: 2, value: "Offer" }),
+    ).toBe(false);
   });
 });

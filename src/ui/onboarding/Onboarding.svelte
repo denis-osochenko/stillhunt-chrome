@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import { getServices } from "@/ui/shared/services";
   import { createOnboarding } from "./controller.svelte";
   import Progress from "./Progress.svelte";
@@ -15,14 +16,19 @@
   import SitesStep from "./steps/SitesStep.svelte";
   import SignInStep from "./steps/SignInStep.svelte";
   import WorkingStep from "./steps/WorkingStep.svelte";
+  import FileAccessStep from "./storage/FileAccessStep.svelte";
+  import NewFileStep from "./storage/NewFileStep.svelte";
+  import StorageStep from "./storage/StorageStep.svelte";
 
   type Props = {
     /** Shown on the first steps when the page was opened to switch trackers. */
     onCancel?: () => void;
     /** Shown on the done step. */
     onFinished?: () => void;
+    /** The tracker the page shows now; null when there is none. Read once, at the start. */
+    current?: TrackerSnapshot | null;
   };
-  let { onCancel, onFinished }: Props = $props();
+  let { onCancel, onFinished, current = null }: Props = $props();
 
   const previousTitle = document.title;
   onDestroy(() => {
@@ -31,6 +37,9 @@
 
   // Getters: the callbacks are read when used, so a changed prop is seen.
   const ctl = createOnboarding(getServices(), {
+    get current() {
+      return current;
+    },
     get onCancel() {
       return onCancel;
     },
@@ -48,6 +57,12 @@
 
   {#if ctl.checking}
     <p role="status">Checking sign-in…</p>
+  {:else if ctl.step === "storage"}
+    <StorageStep {ctl} />
+  {:else if ctl.step === "newFile"}
+    <NewFileStep {ctl} />
+  {:else if ctl.step === "fileAccess"}
+    <FileAccessStep {ctl} />
   {:else if ctl.step === "signIn"}
     <SignInStep {ctl} />
   {:else if ctl.step === "newOrExisting"}

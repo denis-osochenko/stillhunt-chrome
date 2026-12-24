@@ -4,6 +4,7 @@ import { fold, rowKey } from "@/tracker/keys";
 import { labelCategory } from "@/tracker/tone";
 import { labelTone } from "../model";
 import { toLocalDate } from "@/tracker/dates";
+import { canWrite } from "@/ui/shared/can-write";
 import type { LocalDate, TrackerRow } from "@/tracker/types";
 
 /** Whether a header's cell holds a formula in the sheet. */
@@ -66,7 +67,7 @@ export function canSetUpdated(
 ): boolean {
   return (
     s !== null &&
-    !s.readOnly &&
+    canWrite(s) &&
     s.schema?.columns["Updated on"] !== undefined &&
     !isFormula(row, "Updated on")
   );

@@ -6,7 +6,7 @@ import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { SiteServices } from "@/ui/shared/site-access";
 import type { Services } from "@/ui/shared/services";
 import { until as poll } from "@@/test/helpers/until";
-import { fakeSiteServices } from "@@/test/helpers/services";
+import { fakeFiles, fakeSiteServices } from "@@/test/helpers/services";
 import { createOnboarding } from "./controller.svelte";
 
 function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
@@ -36,14 +36,10 @@ function preview(over: Partial<TrackerPreview> = {}): TrackerPreview {
   };
 }
 
-type Fakes = {
-  sites: SiteServices;
-  rpc: ReturnType<typeof vi.fn>;
-  getToken: ReturnType<typeof vi.fn>;
-  spreadsheet: ReturnType<typeof vi.fn>;
-  folder: ReturnType<typeof vi.fn>;
-  signOut: ReturnType<typeof vi.fn>;
-};
+type Fakes = { sites: SiteServices } & Record<
+  "rpc" | "getToken" | "spreadsheet" | "folder" | "signOut",
+  ReturnType<typeof vi.fn>
+>;
 
 function setup(
   over: Partial<Fakes> = {},
@@ -71,8 +67,10 @@ function setup(
     pick: { spreadsheet: fakes.spreadsheet, folder: fakes.folder },
     snapshots: { read: vi.fn(), subscribe: vi.fn() },
     sites: fakes.sites,
+    files: fakeFiles(),
   } as unknown as Services;
   const ctl = createOnboarding(services, opts);
+  void ctl.chooseStorage("google-sheets"); // the Excel side has its own tests
   return { ctl, ...fakes };
 }
 
@@ -262,7 +260,10 @@ describe("onboarding controller", () => {
       const rpc = rpcFor(foreign);
       const { ctl } = await toChoice({ rpc, spreadsheet: picked() });
       await ctl.chooseExisting();
-      expect(rpc).toHaveBeenCalledWith("tracker.inspect", { fileId: "f1" });
+      expect(rpc).toHaveBeenCalledWith("tracker.inspect", {
+        type: "google-sheets",
+        fileId: "f1",
+      });
       expect(ctl.step).toBe("confirmOpen");
       expect(ctl.heading).toBe("Use “Mine” as your tracker?");
       expect(ctl.confirm?.preview).toEqual(foreign);

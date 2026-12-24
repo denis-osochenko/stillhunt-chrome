@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator } from "@playwright/test";
 import { ExtensionPage } from "./extension-page";
 import { OptionsPage } from "./options.page";
 
@@ -12,11 +12,6 @@ export class BoardPage extends ExtensionPage {
   /** The Settings view of this same tab (the gear switches views in place). */
   get settings(): OptionsPage {
     return new OptionsPage(this.page, this.extensionId);
-  }
-
-  /** The browser page itself, for waiting on navigation events. */
-  get tab(): Page {
-    return this.page;
   }
 
   get search(): Locator {
@@ -58,6 +53,15 @@ export class BoardPage extends ExtensionPage {
     return this.page
       .getByRole("menu", { name: "Card menu" })
       .getByRole("menuitem", { name: new RegExp(`^${name}`) });
+  }
+  /** Moves a card with its menu, through the full list of statuses. */
+  async moveTo(company: string, status: string): Promise<void> {
+    await this.menuButton(company).click();
+    await this.menuItem("All statuses").click();
+    await this.page
+      .getByRole("menu", { name: "All statuses" })
+      .getByRole("menuitem", { name: status, exact: true })
+      .click();
   }
   /** The "Move to · most used" heading of the open card menu. */
   get mostUsedHeading(): Locator {

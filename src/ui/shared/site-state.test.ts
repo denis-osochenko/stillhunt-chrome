@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SiteView, SiteViewInput } from "./site-state";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import { excelSnapshot } from "@@/test/helpers/excel-snapshot";
 import { nudgeSite, siteView } from "./site-state";
 
 interface Case {
@@ -200,4 +201,13 @@ describe("nudgeSite", () => {
     ).toBeNull();
     expect(nudgeSite(snap("On", true), {}, {})).toBeNull();
   });
+});
+
+it("offers no site while the tracker file can't be used", () => {
+  const schema = { settings: { linkedinPages: "On" } } as never;
+  expect(nudgeSite(excelSnapshot(undefined, { schema }), {}, {})?.id).toBe(
+    "linkedin",
+  );
+  const broken = excelSnapshot(["FileAccess"], { schema });
+  expect(nudgeSite(broken, {}, {})).toBeNull();
 });

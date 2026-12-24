@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { focusOnMount } from "../focus";
+  import { focusOnMount } from "../shared/focus";
   import type { Onboarding } from "../controller.svelte";
 
   let { ctl }: { ctl: Onboarding } = $props();

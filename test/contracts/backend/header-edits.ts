@@ -70,8 +70,9 @@ export function headerEditsGroups(ctx: ContractCtx): void {
           ),
         "TypedCell",
       );
-      expect(err.message).toBe(
-        "This cell holds a number or a date in the sheet. Edit it there.",
+      // "file" for a tracker that is a file (Excel PRD §8.2).
+      expect(err.message).toMatch(
+        /^This cell holds a number or a date in the (sheet|file)\. Edit it there\.$/,
       );
       await h.backend.updateCells(
         ref("Acme", "Engineer", 3),

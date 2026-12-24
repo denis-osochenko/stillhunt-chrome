@@ -4,7 +4,8 @@ import { TrackerError } from "@/errors";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { trackerTitle } from "@/tracker/title";
 import type { SiteServices } from "@/ui/shared/site-access";
-import { fakeSiteServices } from "@@/test/helpers/services";
+import type { TrackerFiles } from "@/platform/tracker-files";
+import { fakeFiles, fakeSiteServices } from "@@/test/helpers/services";
 import { SERVICES_KEY } from "@/ui/shared/services";
 import Onboarding from "@/ui/onboarding/Onboarding.svelte";
 
@@ -44,6 +45,9 @@ export type Setup = {
   folder?: ReturnType<typeof vi.fn>;
   signOut?: ReturnType<typeof vi.fn>;
   sites?: SiteServices;
+  files?: Partial<TrackerFiles>;
+  /** Which storage card is chosen at the start (default Google Sheets); null stays on the storage step. */
+  storage?: "Google Sheets" | "Excel file" | null;
   extra?: Record<string, unknown>;
 };
 
@@ -74,18 +78,23 @@ export function setup(over: Setup = {}) {
   const folder = over.folder ?? vi.fn();
   const signOut = over.signOut ?? vi.fn(async () => {});
   const sites = over.sites ?? fakeSiteServices();
+  const files = fakeFiles(over.files);
   const services = {
     sites,
     rpc,
     auth: { getToken, signOut },
     pick: { spreadsheet, folder },
+    files,
     snapshots: { read: vi.fn(), subscribe: vi.fn() },
   };
   const { unmount } = render(Onboarding, {
     props: { ...over.extra },
     context: new Map([[SERVICES_KEY, services]]),
   } as never);
-  return { rpc, getToken, spreadsheet, folder, signOut, sites, unmount };
+  const { storage = "Google Sheets" } = over;
+  if (storage !== null)
+    void fireEvent.click(screen.getByRole("button", { name: storage }));
+  return { rpc, getToken, spreadsheet, folder, signOut, sites, files, unmount };
 }
 
 export const click = async (name: RegExp | string) =>

@@ -2,6 +2,18 @@ import type { TrackerErrorInfo } from "@/errors";
 import type { Counts, TrackerSnapshot } from "./contract/snapshot";
 import type { BackendHandle } from "./types";
 
+/** Whether a stored snapshot is of the tracker `handle` points at. */
+export function isCopyOf(
+  snap: TrackerSnapshot | null,
+  handle: BackendHandle,
+): snap is TrackerSnapshot {
+  return (
+    snap !== null &&
+    snap.backend === handle.kind &&
+    snap.source?.id === handle.source?.id
+  );
+}
+
 /** A failed load: keeps the last good copy, but only if it is of the same tracker. */
 export function staleSnapshot(
   handle: BackendHandle,
@@ -10,10 +22,7 @@ export function staleSnapshot(
   error: TrackerErrorInfo,
   counts: Counts,
 ): TrackerSnapshot {
-  const keep =
-    prev !== null &&
-    prev.backend === handle.kind &&
-    prev.source?.id === handle.source?.id;
+  const keep = isCopyOf(prev, handle);
   return {
     backend: handle.kind,
     source: keep ? prev.source : handle.source,
@@ -40,12 +49,10 @@ export function freshSnapshot(
   queued: number,
 ): TrackerSnapshot | null {
   if (
-    snap === null ||
+    !isCopyOf(snap, handle) ||
     snap.stale ||
     snap.error !== undefined ||
     snap.loadedAt === null ||
-    snap.backend !== handle.kind ||
-    snap.source?.id !== handle.source?.id ||
     snap.pendingWrites !== 0 ||
     (snap.pending?.length ?? 0) !== 0 ||
     queued !== 0

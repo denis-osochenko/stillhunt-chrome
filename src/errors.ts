@@ -32,6 +32,17 @@ export const TRACKER_ERROR_CODES = [
   /** The spreadsheet is view-only for this account (add-page HLD §7); never retried. */
   "ReadOnly",
   "PendingWrites",
+  /** Chrome withdrew access to the tracker file; one click brings it back (Excel PRD §7.1). */
+  "FileAccess",
+  /** The tracker is a file this computer has never opened (Excel PRD §7.3). */
+  "FileNotHere",
+  /** The file is missing, locked or not writable; the message is the reason (Excel PRD §7.2). */
+  "FileProblem",
+  "FilePassword",
+  /** Not an .xlsx, or a damaged one. */
+  "FileUnreadable",
+  /** The file holds something a save could not keep. */
+  "FileUnsupported",
   "Unknown",
 ] as const;
 
@@ -43,6 +54,17 @@ export interface TrackerErrorInfo {
   message: string;
   current?: CellValues;
 }
+
+/** The tracker file itself is the problem (Excel PRD §7.2); lost access and a file unknown to this computer have their own ways out. */
+const FILE_PROBLEMS: ReadonlySet<string> = new Set<TrackerErrorCode>([
+  "FileProblem",
+  "FilePassword",
+  "FileUnreadable",
+  "FileUnsupported",
+]);
+
+export const isFileProblem = (code: string | undefined): boolean =>
+  code !== undefined && FILE_PROBLEMS.has(code);
 
 export const RETRYABLE: ReadonlySet<TrackerErrorCode> =
   new Set<TrackerErrorCode>(["Offline", "RateLimited", "AuthExpired"]);

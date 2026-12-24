@@ -1,6 +1,8 @@
 <script lang="ts">
   import Notice from "@/ui/kit/Notice.svelte";
-  import { focusOnMount } from "../focus";
+  import FileNotes from "@/ui/file/FileNotes.svelte";
+  import { isFile } from "@/ui/file/text";
+  import { focusOnMount } from "../shared/focus";
   import type { Onboarding } from "../controller.svelte";
 
   let { ctl }: { ctl: Onboarding } = $props();
@@ -28,6 +30,7 @@
     <a href={ctl.sheetUrl} target="_blank" rel="noreferrer"> Open sheet </a>
   </p>
 {/if}
+{#if isFile(ctl.result?.snapshot ?? null)}<FileNotes />{/if}
 {#if ctl.canFinish}
   <div class="actions">
     <button class="primary" onclick={ctl.finish}>Open board</button>

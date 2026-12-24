@@ -2,6 +2,7 @@ import { render } from "@testing-library/svelte";
 import type { Component } from "svelte";
 import { vi } from "vitest";
 import { SERVICES_KEY, type Services } from "@/ui/shared/services";
+import type { TrackerFiles } from "@/platform/tracker-files";
 import type { SiteServices } from "@/ui/shared/site-access";
 
 export const ABOUT = {
@@ -26,6 +27,17 @@ export function fakeSiteServices(
   };
 }
 
+/** Fake file services: the browser has the dialogs, both are closed, access is given. */
+export function fakeFiles(over: Partial<TrackerFiles> = {}): TrackerFiles {
+  return {
+    supported: vi.fn(() => true),
+    chooseNew: vi.fn(async () => null),
+    chooseExisting: vi.fn(async () => null),
+    requestAccess: vi.fn(async () => true),
+    ...over,
+  };
+}
+
 /** A Services object whose pieces can be replaced one by one. */
 export function fakeServices(over: Partial<Services> = {}): Services {
   return {
@@ -35,6 +47,7 @@ export function fakeServices(over: Partial<Services> = {}): Services {
       signOut: vi.fn(async () => {}),
     },
     pick: { spreadsheet: vi.fn(), folder: vi.fn() },
+    files: fakeFiles(),
     snapshots: {
       read: vi.fn(async () => null),
       subscribe: vi.fn(() => () => {}),

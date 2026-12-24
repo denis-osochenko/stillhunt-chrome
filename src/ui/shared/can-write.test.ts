@@ -32,3 +32,14 @@ describe("canWrite", () => {
     expect(canWrite(snap({}))).toBe(true);
   });
 });
+
+describe("canWrite for an Excel tracker", () => {
+  it("is false while the file can't be used; a Google sheet queues instead", () => {
+    const error = { code: "FileAccess" as const, message: "" };
+    expect(canWrite(snap({ backend: "excel" }))).toBe(true);
+    expect(canWrite(snap({ backend: "excel", error }))).toBe(false);
+    expect(canWrite(snap({ error: { code: "Offline", message: "" } }))).toBe(
+      true,
+    );
+  });
+});

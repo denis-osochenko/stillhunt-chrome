@@ -61,6 +61,7 @@ function fakeQueue(length = 0) {
 
 async function setup(
   opts: { canEdit?: boolean; queued?: number; createFails?: boolean } = {},
+  over: Partial<BackendFactory> = {},
 ) {
   const backend = new MemoryBackend(undefined, { today: () => "2026-11-19" });
   const made: BackendConfig = { type: "google-sheets", id: "new1", name: "N" };
@@ -84,7 +85,10 @@ async function setup(
     moveToFolder: async () => {},
     inspect: () => Promise.reject(new TrackerError("NotConfigured")),
     canEdit: async () => opts.canEdit ?? true,
+    claim: async (config) => config,
+    release: async () => {},
     invalidate,
+    ...over,
   };
   const mem = memoryStores();
   const { q, queue } = fakeQueue(opts.queued ?? 0);
@@ -252,5 +256,33 @@ describe("TrackerConnection", () => {
     ).rejects.toMatchObject({ code: "Offline" });
     expect(t.q.clear).not.toHaveBeenCalled();
     expect(t.mem.state().config).toBeNull();
+  });
+
+  it("open stores and loads the config the backend claims, then drops other files", async () => {
+    const kept = { type: "google-sheets" as const, id: "kept", name: "N" };
+    const claim = vi.fn(async () => kept);
+    const release = vi.fn(async () => {});
+    const t = await setup({}, { claim, release });
+    const snap = await t.conn.open({
+      type: "google-sheets",
+      fileId: "picked",
+      name: "N",
+    });
+    expect(claim).toHaveBeenCalledWith(
+      { type: "google-sheets", id: "picked", name: "N" },
+      null,
+    );
+    expect(t.mem.state().config).toEqual(kept);
+    expect(snap.source?.id).toBe("kept");
+    expect(release).toHaveBeenCalledWith(kept);
+  });
+
+  it("a file that cannot be forgotten does not stop a disconnect", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const release = vi.fn(() => Promise.reject(new Error("db")));
+    const t = await setup({}, { release });
+    await expect(t.conn.disconnect()).resolves.toMatchObject({ source: null });
+    expect(release).toHaveBeenCalledWith(null);
+    warn.mockRestore();
   });
 });

@@ -4,6 +4,7 @@
   import { findLabel, validateLabel } from "@/tracker/labels";
   import { toneFromColour } from "@/tracker/tone";
   import type { LabelDef } from "@/tracker/types";
+  import { trackerNoun } from "@/ui/file/text";
   import { canWrite } from "@/ui/shared/can-write";
   import { describeError } from "@/ui/shared/error-text";
   import Section from "@/ui/kit/Section.svelte";
@@ -92,7 +93,7 @@
 
 <Section
   title="Statuses"
-  description="Labels you give each job, grouped by category. A category's colour comes from the Categories tab in your sheet and tints its rows and status pills."
+  description={`Labels you give each job, grouped by category. A category's colour comes from the Categories tab in your ${trackerNoun(snapshot)} and tints its rows and status pills.`}
 >
   {#each groups as g (g.name)}
     <div class="group">

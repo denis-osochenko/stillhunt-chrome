@@ -35,6 +35,8 @@ export function updateCells(
   ref: RowRef,
   changes: CellChanges,
   expected: CellValues,
+  /** What the user calls the tracker, for the messages. */
+  noun: "sheet" | "file" = "sheet",
 ): { doc: TrackerDocument; edits: CellEdit[]; ref: RowRef } {
   const names = columnNames(doc.tables.main[0] ?? []);
   for (const k of Object.keys(changes)) {
@@ -64,13 +66,13 @@ export function updateCells(
     if (doc.formulas?.has(`${rowIndex}:${names.get(k)}`))
       throw new TrackerError(
         "FormulaCell",
-        "This cell holds a formula in the sheet.",
+        `This cell holds a formula in the ${noun}.`,
       );
   for (const k of Object.keys(changes))
     if (doc.typed?.has(`${rowIndex}:${names.get(k)}`))
       throw new TrackerError(
         "TypedCell",
-        "This cell holds a number or a date in the sheet. Edit it there.",
+        `This cell holds a number or a date in the ${noun}. Edit it there.`,
       );
 
   // Null prototype: a `__proto__` header stays an ordinary key.

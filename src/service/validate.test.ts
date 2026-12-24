@@ -26,6 +26,7 @@ describe("VALIDATORS", () => {
       [
         "tracker.load",
         "tracker.refresh",
+        "tracker.check",
         "tracker.insertRow",
         "tracker.setStatus",
         "tracker.updateCells",
@@ -36,6 +37,7 @@ describe("VALIDATORS", () => {
         "tracker.discardPending",
         "auth.changed",
         "ui.openOptions",
+        "ui.openBoard",
         "page.load",
         "site.health",
         "site.choose",
@@ -345,11 +347,28 @@ describe("VALIDATORS", () => {
   });
 
   it("tracker.inspect", () => {
-    expect(VALIDATORS["tracker.inspect"]({ fileId: FILE })).toEqual({
-      fileId: FILE,
-    });
-    rejects("tracker.inspect", { fileId: "x".repeat(201) });
+    const sheet = { type: "google-sheets", fileId: FILE };
+    expect(VALIDATORS["tracker.inspect"](sheet)).toEqual(sheet);
+    rejects("tracker.inspect", { ...sheet, fileId: "x".repeat(201) });
+    rejects("tracker.inspect", { fileId: FILE });
     rejects("tracker.inspect", {});
+  });
+
+  it("an Excel tracker's file is a stored handle's UUID, never a Drive id", () => {
+    const fileId = "3f0c1e9a-6f1b-4b61-9f0e-0a6a3f1c2d4e";
+    const inspect = { type: "excel", fileId };
+    const open = { ...inspect, name: "Jobs.xlsx" };
+    const create = { ...inspect, statusMode: "history" };
+    expect(VALIDATORS["tracker.inspect"](inspect)).toEqual(inspect);
+    expect(VALIDATORS["tracker.open"](open)).toEqual(open);
+    expect(VALIDATORS["tracker.create"]({ ...create, folderId: FILE })).toEqual(
+      create,
+    ); // no folders here
+    for (const bad of [FILE, "", undefined]) {
+      rejects("tracker.inspect", { ...inspect, fileId: bad });
+      rejects("tracker.open", { ...open, fileId: bad });
+      rejects("tracker.create", { ...create, fileId: bad });
+    }
   });
 
   it("auth.changed", () => {

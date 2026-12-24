@@ -154,3 +154,31 @@ describe("describeError", () => {
     expect(() => describeError(Object.create(null))).not.toThrow();
   });
 });
+
+describe("describeError for the tracker file", () => {
+  it.each([
+    [
+      "FileProblem",
+      "another program is using it",
+      "Can't use the tracker file: another program is using it.",
+    ],
+    [
+      "FileAccess",
+      "x",
+      "Chrome needs your permission to use the tracker file.",
+    ],
+    [
+      "FileNotHere",
+      "x",
+      "The tracker file has not been opened on this computer.",
+    ],
+  ])("%s", (code, message, text) => {
+    expect(describeError({ code, message }).message).toBe(text);
+  });
+
+  it("a file problem without a reason stays generic", () => {
+    expect(describeError({ code: "FileProblem" }).message).toMatch(
+      /^Something went wrong/,
+    );
+  });
+});

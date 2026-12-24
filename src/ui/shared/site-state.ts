@@ -3,6 +3,7 @@ import { SITES, type SiteEntry } from "@/sites/catalog";
 import type { SitesRecord } from "@/service/contract/sites";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { resolveSiteSetting } from "@/tracker/settings";
+import { canWrite } from "./can-write";
 
 export interface SiteViewInput {
   sheet: "On" | "Off" | null;
@@ -44,7 +45,7 @@ export function nudgeSite(
           sheet: resolveSiteSetting(schema, site.setting).value,
           granted: granted[site.id] ?? false,
           notHere: sites[site.id]?.notHere === true,
-          readOnly: snapshot.readOnly === true,
+          readOnly: !canWrite(snapshot),
         }).nudge,
     ) ?? null
   );
