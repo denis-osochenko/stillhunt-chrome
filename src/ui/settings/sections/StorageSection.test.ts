@@ -4,9 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "@/config";
 import { TrackerError } from "@/errors";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
-import { renderSection } from "@@/test/helpers/services";
+import { fakeFiles, renderSection } from "@@/test/helpers/services";
 import { clickButton, settingsSnap } from "@@/test/helpers/settings";
 import { until } from "@@/test/helpers/until";
+import { EXCEL_NOTES } from "@/ui/shared/excel-notes";
 import StorageSection from "./StorageSection.svelte";
 
 function storage(over: Record<string, unknown> = {}) {
@@ -432,5 +433,204 @@ describe("read-only tracker (add-page HLD §8)", () => {
     renderSection(StorageSection, { snapshot: ro(), onSwitch });
     clickButton("Switch tracker");
     expect(onSwitch).toHaveBeenCalled();
+  });
+});
+
+describe("StorageSection on the Excel file (PRD §6, §7.1, §7.2)", () => {
+  /** 14:02 UTC; the snapshot clock reads local time (TZ=UTC). */
+  const AT_1402 = Date.UTC(2026, 11, 22, 14, 2);
+  const NAME = "Job tracker 2026-12.xlsx";
+
+  const excelSnap = (over: Partial<TrackerSnapshot> = {}) =>
+    settingsSnap({
+      backend: "excel-file",
+      source: { name: NAME, id: "file-1" },
+      ...over,
+    });
+
+  function excelSection(
+    over: Record<string, unknown> = {},
+    services: Parameters<typeof renderSection>[2] = {},
+  ) {
+    const props = {
+      snapshot: excelSnap(),
+      onDisconnected: vi.fn(),
+      onSetUpAgain: vi.fn(),
+      onSwitch: vi.fn(),
+      rpc: vi.fn(async () => undefined),
+      signOut: vi.fn(async () => undefined),
+      getToken: vi.fn(async () => "tok"),
+      ...over,
+    };
+    return renderSection(StorageSection, props, services);
+  }
+
+  const sectionText = () =>
+    (
+      screen
+        .getByRole("heading", { name: "Tracker" })
+        .closest("section") as HTMLElement
+    ).textContent?.replace(/\s+/g, " ");
+
+  it("the description, the name with its type and the hint follow §6 and §8.1", () => {
+    excelSection();
+    expect(
+      screen.getByText("The Excel file your jobs are kept in."),
+    ).toBeTruthy();
+    expect(sectionText()).toContain(`${NAME} · Excel file`);
+    expect(
+      screen.getByText("On your computer, in the folder where you saved it."),
+    ).toBeTruthy();
+    // The file has no URL to open (PRD §8.1 row 2).
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("shows the backup line and the three §4.5 notes", () => {
+    excelSection();
+    expect(
+      screen.getByText(
+        "Backup and sync are up to you. Keep the file in a folder your cloud storage syncs.",
+      ),
+    ).toBeTruthy();
+    const notes = screen.getAllByRole("listitem");
+    expect(notes.map((li) => li.textContent)).toEqual([...EXCEL_NOTES]);
+  });
+
+  it("the notes stay out for a Google Sheet", () => {
+    storage();
+    expect(screen.queryByText(/Backup and sync are up to you/)).toBeNull();
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+  });
+
+  it("§7.1: NoFileAccess shows the access notice and Allow asks for access, then refreshes", async () => {
+    const order: string[] = [];
+    const rpc = vi.fn(async (m: string) => {
+      order.push(m);
+      return undefined;
+    });
+    const files = fakeFiles({
+      requestAccess: vi.fn(async (id: string) => {
+        order.push(`requestAccess:${id}`);
+        return true;
+      }),
+    });
+    excelSection(
+      {
+        snapshot: excelSnap({ error: { code: "NoFileAccess", message: "x" } }),
+        rpc,
+      },
+      { files },
+    );
+    expect(screen.getByText("Access needed")).toBeTruthy();
+    const notice = screen
+      .getAllByRole("alert")
+      .map((a) => a.textContent)
+      .find((t) => t?.includes("Allow access"));
+    expect(notice).toContain(
+      `Allow access to “${NAME}” to see the latest copy and make changes.`,
+    );
+    expect(notice).toContain(
+      "If Chrome offers “Allow on every visit”, choose it and Chrome won't ask again.",
+    );
+    await clickButton(/^Allow$/);
+    await until(() =>
+      expect(order).toEqual(["requestAccess:file-1", "tracker.refresh"]),
+    );
+  });
+
+  it("§7.1: a refused Allow keeps the notice and never refreshes", async () => {
+    const rpc = vi.fn();
+    const files = fakeFiles({ requestAccess: vi.fn(async () => false) });
+    excelSection(
+      {
+        snapshot: excelSnap({ error: { code: "NoFileAccess", message: "x" } }),
+        rpc,
+      },
+      { files },
+    );
+    await clickButton(/^Allow$/);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(files.requestAccess).toHaveBeenCalledWith("file-1");
+    expect(rpc).not.toHaveBeenCalled();
+    expect(screen.getByText("Access needed")).toBeTruthy();
+  });
+
+  it("§7.2: the notice carries the reason and the copy time; Set up again re-enters set-up", async () => {
+    const onSetUpAgain = vi.fn();
+    excelSection({
+      snapshot: excelSnap({
+        error: {
+          code: "NotFound",
+          message: "no such file",
+          reason: "it was moved, renamed or deleted",
+        },
+        loadedAt: AT_1402,
+      }),
+      onSetUpAgain,
+    });
+    expect(screen.getByText("File problem")).toBeTruthy();
+    const notice = screen
+      .getAllByRole("alert")
+      .map((a) => a.textContent)
+      .find((t) => t?.includes("Can't use"));
+    expect(notice).toContain(
+      `Can't use “${NAME}”: it was moved, renamed or deleted. Showing the copy from 14:02.`,
+    );
+    await clickButton(/^Set up again$/);
+    expect(onSetUpAgain).toHaveBeenCalledTimes(1);
+  });
+
+  it("§7.2: an error without a reason falls back to its code's wording, and no copy time without a load", () => {
+    excelSection({
+      snapshot: excelSnap({
+        error: { code: "ReadOnly", message: "locked" },
+        loadedAt: null,
+      }),
+    });
+    const notice = screen
+      .getAllByRole("alert")
+      .map((a) => a.textContent)
+      .find((t) => t?.includes("Can't use"));
+    expect(notice).toContain(`Can't use “${NAME}”: it can't be changed.`);
+  });
+
+  it("the file-state notice replaces the snapshot error's alert line", () => {
+    excelSection({
+      snapshot: excelSnap({
+        error: {
+          code: "Offline",
+          message: "raw fetch failed",
+          reason: "it can't be changed",
+        },
+      }),
+    });
+    expect(document.body.textContent).not.toContain("raw fetch failed");
+    expect(
+      screen.getAllByRole("alert").some((a) => a.textContent?.trim() === ""),
+    ).toBe(true);
+  });
+
+  it("a later good read clears the notice and restores the plain state", async () => {
+    const { rerender } = excelSection({
+      snapshot: excelSnap({
+        error: { code: "NotFound", message: "moved" },
+        loadedAt: AT_1402,
+      }),
+    });
+    expect(screen.getByText("File problem")).toBeTruthy();
+    await rerender({ snapshot: excelSnap() } as never);
+    expect(screen.queryByText(/Can't use/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Set up again/ })).toBeNull();
+  });
+
+  it("an Excel file never shows the view-only notice, Reconnect or the Google alert", () => {
+    excelSection({ snapshot: excelSnap({ readOnly: true }) });
+    expect(screen.queryByText(/is view-only/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Reconnect/ })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /^Switch tracker$/ }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Refresh$/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Sign in$/ })).toBeNull();
   });
 });

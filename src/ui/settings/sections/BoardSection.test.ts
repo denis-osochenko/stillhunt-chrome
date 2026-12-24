@@ -305,3 +305,17 @@ describe("BoardSection", () => {
     expect(screen.getByText("Mark a job stale after: 21 days")).not.toBeNull();
   });
 });
+
+describe("BoardSection on the Excel file (PRD §8.2)", () => {
+  it("the description says file instead of sheet", () => {
+    renderSection(BoardSection, {
+      snapshot: snap(undefined, { backend: "excel-file" }),
+      rpc: vi.fn(),
+    });
+    expect(
+      screen.getByText(
+        "Column order and when a job needs a nudge. Saved in your file.",
+      ),
+    ).not.toBeNull();
+  });
+});

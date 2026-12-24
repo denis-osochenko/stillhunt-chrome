@@ -3,6 +3,7 @@
   import type { BoardController } from "../state/controller.svelte";
   import IconButton from "@/ui/kit/IconButton.svelte";
   import { goTo } from "@/ui/shared/app-view";
+  import { isExcel } from "@/ui/shared/file-problem";
   import DateFilter from "./DateFilter.svelte";
   import StatusFilter from "./StatusFilter.svelte";
   import { countText } from "./count-text";
@@ -15,6 +16,10 @@
 
   const snapshot = $derived(ctl.snapshot);
   const readOnly = $derived(snapshot?.readOnly === true);
+  // PRD §8.2: "sheet" becomes "file" wherever the text speaks about the tracker.
+  const reloadTip = $derived(
+    isExcel(snapshot) ? "Reload from file" : "Reload from sheet",
+  );
   const text = $derived(
     countText(ctl.board.visible, ctl.board.total, filtered, snapshot?.loadedAt),
   );
@@ -61,7 +66,7 @@
   <span class="icons">
     <IconButton
       label="Refresh"
-      tip="Reload from sheet"
+      tip={reloadTip}
       onclick={() => void ctl.refresh()}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

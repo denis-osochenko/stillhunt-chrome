@@ -3,7 +3,14 @@
   import { untrack } from "svelte";
   import type { EditResult } from "../state/edits";
   import { createFieldEdit, type CheckResult } from "./field-edit.svelte";
-  import { CONFLICT_NOTE, FORMULA_NOTE, TYPED_NOTE } from "./panel-text";
+  import {
+    CONFLICT_NOTE,
+    CONFLICT_NOTE_FILE,
+    FORMULA_NOTE,
+    FORMULA_NOTE_FILE,
+    TYPED_NOTE,
+    TYPED_NOTE_FILE,
+  } from "./panel-text";
   import { isHttp } from "../shared/http-link";
   import Notice from "@/ui/kit/Notice.svelte";
 
@@ -22,6 +29,8 @@
     save,
     useMine,
     link = false,
+    // PRD §8.2: "sheet" becomes "file" in the notes of an Excel tracker.
+    excel = false,
   }: {
     label: string;
     /** The grey note after the label ("· your column"). */
@@ -45,6 +54,8 @@
     useMine: (text: string) => Promise<EditResult>;
     /** Shows Open ↗ for an http(s) value. */
     link?: boolean;
+    /** The tracker is the Excel file: the notes say "file" (PRD §8.2). */
+    excel?: boolean;
   } = $props();
 
   const uid = $props.id();
@@ -116,17 +127,17 @@
       {/if}
     </div>
   {/if}
-  {#if formula}<span class="hint">{FORMULA_NOTE}</span>{:else if typed}<span
-      class="hint"
-    >
-      {TYPED_NOTE}
+  {#if formula}<span class="hint">
+      {excel ? FORMULA_NOTE_FILE : FORMULA_NOTE}
+    </span>{:else if typed}<span class="hint">
+      {excel ? TYPED_NOTE_FILE : TYPED_NOTE}
     </span>{/if}
   {#if required && edit.draft.trim() === ""}<span class="hint">
       Required
     </span>{/if}
   {#if edit.mine !== null}
     <div class="conflict" role="status" id="{uid}-conflict">
-      <span class="hint">{CONFLICT_NOTE}</span>
+      <span class="hint">{excel ? CONFLICT_NOTE_FILE : CONFLICT_NOTE}</span>
       <span class="mine">{edit.mine}</span>
       <button type="button" onclick={() => void edit.keepMine()}>
         Use my text

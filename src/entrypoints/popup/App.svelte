@@ -4,6 +4,7 @@
   import { dropDraft, readDraft, writeDraft } from "@/service/contract/drafts";
   import { onSnapshot, readSnapshot } from "@/service/contract/snapshot";
   import { openAppPage } from "@/platform/app-page";
+  import { requestRegistered } from "@/platform/file-handles";
   import Popup from "@/ui/popup/Popup.svelte";
   import type { PopupServices } from "@/ui/popup/services";
   import { browserSiteServices } from "@/ui/shared/site-access";
@@ -13,6 +14,8 @@
     rpc: callRpc,
     snapshots: { read: readSnapshot, subscribe: onSnapshot },
     sites: browserSiteServices(),
+    // PRD §7.1: the Excel file's access is asked back in the popup's click.
+    requestAccess: requestRegistered,
     activeTab: async () => {
       const [t] = await browser.tabs.query({
         active: true,

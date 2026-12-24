@@ -23,3 +23,11 @@ export type JobFormController = ReturnType<typeof createJobForm>;
 
 export const DUPLICATE_HINT =
   "Change the company or title to add a different role. To update this one, edit its row in the sheet.";
+
+/** PRD §8.1: on the board's Add dialog the Excel file has no row to open. */
+export const DUPLICATE_HINT_FILE =
+  "Change the company or title to add a different role. To update this one, close this and open its card.";
+
+/** PRD §8.1: in the popup the Excel file's row is reached from the board. */
+export const DUPLICATE_HINT_POPUP_FILE =
+  "Change the company or title to add a different role. To update this one, find it on the board.";

@@ -51,6 +51,7 @@ function setup(
     disconnects: 0,
     unsubs: 0,
     opened: 0,
+    openBoards: 0,
     health: [] as PageHealth[],
     mutation: null as null | ((r: unknown[]) => void),
   };
@@ -82,6 +83,9 @@ function setup(
     },
     openOptions: () => {
       state.opened++;
+    },
+    openBoard: () => {
+      state.openBoards++;
     },
     reportHealth: (h) => {
       state.health.push(h);
@@ -166,6 +170,47 @@ it.each([
     expect(state.loads).toEqual([false]);
   },
 );
+
+it("withdrawn file access keeps the button normal and a click opens the board", async () => {
+  const { env, state, document } = setup(
+    snap([altenRow("Other")], {
+      loadedAt: Date.UTC(2026, 11, 24, 14, 5),
+      error: {
+        code: "NoFileAccess",
+        message: 'Can\'t use "Jobs.xlsx": access to it was withdrawn.',
+      },
+    }),
+  );
+  await startPage(env).ready;
+  // PRD §7.1: the button stays in its normal state; the hover says the copy is old.
+  expect(label(document)).toBe("↻ Tracker");
+  expect(must(btn(document)).classList.contains("sh-refresh-error")).toBe(
+    false,
+  );
+  expect(descr(document)).toBe(
+    `Showing the copy from 14:02. Open ${PRODUCT_NAME} to update it.`,
+  );
+  must(btn(document)).click();
+  await flush();
+  expect(state.openBoards).toBe(1);
+  expect(state.opened).toBe(0);
+  // Only the activation load ran; the click did not reload from the file.
+  expect(state.loads).toEqual([false]);
+});
+
+it("withdrawn access with no copy yet says only to open the product", async () => {
+  const { env, document } = setup(
+    snap([], {
+      loadedAt: null,
+      error: {
+        code: "NoFileAccess",
+        message: 'Can\'t use "Jobs.xlsx": access to it was withdrawn.',
+      },
+    }),
+  );
+  await startPage(env).ready;
+  expect(descr(document)).toBe(`Open ${PRODUCT_NAME} to update it.`);
+});
 
 it("a click without an error refreshes", async () => {
   const { env, state, document } = setup(snap([]));

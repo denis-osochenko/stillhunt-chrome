@@ -78,6 +78,86 @@ describe("noticeOf (PRD §5.2, first that applies)", () => {
     expect(noticeOf(snap({ pendingWrites: 3 }))).toBeNull();
   });
 
+  describe("on the Excel file (PRD §7.1, §7.2)", () => {
+    const NAME = "Job tracker 2026-12.xlsx";
+    const excel = (over: Partial<TrackerSnapshot> = {}) =>
+      snap({
+        backend: "excel-file",
+        source: { name: NAME, id: "f1" },
+        ...over,
+      });
+
+    it("withdrawn access asks to allow it back", () => {
+      expect(
+        noticeOf(excel({ error: { code: "NoFileAccess", message: "x" } })),
+      ).toEqual({
+        kind: "fileAccess",
+        text: "Allow access to “Job tracker 2026-12.xlsx” to see the latest copy and make changes. If Chrome offers “Allow on every visit”, choose it and Chrome won't ask again.",
+        action: "Allow",
+      });
+    });
+
+    it("a file problem names the reason and the copy's time", () => {
+      expect(
+        noticeOf(
+          excel({
+            error: {
+              code: "NotFound",
+              message: "x",
+              reason: "it was moved, renamed or deleted",
+            },
+          }),
+        ),
+      ).toEqual({
+        kind: "fileProblem",
+        text: "Can't use “Job tracker 2026-12.xlsx”: it was moved, renamed or deleted. Showing the copy from 14:02.",
+        action: "Set up again",
+      });
+    });
+
+    it("omits the copy's time when there is no last good copy", () => {
+      expect(
+        noticeOf(
+          excel({
+            loadedAt: null,
+            error: {
+              code: "SchemaInvalid",
+              message: "x",
+              reason: "it isn't a readable Excel file",
+            },
+          }),
+        )?.text,
+      ).toBe(
+        "Can't use “Job tracker 2026-12.xlsx”: it isn't a readable Excel file.",
+      );
+    });
+
+    it("beats view-only, sign-in, failed reads, pending and the site nudge", () => {
+      const nudge = { siteId: "linkedin", name: "LinkedIn" };
+      const kind = (o: Partial<TrackerSnapshot>, withNudge = false) =>
+        noticeOf(excel(o), withNudge ? nudge : null)?.kind;
+      expect(
+        kind({ readOnly: true, error: { code: "NoFileAccess", message: "x" } }),
+      ).toBe("fileAccess");
+      expect(kind({ error: { code: "AuthExpired", message: "x" } })).toBe(
+        "signIn",
+      );
+      expect(kind({ error: { code: "Offline", message: "x" } })).toBe(
+        "fileProblem",
+      );
+      expect(kind({ error: { code: "NotFound", message: "x" } }, true)).toBe(
+        "fileProblem",
+      );
+      expect(
+        kind({ pendingWrites: 2, waitingWrites: 2, error: undefined }),
+      ).toBe("pending");
+    });
+
+    it("a healthy file shows nothing", () => {
+      expect(noticeOf(excel())).toBeNull();
+    });
+  });
+
   describe("siteNudge", () => {
     const nudge = { siteId: "linkedin", name: "LinkedIn" };
 

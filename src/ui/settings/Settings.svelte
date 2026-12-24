@@ -22,9 +22,17 @@
     /** Sites with a recent "layout changed" health report: name and formatted date. */
     layoutChanged: { site: string; on: string }[];
     onSwitch: () => void;
+    /** PRD §7.2: "Set up again" after a file problem re-enters set-up at the storage choice. */
+    onSetUpAgain?: () => void;
     onDisconnected: (s: TrackerSnapshot) => void;
   };
-  let { snapshot, layoutChanged, onSwitch, onDisconnected }: Props = $props();
+  let {
+    snapshot,
+    layoutChanged,
+    onSwitch,
+    onSetUpAgain,
+    onDisconnected,
+  }: Props = $props();
   const { about } = getServices();
 
   // Reconnect, Refresh, Discard or Sign in is running in the Tracker section.
@@ -69,6 +77,7 @@
   <StorageSection
     {snapshot}
     {onSwitch}
+    {onSetUpAgain}
     bind:working={trackerWorking}
     onClose={toBoard}
   />

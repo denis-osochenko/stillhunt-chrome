@@ -57,6 +57,8 @@
   // Decided once: the done step of onboarding must stay up after the snapshot turns configured.
   let onboarding = $state<boolean | null>(null);
   let switching = $state(false);
+  // PRD §7.2: "Set up again" shows the storage choice without the §6 switching note.
+  let restarting = $state(false);
   let loadError = $state("");
   let hash = $state(location.hash);
 
@@ -67,7 +69,7 @@
     console.error("RENDERED is out of sync with APP_VIEWS");
 
   const view = $derived(
-    viewFor(snapshot, hash, onboarding === true || switching),
+    viewFor(snapshot, hash, onboarding === true || switching || restarting),
   );
 
   // PRD §4: before the first load ends, or after it failed, `#board` shows the board's own
@@ -77,7 +79,8 @@
       !forceOnboarding &&
       snapshot === null &&
       onboarding !== true &&
-      !switching,
+      !switching &&
+      !restarting,
   );
 
   $effect(() => {
@@ -158,6 +161,7 @@
 
   function finished() {
     switching = false;
+    restarting = false;
     onboarding = false;
     onOnboardingFinished?.();
     goTo("board");
@@ -169,7 +173,10 @@
 
 {#if boardFirstLoad || (snapshot && view === "board" && onboarding !== null)}
   <!-- One branch, so the board keeps its state when the first load ends. -->
-  <Board onunconfigured={() => (onboarding = true)} />
+  <Board
+    onunconfigured={() => (onboarding = true)}
+    onSetUpAgain={() => (restarting = true)}
+  />
 {:else if onboarding === null && !loadError}
   <BrandBar size="page" title={`${PRODUCT_NAME} settings`} />
   <main class="column">
@@ -187,7 +194,13 @@
   <!-- add-page HLD §8: the bar spans the window, the column below it is page-w wide. -->
   <BrandBar size="page" narrow title={`Set up ${PRODUCT_NAME}`} />
   <Onboarding
-    onCancel={switching ? () => (switching = false) : undefined}
+    onCancel={switching || restarting
+      ? () => {
+          switching = false;
+          restarting = false;
+        }
+      : undefined}
+    {switching}
     onFinished={finished}
   />
 {:else if view === "settings" && snapshot}
@@ -195,6 +208,7 @@
     {snapshot}
     {layoutChanged}
     onSwitch={() => (switching = true)}
+    onSetUpAgain={() => (restarting = true)}
     onDisconnected={disconnected}
   />
 {/if}

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { NOW } from "@@/test/helpers/board";
 import { reduceMotion } from "@@/test/helpers/motion";
-import { renderSection } from "@@/test/helpers/services";
+import { fakeFiles, renderSection } from "@@/test/helpers/services";
 import type { BoardController } from "./state/controller.svelte";
 import NoticeLine from "./NoticeLine.svelte";
 
@@ -60,5 +60,92 @@ describe("NoticeLine", () => {
     expect(allowSite).toHaveBeenCalledWith("linkedin");
     await fireEvent.click(screen.getByRole("button", { name: "Not here" }));
     expect(siteNotHere).toHaveBeenCalledWith("linkedin");
+  });
+
+  it("file access: Allow asks for the file's access and reads it again", async () => {
+    const requestAccess = vi.fn(async () => true);
+    const refresh = vi.fn();
+    renderSection(
+      NoticeLine,
+      {
+        ctl: ctl({
+          snapshot: { source: { name: "Jobs.xlsx", id: "f1" } },
+          notice: {
+            kind: "fileAccess",
+            text: "Allow access to “Jobs.xlsx” to see the latest copy and make changes.",
+            action: "Allow",
+          },
+          refresh,
+        }),
+        rpc: vi.fn(),
+      },
+      { files: fakeFiles({ requestAccess }) },
+    );
+    expect(screen.getByText(/Allow access to “Jobs.xlsx”/)).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    expect(requestAccess).toHaveBeenCalledWith("f1");
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("file access refused: nothing is re-read and the notice stays", async () => {
+    const requestAccess = vi.fn(async () => false);
+    const refresh = vi.fn();
+    renderSection(
+      NoticeLine,
+      {
+        ctl: ctl({
+          snapshot: { source: { name: "Jobs.xlsx", id: "f1" } },
+          notice: {
+            kind: "fileAccess",
+            text: "Allow access to “Jobs.xlsx”.",
+            action: "Allow",
+          },
+          refresh,
+        }),
+        rpc: vi.fn(),
+      },
+      { files: fakeFiles({ requestAccess }) },
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    expect(refresh).not.toHaveBeenCalled();
+    expect(screen.getByText(/Allow access to “Jobs.xlsx”/)).toBeTruthy();
+  });
+
+  it("file problem: Set up again re-enters set-up", async () => {
+    const onSetUpAgain = vi.fn();
+    renderSection(NoticeLine, {
+      ctl: ctl({
+        notice: {
+          kind: "fileProblem",
+          text: "Can't use “Jobs.xlsx”: it was moved, renamed or deleted.",
+          action: "Set up again",
+        },
+      }),
+      rpc: vi.fn(),
+      onSetUpAgain,
+    });
+    expect(
+      screen.getByText(/Can't use “Jobs.xlsx”: it was moved/),
+    ).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Set up again" }));
+    expect(onSetUpAgain).toHaveBeenCalled();
+  });
+
+  it("the file's Allow is not the site nudge's: no site call without a siteId", async () => {
+    const allowSite = vi.fn();
+    renderSection(NoticeLine, {
+      ctl: ctl({
+        snapshot: { source: { name: "Jobs.xlsx", id: "f1" } },
+        notice: {
+          kind: "fileAccess",
+          text: "Allow access to “Jobs.xlsx”.",
+          action: "Allow",
+        },
+        allowSite,
+      }),
+      rpc: vi.fn(),
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    expect(allowSite).not.toHaveBeenCalled();
   });
 });

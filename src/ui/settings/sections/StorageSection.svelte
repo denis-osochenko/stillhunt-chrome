@@ -6,6 +6,13 @@
   import { sheetUrl as sheetLink } from "@/ui/shared/sheet-url";
   import { canWrite } from "@/ui/shared/can-write";
   import { describeError } from "@/ui/shared/error-text";
+  import {
+    accessNoticeText,
+    excelFileState,
+    fileProblemText,
+    isExcel,
+  } from "@/ui/shared/file-problem";
+  import { EXCEL_NOTES } from "@/ui/shared/excel-notes";
   import { getServices } from "@/ui/shared/services";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
 
@@ -13,6 +20,8 @@
     snapshot: TrackerSnapshot;
     /** Re-enters onboarding at sign-in. */
     onSwitch: () => void;
+    /** PRD §7.2: re-enters set-up at the storage choice after a file problem. */
+    onSetUpAgain?: () => void;
     /** True while Refresh, Reconnect, Discard or Sign in runs; lets the page hold back Sign out. */
     working?: boolean;
     /** Leaves Settings for the board; drawn as the X at the section's top-right. */
@@ -21,14 +30,23 @@
   let {
     snapshot,
     onSwitch,
+    onSetUpAgain,
     working = $bindable(false),
     onClose,
   }: Props = $props();
-  const { rpc, auth } = getServices();
+  const { rpc, auth, files } = getServices();
 
   const authExpired = $derived(
     snapshot.error?.code === "AuthExpired" &&
       snapshot.backend === "google-sheets",
+  );
+
+  const excel = $derived(isExcel(snapshot));
+  // PRD §7.1/§7.2: the Excel file's own states; the notice replaces the alert line.
+  const fileState = $derived(excelFileState(snapshot));
+  const accessOut = $derived(fileState?.kind === "access" ? fileState : null);
+  const fileProblem = $derived(
+    fileState?.kind === "problem" ? fileState : null,
   );
 
   const sheetUrl = $derived(sheetLink(snapshot));
@@ -41,8 +59,11 @@
   $effect(() => {
     working = busy || refreshing || reconnecting;
   });
-  // add-page HLD §8: one gate for the alert and the Reconnect button.
-  const viewOnly = $derived(snapshot.backend !== null && !canWrite(snapshot));
+  // add-page HLD §8: one gate for the alert and the Reconnect button. The
+  // Excel file has its own §7.1/§7.2 states (PRD §7), never this one.
+  const viewOnly = $derived(
+    !excel && snapshot.backend !== null && !canWrite(snapshot),
+  );
   // A note about the last Reconnect belongs to that tracker only.
   $effect(() => {
     void snapshot.source?.id;
@@ -58,8 +79,8 @@
   });
   const alertText = $derived(
     problem ||
-      (authExpired
-        ? ""
+      (authExpired || fileState !== null
+        ? "" // the §7.1/§7.2 notice says it instead (PRD §7)
         : snapshot.error
           ? describeError(snapshot.error).message
           : ""),
@@ -99,6 +120,21 @@
     }
   }
 
+  /** PRD §7.1: asks for access back in the click, then reads the file again. */
+  async function allow() {
+    if (busy || snapshot.source === null) return;
+    busy = true;
+    problem = "";
+    try {
+      if (await files.requestAccess(snapshot.source.id))
+        await rpc("tracker.refresh", undefined);
+    } catch (e) {
+      problem = describeError(e).message;
+    } finally {
+      busy = false;
+    }
+  }
+
   /** add-page HLD §8: re-checks access; the snapshot arrives by push, the result tells if it is still view-only. */
   async function reconnect() {
     if (reconnecting) return;
@@ -132,7 +168,9 @@
 
 <Section
   title="Tracker"
-  description="The Google Sheet your jobs are kept in."
+  description={excel
+    ? "The Excel file your jobs are kept in."
+    : "The Google Sheet your jobs are kept in."}
   id="section-storage"
 >
   {#snippet aside()}
@@ -150,6 +188,15 @@
     {/if}
   {/snippet}
   <div class="stack">
+    {#if accessOut}
+      <Notice title="Access needed" role="alert">
+        <p>{accessNoticeText(accessOut.name)}</p>
+      </Notice>
+    {:else if fileProblem}
+      <Notice title="File problem" role="alert">
+        <p>{fileProblemText(fileProblem)}</p>
+      </Notice>
+    {/if}
     {#if viewOnly}
       <Notice title="Can't edit this tracker" role="alert">
         <p>
@@ -168,15 +215,34 @@
       </svg>
       <div class="names">
         {#if snapshot.source}
-          {#if sheetUrl}<a href={sheetUrl} target="_blank" rel="noreferrer">
-              <strong>{snapshot.source.name}</strong>
-            </a>{:else}<strong>{snapshot.source.name}</strong>{/if}
+          <span>
+            {#if sheetUrl}<a href={sheetUrl} target="_blank" rel="noreferrer">
+                <strong>{snapshot.source.name}</strong>
+              </a>{:else}<strong>{snapshot.source.name}</strong>{/if}
+            {#if excel}<span class="muted"> · Excel file</span>{/if}
+          </span>
+          {#if excel}
+            <span class="muted">
+              On your computer, in the folder where you saved it.
+            </span>
+          {/if}
         {/if}
         {#if snapshot.source && summary}
           <span class="muted">{summary}</span>
         {/if}
       </div>
     </div>
+    {#if excel && snapshot.source}
+      <p class="muted">
+        Backup and sync are up to you. Keep the file in a folder your cloud
+        storage syncs.
+      </p>
+      <ul class="notes">
+        {#each EXCEL_NOTES as note (note)}
+          <li>{note}</li>
+        {/each}
+      </ul>
+    {/if}
     {#if waiting > 0}
       <p class="muted">
         {waiting}
@@ -219,6 +285,14 @@
           Sign in
         </button>
       {:else}
+        {#if accessOut}
+          <button class="primary" disabled={busy} onclick={allow}>
+            Allow
+          </button>
+        {/if}
+        {#if fileProblem}
+          <button class="primary" onclick={onSetUpAgain}> Set up again </button>
+        {/if}
         <button disabled={refreshing} onclick={refresh}>Refresh</button>
         {#if viewOnly}
           <button disabled={reconnecting || busy} onclick={reconnect}>
@@ -281,5 +355,13 @@
     flex-direction: column;
     gap: var(--sh-space-1);
     font-size: var(--sh-text-md);
+  }
+  /* PRD §6: the §4.5 notes, as on the done step. */
+  .notes {
+    margin: 0;
+    padding-left: var(--sh-space-4);
+    color: var(--sh-muted);
+    font-size: var(--sh-text-sm);
+    line-height: var(--sh-leading);
   }
 </style>

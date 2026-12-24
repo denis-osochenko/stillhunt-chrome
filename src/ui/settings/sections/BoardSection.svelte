@@ -12,6 +12,7 @@
   } from "@/tracker/settings";
   import { toneFromColour } from "@/tracker/tone";
   import { canWrite } from "@/ui/shared/can-write";
+  import { isExcel } from "@/ui/shared/file-problem";
   import Section from "@/ui/kit/Section.svelte";
   import { toneStyle } from "@/ui/kit/tone-style";
   import { getServices } from "@/ui/shared/services";
@@ -20,6 +21,9 @@
   type Props = { snapshot: TrackerSnapshot };
   let { snapshot }: Props = $props();
   const { rpc } = getServices();
+
+  // PRD §8.2: "sheet" becomes "file" wherever the text speaks about the tracker.
+  const excel = $derived(isExcel(snapshot));
 
   // add-page LLD rule 1: write controls only when the tracker is writable.
   const writable = $derived(canWrite(snapshot));
@@ -77,7 +81,9 @@
 
 <Section
   title="Board"
-  description="Column order and when a job needs a nudge. Saved in your sheet."
+  description={excel
+    ? "Column order and when a job needs a nudge. Saved in your file."
+    : "Column order and when a job needs a nudge. Saved in your sheet."}
 >
   {#if writable}
     <div class="fields">

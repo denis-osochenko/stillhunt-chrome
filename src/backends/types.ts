@@ -15,7 +15,7 @@ import type {
 
 export type { CellValues };
 
-export const BACKEND_TYPES = ["google-sheets"] as const;
+export const BACKEND_TYPES = ["google-sheets", "excel-file"] as const;
 export type BackendType = (typeof BACKEND_TYPES)[number];
 export const DEFAULT_BACKEND: BackendType = "google-sheets";
 
@@ -61,12 +61,24 @@ export interface BackendProvider {
   create(opts: {
     title: string;
     statusMode: StatusMode;
+    /**
+     * Id of the file the page already picked (PRD §4.3). A backend that writes
+     * into a picked file needs it; a backend that creates its own ignores it.
+     */
+    fileId?: string;
   }): Promise<BackendConfig>;
   inspect(id: string): Promise<TrackerPreview>;
   /** Absent: every tracker is editable. */
   canEdit?(id: string): Promise<boolean>;
   /** Absent: the backend has no folders. */
   moveToFolder?(id: string, folderId: string): Promise<void>;
+  /** Absent: disconnecting keeps the storage as it is. When present it forgets the file (PRD §6). */
+  forget?(id: string): Promise<void>;
+  /**
+   * Absent: the storage is always here. When present it tells whether the
+   * file the user picked exists on this computer (PRD §7.3).
+   */
+  hasFile?(id: string): Promise<boolean>;
 }
 
 /** HLD §6. Every method fails with a TrackerError. */

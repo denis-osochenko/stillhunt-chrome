@@ -13,7 +13,7 @@ import {
 import { rowKey } from "@/tracker/keys";
 import { callRpc } from "./contract/tracker-rpc";
 import type { TrackerSnapshot } from "./contract/snapshot";
-import type { WriteOutcome } from "./contract/outcomes";
+import type { StorageInfo, WriteOutcome } from "./contract/outcomes";
 import { TrackerService } from "./tracker-service";
 import { fixedFactory } from "@@/test/helpers/fixed-factory";
 import { writeSnapshot } from "./contract/snapshot";
@@ -41,6 +41,11 @@ function fakeService() {
     inspect: vi.fn(async () => {
       throw new TrackerError("Unknown", "Not available yet");
     }),
+    storage: vi.fn(async (): Promise<StorageInfo | null> => ({
+      type: "google-sheets",
+      name: "My sheet",
+      hasFile: true,
+    })),
     disconnect: vi.fn(async () => snap),
     reconnect: vi.fn(async () => snap),
     cancelPending: vi.fn(async () => "cancelled" as const),
@@ -108,6 +113,7 @@ describe("startWorker", () => {
       "tracker.discardPending",
       "tracker.inspect",
       "tracker.disconnect",
+      "tracker.storage",
       "tracker.setSetting",
       "tracker.setStatusMode",
       "tracker.reconnect",
@@ -303,6 +309,17 @@ describe("startWorker", () => {
     });
   });
 
+  it("tracker.storage reports the profile's storage to the page (PRD §6, §7.3)", async () => {
+    const service = fakeService();
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    expect(await callRpc("tracker.storage", undefined)).toEqual({
+      type: "google-sheets",
+      name: "My sheet",
+      hasFile: true,
+    });
+    expect(service.storage).toHaveBeenCalledTimes(1);
+  });
+
   it("tracker.setSetting writes a setSetting op and tracker.reconnect reaches the service", async () => {
     const service = fakeService();
     startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
@@ -382,6 +399,19 @@ describe("startWorker", () => {
     startWorker({ service, openOptions, onOnline: () => {} });
     await callRpc("ui.openOptions", undefined);
     expect(openOptions).toHaveBeenCalledTimes(1);
+  });
+
+  it("ui.openBoard opens the board page", async () => {
+    const service = fakeService();
+    const openBoard = vi.fn(async () => {});
+    startWorker({
+      service,
+      openOptions: async () => {},
+      openBoard,
+      onOnline: () => {},
+    });
+    await callRpc("ui.openBoard", undefined);
+    expect(openBoard).toHaveBeenCalledTimes(1);
   });
 
   it("a start-up retry failure does not escape", async () => {
@@ -491,15 +521,22 @@ describe("startWorker", () => {
   describe("while storage cannot be restricted", () => {
     const MSG = `${PRODUCT_NAME} could not protect its stored data. Restart Chrome and try again.`;
 
-    it("every handler but ui.openOptions refuses, drops the snapshot once and keeps the queue", async () => {
+    it("every handler but the page-openers refuses, drops the snapshot once and keeps the queue", async () => {
       await fakeBrowser.storage.local.set({
         "sh:snapshot": snap,
         "sh:queue": [{ id: "q" }],
       });
       const service = fakeService();
       const openOptions = vi.fn(async () => {});
+      const openBoard = vi.fn(async () => {});
       const ready = vi.fn(async () => false);
-      startWorker({ service, openOptions, onOnline: () => {}, ready });
+      startWorker({
+        service,
+        openOptions,
+        openBoard,
+        onOnline: () => {},
+        ready,
+      });
       await new Promise((r) => setTimeout(r, 0));
       for (const [rpc, params] of [
         ["tracker.load", undefined],
@@ -523,6 +560,14 @@ describe("startWorker", () => {
         })) as object,
       ).toMatchObject({ ok: true });
       expect(openOptions).toHaveBeenCalled();
+      // PRD §7.1: the job-site click opens the board even while storage is unprotected.
+      expect(
+        (await sendAs(PAGE_SENDER, {
+          rpc: "ui.openBoard",
+          params: undefined,
+        })) as object,
+      ).toMatchObject({ ok: true });
+      expect(openBoard).toHaveBeenCalled();
       expect(service.load).not.toHaveBeenCalled();
       expect(service.write).not.toHaveBeenCalled();
       expect(service.retry).not.toHaveBeenCalled();

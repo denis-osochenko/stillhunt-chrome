@@ -3,12 +3,20 @@
   import { PRODUCT_NAME } from "@/config";
   import BrandBar from "@/ui/kit/BrandBar.svelte";
 
-  let { tracker, onopenboard }: { tracker: string; onopenboard: () => void } =
-    $props();
+  let {
+    tracker,
+    trackerTip = undefined,
+    onopenboard,
+  }: {
+    tracker: string;
+    /** PRD §8: the full file name as the tooltip when a long name is cut short. */
+    trackerTip?: string;
+    onopenboard: () => void;
+  } = $props();
 </script>
 
 {#snippet sub()}
-  Adding to <strong>{tracker}</strong>
+  Adding to <strong title={trackerTip}>{tracker}</strong>
 {/snippet}
 
 {#snippet icons()}

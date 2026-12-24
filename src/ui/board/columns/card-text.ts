@@ -20,3 +20,10 @@ export function cardAge(card: Card): {
     return { text: `⚠ ${Math.max(0, card.ageDays ?? 0)}d`, kind: "stale" };
   return { text: age, kind: "age" };
 }
+
+/** The duplicate card's tooltip (PRD §8.1, §8.2): "sheet" becomes "file" for the Excel file. */
+export function duplicateTip(excel: boolean): string {
+  return excel
+    ? "Two rows share this company and title. Edit one of them here or in the file."
+    : "Two rows share this company and title. Edit one of them in the sheet.";
+}

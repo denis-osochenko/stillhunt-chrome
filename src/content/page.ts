@@ -24,6 +24,8 @@ export interface PageEnv {
   /** location.reload in production. */
   reload: () => void;
   openOptions: () => void;
+  /** Opens the board page; the button's click when file access is withdrawn (PRD §7.1). */
+  openBoard: () => void;
   reportHealth: (state: PageHealth) => void;
   formatTime: (ms: number) => string;
   debounceMs?: number;
@@ -74,6 +76,8 @@ export function startPage(env: PageEnv): PageHandle {
   const notConfigured = (): boolean => snap?.error?.code === "NotConfigured";
   // Sheets sign-in lapsed (for example after Sign out); only the options page can sign in again.
   const authExpired = (): boolean => snap?.error?.code === "AuthExpired";
+  // Chrome withdrew the file's access (PRD §7.1); the last good copy stays, one click on the board asks it back.
+  const withdrawn = (): boolean => snap?.error?.code === "NoFileAccess";
 
   function buttonState(): ButtonState {
     if (state === "orphaned")
@@ -97,6 +101,18 @@ export function startPage(env: PageEnv): PageHandle {
         description:
           "Sign in again. Google sign-in expired. Click to open settings.",
       };
+    // PRD §7.1: without the file's access the button stays in its normal state; the hover says the copy is old.
+    if (failure === null && withdrawn() && snap !== null) {
+      const at =
+        snap.loadedAt === null
+          ? ""
+          : `Showing the copy from ${env.formatTime(snap.loadedAt)}. `;
+      return {
+        kind: "loaded",
+        label: "Tracker",
+        description: `${at}Open ${PRODUCT_NAME} to update it.`,
+      };
+    }
     if (error !== null)
       return {
         kind: "error",
@@ -229,6 +245,8 @@ export function startPage(env: PageEnv): PageHandle {
     b.addEventListener("click", () => {
       if (state === "orphaned") env.reload();
       else if (notConfigured() || authExpired()) env.openOptions();
+      // PRD §7.1: a click without the file's access opens the board, not a reload.
+      else if (withdrawn()) env.openBoard();
       else void refresh(true);
     });
     document.body.appendChild(b);

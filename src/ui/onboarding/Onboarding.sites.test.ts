@@ -4,10 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "@/config";
 import { until } from "@@/test/helpers/until";
 import { fakeSiteServices } from "@@/test/helpers/services";
-import { click, setup, skipSites } from "@@/test/helpers/onboarding";
+import { click, goGoogle, setup, skipSites } from "@@/test/helpers/onboarding";
 
 const create = async () => {
-  await click(/Sign in/);
+  await goGoogle();
   await click(/Create a new tracker/);
   await click(/Create tracker/);
 };
@@ -36,7 +36,7 @@ describe("Onboarding job sites step", () => {
 
   it("appears after opening an existing tracker", async () => {
     setup({ spreadsheet: vi.fn(async () => ({ fileId: "f", name: "Mine" })) });
-    await click(/Sign in/);
+    await goGoogle();
     await click(/Open an existing tracker/);
     expect(
       await screen.findByText("Show your tracker on job sites"),

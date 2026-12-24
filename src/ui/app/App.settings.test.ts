@@ -69,7 +69,9 @@ describe("Options page", () => {
       const { props } = optionsProps(first, { forceOnboarding: force });
       render(App, props as never);
       expect(
-        await screen.findByRole("button", { name: /Sign in with Google/ }),
+        await screen.findByRole("heading", {
+          name: "Where should your tracker live?",
+        }),
       ).toBeTruthy();
       cleanup();
     }
@@ -112,14 +114,14 @@ describe("Options page", () => {
     expect(await screen.findByText("B")).toBeTruthy();
   });
 
-  it("Switch re-enters onboarding at sign-in; Cancel returns to the sections", async () => {
+  it("Switch re-enters onboarding at the storage choice; Cancel returns to the sections", async () => {
     const { props } = optionsProps(settingsSnap());
     render(App, props as never);
     await fireEvent.click(
       await screen.findByRole("button", { name: /Switch/ }),
     );
     expect(
-      screen.getByRole("button", { name: /Sign in with Google/ }),
+      screen.getByRole("heading", { name: "Where should your tracker live?" }),
     ).toBeTruthy();
     await clickButton(/Cancel/);
     expect(
@@ -155,7 +157,8 @@ describe("Options page", () => {
     await fireEvent.click(
       await screen.findByRole("button", { name: /Switch/ }),
     );
-    await clickButton(/Sign in/);
+    await clickButton(/Google Sheets/);
+    await clickButton(/Sign in with Google/);
     await clickButton(/Open an existing tracker/);
     await screen.findByRole("button", { name: /Discard and continue/ });
     await clickButton(/Discard and continue/);
@@ -163,5 +166,76 @@ describe("Options page", () => {
     await screen.findByText("All set");
     await clickButton(/Open board/);
     expect(await screen.findByRole("main", { name: "Board" })).toBeTruthy();
+  });
+
+  it("the header links the sheet for Google but not for the Excel file", async () => {
+    const sheets = optionsProps(settingsSnap());
+    render(App, sheets.props as never);
+    expect(
+      await screen.findByRole("link", { name: "Open sheet" }),
+    ).toBeTruthy();
+    cleanup();
+    const excel = optionsProps(
+      settingsSnap({
+        backend: "excel-file",
+        source: { name: "Job tracker 2026-12.xlsx", id: "file-1" },
+      }),
+    );
+    render(App, excel.props as never);
+    await screen.findByRole("heading", { name: "Tracker" });
+    expect(screen.queryByRole("link", { name: "Open sheet" })).toBeNull();
+  });
+
+  it("Switch with an Excel tracker starts at the storage choice with the §6 note", async () => {
+    const { props } = optionsProps(
+      settingsSnap({
+        backend: "excel-file",
+        source: { name: "Job tracker 2026-12.xlsx", id: "file-1" },
+      }),
+    );
+    render(App, props as never);
+    await fireEvent.click(
+      await screen.findByRole("button", { name: /^Switch tracker$/ }),
+    );
+    expect(
+      await screen.findByRole("heading", {
+        name: "Where should your tracker live?",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Your current tracker stays where it is. To bring its jobs along, open a copy of it as an existing tracker.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("Set up again after a file problem shows the storage choice without the §6 note; Cancel returns", async () => {
+    const { props } = optionsProps(
+      settingsSnap({
+        backend: "excel-file",
+        source: { name: "Job tracker 2026-12.xlsx", id: "file-1" },
+        error: {
+          code: "NotFound",
+          message: "no such file",
+          reason: "it was moved, renamed or deleted",
+        },
+      }),
+    );
+    render(App, props as never);
+    await fireEvent.click(
+      await screen.findByRole("button", { name: /^Set up again$/ }),
+    );
+    expect(
+      await screen.findByRole("heading", {
+        name: "Where should your tracker live?",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(/Your current tracker stays where it is/),
+    ).toBeNull();
+    await clickButton(/Cancel/);
+    expect(
+      await screen.findByRole("heading", { name: "Tracker" }),
+    ).toBeTruthy();
   });
 });

@@ -440,3 +440,17 @@ describe("read-only tracker (add-page HLD §8)", () => {
     expect(screen.getByRole("button", { name: "Add Ghosted" })).not.toBeNull();
   });
 });
+
+describe("LabelsSection on the Excel file (PRD §8.2)", () => {
+  it("the description says file instead of sheet", () => {
+    renderSection(LabelsSection, {
+      snapshot: settingsSnap({ backend: "excel-file" }),
+      rpc: vi.fn(),
+    });
+    expect(
+      screen.getByText(
+        "Labels you give each job, grouped by category. A category's colour comes from the Categories tab in your file and tints its rows and status pills.",
+      ),
+    ).not.toBeNull();
+  });
+});

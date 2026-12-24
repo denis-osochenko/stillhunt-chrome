@@ -22,6 +22,8 @@
     save,
     useMine,
     onclose,
+    // PRD §8.2: the fields' notes say "file" when the tracker is the Excel file.
+    excel = false,
   }: {
     column: string;
     url: string | null;
@@ -31,6 +33,7 @@
     save: (header: string) => Save;
     useMine: (header: string) => (text: string) => Promise<EditResult>;
     onclose: () => void;
+    excel?: boolean;
   } = $props();
 
   const checkCompany = (text: string): CheckResult =>
@@ -67,6 +70,7 @@
       check={checkCompany}
       save={save("Company")}
       useMine={useMine("Company")}
+      {excel}
     />
   </div>
   <PanelField
@@ -79,6 +83,7 @@
     check={duplicateOf("title")}
     save={save("Title")}
     useMine={useMine("Title")}
+    {excel}
   />
   <PanelField
     band
@@ -90,6 +95,7 @@
     formula={isFormula(row, "Link")}
     save={save("Link")}
     useMine={useMine("Link")}
+    {excel}
   />
 </div>
 

@@ -8,7 +8,12 @@ import {
 import type { StatusMode } from "@/tracker/types";
 import type { Services } from "@/ui/shared/services";
 import { sheetUrlOf as urlOfSheet } from "@/ui/shared/sheet-url";
-import type { Folder, PickedFile, Result } from "./types";
+import {
+  withDiscard,
+  type Folder,
+  type PickedFile,
+  type Result,
+} from "./types";
 
 type Google = Pick<Services, "auth" | "pick">;
 
@@ -62,9 +67,6 @@ export const chooseFolder = (g: Google) =>
 /** The chosen spreadsheet; null when the Picker closed without a choice. */
 export const chooseSpreadsheet = (g: Google) =>
   withPicker<PickedFile | null>(g, (a) => g.pick.spreadsheet(a));
-
-const withDiscard = <T extends object>(p: T, d: boolean) =>
-  d ? { ...p, discardPending: true } : p;
 
 /** The `tracker.create` request for the create form. */
 export const createRequest = (

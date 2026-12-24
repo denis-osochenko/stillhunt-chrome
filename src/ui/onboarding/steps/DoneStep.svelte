@@ -1,10 +1,13 @@
 <script lang="ts">
+  import { EXCEL_NOTES } from "@/ui/shared/excel-notes";
   import Notice from "@/ui/kit/Notice.svelte";
   import { focusOnMount } from "../focus";
   import type { Onboarding } from "../controller.svelte";
 
   let { ctl }: { ctl: Onboarding } = $props();
   const folder = $derived(ctl.form.folder);
+  // PRD §4.5: an Excel tracker gets the file notes instead of a sheet link.
+  const excel = $derived(ctl.result?.snapshot.backend === "excel-file");
 </script>
 
 <h2 tabindex="-1" use:focusOnMount>{ctl.heading}</h2>
@@ -28,8 +31,34 @@
     <a href={ctl.sheetUrl} target="_blank" rel="noreferrer"> Open sheet </a>
   </p>
 {/if}
+{#if excel}
+  <div class="notes">
+    <p class="caption">Good to know</p>
+    <ul>
+      {#each EXCEL_NOTES as note (note)}
+        <li>{note}</li>
+      {/each}
+    </ul>
+  </div>
+{/if}
 {#if ctl.canFinish}
   <div class="actions">
     <button class="primary" onclick={ctl.finish}>Open board</button>
   </div>
 {/if}
+
+<style>
+  /* PRD §4.5: the file notes on the done step. */
+  .notes .caption {
+    color: var(--sh-muted);
+    font-size: var(--sh-text-sm);
+  }
+
+  .notes ul {
+    margin: 0;
+    padding-left: var(--sh-space-4);
+    color: var(--sh-muted);
+    font-size: var(--sh-text-sm);
+    line-height: var(--sh-leading);
+  }
+</style>

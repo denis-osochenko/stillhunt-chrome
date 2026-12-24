@@ -1,5 +1,10 @@
 /** The tracker's RPC map: one shared request/response type map for every context. */
-import type { CellChanges, CellValues, TrackerPreview } from "@/backends/types";
+import type {
+  BackendType,
+  CellChanges,
+  CellValues,
+  TrackerPreview,
+} from "@/backends/types";
 import { createRpc, type Caller } from "@/platform/rpc";
 import type { PageSnapshot } from "@/tracker/page-view";
 import type { NewRow } from "@/tracker/rows";
@@ -17,6 +22,7 @@ import type {
   CreateParams,
   CreateResult,
   OpenParams,
+  StorageInfo,
   WriteOutcome,
 } from "./outcomes";
 
@@ -76,12 +82,20 @@ export const RPC = {
   /** The options page calls this after an interactive sign-in or sign-out. */
   "auth.changed": rpc<{ signedIn: boolean }, undefined>(PAGE_ONLY),
   "ui.openOptions": rpc<undefined, undefined>(ANY),
+  /** PRD §7.1: the job-site button opens the board when the file's access is withdrawn. */
+  "ui.openBoard": rpc<undefined, undefined>(ANY),
   /** The content script's view: company, title, status and date only. */
   "page.load": rpc<{ force: boolean }, PageSnapshot>(ANY),
   "site.health": rpc<{ siteId: string; state: PageHealth }, undefined>(ANY),
   "site.choose": rpc<{ siteId: string; on: boolean }, WriteOutcome>(PAGE_ONLY),
   "site.dismiss": rpc<{ siteId: string }, undefined>(PAGE_ONLY),
-  "tracker.inspect": rpc<{ fileId: string }, TrackerPreview>(PAGE_ONLY),
+  /** PRD §4.4: previews a picked file; `type` picks the backend (default: Google Sheets). */
+  "tracker.inspect": rpc<
+    { fileId: string; type?: BackendType },
+    TrackerPreview
+  >(PAGE_ONLY),
+  /** PRD §6, §7.3: the profile's storage and whether this computer has the file; null when nothing is connected. */
+  "tracker.storage": rpc<undefined, StorageInfo | null>(PAGE_ONLY),
   "tracker.disconnect": rpc<undefined, TrackerSnapshot>(PAGE_ONLY),
 } as const;
 

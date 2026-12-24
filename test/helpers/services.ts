@@ -26,6 +26,22 @@ export function fakeSiteServices(
   };
 }
 
+/**
+ * Fake file services: dialogs closed (null), a registry id, access granted.
+ * Tests replace the pieces they need with concrete handles.
+ */
+export function fakeFiles(
+  over: Partial<Services["files"]> = {},
+): Services["files"] {
+  return {
+    open: vi.fn(async () => null),
+    save: vi.fn(async () => null),
+    register: vi.fn(async () => "file-id"),
+    requestAccess: vi.fn(async () => true),
+    ...over,
+  };
+}
+
 /** A Services object whose pieces can be replaced one by one. */
 export function fakeServices(over: Partial<Services> = {}): Services {
   return {
@@ -35,6 +51,7 @@ export function fakeServices(over: Partial<Services> = {}): Services {
       signOut: vi.fn(async () => {}),
     },
     pick: { spreadsheet: vi.fn(), folder: vi.fn() },
+    files: fakeFiles(),
     snapshots: {
       read: vi.fn(async () => null),
       subscribe: vi.fn(() => () => {}),

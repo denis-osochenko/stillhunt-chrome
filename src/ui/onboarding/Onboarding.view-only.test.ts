@@ -6,6 +6,7 @@ import { siteNames } from "@/sites/catalog";
 import { until } from "@@/test/helpers/until";
 import {
   click,
+  goGoogle,
   setup,
   snap,
   TRACKER_PREVIEW,
@@ -29,7 +30,7 @@ describe("Onboarding", () => {
     it("a view-only tracker explains and opens read-only", async () => {
       const rpc = viewOnly(true);
       setup({ rpc, spreadsheet: pick() });
-      await click(/Sign in/);
+      await goGoogle();
       await click(/Open an existing tracker/);
       const h = await screen.findByRole("heading", {
         name: "View-only spreadsheet",
@@ -53,7 +54,7 @@ describe("Onboarding", () => {
 
     it("Pick another on the confirm step goes back to the choice", async () => {
       setup({ rpc: viewOnly(true), spreadsheet: pick() });
-      await click(/Sign in/);
+      await goGoogle();
       await click(/Open an existing tracker/);
       await click("Pick another");
       expect(
@@ -67,7 +68,7 @@ describe("Onboarding", () => {
       const rpc = viewOnly(false);
       const spreadsheet = pick();
       setup({ rpc, spreadsheet });
-      await click(/Sign in/);
+      await goGoogle();
       await click(/Open an existing tracker/);
       expect(
         await screen.findByText(

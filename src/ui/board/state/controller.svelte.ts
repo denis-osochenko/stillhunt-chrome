@@ -11,6 +11,7 @@ import type {
   UndoRecord,
 } from "@/tracker/types";
 import { describeError } from "@/ui/shared/error-text";
+import { excelFileState, isExcel } from "@/ui/shared/file-problem";
 import type { Services } from "@/ui/shared/services";
 import { createEdits, failedSaveText, send } from "./edits";
 import { fold } from "@/tracker/keys";
@@ -31,6 +32,8 @@ export type { Toast } from "./toast-queue.svelte";
 
 const HIGHLIGHT_MS = 2000;
 const HIDDEN_MS = 30_000;
+/** PRD §5: reads of the Excel file happen within 2 s of a change made outside. */
+const POLL_MS = 2000;
 const EMPTY: Board = { columns: [], visible: 0, total: 0 };
 
 /** What Undo needs about the last move (board HLD §8.2). */
@@ -49,13 +52,18 @@ interface LastMove {
 
 type Moved = { newCell: string; undo: UndoRecord };
 
-function conflictText(company: string): string {
-  return `${company} changed in the sheet. Showing its current status.`;
+/** PRD §8.2: "sheet" becomes "file" wherever the text speaks about the tracker. */
+function conflictText(company: string, excel: boolean): string {
+  return `${company} changed in the ${excel ? "file" : "sheet"}. Showing its current status.`;
 }
 
-function reason(company: string, e: TrackerErrorInfo | unknown): string {
+function reason(
+  company: string,
+  e: TrackerErrorInfo | unknown,
+  excel: boolean,
+): string {
   return (e as { code?: string } | null)?.code === "Conflict"
-    ? conflictText(company)
+    ? conflictText(company, excel)
     : describeError(e).message;
 }
 
@@ -91,6 +99,7 @@ export function createBoard(
   const timers = new Set<ReturnType<typeof setTimeout>>();
   let unsubscribe: (() => void) | undefined;
   let hiddenAt: number | null = null;
+  let poll: ReturnType<typeof setInterval> | null = null;
 
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a one-off timestamp
   const today = () => todayLocal(new Date(clock.now()));
@@ -142,6 +151,20 @@ export function createBoard(
     overlay.prune(s);
     tick++;
     ackFailed();
+    syncPoll();
+  }
+
+  /**
+   * PRD §5: while an extension page is open and visible, an Excel tracker is
+   * read within 2 s of a change made to the file by another program.
+   */
+  function syncPoll() {
+    const want = isExcel(snapshot) && document.visibilityState === "visible";
+    if (want && poll === null) poll = setInterval(() => void reload(), POLL_MS);
+    else if (!want && poll !== null) {
+      clearInterval(poll);
+      poll = null;
+    }
   }
 
   /** `fresh`: the user asked for a re-read (board HLD §7), so skip the 30 s cache. */
@@ -167,7 +190,7 @@ export function createBoard(
       shown.add(f.id);
       toast(
         f.error.code === "Conflict" && f.type === "setStatus"
-          ? conflictText(f.company)
+          ? conflictText(f.company, isExcel(snapshot))
           : failedSaveText(f.company, f.error),
       );
     }
@@ -193,7 +216,7 @@ export function createBoard(
     );
     if (outcome.status === "failed") {
       overlay.untrack(entry);
-      toast(reason(row.company, outcome.error));
+      toast(reason(row.company, outcome.error, isExcel(snapshot)));
       await reload();
       return;
     }
@@ -251,7 +274,7 @@ export function createBoard(
     );
     if (outcome.status === "failed") {
       overlay.untrack(entry);
-      toast(reason(u.company, outcome.error));
+      toast(reason(u.company, outcome.error, isExcel(snapshot)));
     } else entry.settled = true;
     await reload();
   }
@@ -259,11 +282,13 @@ export function createBoard(
   function onVisibility() {
     if (document.visibilityState === "hidden") {
       hiddenAt = clock.now();
+      syncPoll();
       return;
     }
     const away = hiddenAt === null ? 0 : clock.now() - hiddenAt;
     hiddenAt = null;
     tick++; // `today` may have changed while the page was away
+    syncPoll();
     if (away > HIDDEN_MS) void reload();
   }
 
@@ -338,7 +363,12 @@ export function createBoard(
       return board;
     },
     get snapshot() {
-      return snapshot;
+      const s = snapshot;
+      // PRD §7.1, §7.2: an Excel file with a problem is read-only from the last
+      // good copy, whatever the worker's own read-only flag says.
+      if (s !== null && excelFileState(s) !== null)
+        return { ...s, readOnly: true };
+      return s;
     },
     get loadError() {
       return loadError;
@@ -368,6 +398,8 @@ export function createBoard(
       unsubscribe?.();
       siteNudge.stop();
       document.removeEventListener("visibilitychange", onVisibility);
+      if (poll !== null) clearInterval(poll);
+      poll = null;
       toasts.destroy();
       for (const t of timers) clearTimeout(t);
       timers.clear();

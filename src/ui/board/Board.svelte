@@ -1,6 +1,7 @@
 <!-- board HLD §7: the view root. Owns the controller; header actions, notice line, columns, panel, dialog and toasts. -->
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
+  import { isExcel } from "@/ui/shared/file-problem";
   import { sheetUrl } from "@/ui/shared/sheet-url";
   import { getServices } from "@/ui/shared/services";
   import AddDialog from "./AddDialog.svelte";
@@ -14,8 +15,15 @@
   import NoticeLine from "./NoticeLine.svelte";
   import Toasts from "./Toasts.svelte";
 
-  /** Called whenever a load fails because no tracker is connected, so the shell can start set-up. */
-  let { onunconfigured }: { onunconfigured?: () => void } = $props();
+  let {
+    onunconfigured,
+    onSetUpAgain,
+  }: {
+    /** Called whenever a load fails because no tracker is connected, so the shell can start set-up. */
+    onunconfigured?: () => void;
+    /** PRD §7.2: "Set up again" after a file problem re-enters set-up at the storage choice. */
+    onSetUpAgain?: () => void;
+  } = $props();
 
   const ctl = createBoard(getServices());
   let adding = $state(false);
@@ -27,6 +35,8 @@
       ctl.view.statuses.length > 0,
   );
   const url = $derived(snapshot === null ? null : sheetUrl(snapshot));
+  // PRD §8: the file's name shows plain in the header, cut short with the full name as the tooltip.
+  const excel = $derived(snapshot !== null && isExcel(snapshot));
 
   $effect(() => {
     if ((ctl.loadError as { code?: string } | null)?.code === "NotConfigured")
@@ -44,6 +54,9 @@
         {#if url}<a href={url} target="_blank" rel="noreferrer">
             {snapshot.source.name} ↗
           </a>
+        {:else if excel}<span title={snapshot.source.name}>
+            {snapshot.source.name}
+          </span>
         {:else}{snapshot.source.name}{/if}
       {/if}
     {/snippet}
@@ -51,7 +64,7 @@
       <BoardActions {ctl} {filtered} onadd={() => (adding = true)} />
     {/snippet}
   </AppHeader>
-  <NoticeLine {ctl} />
+  <NoticeLine {ctl} {onSetUpAgain} />
   <div class="main">
     <main
       class="board"

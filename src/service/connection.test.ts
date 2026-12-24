@@ -72,11 +72,14 @@ async function setup(
   });
   const invalidate = vi.fn();
   const forConfig = vi.fn((c: BackendConfig) => handleFor(c));
-  const createBackend = vi.fn(async (...args: [string, unknown]) => {
-    void args;
+  const createBackend = vi.fn(async (type: string, o: { fileId?: string }) => {
     if (opts.createFails) throw new TrackerError("Offline");
-    return made;
+    return type === "excel-file"
+      ? { type: "excel-file" as const, id: o.fileId ?? "file1", name: "F.xlsx" }
+      : made;
   });
+  const forgetBackend = vi.fn(async () => {});
+  const signOutGoogle = vi.fn(async () => {});
   const backends: BackendFactory = {
     current: async () => null,
     forConfig,
@@ -84,6 +87,8 @@ async function setup(
     moveToFolder: async () => {},
     inspect: () => Promise.reject(new TrackerError("NotConfigured")),
     canEdit: async () => opts.canEdit ?? true,
+    forget: forgetBackend,
+    hasFile: async () => true,
     invalidate,
   };
   const mem = memoryStores();
@@ -106,6 +111,7 @@ async function setup(
       return c === null ? null : handleFor(c);
     },
     loadNow,
+    signOutGoogle,
   };
   return {
     conn: new TrackerConnection(core),
@@ -116,6 +122,8 @@ async function setup(
     invalidate,
     forConfig,
     createBackend,
+    forgetBackend,
+    signOutGoogle,
   };
 }
 
@@ -142,6 +150,37 @@ describe("TrackerConnection", () => {
     const t = await setup();
     await t.conn.create({ type: "memory", statusMode: "tracker" } as never);
     expect(t.createBackend.mock.calls[0]?.[0]).toBe("memory");
+  });
+
+  it("signs out of Google when a switch to Excel finishes (PRD §6)", async () => {
+    const t = await setup();
+    await t.mem.stores.config.write({ type: "google-sheets", id: "sheet1" });
+    await t.conn.create({
+      type: "excel-file",
+      statusMode: "tracker",
+      fileId: "f1",
+    } as never);
+    expect(t.signOutGoogle).toHaveBeenCalledTimes(1);
+    expect(t.mem.state().config?.type).toBe("excel-file");
+  });
+
+  it("keeps the Google session when switching between Sheets or staying put", async () => {
+    const t = await setup();
+    await t.mem.stores.config.write({ type: "excel-file", id: "f1" });
+    await t.conn.create({ statusMode: "tracker" } as never);
+    expect(t.signOutGoogle).not.toHaveBeenCalled();
+  });
+
+  it("a failing sign-out does not fail the switch (PRD §6)", async () => {
+    const t = await setup();
+    t.signOutGoogle.mockRejectedValue(new Error("boom"));
+    await t.mem.stores.config.write({ type: "google-sheets", id: "sheet1" });
+    const r = await t.conn.create({
+      type: "excel-file",
+      statusMode: "tracker",
+      fileId: "f1",
+    } as never);
+    expect(r.snapshot.source?.id).toBe("f1");
   });
 
   it("create refuses with PendingWrites and stores nothing", async () => {
@@ -206,6 +245,36 @@ describe("TrackerConnection", () => {
     expect(t.q.clear).toHaveBeenCalled();
     expect(t.invalidate).toHaveBeenCalled();
     expect(t.loadNow).toHaveBeenLastCalledWith(null);
+    // PRD §6: disconnecting forgets the storage the backend holds.
+    expect(t.forgetBackend).toHaveBeenCalledWith({
+      type: "google-sheets",
+      id: "f1",
+      name: "F",
+    });
+  });
+
+  it("a failing forget does not block disconnect", async () => {
+    const t = await setup();
+    await t.conn.open({ type: "google-sheets", fileId: "f1", name: "F" });
+    t.forgetBackend.mockRejectedValue(new Error("gone"));
+    const snap = await t.conn.disconnect();
+    expect(snap.error?.code).toBe("NotConfigured");
+    expect(t.mem.state().config).toBeNull();
+  });
+
+  it("create passes the picked file id to the backend (PRD §4.3)", async () => {
+    const t = await setup();
+    await t.conn.create({
+      type: "excel-file",
+      statusMode: "single",
+      title: "Job tracker",
+      fileId: "11111111-2222-4333-8444-555555555555",
+    });
+    expect(t.createBackend).toHaveBeenCalledWith("excel-file", {
+      title: "Job tracker",
+      statusMode: "single",
+      fileId: "11111111-2222-4333-8444-555555555555",
+    });
   });
 
   it("reconnect without a config throws NotConfigured", async () => {

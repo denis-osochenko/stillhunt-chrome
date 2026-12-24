@@ -56,6 +56,7 @@ function setup(
     openOptions: vi.fn(async () => {}),
     openBoard: vi.fn(async () => {}),
     openSheet: vi.fn(async () => {}),
+    requestAccess: vi.fn(async () => true),
     close: vi.fn(),
     ...over,
   };
@@ -319,5 +320,149 @@ describe("confirmation and notes", () => {
       hosts.push(ctl.added?.host ?? "?");
     }
     expect(hosts).toEqual(["localhost", "jobs.test", "jobs.test", ""]);
+  });
+});
+
+describe("excel file (§7.1, §7.2, §7.3)", () => {
+  const file = (over: Partial<TrackerSnapshot> = {}) =>
+    snap({
+      backend: "excel-file",
+      source: { name: "Jobs.xlsx", id: "f1" },
+      ...over,
+    });
+  const storage = (hasFile: boolean) =>
+    vi.fn(async (method: string) => {
+      if (method === "tracker.storage")
+        return { type: "excel-file", name: "Jobs.xlsx", hasFile };
+      throw new Error("not configured");
+    }) as never;
+
+  it("a never-opened file stays at set-up with its line (§7.3)", async () => {
+    const { ctl, services } = setup({ rpc: storage(false) }, file());
+    await ctl.init();
+    expect(services.rpc).toHaveBeenCalledWith("tracker.storage", undefined);
+    expect(ctl.excelNote).toBe("Jobs.xlsx");
+    expect(ctl.view).toBe("setup");
+  });
+
+  it("an opened file has no note and keeps the form", async () => {
+    const { ctl } = setup({ rpc: storage(true) }, file());
+    await ctl.init();
+    expect(ctl.excelNote).toBeNull();
+    expect(ctl.view).toBe("form");
+    expect(ctl.excel).toBe(true);
+  });
+
+  it("withdrawn access keeps the form (§7.1)", async () => {
+    const { ctl } = setup(
+      {},
+      file({ error: { code: "NoFileAccess", message: "x" } }),
+    );
+    await ctl.init();
+    expect(ctl.view).toBe("form");
+    expect(ctl.fileProblemText).toBe("");
+  });
+
+  it("a file problem replaces the form (§7.2)", async () => {
+    const { ctl } = setup(
+      {},
+      file({
+        error: {
+          code: "NotFound",
+          message: "x",
+          reason: "it was moved, renamed or deleted",
+        },
+        loadedAt: Date.UTC(2026, 11, 24, 14, 2),
+      }),
+    );
+    await ctl.init();
+    expect(ctl.view).toBe("file");
+    expect(ctl.fileProblemText).toBe(
+      "Can't use “Jobs.xlsx”: it was moved, renamed or deleted. Showing the copy from 14:02.",
+    );
+  });
+
+  it("Set up again re-enters set-up (§7.2)", async () => {
+    const { ctl, services } = setup(
+      {},
+      file({
+        error: {
+          code: "ReadOnly",
+          message: "x",
+          reason: "it can't be changed",
+        },
+      }),
+    );
+    await ctl.init();
+    await ctl.setUpAgain();
+    expect(services.openOptions).toHaveBeenCalledWith(true);
+    expect(services.close).toHaveBeenCalled();
+  });
+
+  it("submit asks for the file's access and writes once allowed (§7.1)", async () => {
+    const { ctl, services } = setup({}, file());
+    await ctl.init();
+    ctl.setField("company", "Acme");
+    ctl.setField("title", "Dev");
+    await ctl.submit();
+    expect(services.requestAccess).toHaveBeenCalledWith("f1");
+    expect(ctl.view).toBe("added");
+  });
+
+  it("a refused access keeps what was typed and writes nothing (§7.1)", async () => {
+    const { ctl, services } = setup(
+      { requestAccess: vi.fn(async () => false) },
+      file(),
+    );
+    await ctl.init();
+    ctl.setField("company", "Acme");
+    ctl.setField("title", "Dev");
+    await ctl.submit();
+    expect(ctl.view).toBe("form");
+    expect(ctl.added).toBeNull();
+    expect(ctl.form.company).toBe("Acme");
+    expect(ctl.status.text).toBe(
+      "Chrome did not allow access to “Jobs.xlsx”. The job was not added.",
+    );
+    expect(services.rpc).not.toHaveBeenCalledWith(
+      "tracker.insertRow",
+      expect.anything(),
+    );
+  });
+
+  it("a throwing requestAccess counts as refused", async () => {
+    const { ctl } = setup(
+      {
+        requestAccess: vi.fn(async () => {
+          throw new Error("boom");
+        }),
+      },
+      file(),
+    );
+    await ctl.init();
+    ctl.setField("company", "Acme");
+    await ctl.submit();
+    expect(ctl.status.kind).toBe("failed");
+  });
+
+  it("Open board asks for access first and still opens (§7.1)", async () => {
+    const { ctl, services } = setup(
+      { requestAccess: vi.fn(async () => false) },
+      file(),
+    );
+    await ctl.init();
+    await ctl.openBoard();
+    expect(services.requestAccess).toHaveBeenCalledWith("f1");
+    expect(services.openBoard).toHaveBeenCalled();
+    expect(services.close).toHaveBeenCalled();
+  });
+
+  it("a sheet never asks for file access", async () => {
+    const { ctl, services } = setup();
+    await ctl.init();
+    ctl.setField("company", "Acme");
+    await ctl.submit();
+    await ctl.openBoard();
+    expect(services.requestAccess).not.toHaveBeenCalled();
   });
 });

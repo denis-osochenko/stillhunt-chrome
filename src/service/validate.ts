@@ -167,7 +167,9 @@ export const VALIDATORS: Validators = {
   "tracker.refresh": none,
   "tracker.discardPending": none,
   "tracker.disconnect": none,
+  "tracker.storage": none,
   "ui.openOptions": none,
+  "ui.openBoard": none,
   "tracker.insertRow": newRow,
   "tracker.setStatus": (p) => {
     const o = obj(p, "params");
@@ -210,23 +212,33 @@ export const VALIDATORS: Validators = {
   "tracker.addLabels": (p) => ({ defs: labelDefs(obj(p, "params")["defs"]) }),
   "tracker.create": (p) => {
     const o = obj(p, "params");
+    const type = discriminator(o);
     const out: RpcMap["tracker.create"]["params"] = {
-      type: discriminator(o),
+      type,
       statusMode: statusMode(o["statusMode"]),
     };
     const title = optStr(o, "title", MAX_NAME_LENGTH);
     if (title !== undefined) out.title = title;
     const discard = optBool(o, "discardPending");
     if (discard !== undefined) out.discardPending = discard;
-    if (o["folderId"] !== undefined)
+    if (o["folderId"] !== undefined) {
+      // PRD §4.3: the Excel tracker's folder was picked in the save dialog.
+      if (type === "excel-file") bad("folderId");
       out.folderId = id(o["folderId"], "folderId");
+    }
+    if (o["fileId"] !== undefined) out.fileId = queueId(o["fileId"], "fileId");
     return out;
   },
   "tracker.open": (p) => {
     const o = obj(p, "params");
+    const type = discriminator(o);
     const out: RpcMap["tracker.open"]["params"] = {
-      type: discriminator(o),
-      fileId: id(o["fileId"], "fileId"),
+      type,
+      // PRD §4.4: an Excel file arrives as a registry id, a Sheet as its Drive id.
+      fileId:
+        type === "excel-file"
+          ? queueId(o["fileId"], "fileId")
+          : id(o["fileId"], "fileId"),
       name: str(o["name"], "name", MAX_NAME_LENGTH),
     };
     const discard = optBool(o, "discardPending");
@@ -242,9 +254,16 @@ export const VALIDATORS: Validators = {
     return { key: key as SettingKey, value: str(o["value"], "value", max) };
   },
   "tracker.reconnect": none,
-  "tracker.inspect": (p) => ({
-    fileId: id(obj(p, "params")["fileId"], "fileId"),
-  }),
+  "tracker.inspect": (p) => {
+    const o = obj(p, "params");
+    const type = o["type"] === undefined ? undefined : discriminator(o);
+    // PRD §4.4: an Excel file arrives as a registry id, a Sheet as its Drive id.
+    const fileId =
+      type === "excel-file"
+        ? queueId(o["fileId"], "fileId")
+        : id(o["fileId"], "fileId");
+    return { fileId, ...(type === undefined ? {} : { type }) };
+  },
   "auth.changed": (p) => ({
     signedIn: bool(obj(p, "params")["signedIn"], "signedIn"),
   }),

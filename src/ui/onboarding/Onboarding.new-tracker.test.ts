@@ -9,6 +9,7 @@ import {
   click,
   created,
   defaultTitle,
+  goGoogle,
   PICKER_COPY,
   setup,
   snap,
@@ -23,7 +24,7 @@ describe("Onboarding", () => {
   describe("new tracker location and mode", () => {
     const title = trackerTitle(new Date());
     const goToMode = async () => {
-      await click(/Sign in/);
+      await goGoogle();
       await click(/Create a new tracker/);
     };
     const createCalls = (rpc: ReturnType<typeof vi.fn>) =>
@@ -123,6 +124,7 @@ describe("Onboarding", () => {
       let creates = 0;
       const rpc = vi.fn(async (method: string) => {
         if (method === "auth.changed") return undefined;
+        if (method === "tracker.storage") return null;
         if (creates++ === 0) throw new TrackerError("Offline", "No connection");
         return created();
       });
