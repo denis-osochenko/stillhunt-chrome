@@ -174,8 +174,16 @@ export class XlsxPackage {
     });
   }
 
-  /** Adds a relationship to an internal part and returns its id. */
-  addRel(source: string, type: string, target: string): string {
+  /**
+   * Adds a relationship to an internal part, or to an outside address, and
+   * returns its id.
+   */
+  addRel(
+    source: string,
+    type: string,
+    target: string,
+    external = false,
+  ): string {
     const path = relsPath(source);
     if (!this.parts.has(path))
       this.parts.set(path, {
@@ -189,7 +197,8 @@ export class XlsxPackage {
       createElement(root, "Relationship", {
         Id: `rId${n}`,
         Type: type.includes("/") ? type : `${REL_NS}/${type}`,
-        Target: `/${target}`,
+        Target: external ? target : `/${target}`,
+        ...(external ? { TargetMode: "External" } : {}),
       }),
     );
     return `rId${n}`;

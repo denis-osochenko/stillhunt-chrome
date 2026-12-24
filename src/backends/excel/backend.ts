@@ -36,7 +36,7 @@ import {
   type FileSource,
 } from "./file";
 import { removeOurDropdown } from "./formatting";
-import { readDocument, SIDE_TITLES, type Opened } from "./tables";
+import { readDocument, SIDE_TITLES, takenTabName, type Opened } from "./tables";
 import {
   categoryDropdown,
   format,
@@ -64,11 +64,9 @@ export async function openDocument(
 ): Promise<Opened> {
   try {
     const opened = readDocument(await openWorkbook(bytes));
-    const what = await checkCompatible(
-      opened.wb,
-      opened.main.name,
-      opened.jobEnd,
-    );
+    const what =
+      takenTabName(opened) ??
+      (await checkCompatible(opened.wb, opened.main.name, opened.jobEnd));
     if (what !== null) throw new Refused({ holds: what }, name);
     return opened;
   } catch (e) {

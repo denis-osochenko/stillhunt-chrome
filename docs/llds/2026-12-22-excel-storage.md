@@ -32,6 +32,7 @@ All rules of initial §1 hold; "only the worker talks to Sheets" extends to the 
 | `src/xlsx/row-map.ts` | `RowMap`, `classifyArea`, `mapArea`. |
 | `src/xlsx/move.ts`, `move-parts.ts` | Apply a `RowMap` to the moved sheet; to everything else that points at it. |
 | `src/xlsx/compat.ts` | `checkCompatible`. |
+| `src/xlsx/hyperlinks.ts` | `followLink`: a cell's hyperlink after its text changes. |
 | `src/xlsx/blank.ts`, `errors.ts` | An empty package; `XlsxError`. |
 | `src/backends/excel/provider.ts`, `backend.ts` | `excelProvider`, `XlsxBackend`, `HandleStore`. |
 | `src/backends/excel/file.ts` | `FileSource`: stamps, reading, replacing, error mapping. |
@@ -169,6 +170,8 @@ Numbers and booleans in user columns join `typed` with their display text: Gener
 
 A written cell keeps its style. A new row takes each cell's style from the row that was row 2.
 
+A cell's hyperlink follows a change of its text (`src/xlsx/hyperlinks.ts`) when the cell is in the `Link` column, or when the link pointed at the address the old text spelled out. It is retargeted to the new text if that is an `http`, `https` or `mailto` address of at most 2,079 characters, and removed otherwise; a link to a place inside the file is removed. A link over several cells is cut around the changed one, and relationships are never edited in place because several links may share one.
+
 ### 4.4 The tracker's look
 
 | Item | In the file |
@@ -244,7 +247,9 @@ Any failure calls `abort`. After a change that moved rows or wrote cells, `calcC
 | `below` | `a > jobEnd` | `a + inserted .. b + inserted` |
 | `partial` | anything else | incompatible |
 
-Absolute and relative references are rewritten alike. In the rules of the main tab, an area that mixes a fixed and a moving row is kept only when the fixed row is at most 2 or at least `jobEnd`.
+Absolute and relative references are rewritten alike. In the rules of the main tab, an area that mixes a fixed and a moving row is kept only when the fixed row is at most 2 or at least `jobEnd`. An insert grows such a fixed row by one when it is at or below `jobEnd` (as the start of the area, only below row 2), so a file Stillhunt has saved is still accepted.
+
+A rule of another tab has one formula for every cell of its `sqref`, and each cell reads a relative row as many rows further down as it is below the first. Such a reference is kept only when the `sqref` is a single row, or when what every cell reads is header only, entirely below the job rows, or covering all of them. Anything else is refused: the cells would have to read rows that a sort scatters.
 
 ### 6.2 Formulas
 
@@ -265,7 +270,7 @@ Refused: a 3-D span that includes the main tab; a range operator with a function
 | `autoFilter`, `sortState` (on its own or inside `autoFilter`), `_xlnm._FilterDatabase` | end grows to cover the job rows; never shrinks |
 | Conditional formats, validations, `ignoredErrors`, `protectedRanges`, their `x14` forms | each row of `sqref` is mapped on its own and the result re-joined; the new row is in it when the old row 2 was. Relative references of the rule are re-anchored to the new first cell. Absolute references follow §6.1 |
 | Comments, VML notes, threaded comments | follow their row |
-| Hyperlinks | follow their row; one over several job rows is split into one per row |
+| Hyperlinks | follow their rows, one element for each run the rows end up in; the new row joins only a link that starts at row 1 or 2 and reaches past both row 2 and `jobEnd` |
 | Merged cells | within one row: follow it; across job rows: refused; header or below: shift |
 | Drawing anchors on the main tab | from and to in one job row: follow it; otherwise unchanged |
 | Sparklines on the main tab | location follows its row |
@@ -285,12 +290,15 @@ Kept untouched: `sheetPr`, `sheetViews`, `sheetFormatPr`, `cols`, `sheetCalcPr`,
 | `oleObjects`, `controls` | embedded objects; form controls |
 | `webPublishItems` | web publishing settings |
 | query table, pivot table on the main tab | a data connection; a pivot table on the “Tracker” tab |
+| no `Tracker` tab and a first worksheet named like a side tab, so that tab could not be added | a job table on a tab named “Settings” |
+| a chart or macro sheet named like a missing side tab | a chart or macro on a tab named “Statuses” |
 | any other element of the main sheet | a “<element>” part on the “Tracker” tab |
 | a part Stillhunt does not know whose text refers to `Tracker!` | content that refers to the “Tracker” tab |
 | partial formula | a formula in <Sheet>!<cell> that covers only some of the job rows |
 | partial chart, name, table | a chart / the named range <name> / the table <name> that covers only some of the job rows |
 | partial rule, link, sparkline, text box on the holder's tab | a conditional format / a validation rule / a link / a sparkline / a linked text box on the “<Sheet>” tab that covers only some of the job rows |
 | partial pivot source | a pivot table source that covers only some of the job rows |
+| relative rows in a rule of another tab that a move cannot keep (§6.1) | a conditional format / a validation rule on the “<Sheet>” tab with relative references to the “Tracker” tab |
 | a 3-D span or computed range in any holder | <holder> that spans several tabs including “Tracker” / with a computed range over the “Tracker” tab |
 | table with a totals row | the table <name> with a totals row |
 | merged cells, array formula over job rows | cells merged across job rows (<range>); an array formula over several job rows |

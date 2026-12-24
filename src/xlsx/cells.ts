@@ -86,3 +86,24 @@ export function writeCell(c: XmlElement, value: string | number): void {
   setAttr(t, "xml:space", "preserve");
   c.children.push(createElement(c, "is", {}, [t]));
 }
+
+export interface Range {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+export function parseRange(text: string): Range | null {
+  const [a = "", b] = text.split(":");
+  const from = parseRef(a);
+  const to = b === undefined ? from : parseRef(b);
+  if (!from || !to) return null;
+  return { left: from.col, right: to.col, top: from.row, bottom: to.row };
+}
+
+export function renderRange({ left, right, top, bottom }: Range): string {
+  const a = cellRef(top, left);
+  const b = cellRef(bottom, right);
+  return a === b ? a : `${a}:${b}`;
+}

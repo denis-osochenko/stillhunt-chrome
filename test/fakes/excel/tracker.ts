@@ -19,6 +19,8 @@ export interface TrackerFileOptions {
   rules?: string[];
   /** Elements after the main tab's `sheetData`, before its rules. */
   after?: string;
+  /** The main tab's relationships, for what `after` refers to. */
+  rels?: SheetSpec["rels"];
   mainName?: string;
 }
 
@@ -42,6 +44,7 @@ function mainSheet(table: Cell[][], options: TrackerFileOptions): SheetSpec {
     name: options.mainName ?? "Tracker",
     rows,
     after: (options.after ?? "") + rules,
+    ...(options.rels ? { rels: options.rels } : {}),
   };
 }
 

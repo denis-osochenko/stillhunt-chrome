@@ -62,6 +62,28 @@ function tabsOf(wb: Workbook): Pick<Opened, "main" | "tabs"> {
   return { main, tabs };
 }
 
+/**
+ * A tab that could not be added: its name is a side tab's, but it cannot be
+ * that side tab, being the job table or no worksheet. As a phrase for the
+ * refusal; null when every missing side tab can be added.
+ */
+export function takenTabName({
+  wb,
+  main,
+  tabs,
+}: Pick<Opened, "wb" | "main" | "tabs">): string | null {
+  for (const tab of SIDE_TABS) {
+    if (tabs[tab]) continue;
+    const holder = wb.sheets.find(
+      (s) => fold(s.name) === fold(SIDE_TITLES[tab]),
+    );
+    if (!holder) continue;
+    const what = holder.path === main.path ? "a job table" : "a chart or macro";
+    return `${what} on a tab named “${holder.name}”`;
+  }
+  return null;
+}
+
 interface MainTab {
   main: Cell[][];
   formulas: Set<string>;

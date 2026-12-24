@@ -40,3 +40,32 @@ describe("mapFormula", () => {
     ).toEqual({ problem: "partial" });
   });
 });
+
+describe("mapFormula and a rule's fixed row beside a relative one", () => {
+  const rule = { home: "Tracker", rule: true as const };
+
+  it.each([
+    ["SUM($A2:$A$4)", "SUM($A2:$A$5)"],
+    ["SUM($A2:$A$1000)", "SUM($A2:$A$1001)"],
+    ["SUM($A$4:$A10)", "SUM($A$5:$A10)"],
+    ["SUM($A$2:$A2)", "SUM($A$2:$A2)"],
+    ["SUM($A$1:$A2)", "SUM($A$1:$A2)"],
+    ["SUM($A5:$A$2)", "SUM($A5:$A$2)"],
+  ])("on an insert, %s becomes %s", (before, after) => {
+    expect(mapFormula(before, rule, ctx)).toEqual({ text: after });
+  });
+
+  it("grows the end over a single job but not the start", () => {
+    const one = { ...ctx, map: { ...ctx.map, jobEnd: 2 } };
+    expect(mapFormula("SUM($A2:$A$2)+SUM($A$2:$A2)", rule, one)).toEqual({
+      text: "SUM($A2:$A$3)+SUM($A$2:$A2)",
+    });
+  });
+
+  it("leaves it on a sort", () => {
+    const sort = { ...ctx, map: { ...ctx.map, inserted: false } };
+    expect(mapFormula("SUM($A2:$A$4)", rule, sort)).toEqual({
+      text: "SUM($A2:$A$4)",
+    });
+  });
+});

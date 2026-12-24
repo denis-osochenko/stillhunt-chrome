@@ -205,6 +205,7 @@ const WHY: Record<Problem, (main: string) => string> = {
   partial: () => "that covers only some of the job rows",
   span: (main) => `that spans several tabs including “${main}”`,
   dynamic: (main) => `with a computed range over the “${main}” tab`,
+  relative: (main) => `with relative references to the “${main}” tab`,
 };
 
 function referenceProblem(

@@ -2,7 +2,7 @@
  * Applies a row map to the moved tab and to everything that names its cells
  * (excel LLD §6.3). The file must have passed `checkCompatible`.
  */
-import { cellRef, MAX_ROW, parseRef } from "./cells";
+import { MAX_ROW, parseRange, renderRange, type Range } from "./cells";
 import { translateFormula } from "./formula";
 import { holders, mapFormula, sameName, type MapContext } from "./move-parts";
 import { relKind } from "./package";
@@ -22,32 +22,18 @@ import {
   type XmlElement,
 } from "./xml";
 
-interface Range {
-  left: number;
-  right: number;
-  top: number;
-  bottom: number;
-}
-
-function parseRange(text: string): Range | null {
-  const [a = "", b] = text.split(":");
-  const from = parseRef(a);
-  const to = b === undefined ? from : parseRef(b);
-  if (!from || !to) return null;
-  return { left: from.col, right: to.col, top: from.row, bottom: to.row };
-}
-
-function renderRange({ left, right, top, bottom }: Range): string {
-  const a = cellRef(top, left);
-  const b = cellRef(bottom, right);
-  return a === b ? a : `${a}:${b}`;
-}
-
 const grow = (row: number, map: RowMap): number =>
   Math.min(row + (map.inserted ? 1 : 0), MAX_ROW);
 
-/** Each row of the range mapped on its own, joined back into runs. */
-function mapRange(range: Range, map: RowMap): Range[] {
+/**
+ * Each row of the range mapped on its own, joined back into runs. `join` says
+ * whether the inserted row becomes part of it.
+ */
+function mapRange(
+  range: Range,
+  map: RowMap,
+  join = range.top <= 2 && range.bottom >= 2,
+): Range[] {
   const spans: [number, number][] = [];
   if (range.top <= 1) spans.push([1, 1]);
   const last = Math.min(range.bottom, map.jobEnd);
@@ -59,8 +45,7 @@ function mapRange(range: Range, map: RowMap): Range[] {
   if (below <= range.bottom)
     spans.push([grow(below, map), grow(range.bottom, map)]);
   // The new row joins what the old row 2 was part of.
-  if (map.inserted && range.top <= 2 && range.bottom >= 2)
-    spans.push([newRow(map), newRow(map)]);
+  if (map.inserted && join) spans.push([newRow(map), newRow(map)]);
   spans.sort((a, b) => a[0] - b[0]);
   const out: Range[] = [];
   for (const [top, bottom] of spans) {
@@ -135,27 +120,28 @@ function followRef(el: XmlElement, map: RowMap): void {
   setAttr(el, "ref", renderRange({ ...range, top, bottom }));
 }
 
-/** A link over several job rows becomes one link per row. */
+/**
+ * A link follows its rows, as one element for each run they end up in. The new
+ * row takes it only from a link that reaches past the jobs, a column's say: one
+ * over jobs alone is theirs.
+ */
 function moveHyperlinks(list: XmlElement, map: RowMap): void {
   const out: XmlElement[] = [];
   for (const link of elements(list, "hyperlink")) {
     const range = parseRange(attr(link, "ref") ?? "");
-    const split =
-      range &&
-      range.top !== range.bottom &&
-      range.top <= map.jobEnd &&
-      range.bottom > 1;
-    if (!split) {
-      followRef(link, map);
+    if (!range) {
       out.push(link);
       continue;
     }
-    for (let row = range.top; row <= range.bottom; row++) {
+    const join = range.top <= 2 && range.bottom > Math.max(map.jobEnd, 2);
+    const runs = mapRange(range, map, join);
+    for (const run of runs) {
       const copy = cloneElement(link);
-      const at = mapRow(row, map);
-      setAttr(copy, "ref", renderRange({ ...range, top: at, bottom: at }));
-      for (const a of copy.attrs)
-        if (a.name.endsWith(":uid")) removeAttr(copy, a.name);
+      setAttr(copy, "ref", renderRange(run));
+      // An id names one element.
+      if (runs.length > 1)
+        for (const a of copy.attrs)
+          if (a.name.endsWith(":uid")) removeAttr(copy, a.name);
       out.push(copy);
     }
   }

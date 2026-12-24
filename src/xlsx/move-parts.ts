@@ -3,7 +3,7 @@
  * rule for mapping what it names (excel LLD §6.3). `checkCompatible` and the
  * move read the same list, so nothing is accepted that a move cannot keep right.
  */
-import { cellRef } from "./cells";
+import { cellRef, MAX_ROW, parseRef } from "./cells";
 import {
   isDynamicRange,
   renderRef,
@@ -37,11 +37,16 @@ export interface Holder {
   write(text: string): void;
   /** A rule of the moved tab: relative rows are offsets, re-anchored by the move. */
   rule?: true;
+  /** A rule of another tab: how far its cells reach from the formula's. */
+  offsets?: Offsets;
   /** A print area that cannot be kept is left as written. */
   lenient?: true;
 }
 
-export type Problem = "partial" | "span" | "dynamic";
+export type Problem = "partial" | "span" | "dynamic" | "relative";
+
+/** The first and last row of a rule's cells, counted from its first cell. */
+type Offsets = readonly [number, number];
 
 export interface MapContext {
   main: string;
@@ -60,22 +65,67 @@ function spansMain(ref: Ref, ctx: MapContext): boolean {
   return main >= Math.min(a, b) && main <= Math.max(a, b);
 }
 
+/**
+ * A rule has one formula for all its cells, and each reads a relative row that
+ * much further down. On a tab whose cells stay, one rewrite is right for all of
+ * them only when the rows every cell reads move alike.
+ */
+function movesAlike(ref: Ref, [low, high]: Offsets, jobEnd: number): boolean {
+  const { from, to = from } = ref;
+  if (low === high || (from.absRow && to.absRow)) return true;
+  const shift = (p: Ref["from"], by: number): Ref["from"] =>
+    p.absRow ? p : { ...p, row: (p.row as number) + by };
+  const at = (by: number): { from: number; to: number } =>
+    rowsOf({ ...ref, from: shift(from, by), to: shift(to, by) }) as {
+      from: number;
+      to: number;
+    };
+  const [own, first, last] = [at(0), at(low), at(high)];
+  if (first.from < 1) return false;
+  const header = last.to <= 1;
+  const below = first.from > jobEnd;
+  const covering =
+    own.from !== own.to && last.from <= 2 && first.to >= Math.max(jobEnd, 2);
+  return header || below || covering;
+}
+
+/**
+ * A rule's area with one fixed and one relative row. The relative row is an
+ * offset, re-anchored with the rule. A fixed row at or below the last job grows
+ * with an insert, or the insert would leave it covering only some of the jobs
+ * and the file would be refused from then on. A start at row 1 or 2 stays.
+ */
+function mapMixed(ref: Ref, map: RowMap): Ref | Problem {
+  const to = ref.to as Ref["from"];
+  const fromFixed = ref.from.absRow;
+  const fixed = (fromFixed ? ref.from.row : to.row) as number;
+  const moving = (fromFixed ? to.row : ref.from.row) as number;
+  const end = fixed > moving || (fixed === moving && !fromFixed);
+  if (fixed >= map.jobEnd && fixed > (end ? 1 : 2)) {
+    if (!map.inserted) return ref;
+    const grown = { row: Math.min(fixed + 1, MAX_ROW) };
+    return fromFixed
+      ? { ...ref, from: { ...ref.from, ...grown } }
+      : { ...ref, to: { ...to, ...grown } };
+  }
+  return fixed <= 2 ? ref : "partial";
+}
+
 /** The reference after the move; a string says why it cannot be kept. */
 function mapRef(
   ref: Ref,
-  holder: Pick<Holder, "home" | "rule">,
+  holder: Pick<Holder, "home" | "rule" | "offsets">,
   ctx: MapContext,
 ): Ref | Problem {
   const rows = rowsOf(ref);
   if (rows === null) return ref;
+  if (holder.offsets && !movesAlike(ref, holder.offsets, ctx.map.jobEnd))
+    return "relative";
   if (holder.rule) {
     const first = ref.from.absRow;
     const last = ref.to?.absRow ?? first;
     if (!first && !last) return ref;
-    if (first !== last) {
-      const fixed = (first ? ref.from.row : ref.to?.row) as number;
-      return fixed <= 2 || fixed >= ctx.map.jobEnd ? ref : "partial";
-    }
+    if (first !== last) return mapMixed(ref, ctx.map);
   }
   const next = mapArea(rows, ctx.map);
   return next ? withRows(ref, next) : "partial";
@@ -84,7 +134,7 @@ function mapRef(
 /** The formula with its references to the moved tab mapped. */
 export function mapFormula(
   formula: string,
-  holder: Pick<Holder, "home" | "rule">,
+  holder: Pick<Holder, "home" | "rule" | "offsets">,
   ctx: MapContext,
 ): { text: string } | { problem: Problem } {
   const home = holder.home !== undefined && sameName(holder.home, ctx.main);
@@ -177,13 +227,26 @@ const cellHolder = (
     home: sheet.name,
   });
 
+function offsetsOf(rule: XmlElement): Offsets {
+  const node = [...walk(rule)].find((n) => n.local === "sqref");
+  const sqref = node ? textOf(node) : (attr(rule, "sqref") ?? "");
+  const rows = sqref
+    .trim()
+    .split(/\s+/)
+    .flatMap((area) => area.split(":").map((c) => parseRef(c)?.row ?? 1));
+  const anchor = rows[0] ?? 1;
+  return [Math.min(...rows) - anchor, Math.max(...rows) - anchor];
+}
+
 /** Conditional formats and validations, in both their forms. */
 function ruleHolders(sheet: SheetRef, el: XmlElement, main: string): Holder[] {
   const format = el.local === "conditionalFormatting";
   const subject = `a ${format ? "conditional format" : "validation rule"} on the “${sheet.name}” tab`;
   const extra: Partial<Holder> = {
     home: sheet.name,
-    ...(sameName(sheet.name, main) ? { rule: true as const } : {}),
+    ...(sameName(sheet.name, main)
+      ? { rule: true as const }
+      : { offsets: offsetsOf(el) }),
   };
   const out: Holder[] = [];
   for (const node of walk(el)) {

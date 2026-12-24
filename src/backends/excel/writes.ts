@@ -7,6 +7,7 @@ import type { Cell } from "@/tracker/parse";
 import type { StatusMode } from "@/tracker/types";
 import { TrackerError } from "@/errors";
 import { moveRows } from "@/xlsx/move";
+import { followLink } from "@/xlsx/hyperlinks";
 import { isDateFormat } from "@/xlsx/num-format";
 import type { RowMap } from "@/xlsx/row-map";
 import type { Worksheet } from "@/xlsx/sheet";
@@ -26,7 +27,11 @@ const TEXT_MAX = 32_767;
 
 const text = (c: Cell | undefined): string => String(c ?? "").trim();
 
-/** Writes a value into a cell, which keeps its style; a date gets a date format. */
+/**
+ * Writes a value into a cell, which keeps its style; a date gets a date format.
+ * The cell's hyperlink follows the new text; `isLink` says the cell holds a
+ * job's link, whatever its old text was.
+ */
 function writeValue(
   opened: Opened,
   sheet: Worksheet,
@@ -34,6 +39,7 @@ function writeValue(
   col: number,
   value: Cell,
   isDate = false,
+  isLink = false,
 ): void {
   const raw = value === null ? "" : String(value);
   if (raw.length > TEXT_MAX)
@@ -41,6 +47,8 @@ function writeValue(
       "SchemaInvalid",
       "That text is too long for a cell.",
     );
+  const before = text(sheet.read(row, col)?.value);
+  followLink(opened.wb.pkg, sheet, row, col, before, raw.trim(), isLink);
   const date = isDate ? toLocalDate(raw) : undefined;
   if (date !== undefined) {
     const { wb } = opened;
@@ -70,12 +78,14 @@ export function writeRows(opened: Opened, change: RowChange): RowMap {
   };
   moveRows(opened.wb, opened.main.name, map);
   const sheet = opened.wb.worksheet(opened.main);
+  const link = mapHeader(opened.doc.tables.main[0] ?? []).columns.Link;
   for (const e of change.edits) {
     // rowIndex counts from the header, after the insert.
     const data = e.rowIndex - 1;
     const at = change.order?.indexOf(data) ?? -1;
     const row = (at >= 0 ? at : data) + 2;
-    writeValue(opened, sheet, row, e.columnIndex, e.value, e.isDate);
+    const { columnIndex: col, value, isDate } = e;
+    writeValue(opened, sheet, row, col, value, isDate, col === link);
   }
   opened.wb.requestRecalc();
   return map;

@@ -330,3 +330,51 @@ describe("checkCompatible", () => {
     expect(await check(spec)).toBeNull();
   });
 });
+
+describe("checkCompatible and rules on another tab", () => {
+  const stats = (after: string): Partial<PackageSpec> => ({
+    sheets: [tracker(), { name: "Stats", rows: [["a"]], after }],
+  });
+  const format = (sqref: string, formula: string) =>
+    stats(
+      `<conditionalFormatting sqref="${sqref}"><cfRule type="expression" priority="1"><formula>${formula}</formula></cfRule></conditionalFormatting>`,
+    );
+
+  it.each([
+    ["A2:A4", 'Tracker!$A2="b"'],
+    ["A1:A3", "Tracker!A1"],
+    ["A1 C3", "Tracker!$A2"],
+    ["A1:A500", "Tracker!$A4"],
+    ["A1:A3", "COUNTIF(Tracker!$A$2:$A2,1)"],
+    ["A1:A3", "SUM(Tracker!B2:B500)"],
+  ])("refuses relative rows over %s: %s", async (sqref, formula) => {
+    expect(await check(format(sqref, formula))).toBe(
+      "a conditional format on the “Stats” tab with relative references to the “Tracker” tab",
+    );
+  });
+
+  it("refuses them in a validation rule too", async () => {
+    expect(
+      await check(
+        stats(
+          '<dataValidations><dataValidation type="list" sqref="B1:B9"><formula1>Tracker!A2:A4</formula1></dataValidation></dataValidations>',
+        ),
+      ),
+    ).toBe(
+      "a validation rule on the “Stats” tab with relative references to the “Tracker” tab",
+    );
+  });
+
+  it.each([
+    ["A2", 'Tracker!$A2="b"'],
+    ["A2:D2", "Tracker!A2"],
+    ["A1:A9", "Tracker!A$3"],
+    ["A1:D9", "Tracker!$B$4"],
+    ["A1:A9", "Tracker!$A6"],
+    ["A1:A9", "SUM(Tracker!A:A)"],
+    ["A1:A3", "SUM(Tracker!$A$2:$A500)"],
+    ["A1:A9", "Stats!A2"],
+  ])("accepts over %s: %s", async (sqref, formula) => {
+    expect(await check(format(sqref, formula))).toBeNull();
+  });
+});

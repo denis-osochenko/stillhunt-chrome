@@ -132,9 +132,8 @@ describe("moveRows", () => {
     expect(main).toContain('val="$B3"');
     expect(main).toContain('sqref="B2:B3 D2:D1048576"><formula1>C2</formula1>');
     expect(main).toContain('<hyperlink ref="A3" location="Tracker!B2"/>');
-    expect(main).toContain(
-      '<hyperlink ref="E4" location="Stats!A1"/><hyperlink ref="E3" location="Stats!A1"/>',
-    );
+    // Rows 2 and 3 end up in rows 4 and 3: one run.
+    expect(main).toContain('<hyperlink ref="E3:E4" location="Stats!A1"/>');
     expect(main).toContain('sqref="C3" formula="1"');
     expect(main).toContain("<xm:f>Tracker!B3:C3</xm:f><xm:sqref>H3</xm:sqref>");
     expect(main).toContain(
@@ -241,4 +240,95 @@ describe("moveRows", () => {
       }
     },
   );
+});
+
+describe("moveRows and rules on another tab", () => {
+  const rule = (sqref: string, formula: string) =>
+    `<conditionalFormatting sqref="${sqref}"><cfRule type="expression" priority="1"><formula>${formula}</formula></cfRule></conditionalFormatting>`;
+
+  it("keeps an accepted relative reference on its job or its area", async () => {
+    const stats =
+      // One row of cells, so the relative row is one row for all of them.
+      rule("A2:C2", "Tracker!$A2") +
+      // Every cell reads below the jobs, and all shift alike.
+      rule("A1:A3", "Tracker!$B6") +
+      // Every cell reads all the job rows.
+      rule("B1:B3", "COUNTA(Tracker!$A$2:$A500)");
+    const { text } = await moved({
+      sheets: [
+        must(RICH.sheets[0]),
+        { name: "Stats", rows: [["x"]], after: stats },
+      ],
+      parts: RICH.parts ?? {},
+      types: RICH.types ?? {},
+    });
+    const after = text("xl/worksheets/sheet2.xml");
+    // Job a was in row 2 and, after the insert and the reversal, is in row 4.
+    expect(after).toContain("<formula>Tracker!$A4</formula>");
+    expect(after).toContain("<formula>Tracker!$B7</formula>");
+    expect(after).toContain("<formula>COUNTA(Tracker!$A$2:$A501)</formula>");
+  });
+});
+
+describe("moveRows and what it leaves behind", () => {
+  const spec = (after: string): PackageSpec => ({
+    sheets: [{ name: "Tracker", data: must(RICH.sheets[0]).data ?? "", after }],
+  });
+
+  it.each([
+    // A column's link takes the new row; the rows below stay one run.
+    ["A1:A1048576", ["A1:A1048576"]],
+    // A link over the jobs alone does not.
+    ["A2:A4", ["A2:A4"]],
+    ["A3:A9", ["A2:A3", "A6:A10"]],
+  ])("keeps a link over %s small", async (ref, after) => {
+    const { main } = await moved(
+      spec(`<hyperlinks><hyperlink ref="${ref}" location="A1"/></hyperlinks>`),
+    );
+    expect(
+      [...main.matchAll(/<hyperlink ref="([^"]+)"/g)].map((m) => m[1]),
+    ).toEqual(after);
+  });
+
+  it.each([
+    "COUNTIF($A2:$A$4,$A2)>1",
+    "COUNTIF($A$4:$A9,$A2)>1",
+    "COUNTIF($A2:$A$1000,$A2)>1",
+    "COUNTIF($A$2:$A2,$A2)>1",
+    "SUM($B$2:$B$4)>$B2",
+    "$B$3>$B2",
+  ])("accepts its own result again and again: %s", async (formula) => {
+    let wb = await openWorkbook(
+      await buildPackage(
+        spec(
+          `<conditionalFormatting sqref="A2:A4"><cfRule type="expression" priority="1"><formula>${formula.replace(">", "&gt;")}</formula></cfRule></conditionalFormatting>`,
+        ),
+      ),
+    );
+    for (let jobEnd = 4; jobEnd < 8; jobEnd++) {
+      expect(await checkCompatible(wb, "Tracker", jobEnd)).toBeNull();
+      const order = Array.from({ length: jobEnd }, (_, i) => jobEnd - 1 - i);
+      moveRows(wb, "Tracker", { inserted: true, order, jobEnd });
+      wb = await openWorkbook(await wb.save());
+    }
+  });
+});
+
+describe("moveRows on a tracker with no jobs", () => {
+  it("does not give the first job the link written under the header", async () => {
+    const { main } = await moved(
+      {
+        sheets: [
+          {
+            name: "Tracker",
+            data: '<row r="1"><c r="A1" t="inlineStr"><is><t>Company</t></is></c></row>',
+            after:
+              '<hyperlinks><hyperlink ref="A2" location="A1"/></hyperlinks>',
+          },
+        ],
+      },
+      { inserted: true, order: null, jobEnd: 1 },
+    );
+    expect(main).toContain('<hyperlinks><hyperlink ref="A3" location="A1"/>');
+  });
 });

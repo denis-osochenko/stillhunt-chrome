@@ -175,9 +175,9 @@ Stillhunt moves only rows of the main tab: it inserts a new job at row 2 and sor
 
 A formula, chart series, named range, Excel table or pivot source with an area of the last kind makes the file incompatible, and the message says which one. This is stricter than Google Sheets, which lets such a range drift; it is chosen because a sorted range over some jobs has no meaning that survives the next sort.
 
-Cell-level things (formats, comments, links, merged cells in one row, objects anchored inside one row) move with their row. Which cells a user's conditional format or validation applies to is never a reason to refuse: the cells are remapped, splitting a range when needed, and relative references in the rule keep their offset. Absolute references inside the rule follow the table above. Layout references (filter, print area) only ever grow. Text that a formula turns into a reference (`INDIRECT`) is not rewritten, as in Google Sheets.
+Cell-level things (formats, comments, links, merged cells in one row, objects anchored inside one row) move with their row. Which cells a user's conditional format or validation applies to is never a reason to refuse: the cells are remapped, splitting a range when needed, and relative references in the rule keep their offset. Absolute references inside the rule follow the table above. A rule on another tab whose relative references read job rows cell by cell (`Tracker!$A2` over several rows) makes the file incompatible, since one formula cannot follow jobs that a sort scatters. Layout references (filter, print area) only ever grow. Text that a formula turns into a reference (`INDIRECT`) is not rewritten, as in Google Sheets.
 
-What counts as incompatible beyond references is an allow-list: an element of the main tab that Stillhunt does not know is refused by name rather than guessed at (LLD §6).
+A file whose job table (the first tab, when none is named `Tracker`) is named `Statuses`, `Categories` or `Settings` is incompatible too: that tab could not be added beside it. What counts as incompatible beyond references is an allow-list: an element of the main tab that Stillhunt does not know is refused by name rather than guessed at (LLD §6).
 
 ## 7. The tracker in the file
 
