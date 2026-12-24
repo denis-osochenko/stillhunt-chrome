@@ -2,7 +2,14 @@
 // (excel LLD §5). Pure: the walk over the parts is in references.ts.
 import { areaText, parseArea, type Area, type CellRef } from "./a1";
 import { mapReferences, referenceText, type Reference } from "./formula";
-import { mapRange, mapRow, splitRanges, type RowMap } from "./row-map";
+import {
+  inserted,
+  mapRange,
+  mapRow,
+  MAX_ROW,
+  splitRanges,
+  type RowMap,
+} from "./row-map";
 
 export interface Target {
   map: RowMap;
@@ -20,16 +27,35 @@ export const sameTab = (a: string, b: string): boolean =>
 const relative = (r: Reference): boolean =>
   !r.from.rowAbs && !(r.to?.rowAbs ?? false);
 
+/** One end of the range is fixed with `$` and the other is not. */
+const halfFixed = (r: Reference): boolean =>
+  r.to !== undefined && r.from.rowAbs !== r.to.rowAbs;
+
+/** Whether any of the rows `a` to `b` is a job row, or the first one to be. */
+const onJobs = (map: RowMap, a: number, b: number): boolean =>
+  Math.max(a, b) >= 2 && Math.min(a, b) <= Math.max(map.last, 2);
+
+/**
+ * The new row of an end of a half-fixed range that stands for a place in the
+ * job list, not for a job: the top of the jobs stays, their bottom and what is
+ * below them move with an insert. Null for a place among the jobs.
+ */
+function place(map: RowMap, row: number, bottom: boolean): number | null {
+  const below = bottom ? row >= Math.max(map.last, 2) : row > map.last;
+  if (below && row > 1) return Math.min(row + inserted(map), MAX_ROW);
+  return row <= 2 ? row : null;
+}
+
 export interface Context {
   /** The tab the formula lives in. */
   home: string;
   /**
    * How relative rows are read. `cell`: they point at their rows like any
    * other. `stay`: a name's, relative to whoever uses it. `anchor`: a rule's,
-   * relative to the first cell of its list, which `by` rows move and `height`
-   * rows use.
+   * relative to the first cell of its list, which is in `row`, moves by `by`
+   * rows and uses `height` rows.
    */
-  relative: "cell" | "stay" | { by: number; height: number };
+  relative: "cell" | "stay" | { row: number; by: number; height: number };
 }
 
 export function mapFormula(
@@ -71,6 +97,41 @@ export function mapFormula(
       }
       const by = range.rows[0] - from.row;
       return write(from.row + by, to?.row == null ? undefined : to.row + by);
+    }
+    // Where the other end of the range is, only a calculation could tell.
+    if (r.open && onJobs(map, from.row, to?.row ?? from.row)) {
+      problem ??= "split";
+      return null;
+    }
+    if (halfFixed(r) && to && to.row !== null) {
+      if (rule === "cell") {
+        // As one cell it would follow a job; it is where a count starts.
+        if (from.row === to.row && from.row >= 2 && from.row <= map.last) {
+          problem ??= "split";
+          return null;
+        }
+      } else {
+        // The relative end of a rule on the job rows goes where its cell goes.
+        const own =
+          rule !== "stay" &&
+          sameTab(context.home, main) &&
+          rule.row >= 2 &&
+          rule.row <= map.last;
+        const end = (c: CellRef, bottom: boolean): number | null => {
+          const row = c.row as number;
+          if (c.rowAbs) return place(map, row, bottom);
+          if (rule === "stay") return row;
+          if (!own) return place(map, row, bottom);
+          return Math.min(Math.max(1, row + rule.by), MAX_ROW);
+        };
+        const a = end(from, false);
+        const b = end(to, true);
+        if (a === null || b === null) {
+          problem ??= "split";
+          return null;
+        }
+        return write(a, b);
+      }
     }
     if (!to || to.row === null) return write(mapRow(map, from.row));
     const reversed = from.row > to.row;

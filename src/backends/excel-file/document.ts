@@ -2,13 +2,7 @@
 // as changes to the workbook (excel HLD §5.1).
 import type { CellEdit } from "../ops/table-ops";
 import { typedCells } from "../ops/formula-cells";
-import {
-  findTitle,
-  pickMain,
-  SETTINGS_TITLE,
-  STATUSES_TITLE,
-  type SideTab,
-} from "../ops/tabs";
+import { findTitle, pickMain, type SideTab } from "../ops/tabs";
 import { address } from "../ooxml/a1";
 import { shownText } from "../ooxml/number-format";
 import { moveReferences } from "../ooxml/references";
@@ -17,18 +11,14 @@ import type { CellValue, Sheet } from "../ooxml/sheet";
 import { insertChild, removeChild, tidyList } from "../ooxml/sheet-parts";
 import type { Workbook } from "../ooxml/workbook";
 import { attr, child, element, elements, prefixOf, relId } from "../ooxml/xml";
+import { SIDE_TITLES, sideTitle } from "./side-tabs";
 import { applyFormat } from "./tracker-format";
 import type { TrackerState, WorkbookChange } from "./types";
-import { CATEGORIES_TITLE, normalizeHex } from "@/tracker/categories";
+import { normalizeHex } from "@/tracker/categories";
 import { mapHeader } from "@/tracker/columns";
 import { localDateToSerial, toLocalDate } from "@/tracker/dates";
 import type { Cell, TrackerTables } from "@/tracker/parse";
 
-export const SIDE_TITLES: Record<SideTab, string> = {
-  statuses: STATUSES_TITLE,
-  categories: CATEGORIES_TITLE,
-  settings: SETTINGS_TITLE,
-};
 const SIDE_TABS = Object.keys(SIDE_TITLES) as SideTab[];
 /** The Color column of the Categories tab, which counts by its fill. */
 const COLOR_COLUMN = 1;
@@ -83,7 +73,7 @@ export function tabNames(wb: Workbook): {
   const rest = titles.filter((t) => t !== main);
   const tabs: Partial<Record<SideTab, string>> = {};
   for (const side of SIDE_TABS) {
-    const found = findTitle(rest, SIDE_TITLES[side]);
+    const found = findTitle(rest, sideTitle(wb, side, main));
     if (found !== undefined) tabs[side] = found;
   }
   return { main, tabs };
@@ -305,9 +295,7 @@ function writeTables(
     let name = state.tabs[side];
     const added = name === undefined;
     if (name === undefined) {
-      name = SIDE_TITLES[side];
-      // A main tab of that name keeps it.
-      if (wb.tab(name)) name = `${name} (2)`;
+      name = sideTitle(wb, side, state.main);
       freezeHeader(wb.addTab(name));
       state.tabs[side] = name;
     }

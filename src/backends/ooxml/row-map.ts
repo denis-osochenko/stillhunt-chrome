@@ -12,7 +12,8 @@ export interface RowMap {
 
 export type RangeResult = { rows: [number, number] } | "split";
 
-const inserted = (map: RowMap): number => (map.order.includes(null) ? 1 : 0);
+export const inserted = (map: RowMap): number =>
+  map.order.includes(null) ? 1 : 0;
 
 const positions = new WeakMap<RowMap, Map<number, number>>();
 function newRows(map: RowMap): Map<number, number> {

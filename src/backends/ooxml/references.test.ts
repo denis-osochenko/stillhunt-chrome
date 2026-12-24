@@ -3,6 +3,7 @@ import { richXlsx, type Rich } from "@@/test/helpers/rich-workbook";
 import {
   packageProblems,
   readParts,
+  relsXml,
   sheetXml,
   type TestCell,
 } from "@@/test/helpers/workbook";
@@ -237,5 +238,253 @@ describe("any order", () => {
       for (let i = 0; i < n; i++)
         expect(at(f(next.sheet("Other"), 1, i))).toBe(`job${i}`);
     }
+  });
+});
+
+const rule = (formula: string, sqref = "A2:A4") =>
+  `<conditionalFormatting sqref="${sqref}"><cfRule type="expression" priority="1"><formula>${formula}</formula></cfRule></conditionalFormatting>`;
+const check = (formula: string, sqref = "A2:A4") =>
+  `<dataValidations count="1"><dataValidation type="custom" sqref="${sqref}"><formula1>${formula}</formula1></dataValidation></dataValidations>`;
+const ruleFormulas = (xml: string): string[] =>
+  [...xml.matchAll(/<formula1?>([^<]*)<\//g)].map((m) => m[1] as string);
+const refusal = async (rich: Partial<Rich>) =>
+  unsupported(
+    await openWorkbook(richXlsx({ rows: JOBS, ...rich })),
+    "Tracker",
+    4,
+  );
+
+describe("ranges with one fixed end", () => {
+  const after =
+    rule("COUNTIF($A$2:$A2,$A2)&gt;1") + check("COUNTIF($A2:$A$4,$A2)=1");
+
+  it("stay where they are on a sort: they count places, not jobs", async () => {
+    const { main } = await moved({ after }, sort);
+    expect(ruleFormulas(main)).toEqual([
+      "COUNTIF($A$2:$A2,$A2)&gt;1",
+      "COUNTIF($A2:$A$4,$A2)=1",
+    ]);
+  });
+
+  it("reach the new row when the fixed end is the last job", async () => {
+    const { main } = await moved({ after }, insert);
+    expect(ruleFormulas(main)).toEqual([
+      "COUNTIF($A$2:$A2,$A2)&gt;1",
+      "COUNTIF($A2:$A$5,$A2)=1",
+    ]);
+  });
+
+  it("grow with an insert in a rule outside the job rows", async () => {
+    const { main } = await moved(
+      { after: rule("COUNTIF($A$2:A4,1)", "A1") },
+      insert,
+    );
+    expect(ruleFormulas(main)).toEqual(["COUNTIF($A$2:A5,1)"]);
+  });
+
+  it("do not pass the last row of a sheet", async () => {
+    const { main } = await moved(
+      { after: rule("COUNTIF($A2:$A$1048576,$A2)") },
+      insert,
+    );
+    expect(ruleFormulas(main)).toEqual(["COUNTIF($A2:$A$1048576,$A2)"]);
+  });
+
+  it("are refused when fixed on a row among the jobs", async () => {
+    expect(await refusal({ after: rule("COUNTIF($A$3:$A3,$A3)") })).toContain(
+      "only some of the job rows",
+    );
+  });
+
+  it.each([
+    "COUNTIF(Tracker!$A$2:A2,1)",
+    "COUNTIF(Tracker!$A2:A$3,1)",
+    "COUNTIF(Tracker!$A$3:A3,1)",
+  ])("are refused in a cell formula: %s", async (formula) => {
+    expect(await refusal({ others: other(formula) })).toContain(
+      "only some of the job rows",
+    );
+  });
+});
+
+describe("a range whose other end is not a plain cell", () => {
+  it.each([
+    "COUNTA(Tracker!A2:INDEX(Tracker!A:A,4))",
+    "COUNTA(Tracker!$A$2:INDEX(Tracker!$A:$A,4))",
+    "COUNTA(Tracker!A2:Tracker!A4)",
+    "SUM(INDEX(Tracker!A:A,2):Tracker!A4)",
+    "SUM(Tracker!A2:A3:INDEX(Tracker!A:A,4))",
+  ])("is refused when it ends on a job row: %s", async (formula) => {
+    expect(await refusal({ others: other(formula) })).toContain(
+      "only some of the job rows",
+    );
+  });
+
+  it.each([
+    "COUNTA(Tracker!A1:INDEX(Tracker!A:A,4))",
+    "COUNTA(Other!A2:INDEX(Other!A:A,4))",
+    "COUNTA(Tracker!A:INDEX(Tracker!B:B,4))",
+  ])("is kept when no job row is named: %s", async (formula) => {
+    expect(await refusal({ others: other(formula) })).toBeNull();
+  });
+
+  it("is left to the anchor in a rule that reads its own row", async () => {
+    const after = rule("SUM($A2:INDEX($A2:$C2,2))&gt;1");
+    const { main } = await moved({ after }, sort);
+    expect(ruleFormulas(main)).toEqual(["SUM($A2:INDEX($A2:$C2,2))&gt;1"]);
+  });
+});
+
+describe("a name that looks like a cell beyond the last column", () => {
+  it("is left as written, in a job's own formula too (M8)", async () => {
+    const rows: TestCell[][] = [["Company"], ["a", { f: "YTD2024*A2" }]];
+    const names = '<definedName name="YTD2024">Other!$A$1</definedName>';
+    const { main } = await moved(
+      { rows, names, others: other("1") },
+      { last: 2, order: [null, 2] },
+    );
+    expect(formulas(main)).toEqual(["YTD2024*A3"]);
+  });
+});
+
+/** A part that the relationships of the first or second tab point to. */
+const attached = (tab: 1 | 2, type: string, name: string, xml: string) => ({
+  ...(tab === 2 ? { others: { Other: sheetXml([]) } } : {}),
+  extra: {
+    [`xl/worksheets/_rels/sheet${tab}.xml.rels`]: relsXml([
+      ["rId1", type, `/${name}`],
+    ]),
+    [name]: xml,
+  },
+  types: name.endsWith(".xml") ? { [name]: "application/xml" } : {},
+});
+const drawing = (tab: 1 | 2, inner: string) =>
+  attached(
+    tab,
+    "drawing",
+    "xl/drawings/drawing1.xml",
+    `<xdr:wsDr xmlns:xdr="xdr">${inner}</xdr:wsDr>`,
+  );
+const ctrlProp = (range: string, link: string) =>
+  attached(
+    2,
+    "ctrlProp",
+    "xl/ctrlProps/ctrlProp1.xml",
+    `<formControlPr objectType="Drop" fmlaRange="${range}" fmlaLink="${link}"/>`,
+  );
+const oldControl = (range: string, link: string) =>
+  attached(
+    2,
+    "vmlDrawing",
+    "xl/drawings/vmlDrawing9.vml",
+    `<xml xmlns:v="v" xmlns:x="x"><v:shape id="c"><br><x:ClientData ObjectType="Drop"><x:FmlaRange>${range}</x:FmlaRange><x:FmlaLink>${link}</x:FmlaLink></x:ClientData></v:shape></xml>`,
+  );
+const sheetControl = (range: string, link: string) => ({
+  others: {
+    Other: sheetXml(
+      [],
+      `<controls><control><controlPr listFillRange="${range}" linkedCell="${link}"/></control></controls>`,
+    ),
+  },
+});
+
+describe("objects that are linked to cells", () => {
+  const shapes =
+    '<xdr:sp textlink="$A$2"/><xdr:sp textlink="Tracker!$A$4"/><xdr:pic><a14:cameraTool cellRange="Tracker!$A$2:$A$4"/></xdr:pic>';
+  const links = (xml = "") =>
+    [...xml.matchAll(/(?:textlink|cellRange)="([^"]*)"/g)].map((m) => m[1]);
+
+  it("moves the links of shapes and pictures with their jobs", async () => {
+    const sorted = await moved(drawing(1, shapes), sort);
+    expect(links(sorted.parts["xl/drawings/drawing1.xml"])).toEqual([
+      "$A$3",
+      "Tracker!$A$2",
+      "Tracker!$A$2:$A$4",
+    ]);
+    const added = await moved(drawing(1, shapes), insert);
+    expect(links(added.parts["xl/drawings/drawing1.xml"])).toEqual([
+      "$A$2",
+      "Tracker!$A$5",
+      "Tracker!$A$2:$A$5",
+    ]);
+  });
+
+  it("reads a link without a tab name as one to the shape's own tab", async () => {
+    const { parts } = await moved(
+      drawing(2, '<xdr:sp textlink="$A$4"/><xdr:sp textlink="Tracker!$A$4"/>'),
+      insert,
+    );
+    expect(links(parts["xl/drawings/drawing1.xml"])).toEqual([
+      "$A$4",
+      "Tracker!$A$5",
+    ]);
+  });
+
+  it.each([
+    ["a control's properties", ctrlProp, "xl/ctrlProps/ctrlProp1.xml"],
+    ["an old control's shape", oldControl, "xl/drawings/vmlDrawing9.vml"],
+    ["a control of a tab", sheetControl, "xl/worksheets/sheet2.xml"],
+  ])("moves the cells of %s", async (_, control, part) => {
+    const { parts } = await moved(
+      control("Tracker!$A$2:$A$4", "'Tracker'!$A$4"),
+      insert,
+    );
+    const xml = (parts[part] ?? "").replaceAll("&apos;", "'");
+    expect(xml).toContain("Tracker!$A$2:$A$5");
+    expect(xml).toContain("'Tracker'!$A$5");
+  });
+
+  it.each([
+    [
+      "a linked shape or picture",
+      drawing(2, '<xdr:sp textlink="SUM(Tracker!$A$2:$A$3)"/>'),
+    ],
+    ["a form control", ctrlProp("Tracker!$A$2:$A$3", "Tracker!$A$4")],
+    ["a form control", oldControl("Tracker!$A$2:$A$3", "Tracker!$A$4")],
+    ["a form control", sheetControl("Tracker!$A$2:$A$3", "Tracker!$A$4")],
+  ])("refuses %s over some of the jobs", async (what, rich) => {
+    expect(await refusal(rich)).toBe(
+      `${what} that uses only some of the job rows`,
+    );
+  });
+});
+
+describe("a pivot table drawn on the tracker tab", () => {
+  const pivot = (ref: string, pages = "", tab: 1 | 2 = 1) =>
+    attached(
+      tab,
+      "pivotTable",
+      "xl/pivotTables/pivotTable1.xml",
+      `<pivotTableDefinition><location ref="${ref}"${pages}/></pivotTableDefinition>`,
+    );
+  const location = async (rich: Partial<Rich>, map: RowMap) => {
+    const { parts } = await moved(rich, map);
+    const xml = parts["xl/pivotTables/pivotTable1.xml"] ?? "";
+    return /ref="([^"]*)"/.exec(xml)?.[1];
+  };
+
+  it.each([
+    ["beside the jobs", pivot("F2:G4")],
+    ["from the header down", pivot("F1:G3")],
+    ["from the last job down", pivot("F4:G9")],
+    [
+      "with page fields that reach the jobs",
+      pivot("F6:G9", ' rowPageCount="1"'),
+    ],
+  ])("is refused %s", async (_, rich) => {
+    expect(await refusal(rich)).toBe("a pivot table beside the job rows");
+  });
+
+  it("moves down with the rows below the jobs", async () => {
+    expect(await location(pivot("F6:G9"), insert)).toBe("F7:G10");
+    expect(await location(pivot("F7:G9", ' rowPageCount="1"'), insert)).toBe(
+      "F8:G10",
+    );
+    expect(await location(pivot("F6:G9"), sort)).toBe("F6:G9");
+  });
+
+  it("stays in the header row, and on another tab", async () => {
+    expect(await location(pivot("F1:G1"), insert)).toBe("F1:G1");
+    expect(await location(pivot("F2:G4", "", 2), insert)).toBe("F2:G4");
   });
 });

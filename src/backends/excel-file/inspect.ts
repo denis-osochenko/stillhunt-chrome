@@ -1,4 +1,5 @@
-import { tabNames, readDocument, SIDE_TITLES } from "./document";
+import { tabNames, readDocument } from "./document";
+import { SIDE_TITLES } from "./side-tabs";
 import type { Workbook } from "../ooxml/workbook";
 import type { TrackerPreview } from "../types";
 import { mapHeader } from "@/tracker/columns";

@@ -178,6 +178,40 @@ describe("set-up: a new file", () => {
     expect(heading()).toBe("New tracker");
   });
 
+  it("says when the save dialog itself fails", async () => {
+    const t = await form(
+      {},
+      {
+        pickNew: vi.fn(async () => {
+          throw new DOMException("blocked", "SecurityError");
+        }),
+      },
+    );
+    await click("Choose where to save");
+    await atHeading("Something went wrong");
+    expect(screen.getByRole("alert").textContent).not.toBe("");
+    await click("Try again");
+    await atHeading("New tracker");
+    expect(t.rpc).not.toHaveBeenCalled();
+  });
+
+  it("says when the open dialog itself fails", async () => {
+    const t = start(
+      {},
+      {
+        pickExisting: vi.fn(async () => {
+          throw new DOMException("no database", "InvalidStateError");
+        }),
+      },
+    );
+    await excel();
+    await click(/Open an existing tracker/);
+    await atHeading("Something went wrong");
+    await click("Try again");
+    await atHeading(CHOOSE);
+    expect(t.rpc).not.toHaveBeenCalled();
+  });
+
   it("asks before queued changes are dropped, then uses the same file", async () => {
     let calls = 0;
     const rpc = vi.fn(async (method: string) => {

@@ -11,13 +11,23 @@ export interface Reference {
   prefix: string;
   from: CellRef;
   to?: CellRef;
+  /**
+   * A `:` beside it joins it to something this reference does not hold, as in
+   * `A2:INDEX(…)`: it is one end of a range, not a cell.
+   */
+  open?: true;
   text: string;
 }
 
 const NAME = "[A-Za-z_\\u0080-\\uFFFF][\\w.\\u0080-\\uFFFF]*";
 const QUOTED = "'(?:[^']|'')*'";
-const CELL = "\\$?[A-Za-z]{1,3}\\$?\\d+";
-const BODY = `(?:${CELL}(?::${CELL})?|\\$?[A-Za-z]{1,3}:\\$?[A-Za-z]{1,3}|\\$?\\d+:\\$?\\d+)`;
+// A sheet ends at column XFD and row 1048576: `YTD2024` is a name, not a cell.
+const COLUMN =
+  "(?:[Xx][Ff][A-Da-d]|[Xx][A-Ea-e][A-Za-z]|[A-Wa-w][A-Za-z]{2}|[A-Za-z]{1,2})";
+const ROW =
+  "(?:104857[0-6]|10485[0-6]\\d|1048[0-4]\\d\\d|104[0-7]\\d{3}|10[0-3]\\d{4}|[1-9]\\d{0,5})";
+const CELL = `\\$?${COLUMN}\\$?${ROW}`;
+const BODY = `(?:${CELL}(?::${CELL})?|\\$?${COLUMN}:\\$?${COLUMN}|\\$?\\d+:\\$?\\d+)`;
 const AFTER = "(?![\\w.(!\\u0080-\\uFFFF])";
 
 const TOKEN = new RegExp(
@@ -69,11 +79,24 @@ export function mapReferences(
   home: string,
   fn: (r: Reference) => string | null,
 ): string {
-  return formula.replace(TOKEN, (all, prefix?: string, body?: string) =>
-    body === undefined
-      ? all
-      : (fn(reference(all, prefix ?? "", body, home)) ?? all),
+  return formula.replace(
+    TOKEN,
+    (all, prefix: string | undefined, body: string | undefined, at: number) => {
+      if (body === undefined) return all;
+      const found = reference(all, prefix ?? "", body, home);
+      if (joined(formula, at, at + all.length)) found.open = true;
+      return fn(found) ?? all;
+    },
   );
+}
+
+/** Whether a range operator stands before `start` or at `end`. */
+function joined(formula: string, start: number, end: number): boolean {
+  let before = start - 1;
+  while (formula[before] === " ") before--;
+  let after = end;
+  while (formula[after] === " ") after++;
+  return formula[before] === ":" || formula[after] === ":";
 }
 
 export function referencesOf(formula: string, home: string): Reference[] {

@@ -77,20 +77,23 @@ export function createExcelSteps(c: ExcelContext) {
     c.connected();
   }
 
-  /** Runs `pick` as the click's first call; null when the dialog was closed. */
+  /**
+   * Runs `pick` as the click's first call. Null when the dialog was closed;
+   * undefined when there is nothing left to do, a failure being on screen.
+   */
   async function choose(
     pick: () => Promise<Picked | null>,
     again: Action,
     backTo: Step,
-  ): Promise<PickedFile | null> {
-    if (ui.picking) return null;
+  ): Promise<PickedFile | null | undefined> {
+    if (ui.picking) return undefined;
     ui.picking = true;
     try {
       const found = await pick();
       return found && picked(found);
     } catch (e) {
       await c.fail(e, again, backTo);
-      return null;
+      return undefined;
     } finally {
       ui.picking = false;
     }
@@ -124,7 +127,7 @@ export function createExcelSteps(c: ExcelContext) {
       "newFile",
     );
     if (file) await create(file, false);
-    else if (!ui.picking) c.go("newFile"); // closed: also leaves the error step
+    else if (file === null) c.go("newFile"); // closed: also leaves the error step
   }
 
   async function open(file: PickedFile, discard: boolean): Promise<void> {
@@ -180,7 +183,7 @@ export function createExcelSteps(c: ExcelContext) {
       async () => c.go("chooseFile"),
       "chooseFile",
     );
-    if (ui.picking) return;
+    if (file === undefined) return;
     ui.confirm = null;
     if (file) await inspect(file);
     else c.go("chooseFile");

@@ -41,7 +41,7 @@ Imports `src/errors.ts` and its own files only.
 | `ref-walk.ts` | What the walk shares: refusals and their order, filters, a formula in a part. |
 | `ref-map.ts` | A formula or an `sqref` moved by a row map, or the reason it can't be. |
 | `ref-lists.ts` | The lists of a worksheet: conditional formats and validations, links, merges, filters. |
-| `ref-parts.ts` | Defined names, charts, pivot sources, tables. |
+| `ref-parts.ts` | Defined names, charts, pivot sources and output, tables, linked shapes and pictures, form controls. |
 | `comments.ts` | Classic comments, their VML shapes, threaded comments. |
 | `compatibility.ts` | `unsupported(wb, main, last): string \| null`: the first refusal of §5, references included. |
 
@@ -58,12 +58,13 @@ Imports `src/errors.ts` and its own files only.
 | `inspect.ts` | `inspectWorkbook(wb): TrackerPreview`. |
 | `provider.ts` | `excelFileProvider(files: ExcelFiles): BackendProvider`. |
 | `types.ts` | `ExcelFiles`, `TrackerState`, `WorkbookChange`. |
+| `side-tabs.ts` | `SIDE_TITLES`, `sideTitle(wb, side, main)`: the name of a side tab (§4.4). |
 
-### 2.3 New files elsewhere
+### 2.3 Files elsewhere
 
 | File | Holds |
 | --- | --- |
-| `src/backends/ops/tabs.ts` | `MAIN_TITLE`, `STATUSES_TITLE`, `SETTINGS_TITLE`, `SideTab`, `pickMain(titles)`, `findTitle`. Taken out of `google-sheets/mapping.ts`, which uses them from here. |
+| `src/backends/ops/tabs.ts` | `MAIN_TITLE`, `STATUSES_TITLE`, `SETTINGS_TITLE`, `SideTab`, `pickMain(titles)`, `findTitle`. `google-sheets/mapping.ts` uses them from here. |
 | `src/platform/file-handles.ts` | `fileHandles()`: `get`, `put`, `move`, `keepOnly` over IndexedDB. |
 | `src/platform/file-pickers.ts` | `canPickFiles`, `pickNewFile`, `pickExistingFile`, `requestFileAccess`, `probeFile`. |
 | `src/service/direct-write.ts` | `writeDirect(core, handle, op)`. |
@@ -81,9 +82,9 @@ Imports `src/errors.ts` and its own files only.
 
 Folder caps (12 under `src/ui`, 20 elsewhere) hold: `onboarding/storage` 6, `shared/file` 4, `ui/kit` 11, `src/service` 17, `src/platform` 10, `backends/ops` 5. `backends/ooxml` is at its cap of 20.
 
-### 2.4 Changed files
+### 2.4 Shared files the feature runs through
 
-| File | Change |
+| File | What it holds for this feature |
 | --- | --- |
 | `src/backends/types.ts` | §3.1. |
 | `src/errors.ts` | §6.1. |
@@ -100,7 +101,7 @@ Folder caps (12 under `src/ui`, 20 elsewhere) hold: `onboarding/storage` 6, `sha
 | `src/entrypoints/background.ts` | Both providers; `openBoard`. |
 | `src/entrypoints/options/App.svelte`, `src/entrypoints/popup/App.svelte` | Build the `files` service. |
 | `src/content/page.ts`, `start-site.ts` | The withdrawn-access state and `openBoard`. |
-| `src/ui/shared/services.ts`, `can-write.ts`, `error-text.ts`, `sheet-url.ts` | `files: FileServices`, `auth.hasAccount`; `canWrite` false on a file error; copy for the new codes; `sheetUrl` stays null for a file. |
+| `src/ui/shared/services.ts`, `can-write.ts`, `error-text.ts`, `sheet-url.ts` | `files: FileServices`, `auth.hasAccount`; `canWrite` false on a file error; copy for the file codes; `sheetUrl` stays null for a file. |
 | `src/ui/onboarding/` | `types.ts`, `initial-state.ts`, `headings.ts`, `progress.ts`, `controller.svelte.ts`, `Onboarding.svelte`, and in `steps/`: `SignInStep`, `ChooseStep`, `ConfirmOpenStep`, `DoneStep`. |
 | `src/ui/app/App.svelte`, `router.ts` | `FileNotHere` shows set-up; starts the file watch; **Set up again** from any view. |
 | `src/ui/settings/` | `Settings.svelte`, `StorageSection`, `AccountSection`, and the descriptions of the five sections in PRD §8.2. |
@@ -138,7 +139,7 @@ export interface BackendProvider {
 }
 ```
 
-`DEFAULT_BACKEND` is removed: `tracker.inspect` carries the type, and nothing else needs a default. The recommended choice is a matter of the storage step.
+There is no default backend type: `tracker.inspect` carries the type, and nothing else needs one. The recommended choice is a matter of the storage step.
 
 ```ts
 // src/backends/excel-file/types.ts
@@ -174,7 +175,7 @@ export function mapRow(map: RowMap, row: number): number;
 export function mapRange(map: RowMap, first: number, last: number): RangeResult;
 
 // src/backends/ooxml/formula.ts
-export interface Reference { sheet: string | null; from: CellRef; to?: CellRef; text: string }
+export interface Reference { sheet: string; sheetTo?: string; prefix: string; from: CellRef; to?: CellRef; open?: true; text: string } // open: a `:` joins it to something it does not hold
 /** `home` is the tab a reference without a tab name belongs to. `fn` returns the new text, or null to keep it. */
 export function mapReferences(formula: string, home: string, fn: (r: Reference) => string | null): string;
 
@@ -268,7 +269,7 @@ For a local backend, `create`, `open` and `reconnect` do not format quietly: the
 
 ### 4.4 Tabs
 
-The main tab is the worksheet named `Tracker` (any case), else the first worksheet; chart sheets are skipped. `Statuses`, `Categories` and `Settings` are found by name, as in Google Sheets. A missing tab is added after the last one, with its part, relationship, content type and `<sheet>` entry. The last job row is the last row of the main tab with a cell that is not blank, the rule of `sortOrder`.
+The main tab is the worksheet named `Tracker` (any case), else the first worksheet; chart sheets are skipped. `Statuses`, `Categories` and `Settings` are found by name, as in Google Sheets. A missing tab is added after the last one, with its part, relationship, content type and `<sheet>` entry. When the main tab or a chart sheet holds one of the three names, that side tab is `<name> (2)`, both when looked for and when added: no two sheets share a name. The last job row is the last row of the main tab with a cell that is not blank, the rule of `sortOrder`.
 
 ### 4.5 Our formatting
 
@@ -282,7 +283,7 @@ The main tab is the worksheet named `Tracker` (any case), else the first workshe
 | Filter | `<autoFilter ref="A1:<last header column><last job row>">` and the hidden name `_xlnm._FilterDatabase`. Written for a new file. How it follows the jobs: §5. |
 | Recalculation | `<calcPr fullCalcOnLoad="1">` when the workbook has a formula. `calcChain.xml` is removed with its relationship and content type. |
 
-A dropdown is ours when it is a list from column A of the matching tab, whatever its row numbers, without an error message. Ours that does not start at row 2 is put right. As in Google Sheets, the Status dropdown is added in single mode when the first job cell has no validation, taken away when the mode turns to history, and a user's own validation is never touched.
+A dropdown is ours when it is a list from column A of the matching tab, whatever its row numbers, without an error message, in the plain or the `x14` form. Its source quotes a tab name that needs it. Ours that does not start at row 2 is put right. As in Google Sheets, the Status dropdown is added in single mode when the first job cell has no validation, taken away when the mode turns to history, and a user's own validation is never touched.
 
 Rules of ours are "in place" when formula, colour, width and order equal the plan and they come before the user's. A Google Sheets export has them with a shorter range and the Sheets formula: the first read rewrites them once, and the file is then clean.
 
@@ -320,7 +321,7 @@ In progress = AND(N("stillhunt:v1")=0,ROW()>1,L<>"",ISERROR(FIND(","&L&",",<know
 | `a` > `last` | `a + n` to `b + n`. |
 | Else | `"split"`: only some of the jobs. |
 
-A single reference (no colon) is one row: the job's new row, or `+ n` below the jobs. Whole columns (`A:C`) are unchanged. Whole rows (`5:5`) follow the table. `mapRange` is also the check: a file is compatible when no reference outside the first group below gives `"split"`.
+A single reference (no colon) is one row: the job's new row, or `+ n` below the jobs. Whole columns (`A:C`) are unchanged. Whole rows (`5:5`) follow the table. A word is a cell only up to column XFD and row 1048576: past either (`YTD2024`) it is a name, and stays as written. `mapRange` is also the check: a file is compatible when no reference outside the first group below gives `"split"`.
 
 | Where | On `"split"` |
 | --- | --- |
@@ -329,9 +330,18 @@ A single reference (no colon) is one row: the job's new row, or `+ n` below the 
 | Cell formulas in every tab, conditional format and validation formulas, sparkline data | Refused. |
 | Defined names | Refused, except print areas, which describe a page and stay. References in a name without `$` before the row are relative to the cell that uses it and stay. |
 | Charts (`f` and `sqref` in chart parts), pivot sources, tables | Refused. |
+| Linked shapes and pictures of a tab's drawing (`textlink` of `sp`, `cellRange` of `cameraTool`) | Refused. |
+| Form controls: `fmlaLink`, `fmlaRange`, `fmlaTxbx`, `fmlaGroup` in `ctrlProp` parts, the `x:Fmla…` elements of VML shapes (patched as text), `linkedCell` and `listFillRange` of a sheet's `controlPr` | Refused. |
 | `autoFilter` of the Tracker tab, `_xlnm._FilterDatabase`, saved filter views (`….wvu.FilterData`) | Never refused: Excel does not extend a filter when a row is added below it. One that starts in row 1 ends at the last job row after an insert or a sort; any other stays. A `sortState` inside is dropped, since the order is ours. |
 
+Two kinds of range are not read by the table:
+
+- **One end fixed with `$`, the other not** (`$A$2:$A2`) counts places, not jobs. In a cell formula, one that starts and ends on the same job row is refused. In a rule or a name, an end at row 1 or 2 at the top stays, an end at or below the last job at the bottom and one below the jobs at the top move down with an insert, and a fixed place among the jobs is refused. The other end goes with the rule's cell when the rule is on the job rows of the Tracker tab, stays in a name, and otherwise is a place like the fixed one.
+- **One end that is not a plain cell** (`A2:INDEX(…)`, `Tracker!A2:Tracker!A4`): where the range ends is unknown, so it is refused when the cell it does name is a job row, the first one included. Relative rows of a rule or a name are read as above.
+
 A shared formula is written out as a plain formula in each of its cells when the Tracker tab is written. A one-cell array formula moves like a plain one. Pictures and charts that lie on the Tracker tab keep their place on the page. References to another workbook (`[1]Tracker!A1`) are not ours.
+
+The output of a pivot table drawn on the Tracker tab (`location`, and above it the page fields with an empty row) is not job data, so no job may share its rows. One that reaches below row 1 and starts at or above the last job row is refused. One below the jobs moves down with an insert.
 
 Refusals, and their words after "contains":
 
@@ -340,6 +350,8 @@ Refusals, and their words after "contains":
 | A formula, on tab T, cell C | "a formula that uses only some of the job rows (T!C)" |
 | A defined name N | "the named range “N”, which covers only some of the job rows" |
 | A chart, pivot source, table | "a chart that uses only some of the job rows"; the same with "a pivot table", "a table" |
+| A linked shape or picture, a form control | "a linked shape or picture that uses only some of the job rows"; the same with "a form control" |
+| A pivot table drawn level with the jobs | "a pivot table beside the job rows" |
 | `mergeCell` over more than one row with a job row | "merged cells across several job rows" |
 | `f t="array"` over more than one row with a job row | "an array formula across several job rows" |
 | `f t="dataTable"` on the Tracker tab | "a what-if data table" |
@@ -427,7 +439,7 @@ Refusal texts in set-up are those of PRD §4.4 for `password`, `not-readable` an
 Each write is one `store.update`: check compatibility, build the document, call the operation in `ops/`, turn `edits`, the inserted row and `sortDocument`'s order into one `WorkbookChange`, and apply it. An operation that changes nothing returns `workbook: null`.
 
 - `insertRow` puts the new row straight at its sorted place: the operation inserts at row 2, `sortDocument` gives the final order, and the two become one `RowMap` whose `order` holds one null.
-- `updateCells` re-sorts only when Updated on changes (`resortsRows`), as before. A row renamed by Company or Title keeps its place.
+- `updateCells` re-sorts only when Updated on changes (`resortsRows`). A row renamed by Company or Title keeps its place.
 - `ensureSchema` adds missing columns after the widest row and missing tabs. `ensureFormatting` writes the formatting plan. Both write nothing when nothing is missing.
 
 `create({ fileId, statusMode })`: load the handle, write `newWorkbook(statusMode)`, return `{ type, id: fileId, name: handle.name }`. Without `fileId`: `BadRequest`.

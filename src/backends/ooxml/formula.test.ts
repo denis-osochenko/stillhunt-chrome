@@ -24,6 +24,13 @@ describe("formula references", () => {
     ['#REF!+1.5E3+IFERROR(Z9,"")', ["Home/Z9"]],
     ["Тракер!A1", ["Тракер/Тракер!A1"]],
     ['INDIRECT("A"&ROW())', []],
+    [
+      "XFD1048576+xfd1+SUM(A:XFD)",
+      ["Home/XFD1048576", "Home/xfd1", "Home/A:XFD"],
+    ],
+    ["YTD2024*XFE1+ZZZ9+A1048577+SUM(XFE:ZZZ)", []],
+    ["TAX2025", ["Home/TAX2025"]],
+    ["Tracker!YTD2024+SUM(YTD2024:A1)", ["Home/A1"]],
   ])("finds them in %s", (formula, expected) => {
     expect(found(formula)).toEqual(expected);
   });

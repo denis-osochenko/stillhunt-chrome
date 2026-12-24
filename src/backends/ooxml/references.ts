@@ -5,7 +5,14 @@ import { moveComments } from "./comments";
 import { shiftFormula } from "./formula";
 import { mapFormula, sameTab, type Target } from "./ref-map";
 import { filters, links, merges, rules } from "./ref-lists";
-import { charts, names, pivots, tables } from "./ref-parts";
+import {
+  charts,
+  names,
+  objects,
+  pivotOutput,
+  pivots,
+  tables,
+} from "./ref-parts";
 import { refuseFormula, type Refusal, type Walk } from "./ref-walk";
 import type { RowMap } from "./row-map";
 import type { Sheet } from "./sheet";
@@ -79,9 +86,11 @@ function walkAll(
     const { root } = sheet;
     let changed = rules(walk, tab.name, root);
     if (links(walk, tab.name, root)) changed = true;
+    if (objects(walk, tab, root)) changed = true;
     if (tab.name === main) {
       if (merges(walk, root)) changed = true;
       if (filters(walk, root)) changed = true;
+      pivotOutput(walk, tab);
       for (const list of ["hyperlinks", "dataValidations"]) {
         const found = child(root, list);
         if (found && changed) tidyList(root, found);

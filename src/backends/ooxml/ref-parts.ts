@@ -1,5 +1,5 @@
-// The parts outside the worksheets that point at rows: names, charts, pivot
-// tables and tables.
+// The parts outside the cells that point at rows: names, charts, tables, pivot
+// tables, linked shapes and form controls.
 import { areaText, parseArea } from "./a1";
 import { mapFormula, sameTab, type Context } from "./ref-map";
 import {
@@ -17,11 +17,13 @@ import {
   attr,
   child,
   descendants,
+  escapeText,
   parseXml,
   serializeDocument,
   setAttr,
   setText,
   textOf,
+  unescape,
   type XmlElement,
 } from "./xml";
 
@@ -78,6 +80,13 @@ export function partsOfType(wb: Workbook, ...types: string[]): string[] {
   return [...out];
 }
 
+/** A formula that is all of an object's value, at the new rows of its jobs. */
+function linked(walk: Walk, text: string, home: string, what: string): string {
+  const made = mapFormula(text, walk, { home, relative: "cell" });
+  if (made.problem) refuse(walk, "object", `${what} that uses ${some}`);
+  return made.text;
+}
+
 export function charts(walk: Walk): void {
   for (const part of partsOfType(walk.wb, "chart", "chartEx"))
     inPart(walk, part, (root) => {
@@ -85,15 +94,86 @@ export function charts(walk: Walk): void {
       for (const name of ["f", "sqref"])
         for (const e of descendants(root, name)) {
           const text = textOf(e);
-          const made = mapFormula(text, walk, { home: "", relative: "cell" });
-          if (made.problem) refuse(walk, "object", `a chart that uses ${some}`);
-          if (made.text !== text) {
-            if (walk.apply) setText(e, made.text);
-            changed = true;
-          }
+          const next = linked(walk, text, "", "a chart");
+          if (next === text) continue;
+          if (walk.apply) setText(e, next);
+          changed = true;
         }
       return changed;
     });
+}
+
+function linkedAttrs(
+  walk: Walk,
+  e: XmlElement,
+  attributes: readonly string[],
+  home: string,
+  what: string,
+): boolean {
+  let changed = false;
+  for (const name of attributes) {
+    const text = attr(e, name);
+    if (!text) continue;
+    const next = linked(walk, text, home, what);
+    if (next === text) continue;
+    if (walk.apply) setAttr(e, name, next);
+    changed = true;
+  }
+  return changed;
+}
+
+const CONTROL = "a form control";
+
+/** Old VML is not always XML, so a control's formulas are patched as text. */
+function oldControls(walk: Walk, part: string, home: string): void {
+  const text = walk.wb.pkg.text(part);
+  const next = text.replace(
+    /(<x:Fmla(?:Link|Range|Pict|Txbx|Group)>)([^<]*)/g,
+    (all, open: string, value: string) => {
+      const formula = unescape(value);
+      const made = linked(walk, formula, home, CONTROL);
+      return made === formula ? all : `${open}${escapeText(made)}`;
+    },
+  );
+  if (next !== text && walk.apply) walk.wb.pkg.set(part, next);
+}
+
+/**
+ * What is drawn on a tab and reads cells: linked shapes and pictures, and form
+ * controls. True when the sheet's own XML changed.
+ */
+export function objects(walk: Walk, tab: Tab, sheet: XmlElement): boolean {
+  const shape = "a linked shape or picture";
+  for (const rel of walk.wb.pkg.relationships(tab.part)) {
+    if (rel.external || !walk.wb.pkg.has(rel.target)) continue;
+    if (rel.type === "vmlDrawing") oldControls(walk, rel.target, tab.name);
+    else if (rel.type === "ctrlProp")
+      inPart(walk, rel.target, (root) =>
+        linkedAttrs(
+          walk,
+          root,
+          ["fmlaLink", "fmlaRange", "fmlaTxbx", "fmlaGroup"],
+          tab.name,
+          CONTROL,
+        ),
+      );
+    else if (rel.type === "drawing")
+      inPart(walk, rel.target, (root) => {
+        let changed = false;
+        for (const [element, name] of [
+          ["sp", "textlink"],
+          ["cameraTool", "cellRange"],
+        ] as const)
+          for (const e of descendants(root, element))
+            if (linkedAttrs(walk, e, [name], tab.name, shape)) changed = true;
+        return changed;
+      });
+  }
+  let changed = false;
+  const cells = ["linkedCell", "listFillRange"];
+  for (const e of descendants(sheet, "controlPr"))
+    if (linkedAttrs(walk, e, cells, tab.name, CONTROL)) changed = true;
+  return changed;
 }
 
 /** Moves a `ref` of the main tab; a range that can't follow is refused. */
@@ -124,6 +204,30 @@ export function pivots(walk: Walk): void {
           if (moveRef(walk, source, "a pivot table")) changed = true;
       return changed;
     });
+}
+
+/**
+ * A pivot table is drawn where its `location` says: it can move down with the
+ * rows below the jobs, and can't share a row with one.
+ */
+export function pivotOutput(walk: Walk, tab: Tab): void {
+  for (const rel of walk.wb.pkg.relationships(tab.part)) {
+    if (rel.type !== "pivotTable" || !walk.wb.pkg.has(rel.target)) continue;
+    inPart(walk, rel.target, (root) => {
+      const location = child(root, "location");
+      const ref = location && attr(location, "ref");
+      if (!location || !ref) return false;
+      const [top, bottom] = parseArea(ref).rows;
+      // Page fields stand above it, with an empty row between.
+      const pages = Number(attr(location, "rowPageCount") ?? 0);
+      const first = top - (pages > 0 ? pages + 1 : 0);
+      if (bottom >= 2 && first <= walk.map.last) {
+        refuse(walk, "object", "a pivot table beside the job rows");
+        return false;
+      }
+      return moveRef(walk, location, "a pivot table");
+    });
+  }
 }
 
 export function tables(walk: Walk, tab: Tab): void {

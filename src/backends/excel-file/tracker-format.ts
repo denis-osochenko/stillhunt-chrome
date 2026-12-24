@@ -20,8 +20,8 @@ import {
   type XmlElement,
 } from "../ooxml/xml";
 import { excelRuleFormula } from "./rule-formula";
+import { sideTitle } from "./side-tabs";
 import type { FormatPlan, TrackerState } from "./types";
-import { CATEGORIES_TITLE } from "@/tracker/categories";
 import { formattingVersion, headerWidth, ruleSpecs } from "@/tracker/colors";
 import { columnLetter, isOurFormula } from "@/tracker/formulas";
 import { parseSettings } from "@/tracker/tabs";
@@ -97,12 +97,18 @@ function writeRules(wb: Workbook, sheet: Sheet, wanted: Rules): void {
 
 // ---- dropdowns ----
 
+/** A validation's cells: an attribute, or a child in the `x14` form. */
+function sqrefOf(e: XmlElement): string {
+  const own = child(e, "sqref");
+  return own ? textOf(own) : (attr(e, "sqref") ?? "");
+}
+
 /** Every validation, the `x14` form included, with its cells. */
 function validations(sheet: Sheet): { e: XmlElement; sqref: string }[] {
-  return descendants(sheet.root, "dataValidation").map((e) => {
-    const own = child(e, "sqref");
-    return { e, sqref: own ? textOf(own) : (attr(e, "sqref") ?? "") };
-  });
+  return descendants(sheet.root, "dataValidation").map((e) => ({
+    e,
+    sqref: sqrefOf(e),
+  }));
 }
 
 const covers = (sqref: string, row: number, col: number): boolean =>
@@ -142,6 +148,32 @@ function dropdownPlan(
   return list.some((v) => covers(v.sqref, 2, col)) ? null : true;
 }
 
+/** Takes our dropdown off the column, in the plain and the `x14` lists. */
+function removeDropdown(root: XmlElement, col: number, title: string): void {
+  const prune = (parent: XmlElement, list: XmlElement) => {
+    const ours = elements(list, "dataValidation").filter(
+      (e) => ourSource(e, title) !== null && covers(sqrefOf(e), 2, col),
+    );
+    if (ours.length === 0) return false;
+    for (const e of ours) removeChild(list, e);
+    tidyList(parent, list);
+    return true;
+  };
+  const plain = child(root, "dataValidations");
+  if (plain) prune(root, plain);
+  const extensions = child(root, "extLst");
+  if (!extensions) return;
+  let emptied = false;
+  for (const ext of elements(extensions, "ext"))
+    for (const list of elements(ext, "dataValidations"))
+      if (prune(ext, list) && elements(ext).length === 0) {
+        removeChild(extensions, ext);
+        emptied = true;
+      }
+  if (emptied && elements(extensions).length === 0)
+    removeChild(root, extensions);
+}
+
 function writeDropdown(
   sheet: Sheet,
   col: number,
@@ -149,20 +181,12 @@ function writeDropdown(
   on: boolean,
 ): void {
   const root = sheet.root;
-  const list = child(root, "dataValidations");
-  if (list) {
-    for (const e of elements(list, "dataValidation"))
-      if (
-        ourSource(e, title) !== null &&
-        covers(attr(e, "sqref") ?? "", 2, col)
-      )
-        removeChild(list, e);
-    tidyList(root, list);
-  }
+  removeDropdown(root, col, title);
   sheet.touch();
   if (!on) return;
   const p = prefixOf(root.name);
   const letter = columnLetter(col);
+  const tab = /^\w+$/.test(title) ? title : `'${title.replace(/'/g, "''")}'`;
   const made = element(
     `${p}dataValidation`,
     {
@@ -171,7 +195,7 @@ function writeDropdown(
       showErrorMessage: 0,
       sqref: `${letter}2:${letter}${LAST_ROW}`,
     },
-    [element(`${p}formula1`, {}, [`${title}!$A$2:$A$1000`])],
+    [element(`${p}formula1`, {}, [`${tab}!$A$2:$A$1000`])],
   );
   let into = child(root, "dataValidations");
   if (!into)
@@ -216,8 +240,9 @@ export function planFormat(wb: Workbook, state: TrackerState): Planned {
 
   const single = schema.statusMode === "single";
   const titles = {
-    statuses: state.tabs.statuses ?? "Statuses",
-    categories: state.tabs.categories ?? CATEGORIES_TITLE,
+    statuses: state.tabs.statuses ?? sideTitle(wb, "statuses", state.main),
+    categories:
+      state.tabs.categories ?? sideTitle(wb, "categories", state.main),
   };
   const wanted = dropdownPlan(sheet, column, titles.statuses, single);
   if (wanted !== null) format.statusDropdown = { column, on: wanted };
@@ -253,7 +278,7 @@ export function applyFormat(
 ): void {
   const sheet = wb.sheet(main);
   if (plan.rules) writeRules(wb, sheet, plan.rules);
-  const statuses = tabs.statuses ?? "Statuses";
+  const statuses = tabs.statuses ?? sideTitle(wb, "statuses", main);
   if (plan.statusDropdown) {
     const { column, on } = plan.statusDropdown;
     writeDropdown(sheet, column, statuses, on);
@@ -262,7 +287,7 @@ export function applyFormat(
     writeDropdown(
       wb.sheet(statuses),
       CATEGORY_COLUMN,
-      tabs.categories ?? CATEGORIES_TITLE,
+      tabs.categories ?? sideTitle(wb, "categories", main),
       true,
     );
 }

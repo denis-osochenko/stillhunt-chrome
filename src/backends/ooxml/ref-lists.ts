@@ -41,7 +41,11 @@ function rule(
     if (
       formulaIn(walk, f, tab, cell, {
         home: tab,
-        relative: { by: moved.by, height: moved.height },
+        relative: {
+          row: moved.anchor.row,
+          by: moved.by,
+          height: moved.height,
+        },
       })
     )
       changed = true;

@@ -148,9 +148,12 @@ Every change is one **row map**: the new position of each job row, plus an optio
 | Header cells only | Stays. |
 | Rows below the jobs | Moves down with an insert. |
 | Conditional format, dropdown or link over some of the rows | Split into the cells its jobs move to. |
-| A formula, named range, chart, pivot source or table over **some** of the job rows | Cannot follow: the file is refused. |
+| A formula, named range, chart, pivot source, table, linked shape or picture, or form control over **some** of the job rows | Cannot follow: the file is refused. |
+| A pivot table drawn on the Tracker tab | Below the jobs it moves down with an insert; level with them the file is refused. |
 
 Also refused, because they cannot survive a move or a save: merged cells or an array formula across several job rows, a table with a total row, what-if data tables, scenarios, form controls and embedded objects on the Tracker tab, macros, a digital signature, change tracking, and any content the engine does not know that lies on the Tracker tab or names it. The LLD has the full list with its words for the message (PRD §4.4 "contains <what>").
+
+A range with one end fixed and one not (`$A$2:$A2`) counts places rather than jobs, so it keeps its places. A range whose other end is calculated or written as a second reference (`A2:INDEX(…)`) is refused when it names a job row (LLD §5).
 
 A reference built from text (`INDIRECT`) or from a position (`OFFSET`, `ROW`) is not tracked, as in Google Sheets.
 

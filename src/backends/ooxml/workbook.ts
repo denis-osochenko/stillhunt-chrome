@@ -115,6 +115,14 @@ export class Workbook {
     return this.tabList;
   }
 
+  /** Every sheet's name, chart sheets included: no two may share one. */
+  get sheetNames(): string[] {
+    const sheets = child(this.root, "sheets");
+    return (sheets ? elements(sheets, "sheet") : []).map(
+      (s) => attr(s, "name") ?? "",
+    );
+  }
+
   tab(name: string): Tab | undefined {
     return this.tabs.find((t) => t.name === name);
   }
