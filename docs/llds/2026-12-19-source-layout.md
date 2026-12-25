@@ -1,4 +1,4 @@
-# Stillhunt: low-level design (source layout)
+# Source layout
 
 Date: 2026-12-19. Where a file goes and how it is named. Extends the [initial LLD](2026-12-16-initial.md); where the two differ, this file wins.
 

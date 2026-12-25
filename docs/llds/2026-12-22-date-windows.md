@@ -1,4 +1,4 @@
-# Stillhunt: low-level design (2 and 3 days in LinkedIn's date filter)
+# 2 and 3 days in LinkedIn's date filter
 
 Date: 2026-12-22. What to know before changing the code of this feature. Requirements: [PRD](../prds/2026-12-22-date-windows.md).
 

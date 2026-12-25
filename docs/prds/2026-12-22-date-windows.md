@@ -1,4 +1,4 @@
-# Stillhunt: product requirements (2 and 3 days in LinkedIn's date filter)
+# 2 and 3 days in LinkedIn's date filter
 
 Date: 2026-12-22. Extends the [initial PRD](2026-12-16-initial.md) and the [job sites PRD](2026-12-19-job-sites.md); where they differ, this file wins. Sections cited as "job sites §n" are in the latter.
 

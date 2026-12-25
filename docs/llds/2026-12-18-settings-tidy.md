@@ -1,4 +1,4 @@
-# Stillhunt: low-level design (settings tidy-up)
+# Settings tidy-up
 
 Date: 2026-12-18. What to know before changing the code of this feature. Extends the [initial LLD](2026-12-16-initial.md), the [add-page LLD](2026-12-17-add-page.md) and the [board LLD](2026-12-18-board.md); where they differ, this file wins. Requirements: [PRD](../prds/2026-12-18-settings-tidy.md).
 

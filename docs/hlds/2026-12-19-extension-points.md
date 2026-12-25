@@ -1,4 +1,4 @@
-# Stillhunt: high-level design (extension points and hardening)
+# Extension points and hardening
 
 Date: 2026-12-19. Where a job site, a storage backend and an app view plug in, how the worker's RPC and service code is laid out, and four hardening rules. Extends the [initial HLD](2026-12-16-initial.md), the [board HLD](2026-12-18-board.md) and the [job sites HLD](2026-12-19-job-sites.md); where they differ, this file wins. The checklists for each extension point are in the [extension points LLD](../llds/2026-12-19-extension-points.md).
 
