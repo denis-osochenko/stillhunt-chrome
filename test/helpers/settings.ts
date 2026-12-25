@@ -32,3 +32,23 @@ export const doneOutcome = () => ({ status: "done", result: null });
 
 export const clickButton = (name: RegExp | string) =>
   fireEvent.click(screen.getByRole("button", { name }));
+
+/** `settingsSnap` of an Excel tracker; with `code` the file state of that error. */
+export const fileSettingsSnap = (
+  code?: "FileAccess" | "FileProblem",
+  over: Partial<TrackerSnapshot> = {},
+): TrackerSnapshot =>
+  settingsSnap({
+    backend: "excel-file",
+    source: { name: "Job tracker.xlsx", id: "f1" },
+    loadedAt: null,
+    ...(code
+      ? {
+          error: {
+            code,
+            message: "Can't use “Job tracker.xlsx”: it can't be changed",
+          },
+        }
+      : {}),
+    ...over,
+  });

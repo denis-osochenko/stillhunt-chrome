@@ -1,4 +1,10 @@
-import { STORAGE_KEYS, readKey, removeKey, writeKey } from "@/platform/storage";
+import {
+  STORAGE_KEYS,
+  readKey,
+  removeKey,
+  watchKey,
+  writeKey,
+} from "@/platform/storage";
 import { BACKEND_TYPES, type BackendConfig } from "@/backends/types";
 
 export type { BackendConfig };
@@ -45,4 +51,9 @@ export async function writeBackendConfig(
 ): Promise<void> {
   if (c === null) await removeKey("sync", STORAGE_KEYS.backend);
   else await writeKey("sync", STORAGE_KEYS.backend, encode(c));
+}
+
+/** Calls `cb` when the synced choice of tracker changes, here or on another computer. */
+export function watchBackendConfig(cb: () => void): () => void {
+  return watchKey<unknown>("sync", STORAGE_KEYS.backend, () => cb());
 }

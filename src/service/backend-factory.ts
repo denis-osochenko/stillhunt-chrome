@@ -29,6 +29,7 @@ export function createBackendFactory(deps: {
       kind: p.type,
       config,
       source: { id: config.id, name: config.name ?? "" },
+      ...(p.local ? { local: true as const } : {}),
     };
   };
   let cached: { key: string; handle: BackendHandle } | undefined;
@@ -53,6 +54,13 @@ export function createBackendFactory(deps: {
     forConfig: (config, opts) => build(config, opts?.readOnly === true),
     async create(type, opts) {
       return provider(type).create(opts);
+    },
+    async adopt(picked, current, keepId) {
+      const p = provider(picked.type);
+      return p.adopt ? p.adopt(picked, current, keepId) : picked;
+    },
+    async release(keep) {
+      for (const p of deps.providers) await p.release?.(keep);
     },
     async moveToFolder(config, folderId) {
       const p = provider(config.type);

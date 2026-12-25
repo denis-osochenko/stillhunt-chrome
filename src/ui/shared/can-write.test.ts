@@ -31,4 +31,16 @@ describe("canWrite", () => {
   it("is true with a backend and an editable sheet", () => {
     expect(canWrite(snap({}))).toBe(true);
   });
+
+  it.each(["FileAccess", "FileNotHere", "FileProblem"] as const)(
+    "is false while the tracker file has %s",
+    (code) => {
+      expect(canWrite(snap({ error: { code, message: "m" } }))).toBe(false);
+    },
+  );
+
+  it("stays true through a failed load of a Sheet", () => {
+    const error = { code: "Offline" as const, message: "m" };
+    expect(canWrite(snap({ error }))).toBe(true);
+  });
 });

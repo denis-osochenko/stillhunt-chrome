@@ -14,13 +14,12 @@ import {
   findSheet,
   pickMainSheet,
   quoteTitle,
-  SETTINGS_TITLE,
-  STATUSES_TITLE,
   tablesFromBatchGet,
   type BatchGetResponse,
   type SheetProperties,
   type ValueRange,
 } from "./mapping";
+import { SETTINGS_TITLE, STATUSES_TITLE } from "../ops/tabs";
 
 export type SideTab = "statuses" | "settings" | "categories";
 

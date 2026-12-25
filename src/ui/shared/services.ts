@@ -1,6 +1,7 @@
 /** The side-effecting dependencies of the options page, passed down through Svelte context. */
 import { getContext, setContext } from "svelte";
 import type { getToken } from "@/platform/auth";
+import type { FileServices } from "@/platform/file-pickers";
 import type { pickFolder, pickSpreadsheet } from "@/platform/picker-client";
 import type { callRpc } from "@/service/contract/tracker-rpc";
 import type { SiteHealth } from "@/service/contract/site-health";
@@ -9,7 +10,12 @@ import type { SiteServices } from "./site-access";
 
 export interface Services {
   rpc: typeof callRpc;
-  auth: { getToken: typeof getToken; signOut: () => Promise<void> };
+  auth: {
+    getToken: typeof getToken;
+    signOut: () => Promise<void>;
+    /** A Google account is stored here; asks Google nothing. */
+    hasAccount: () => Promise<boolean>;
+  };
   pick: { spreadsheet: typeof pickSpreadsheet; folder: typeof pickFolder };
   snapshots: {
     read: () => Promise<TrackerSnapshot | null>;
@@ -21,6 +27,7 @@ export interface Services {
     subscribe: (cb: (h: SiteHealth[]) => void) => () => void;
   };
   sites: SiteServices;
+  files: FileServices;
   about: { version: string; privacyUrl: string; issuesUrl: string };
 }
 

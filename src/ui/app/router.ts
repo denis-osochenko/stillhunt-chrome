@@ -5,9 +5,12 @@ import { viewOfHash } from "@/ui/shared/app-view";
 
 export type View = AppView | "setup";
 
-/** No tracker is connected. */
+/** There is no tracker this browser can use: none is connected, or its file is on another computer. */
 export const unconfigured = (s: TrackerSnapshot | null): boolean =>
-  s === null || s.backend === null || s.error?.code === "NotConfigured";
+  s === null ||
+  s.backend === null ||
+  s.error?.code === "NotConfigured" ||
+  s.error?.code === "FileNotHere";
 
 /** Which view the page shows (board HLD §5.1): set-up wins, `#board` is the board, anything else is Settings. */
 export function viewFor(

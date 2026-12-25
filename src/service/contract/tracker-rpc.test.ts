@@ -10,6 +10,7 @@ const EXPECTED: Record<keyof RpcMap, readonly Caller[]> = {
   "page.load": ANY,
   "site.health": ANY,
   "ui.openOptions": ANY,
+  "ui.openBoard": ANY,
   "site.choose": PAGE,
   "site.dismiss": PAGE,
   "tracker.load": PAGE,

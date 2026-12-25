@@ -13,6 +13,8 @@ export type CreateParams = {
   statusMode: StatusMode;
   title?: string;
   discardPending?: boolean;
+  /** `excel-file` only: the id of the picked handle. */
+  fileId?: string;
   /** Drive folder picked by the user; the new file is moved there, best effort. */
   folderId?: string;
 };

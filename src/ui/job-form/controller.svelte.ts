@@ -31,6 +31,12 @@ export interface JobFormDeps {
   draft: DraftAdapter;
   /** Link for an empty form; status "" means the sheet's default status. */
   prefill: { link: string; status: string };
+  /**
+   * A tracker file: asks for access, as the first call of the click, and answers
+   * why the job can't be added. null: nothing to ask. With it the draft stays
+   * until the row is in the file (excel LLD §7.3).
+   */
+  access?: () => Promise<string | null> | null;
   /** Called with the row sent, once it was written or queued. */
   onSubmitted?: (row: NewRow) => void;
 }
@@ -195,17 +201,27 @@ export function createJobForm(deps: JobFormDeps) {
       const v = form[k].trim();
       if (v !== "") row[k] = v;
     }
-    // Drop the draft first: a popup closed during the add must not bring it back.
+    const asked = deps.access?.() ?? null;
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
+    if (asked !== null) {
+      dirty = true;
+      writeDraft();
+    }
     let keep = false;
     let submitted: Submitted | null = null;
     adding = true;
     result = null;
     try {
-      await dropDraft();
-      const out = await rpc("tracker.insertRow", row);
-      if (out.status === "done") {
+      // Drop the draft first: a popup closed during the add must not bring it back.
+      if (asked === null) await dropDraft();
+      const refusal = asked === null ? null : await asked;
+      const out = refusal === null ? await rpc("tracker.insertRow", row) : null;
+      if (out === null) {
+        result = { kind: "failed", text: refusal ?? "" };
+        keep = true;
+      } else if (out.status === "done") {
+        if (asked !== null) await dropDraft();
         submitted = { outcome: out, row };
         deps.onSubmitted?.(row);
         result = {

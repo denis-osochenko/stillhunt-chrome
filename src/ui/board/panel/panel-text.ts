@@ -14,9 +14,6 @@ export const LIMITS = {
 
 export const NO_LONGER = "This job is no longer in the tracker.";
 export const COMPANY_REQUIRED = "Company is required.";
-export const FORMULA_NOTE = "Formula in the sheet";
-export const TYPED_NOTE = "Number or date in the sheet";
-export const CONFLICT_NOTE = "Changed in the sheet.";
 /** The panel's notice for a Company/Title that makes the row a duplicate (the add form has its own, `DUPLICATE_HINT`). */
 export const PANEL_DUPLICATE_HINT =
   "Another job already has this company and title.";

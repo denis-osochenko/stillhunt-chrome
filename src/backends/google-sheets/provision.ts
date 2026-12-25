@@ -5,7 +5,8 @@ import { settingsTable } from "@/tracker/tabs";
 import type { StatusMode } from "@/tracker/types";
 import type { SheetsClient } from "./client";
 import type { CreateResponse } from "./api-types";
-import { findSheet, pickMainSheet, STATUSES_TITLE } from "./mapping";
+import { findSheet, pickMainSheet } from "./mapping";
+import { STATUSES_TITLE } from "../ops/tabs";
 import {
   categoryValidationRequest,
   statusValidationRequest,

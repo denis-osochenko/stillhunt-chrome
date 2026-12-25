@@ -1,4 +1,5 @@
 /** board HLD §7, §8.3: what the panel may edit in a cell, pure. */
+import { canWrite } from "@/ui/shared/can-write";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { fold, rowKey } from "@/tracker/keys";
 import { labelCategory } from "@/tracker/tone";
@@ -66,7 +67,7 @@ export function canSetUpdated(
 ): boolean {
   return (
     s !== null &&
-    !s.readOnly &&
+    canWrite(s) &&
     s.schema?.columns["Updated on"] !== undefined &&
     !isFormula(row, "Updated on")
   );

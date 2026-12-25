@@ -1,7 +1,8 @@
 <script lang="ts">
   import { browser } from "wxt/browser";
   import { REPO_URL, SITE_URL } from "@/config";
-  import { getToken, signOut } from "@/platform/auth";
+  import { fileServices } from "@/platform/file-pickers";
+  import { getToken, hasAccount, signOut } from "@/platform/auth";
   import { pickFolder, pickSpreadsheet } from "@/platform/picker-client";
   import { callRpc } from "@/service/contract/tracker-rpc";
   import {
@@ -16,11 +17,12 @@
 
   const services: Services = {
     rpc: callRpc,
-    auth: { getToken, signOut },
+    auth: { getToken, signOut, hasAccount },
     pick: { spreadsheet: pickSpreadsheet, folder: pickFolder },
     snapshots: { read: readSnapshot, subscribe: onSnapshot },
     health: { read: readSiteHealths, subscribe: onSiteHealths },
     sites: browserSiteServices(),
+    files: fileServices(),
     about: {
       version: browser.runtime.getManifest().version,
       privacyUrl: `${SITE_URL}privacy.html`,

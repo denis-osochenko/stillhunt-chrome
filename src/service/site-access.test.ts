@@ -204,6 +204,20 @@ describe("onSnapshot", () => {
     expect(count("remove")).toBe(0);
   });
 
+  it.each(["FileAccess", "FileNotHere", "FileProblem"] as const)(
+    "an old copy kept beside %s changes nothing",
+    async (code) => {
+      record = { linkedin: { seen: "On" } };
+      grants.granted.add(ORIGIN);
+      await access.onSnapshot({
+        ...snap("Off"),
+        error: { code, message: "x" },
+      });
+      expect(count("remove")).toBe(0);
+      expect(record).toEqual({ linkedin: { seen: "On" } });
+    },
+  );
+
   it("no schema is skipped", async () => {
     record = { linkedin: { seen: "On" } };
     grants.granted.add(ORIGIN);

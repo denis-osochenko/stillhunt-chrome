@@ -24,6 +24,8 @@ export interface PageEnv {
   /** location.reload in production. */
   reload: () => void;
   openOptions: () => void;
+  /** excel HLD §7: where access to a tracker file can be given back. */
+  openBoard: () => void;
   reportHealth: (state: PageHealth) => void;
   formatTime: (ms: number) => string;
   debounceMs?: number;
@@ -71,7 +73,12 @@ export function startPage(env: PageEnv): PageHandle {
   let unsubscribe: (() => void) | null = null;
   let unextend: (() => void) | undefined;
 
-  const notConfigured = (): boolean => snap?.error?.code === "NotConfigured";
+  // A file on another computer is, here, no tracker at all.
+  const notConfigured = (): boolean =>
+    snap?.error?.code === "NotConfigured" ||
+    snap?.error?.code === "FileNotHere";
+  // Chrome withdrew access to the tracker file; the copy stays in use.
+  const noAccess = (): boolean => snap?.error?.code === "FileAccess";
   // Sheets sign-in lapsed (for example after Sign out); only the options page can sign in again.
   const authExpired = (): boolean => snap?.error?.code === "AuthExpired";
 
@@ -97,6 +104,15 @@ export function startPage(env: PageEnv): PageHandle {
         description:
           "Sign in again. Google sign-in expired. Click to open settings.",
       };
+    if (failure === null && noAccess()) {
+      const at = snap?.loadedAt == null ? "" : env.formatTime(snap.loadedAt);
+      const copy = at === "" ? "" : `Showing the copy from ${at}. `;
+      return {
+        kind: "loaded",
+        label: "Tracker",
+        description: `${copy}Open ${PRODUCT_NAME} to update it.`,
+      };
+    }
     if (error !== null)
       return {
         kind: "error",
@@ -229,6 +245,7 @@ export function startPage(env: PageEnv): PageHandle {
     b.addEventListener("click", () => {
       if (state === "orphaned") env.reload();
       else if (notConfigured() || authExpired()) env.openOptions();
+      else if (noAccess() && failure === null) env.openBoard();
       else void refresh(true);
     });
     document.body.appendChild(b);

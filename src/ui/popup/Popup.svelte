@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import { createPopup } from "./controller.svelte";
   import { DUPLICATE_HINT } from "@/ui/job-form/types";
+  import { FILE_DUPLICATE_HINT } from "@/ui/shared/file/file-words";
   import AddedView from "./AddedView.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
   import PopupHeader from "./PopupHeader.svelte";
@@ -23,10 +24,13 @@
     };
   });
 
+  const hint = $derived(
+    ctl.isFile ? FILE_DUPLICATE_HINT.popup : DUPLICATE_HINT,
+  );
   // The one live region: it exists before its text changes, so every outcome is announced once.
   const announce = $derived(
     ctl.status.kind === "duplicate"
-      ? `${ctl.status.text} ${DUPLICATE_HINT}`
+      ? `${ctl.status.text} ${hint}`
       : ctl.status.text,
   );
   const showTracker = $derived(ctl.view === "form" || ctl.view === "added");
@@ -53,15 +57,24 @@
         </button>
       </div>
     {/if}
-    <JobForm ctl={ctl.jobForm} onOpenSheet={() => void ctl.openSheet()} />
+    <JobForm
+      ctl={ctl.jobForm}
+      onOpenSheet={ctl.isFile ? undefined : () => void ctl.openSheet()}
+      duplicateHint={hint}
+    />
   {:else if ctl.view === "added"}
     <AddedView {ctl} />
   {:else}
     <div class="body">
       {#if ctl.view === "setup"}
-        <p>No tracker is set up yet.</p>
+        <p>{ctl.fileMessage || "No tracker is set up yet."}</p>
         <button type="button" class="primary" onclick={() => void ctl.setUp()}>
           Set up tracker
+        </button>
+      {:else if ctl.view === "problem"}
+        <p role="alert">{ctl.fileMessage}</p>
+        <button type="button" class="primary" onclick={() => void ctl.setUp()}>
+          Set up again
         </button>
       {:else if ctl.view === "signin"}
         <p>Sign in to Google to add jobs.</p>

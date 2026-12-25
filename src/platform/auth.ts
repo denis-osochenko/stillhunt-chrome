@@ -113,6 +113,11 @@ export async function dropToken(token: string): Promise<void> {
   await browser.identity.removeCachedAuthToken({ token });
 }
 
+/** An account is stored here: someone signed in with Google and did not sign out. */
+export async function hasAccount(): Promise<boolean> {
+  return (await readKey<unknown>("local", STORAGE_KEYS.account)) !== undefined;
+}
+
 /** Revoke the cached token at Google (if any), then forget every cached token and the stored account. */
 export async function signOut(): Promise<void> {
   let token: string | undefined;

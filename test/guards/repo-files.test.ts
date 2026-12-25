@@ -60,14 +60,36 @@ describe("repository licence and community files", () => {
     expect(brand).not.toMatch(/open source|local file|logs every Apply/i);
   });
 
+  it("README says who needs a Google account and whose job backup is", () => {
+    const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+    expect(readme).toContain(
+      "A Google account is needed only for Google Sheets.",
+    );
+    expect(readme).toContain(
+      "Backing up and syncing an Excel file is up to you.",
+    );
+  });
+
+  it("branding.md carries the one line and the store name of the excel PRD", () => {
+    const brand = fs.readFileSync(path.join(root, "docs/branding.md"), "utf8");
+    expect(brand).toContain(
+      "Stillhunt organises your job search in a spreadsheet you own, an Excel file or a Google Sheet, and shows it on the job sites you browse.",
+    );
+    expect(brand).toContain(
+      "**Stillhunt – job search tracker in Excel or Google Sheets**",
+    );
+    expect(brand).not.toMatch(/(?<!spread)sheet you own/i);
+  });
+
   it("README carries the terms note word for word", () => {
     const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
     expect(readme).toContain(TERMS_NOTE);
   });
 
-  it("README's intro presents the Google Sheets tracker and names LinkedIn as the first supported site", () => {
+  it("README's intro presents both kinds of tracker and names LinkedIn as the first supported site", () => {
     const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
     const intro = readme.split("## Is it safe?")[0];
+    expect(intro).toMatch(/excel file/i);
     expect(intro).toMatch(/google sheet/i);
     expect(intro).toMatch(/job sites?/i);
     expect(intro).toMatch(/first supported site/i);
@@ -78,13 +100,15 @@ describe("repository licence and community files", () => {
     const pkg = JSON.parse(
       fs.readFileSync(path.join(root, "package.json"), "utf8"),
     );
-    expect(pkg.description).toMatch(/google sheet/i);
+    expect(pkg.description).toMatch(/excel file or google sheet/i);
     const cfg = fs.readFileSync(path.join(root, "wxt.config.ts"), "utf8");
     const m = /description:\s*\n?\s*"([^"]+)"/.exec(cfg);
     const desc = m?.[1] ?? "";
     expect(desc).not.toBe("");
     expect(desc.length).toBeLessThanOrEqual(132);
-    expect(desc).toMatch(/google sheet/i);
+    expect(desc).toBe(
+      "Organise your job search in an Excel file or Google Sheet you own. Optionally, see each job's status on job sites like LinkedIn.",
+    );
   });
 
   it("the owner's release runbook stays out of the repository", () => {

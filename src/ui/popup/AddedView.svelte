@@ -44,8 +44,15 @@
   </div>
 
   <footer class="pp-footer">
-    <button type="button" onclick={() => ctl.addAnother()}>Add another</button>
-    {#if ctl.sheetName !== ""}
+    <!-- A file can't be opened from here: Add another is then the one main button. -->
+    <button
+      type="button"
+      class={ctl.isFile ? "primary last" : ""}
+      onclick={() => ctl.addAnother()}
+    >
+      Add another
+    </button>
+    {#if ctl.sheetName !== "" && !ctl.isFile}
       <button
         type="button"
         class="primary"
@@ -70,6 +77,9 @@
     display: flex;
     align-items: center;
     gap: var(--sh-space-3);
+  }
+  .last {
+    margin-left: auto;
   }
   .done h2 {
     margin: 0;

@@ -41,6 +41,7 @@ export class TrackerConnection {
       await c.stores.failed.clear();
       await c.stores.config.write(null);
       await c.stores.access.clear();
+      await c.backends.release(null);
       c.backends.invalidate();
       return c.loadNow(null);
     });
@@ -70,11 +71,13 @@ export class TrackerConnection {
       const config = await c.backends.create(params.type, {
         title: params.title ?? trackerTitle(new Date(c.now())),
         statusMode: params.statusMode,
+        ...(params.fileId !== undefined ? { fileId: params.fileId } : {}),
       });
       if (discard) await c.queue.clear(); // a failed create keeps the old writes
       // Stored before anything else can fail: the spreadsheet exists now.
       await c.stores.access.write(configKey(config) ?? "", "edit", c.now());
       await c.stores.config.write(config);
+      await c.backends.release(config);
       await c.queue.clearDropped(); // a count about the previous tracker
       await c.stores.failed.clear();
       let folderMoveFailed = false;
@@ -87,7 +90,7 @@ export class TrackerConnection {
         }
       }
       const handle = c.backends.forConfig(config);
-      await formatQuietly(handle);
+      if (!handle.local) await formatQuietly(handle);
       return { snapshot: await c.loadNow(handle), folderMoveFailed };
     });
   }
@@ -101,28 +104,42 @@ export class TrackerConnection {
     const c = this.core;
     c.dropInflight();
     return c.serial(async () => {
-      const config: BackendConfig = {
+      const picked: BackendConfig = {
         type: params.type,
         id: params.fileId,
         name: params.name,
       };
       const discard = await this.guardPending(params.discardPending);
-      const target = configKey(config) ?? "";
-      const editable = await c.backends.canEdit(config);
-      const handle = c.backends.forConfig(
-        config,
+      const editable = await c.backends.canEdit(picked);
+      let handle = c.backends.forConfig(
+        picked,
         editable ? undefined : { readOnly: true },
       );
       if (editable) await handle.backend.ensureSchema();
       else await requireTracker(handle, params.name); // read again by loadNow: accepted cost
       if (discard) await c.queue.clear(); // a failed open keeps the old writes
+      // Only now: a pick that could not be opened must not replace the current handle.
+      const error = (await c.stores.snapshot.read())?.error?.code;
+      const config = await c.backends.adopt(
+        picked,
+        await c.stores.config.read(),
+        error === "FileNotHere" || error === "FileProblem",
+      );
+      if (config.id !== picked.id || config.name !== picked.name)
+        handle = c.backends.forConfig(
+          config,
+          editable ? undefined : { readOnly: true },
+        );
+      const target = configKey(config) ?? "";
       // Stored only now: a failed open leaves the current tracker untouched.
       const access = editable ? "edit" : "read-only";
       await c.stores.access.write(target, access, c.now()); // before the config: a crash between the two leaves the old tracker reading as `edit`, which the Forbidden check corrects
       await c.stores.config.write(config);
+      await c.backends.release(config);
       await c.queue.clearDropped(); // a count about the previous tracker
       await c.stores.failed.clear();
-      if (editable) await formatQuietly(handle);
+      // A local backend tidies the file in the load that follows.
+      if (editable && !handle.local) await formatQuietly(handle);
       return c.loadNow(handle);
     });
   }
@@ -147,7 +164,8 @@ export class TrackerConnection {
       );
       c.backends.invalidate();
       const handle = await c.handle();
-      if (editable && handle !== null) await formatQuietly(handle);
+      if (editable && handle !== null && !handle.local)
+        await formatQuietly(handle);
       return c.loadNow(handle);
     });
   }

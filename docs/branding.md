@@ -6,7 +6,7 @@ Status: **Draft** · Product requirements: [PRD](prds/2026-12-16-initial.md)
 
 **Stillhunt**: one word, capital S only. Not `StillHunt`, `Still Hunt` or `stillHunt`. Lower case `stillhunt` is used only in identifiers: the repository, package name, and CSS/storage prefixes.
 
-Store listing name: **Stillhunt – job search tracker in Google Sheets**. "LinkedIn" is never part of the name. Where a listing or page says which site works, it says so as the current support ("works with LinkedIn"), not as the product's identity.
+Store listing name: **Stillhunt – job search tracker in Excel or Google Sheets**. "LinkedIn" is never part of the name. Where a listing or page says which site works, it says so as the current support ("works with LinkedIn"), not as the product's identity.
 
 ### Why Stillhunt
 
@@ -15,7 +15,7 @@ A *still hunt* is a hunting technique: instead of chasing, you move slowly, stop
 - **Patience over volume.** The product doesn't apply for you or spray applications. It helps you see clearly and keep a good record.
 - **Quiet.** It doesn't hide anything or add banners and popups. It dims, sorts and labels inside LinkedIn's own UI, so the page still looks like LinkedIn.
 - **Watching for what's new.** Fresh postings stand out. Postings you've already handled step back, and the ones you're interviewing for show their status.
-- **A record of the hunt.** Your applications live in a sheet you own.
+- **A record of the hunt.** Your applications live in a spreadsheet you own.
 
 The name is also short, easy to say, and unlike anything else in the category, which is full of `Job…`, `Apply…` and `…Track` compounds.
 
@@ -35,14 +35,16 @@ Still to do before public release:
 
 ## 2. Positioning
 
-**One line:** Stillhunt organises your job search in a Google Sheet you own and shows it on the job sites you browse: what you've already handled, where you are with each company, and what's new. LinkedIn is the first supported site.
+**One line:** Stillhunt organises your job search in a spreadsheet you own, an Excel file or a Google Sheet, and shows it on the job sites you browse.
+
+On those sites it shows what you've already handled, where you are with each company, and what's new. LinkedIn is the first supported site.
 
 The store short description is 132 characters at most.
 
 **Taglines** (pick one for the README and store banner):
 
 1. *Hunt quietly. Keep the record.*
-2. *Your job search in a sheet you own, at a glance on the job sites you browse.*
+2. *Your job search in a spreadsheet you own, at a glance on the job sites you browse.*
 3. *See what's new. Remember what's done.*
 
 Recommended: **1** for the brand, **2** for the store listing, where clarity matters more than character.

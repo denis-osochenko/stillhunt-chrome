@@ -4,7 +4,7 @@ Date: 2026-12-19. Where a job site, a storage backend and an app view plug in, h
 
 ## 1. Overview
 
-The product has one job site (LinkedIn), one storage backend (Google Sheets) and two app views (board, settings). Each of the three is a plug-in point: a new member is a new file set plus one entry in a list, and the code around it does not change. Site-specific text, origins and wiring live behind the site adapter and the site catalog; backend-specific calls live behind a backend provider; views live in one table.
+The product has one job site (LinkedIn), two storage backends (Google Sheets and an Excel file, see the [Excel storage HLD](2026-12-22-excel-storage.md)) and two app views (board, settings). Each of the three is a plug-in point: a new member is a new file set plus one entry in a list, and the code around it does not change. Site-specific text, origins and wiring live behind the site adapter and the site catalog; backend-specific calls live behind a backend provider; views live in one table.
 
 ```mermaid
 flowchart LR
@@ -36,7 +36,7 @@ flowchart LR
 | X2 | The job flags are a site-neutral set, `JOB_FLAGS = ["viewed", "saved", "applied"]`. A site maps its own words onto them; the adapter supplies display labels (`flagLabels`). | The content layer reasons about flags without knowing the site. |
 | X3 | Backends plug in through `BackendProvider`, keyed by `config.type`. The factory imports no backend. | Adding a backend touches its own folder and the worker's provider list only. |
 | X4 | The stored `sh:backend` shape stays `{ type, sheetId, sheetName }`. In memory the config is `{ type, id, name? }`; a codec in `backend-config.ts` is the only code that knows the stored names. | `sh:backend` lives in `storage.sync`, shared with browsers on older versions. |
-| X5 | No storage chooser while one backend exists. | A choice with one option is dead UI. |
+| X5 | Set-up starts with the choice of storage, and each backend has its own set-up steps. | What the user has to do differs: a sign-in and a Picker for Google Sheets, file dialogs and a Chrome permission for a file. |
 | X6 | `mainTabId` is an optional hint that only `ui/shared/sheet-url.ts` reads. `LoadResult.writeRefused` reports a write the backend refused while loading. | Drive and Sheets concepts stay out of the generic interface. |
 | X7 | One RPC table declares each method's types and callers on one line. | A method is added or changed in one place. |
 | X8 | `TrackerService` reaches storage only through injected `ServiceStores`; connection logic is its own class. | The service can be tested without `fakeBrowser`, and each file has one job. |
@@ -67,24 +67,26 @@ The `site.health` validator rejects a `siteId` that is not in the catalog with B
 
 ```ts
 // backends/types.ts
-export const BACKEND_TYPES = ["google-sheets"] as const;
+export const BACKEND_TYPES = ["excel-file", "google-sheets"] as const;
 export type BackendType = (typeof BACKEND_TYPES)[number];
-export const DEFAULT_BACKEND: BackendType = "google-sheets";
 export interface BackendConfig { type: BackendType; id: string; name?: string }
 export interface BackendProvider {
   readonly type: BackendType;
+  readonly local?: true;                       // on this computer: direct writes, no cached loads
   build(config: BackendConfig, opts?: { readOnly?: boolean }): TrackerBackend;
-  create(opts: { title: string; statusMode: StatusMode }): Promise<BackendConfig>;
+  create(opts: { title: string; statusMode: StatusMode; fileId?: string }): Promise<BackendConfig>;
   inspect(id: string): Promise<TrackerPreview>;
   canEdit?(id: string): Promise<boolean>;      // absent: every tracker is editable
   moveToFolder?(id: string, folderId: string): Promise<void>; // absent: no folders
+  adopt?(picked: BackendConfig, current: BackendConfig | null, keepId: boolean): Promise<BackendConfig>;
+  release?(keep: BackendConfig | null): Promise<void>; // forgets everything local but `keep`
 }
 ```
 
 - `createBackendFactory({ providers })` picks the provider by `config.type` and caches one backend per config. A stored config whose type has no provider resolves `current()` to null (the app shows setup). `canEdit` resolves true when the provider has none; `moveToFolder` rejects with `TrackerError("BadRequest")` when the provider has none, and `TrackerService.create` reports `folderMoveFailed: true`.
-- `background.ts` passes `[googleSheetsProvider(defaultSheetsClient())]`. `TrackerService.inspect` uses `DEFAULT_BACKEND`.
+- `background.ts` passes `[excelFileProvider(fileHandles()), googleSheetsProvider(defaultSheetsClient())]`. `tracker.inspect` names the backend type, as `tracker.create` and `tracker.open` do.
 - `backend-config.ts` reads and writes `sh:backend` through the codec of X4: `{ type: "google-sheets", sheetId: "S", sheetName: "N" }` ⇄ `{ type: "google-sheets", id: "S", name: "N" }`. An unknown stored `type` reads as null. `configKey` is `<type>:<id>` (`google-sheets:S`), so a queued write drains to the sheet it was stamped with, whichever version queued it.
-- The RPC contract takes its types from the list: `TrackerSnapshot.backend` is `BackendType | null`; `CreateParams.type` and `OpenParams.type` are `BackendType`, and the validators reject any value outside `BACKEND_TYPES`. The in-memory test backend is labelled `"google-sheets"`; no production type names it.
+- The RPC contract takes its types from the list: `TrackerSnapshot.backend` is `BackendType | null`; `CreateParams.type` and `OpenParams.type` are `BackendType`, and the validators reject any value outside `BACKEND_TYPES`. The in-memory test backend is labelled `"google-sheets"`; no production type names it. An Excel tracker is stored under the same three names, with a random id and the file name.
 
 ## 5. App views
 

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { isFileError } from "@/errors";
+  import { words } from "@/ui/shared/file/file-words";
   import { onMount } from "svelte";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import type { SitesRecord } from "@/service/contract/sites";
@@ -44,6 +46,8 @@
   });
 
   const writable = $derived(canWrite(snapshot));
+  // Without the file there is nowhere to save a choice (excel LLD §8).
+  const locked = $derived(isFileError(snapshot.error?.code));
   const viewOf = (site: (typeof SITES)[number]) =>
     siteView({
       sheet: resolveSiteSetting(snapshot.schema, site.setting).value,
@@ -86,11 +90,15 @@
   }
 </script>
 
-<Section
-  title="Job sites"
-  description="Saved in your sheet; Chrome asks for access in each browser."
->
-  <SiteList variant="switch" noteOpen={true} on={granted} {busy} {onToggle}>
+<Section title="Job sites" description={words(snapshot).jobSites}>
+  <SiteList
+    variant="switch"
+    noteOpen={true}
+    on={granted}
+    {busy}
+    disabled={locked}
+    {onToggle}
+  >
     {#snippet extra(site)}
       {@const view = viewOf(site)}
       {@const setting = resolveSiteSetting(snapshot.schema, site.setting)}
@@ -101,7 +109,7 @@
             Allow
           </button>
         </p>
-      {:else if view.line === "viewOnly"}
+      {:else if view.line === "viewOnly" && !locked}
         <p class="line">
           View-only spreadsheet: your choice applies to this browser only.
         </p>

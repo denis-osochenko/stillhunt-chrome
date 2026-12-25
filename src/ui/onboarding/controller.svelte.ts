@@ -9,6 +9,7 @@ import { headingOf, loadProblemOf } from "./headings";
 import { initialForm, initialUi } from "./initial-state";
 import * as google from "./google-steps";
 import { createSitesStep } from "./sites-step.svelte";
+import { createExcelSteps, suggestedName } from "./storage/excel-steps";
 
 export type { Step, OnboardingOptions };
 
@@ -30,11 +31,21 @@ export function createOnboarding(
   let discardAction: (() => Promise<void>) | null = null;
   let discardBack: Step = "newOrExisting";
 
+  const before = opts.snapshot ?? null;
+  const connected =
+    before !== null &&
+    before.backend !== null &&
+    before.error?.code !== "NotConfigured";
+  // The synced config names a file this computer has never opened (excel PRD §7.3).
+  const missingName =
+    before?.error?.code === "FileNotHere" ? (before.source?.name ?? "") : null;
+
   const loadProblem = () => loadProblemOf(ui.result);
 
   const headingFor = (s: Step) =>
     headingOf(s, {
       confirmName: ui.confirm?.file.name ?? "",
+      fileName: ui.file?.name ?? "",
       discardCount: ui.discard?.count ?? null,
       loadProblem: loadProblem() !== null,
     });
@@ -130,6 +141,36 @@ export function createOnboarding(
     go("statusMode"); // also leaves the error step after a retry
   }
 
+  const toSites = () => {
+    go("sites");
+    void siteStep.load();
+  };
+  const excel = createExcelSteps({
+    services,
+    ui,
+    form,
+    before: () => before,
+    go,
+    fail,
+    connected: toSites,
+  });
+
+  /** The Google card: the first time anything asks Google (excel HLD §9). */
+  async function chooseGoogle(): Promise<void> {
+    if (ui.checking) return;
+    ui.storage = "google-sheets";
+    ui.checking = true;
+    // Already signed in (e.g. opened to switch trackers): skip the sign-in step.
+    try {
+      await google.checkSession(services);
+      go("newOrExisting");
+    } catch {
+      go("signIn");
+    } finally {
+      ui.checking = false;
+    }
+  }
+
   async function create(discardPending = false): Promise<void> {
     go("working");
     try {
@@ -141,8 +182,7 @@ export function createOnboarding(
         snapshot: r.snapshot,
         folderMoveFailed: r.folderMoveFailed,
       };
-      go("sites");
-      void siteStep.load();
+      toSites();
     } catch (e) {
       await fail(e, create);
     }
@@ -153,8 +193,7 @@ export function createOnboarding(
     try {
       const snapshot = await rpc("tracker.open", google.openRequest(file, d));
       ui.result = { snapshot, folderMoveFailed: false };
-      go("sites");
-      void siteStep.load();
+      toSites();
     } catch (e) {
       await fail(e, (again) => openSheet(file, again));
     }
@@ -165,7 +204,10 @@ export function createOnboarding(
     go("working");
     let preview: TrackerPreview;
     try {
-      preview = await rpc("tracker.inspect", { fileId: file.fileId });
+      preview = await rpc("tracker.inspect", {
+        type: "google-sheets",
+        fileId: file.fileId,
+      });
     } catch (e) {
       await fail(e, () => inspectThenOpen(file));
       return;
@@ -203,17 +245,11 @@ export function createOnboarding(
     await inspectThenOpen(file);
   }
 
-  // Already signed in (e.g. opened to switch trackers): skip the sign-in step.
-  google.checkSession(services).then(
-    () => {
-      ui.checking = false;
-      go("newOrExisting");
-    },
-    () => {
-      ui.checking = false;
-      go("signIn"); // title for the first step a new user sees
-    },
-  );
+  // A file this computer doesn't have goes straight to "Create or open".
+  if (missingName !== null) {
+    ui.storage = "excel-file";
+    go("chooseFile");
+  } else go("storage");
 
   const api = {
     form,
@@ -239,10 +275,22 @@ export function createOnboarding(
     get canFinish() {
       return opts.onFinished !== undefined;
     },
+    connected,
+    missingName,
+    canPick: services.files.canPick(),
+    get fileNameOk() {
+      return suggestedName(form.fileName) !== "";
+    },
+    excel,
+    chooseExcel() {
+      ui.storage = "excel-file";
+      go("chooseFile");
+    },
+    chooseGoogle,
     signIn,
     switchAccount,
     chooseNew() {
-      go("statusMode");
+      go(ui.storage === "excel-file" ? "newFile" : "statusMode");
     },
     chooseExisting,
     changeFolder,
@@ -257,16 +305,23 @@ export function createOnboarding(
       retryAction = null;
       if (ui.step === "error" && ui.error) go(ui.error.backTo);
       else if (ui.step === "statusMode") go("newOrExisting");
+      else if (ui.step === "newOrExisting" || ui.step === "signIn")
+        go("storage");
+      else if (ui.step === "chooseFile") go("storage");
+      else if (["newFile", "fileRefused", "accessRefused"].includes(ui.step))
+        go("chooseFile");
       else if (ui.step === "readOnlyRefused") {
         ui.readOnly = null;
         go("newOrExisting");
       }
     },
     async confirmOpen() {
+      if (ui.storage === "excel-file") return excel.useFile();
       const c = ui.confirm;
       if (c) await openSheet(c.file, false);
     },
     async pickAnother() {
+      if (ui.storage === "excel-file") return excel.chooseExisting();
       ui.confirm = null;
       if (ui.step === "readOnlyRefused") {
         // Keep the file name on screen while the Picker is open; inspectThenOpen resets it.

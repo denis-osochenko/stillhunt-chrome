@@ -48,11 +48,12 @@
   </button>
 </div>
 <div class="footer">
-  {#if ctl.canCancel}
-    <button type="button" class="link" onclick={ctl.cancel}>Cancel</button>
-  {:else}
-    <span></span>
-  {/if}
+  <span class="account">
+    <button type="button" class="link" onclick={ctl.back}>Back</button>
+    {#if ctl.canCancel}
+      <button type="button" class="link" onclick={ctl.cancel}>Cancel</button>
+    {/if}
+  </span>
   <span class="account">
     <span class="muted">Wrong Google account?</span>
     <AccountButton {ctl} disabled={ctl.picking} />
@@ -60,32 +61,6 @@
 </div>
 
 <style>
-  .choices {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: var(--sh-space-3);
-  }
-
-  .choice {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--sh-space-2);
-    padding: var(--sh-space-5);
-    min-height: 0;
-    border-radius: var(--sh-radius-lg);
-    text-align: left;
-    font-weight: var(--sh-weight-regular);
-    line-height: var(--sh-leading);
-    background: var(--sh-surface);
-  }
-
-  .choice:hover:not(:disabled) {
-    background: var(--sh-surface);
-    border-color: var(--sh-heading);
-  }
-
   svg {
     width: 28px; /* style-ok: icon size */
     height: 28px; /* style-ok: icon size */
@@ -94,17 +69,6 @@
     stroke-width: 1.5;
     stroke-linecap: round;
     stroke-linejoin: round;
-  }
-
-  .title {
-    font-size: var(--sh-text-md);
-    font-weight: var(--sh-weight-semibold);
-    color: var(--sh-heading);
-  }
-
-  .desc {
-    font-size: var(--sh-text-sm);
-    color: var(--sh-muted);
   }
 
   .footer {

@@ -1,6 +1,14 @@
+import { PRODUCT_NAME } from "@/config";
 import { describe, expect, it } from "vitest";
 import { SchemaError } from "@/tracker/parse";
-import { RETRYABLE, TrackerError, toErrorInfo } from "@/errors";
+import {
+  RETRYABLE,
+  TrackerError,
+  fileProblem,
+  fileReasonText,
+  isFileError,
+  toErrorInfo,
+} from "@/errors";
 
 describe("TrackerError", () => {
   it("carries code, message and current", () => {
@@ -93,5 +101,51 @@ describe("new error codes", () => {
       "TypedCell",
     );
     expect(RETRYABLE.has("TypedCell")).toBe(false);
+  });
+});
+
+describe("file errors", () => {
+  it.each([
+    ["missing", "it was moved, renamed or deleted"],
+    ["busy", "another program is using it"],
+    ["not-writable", "it can't be changed"],
+    ["not-readable", "it isn't a readable Excel file"],
+    ["password", "it isn't a readable Excel file"],
+    ["not-a-tracker", "it has no Company and Title columns"],
+  ] as const)("says why for %s", (reason, words) => {
+    expect(fileReasonText({ reason })).toBe(words);
+  });
+  it("names what can't be kept", () => {
+    expect(fileReasonText({ reason: "unsupported", what: "macros" })).toBe(
+      `it contains macros, which ${PRODUCT_NAME} can't keep safely`,
+    );
+  });
+  it("builds the sentence with the name and no full stop", () => {
+    const e = fileProblem({ reason: "busy" }, "Job tracker.xlsx");
+    expect(e.code).toBe("FileProblem");
+    expect(e.message).toBe(
+      "Can't use “Job tracker.xlsx”: another program is using it",
+    );
+    expect(fileProblem({ reason: "busy" }).message).toBe(
+      "another program is using it",
+    );
+  });
+  it("carries the fault across toErrorInfo, and drops an unknown one", () => {
+    const info = toErrorInfo(
+      fileProblem({ reason: "unsupported", what: "macros" }, "a.xlsx"),
+    );
+    expect(info.file).toEqual({ reason: "unsupported", what: "macros" });
+    expect(toErrorInfo(JSON.parse(JSON.stringify(info)))).toEqual(info);
+    expect(
+      toErrorInfo({ code: "FileProblem", message: "m", file: { reason: "?" } }),
+    ).toEqual({ code: "FileProblem", message: "m" });
+  });
+  it("knows the three file codes, none of them retried", () => {
+    for (const code of ["FileAccess", "FileNotHere", "FileProblem"] as const) {
+      expect(isFileError(code)).toBe(true);
+      expect(RETRYABLE.has(code)).toBe(false);
+    }
+    expect(isFileError("Offline")).toBe(false);
+    expect(isFileError(undefined)).toBe(false);
   });
 });

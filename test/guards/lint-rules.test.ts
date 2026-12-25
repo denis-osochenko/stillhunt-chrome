@@ -50,6 +50,9 @@ const stubs = [
   "src/backends/mod.ts",
   "src/service/mod.ts",
   "src/platform/mod.ts",
+  "src/backends/ooxml/mod.ts",
+  "src/backends/excel-file/mod.ts",
+  "src/backends/google-sheets/mod.ts",
   "picker/src/protocol.ts",
   "picker/src/handshake.ts",
   "src/tracker/b.ts",
@@ -84,6 +87,19 @@ afterAll(() => {
 });
 
 describe("import zones", () => {
+  it.each([
+    ["src/backends/ooxml/a.ts", '"@/tracker/keys"', 1],
+    ["src/backends/ooxml/a.ts", '"@/backends/ops/tabs"', 1],
+    ["src/backends/ooxml/a.ts", '"@/errors"', 0],
+    ["src/backends/ooxml/a.ts", '"./zip"', 0],
+    ["src/backends/excel-file/a.ts", '"@/backends/google-sheets/mod"', 1],
+    ["src/backends/excel-file/a.ts", '"@/platform/mod"', 1],
+    ["src/backends/excel-file/a.ts", '"@/backends/ooxml/mod"', 0],
+    ["src/backends/google-sheets/a.ts", '"@/backends/excel-file/mod"', 1],
+  ])("excel HLD §12: %s importing %s", async (file, from, errors) => {
+    expect(await zoneErrors(file, `import ${from};\n`)).toBe(errors);
+  });
+
   it("content may not import sites, backends or service", async () => {
     expect(
       await zoneErrors(

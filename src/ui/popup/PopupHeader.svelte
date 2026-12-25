@@ -8,7 +8,9 @@
 </script>
 
 {#snippet sub()}
-  Adding to <strong>{tracker}</strong>
+  <span class="adding" title={tracker}>
+    Adding to <strong>{tracker}</strong>
+  </span>
 {/snippet}
 
 {#snippet icons()}
@@ -38,6 +40,12 @@
 />
 
 <style>
+  .adding {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .icons {
     display: flex;
     align-items: center;

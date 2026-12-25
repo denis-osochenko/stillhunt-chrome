@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { fakeFileServices } from "@@/test/fakes/excel/files";
+import { chooseGoogleCard } from "@@/test/helpers/onboarding";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "@/config";
@@ -36,6 +38,7 @@ function optionsProps(first: TrackerSnapshot | null, over = {}) {
       }),
       signOut: vi.fn(),
     },
+    files: fakeFileServices(),
     pick: { spreadsheet: vi.fn(), folder: vi.fn() },
     health: { read: async () => [], subscribe: () => () => {} },
     about: ABOUT,
@@ -68,6 +71,7 @@ describe("Options page", () => {
     ] as const) {
       const { props } = optionsProps(first, { forceOnboarding: force });
       render(App, props as never);
+      await chooseGoogleCard();
       expect(
         await screen.findByRole("button", { name: /Sign in with Google/ }),
       ).toBeTruthy();
@@ -118,6 +122,7 @@ describe("Options page", () => {
     await fireEvent.click(
       await screen.findByRole("button", { name: /Switch/ }),
     );
+    await chooseGoogleCard();
     expect(
       screen.getByRole("button", { name: /Sign in with Google/ }),
     ).toBeTruthy();
@@ -155,6 +160,7 @@ describe("Options page", () => {
     await fireEvent.click(
       await screen.findByRole("button", { name: /Switch/ }),
     );
+    await chooseGoogleCard();
     await clickButton(/Sign in/);
     await clickButton(/Open an existing tracker/);
     await screen.findByRole("button", { name: /Discard and continue/ });

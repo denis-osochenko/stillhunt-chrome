@@ -1,5 +1,6 @@
 <!-- board HLD §8.5, PRD §7.4: the popup's form in a modal dialog, with its own draft. -->
 <script lang="ts">
+  import { FILE_DUPLICATE_HINT, isFile } from "@/ui/shared/file/file-words";
   import { onDestroy, tick } from "svelte";
   import { PRODUCT_NAME } from "@/config";
   import type { WriteOutcome } from "@/service/contract/outcomes";
@@ -22,6 +23,7 @@
   let { ctl, open, onclose }: Props = $props();
 
   const { rpc } = getServices();
+  const file = $derived(isFile(ctl.snapshot));
   let sent: NewRow | null = null;
   const form = createJobForm({
     rpc,
@@ -96,7 +98,7 @@
 >
   {#if open}
     <div class="top">
-      <span id="add-dialog-title">
+      <span id="add-dialog-title" title={ctl.snapshot?.source?.name}>
         Add a job to {ctl.snapshot?.source?.name ?? PRODUCT_NAME}
       </span>
       <button
@@ -112,7 +114,8 @@
       <JobForm
         ctl={form}
         onDone={(o, r) => void done(o, r)}
-        onOpenSheet={openSheet}
+        onOpenSheet={file ? undefined : openSheet}
+        duplicateHint={file ? FILE_DUPLICATE_HINT.dialog : undefined}
       />
     {/if}
   {/if}

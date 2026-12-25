@@ -1,4 +1,8 @@
-import { GENERIC_ERROR_MESSAGE } from "@/errors";
+import {
+  GENERIC_ERROR_MESSAGE,
+  fileReasonText,
+  type TrackerErrorInfo,
+} from "@/errors";
 import { STORAGE_KEYS, readKey, watchKey } from "@/platform/storage";
 import type { PageSnapshot, PageTones } from "@/tracker/page-view";
 import { DEFAULT_FRESH_HOURS, resolveFreshHours } from "@/tracker/settings";
@@ -17,6 +21,23 @@ function tonesOf(s: TrackerSnapshot): PageTones {
   return tones;
 }
 
+/** What a page may read of an error. A file error never carries the file's name. */
+function pageMessage(error: TrackerErrorInfo): string {
+  switch (error.code) {
+    // An Unknown error carries raw exception text (URLs, fetch details); a page never sees it.
+    case "Unknown":
+      return GENERIC_ERROR_MESSAGE;
+    case "FileProblem":
+      return error.file ? fileReasonText(error.file) : GENERIC_ERROR_MESSAGE;
+    case "FileAccess":
+      return "No access to the tracker file";
+    case "FileNotHere":
+      return "The tracker file is not on this computer";
+    default:
+      return error.message;
+  }
+}
+
 export function toPageSnapshot(s: TrackerSnapshot): PageSnapshot {
   const out: PageSnapshot = {
     rows: s.rows.map((r) => {
@@ -32,13 +53,8 @@ export function toPageSnapshot(s: TrackerSnapshot): PageSnapshot {
     freshMinutes: resolveFreshHours(s.schema).hours * 60,
     tones: tonesOf(s),
   };
-  // An Unknown error carries raw exception text (URLs, fetch details); a page never sees it.
   if (s.error)
-    out.error = {
-      code: s.error.code,
-      message:
-        s.error.code === "Unknown" ? GENERIC_ERROR_MESSAGE : s.error.message,
-    };
+    out.error = { code: s.error.code, message: pageMessage(s.error) };
   return out;
 }
 

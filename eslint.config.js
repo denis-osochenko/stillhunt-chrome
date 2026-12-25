@@ -21,6 +21,21 @@ const baseZones = [
     target: "./src/backends",
     from: ["./src/content", "./src/sites", "./src/service", "./src/platform"],
   },
+  // excel HLD §12: the workbook engine knows the file format, not the tracker.
+  {
+    target: "./src/backends/ooxml",
+    from: "./src",
+    except: ["./backends/ooxml", "./errors.ts"],
+  },
+  // excel HLD §12: the two storage backends share only what is in ops/.
+  {
+    target: "./src/backends/excel-file",
+    from: "./src/backends/google-sheets",
+  },
+  {
+    target: "./src/backends/google-sheets",
+    from: ["./src/backends/excel-file", "./src/backends/ooxml"],
+  },
   // Platform is low-level: the tracker's RPC map lives in src/service/contract/tracker-rpc.ts.
   { target: "./src/platform", from: "./src/service" },
   // Sites may not import each other (shared types are fine; the registry is not). Add one line per site folder.

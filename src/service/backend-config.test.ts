@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import {
   configKey,
   readBackendConfig,
+  watchBackendConfig,
   writeBackendConfig,
 } from "./backend-config";
 
@@ -111,5 +112,16 @@ describe("backend config", () => {
     });
     await writeBackendConfig(null);
     expect(await readBackendConfig()).toBeNull();
+  });
+
+  it("watchBackendConfig calls back on a change of the synced choice", async () => {
+    const cb = vi.fn();
+    const stop = watchBackendConfig(cb);
+    await writeBackendConfig({ type: "excel-file", id: "a", name: "a.xlsx" });
+    await fakeBrowser.storage.local.set({ "sh:backend": 1 });
+    expect(cb).toHaveBeenCalledTimes(1);
+    stop();
+    await writeBackendConfig(null);
+    expect(cb).toHaveBeenCalledTimes(1);
   });
 });

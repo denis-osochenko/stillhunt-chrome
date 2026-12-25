@@ -153,4 +153,19 @@ describe("describeError", () => {
   it("never throws on hostile input", () => {
     expect(() => describeError(Object.create(null))).not.toThrow();
   });
+
+  it("shows a file problem as it comes, with its full stop", () => {
+    expect(
+      describeError({
+        code: "FileProblem",
+        message: "Can't use “a.xlsx”: it can't be changed",
+      }),
+    ).toEqual({ message: "Can't use “a.xlsx”: it can't be changed." });
+    expect(describeError({ code: "FileAccess", message: "raw" }).message).toBe(
+      "Chrome no longer allows access to the tracker file.",
+    );
+    expect(describeError({ code: "FileNotHere" }).message).toBe(
+      "The tracker file is not on this computer.",
+    );
+  });
 });
