@@ -177,3 +177,47 @@ Considered and rejected for the popup:
 ## 12. Public text
 
 The README and the homepage mention it in one line: "Keep what you paste often in your sheet, and copy it from the popup in one click."
+
+## 13. Acceptance
+
+How the finished feature is checked: in a browser, against the built extension, through what the user sees and through what is in the sheet. How it is built inside is free, except for the names and browser calls in §13.2 and §13.3.
+
+### 13.1 Must-have and nice-to-have
+
+The feature is accepted when every must-have holds.
+
+| # | Must-have | From |
+| --- | --- | --- |
+| M1 | The popup shows one button per detail that has a value, in sheet order, below the footer. One click copies exactly the stored value. | §2, §5.1, §5.2 |
+| M2 | The outcome of a copy, done or failed, is shown in words for 2 seconds and is replaced by the outcome of the next copy. The popup stays open, and what was typed in the job form is kept. | §5.2 |
+| M3 | The band follows the state of the popup: with **Edit**, without it, with **Add** when nothing is filled in, or not shown. After a lapsed sign-in the details of the last good copy can still be copied. | §5.3 |
+| M4 | **Edit** and **Add** open Settings at the My details section, with keyboard focus on its heading, and use a Stillhunt page that is already open. | §5.1, §6 |
+| M5 | A new tracker is created with the My details tab: its header and the six predefined names, without values. | §4, §9 |
+| M6 | On a tracker without the tab, or with a completely blank one, Settings shows the predefined names, and opening or reading writes nothing to it. The first change creates the tab with the predefined names and that change. A tab with only its header row stays empty. | §4 |
+| M7 | A changed name or value is saved when the user leaves the field or presses Enter, and only that cell is written. A new detail is written after the last row, once it has a name. | §6, §9 |
+| M8 | **Remove** takes out the detail's row at once, and **Undo** puts it back in its place with its value. | §6, §9 |
+| M9 | Values are stored as text and come back unchanged: a leading `+` or `0`, a value that starts with `=`, a value that looks like a number or a date. | §3, §4 |
+| M10 | A name that is empty or already used, ignoring case and extra spaces, is refused with its message. Nothing is written, and the typed text stays. | §3, §6 |
+| M11 | A tab edited by hand is read by the rules of §4: row order, rows without a name, repeated names. Extra columns and ignored rows are unchanged after every kind of change in Settings. | §4 |
+| M12 | When the sheet changed meanwhile, a change goes to the row that has the name now. If no row has it, nothing is written, and Settings says so and shows the current list. | §6 |
+| M13 | On a read-only tracker, Settings shows the details as text and offers no control that writes. A change that Google refuses, or that cannot reach Google, is reported in the section. | §6 |
+| M14 | The details are not in anything that Stillhunt's content script can read, and adding a job writes none of them. The extension asks for no new permission. | §2, §5.2, §8 |
+
+Everything else in this file is nice-to-have for acceptance, though still part of the feature. That includes the sizes, colours and height of §5.1, the tooltip, the order of focus in §7, the wording that §13.2 does not name, and the public text (§8, §12).
+
+### 13.2 Names on screen
+
+- A control's accessible name is its text in this file: "Edit" and "Add" in the band, "Add a detail" and "Undo" in Settings. A copy button is named "Copy" and the detail's name, a remove button "Remove" and the detail's name (§7).
+- In Settings the section has a heading "My details". Every name field is labelled "Name" and holds the name. A value field is labelled with the saved name and "value", such as "GitHub value"; in a new row that has no saved name yet it is labelled "Value".
+- The outcomes, errors and messages quoted in §5.2 and §6 are shown word for word. Those of the popup are in an element with the role `status`; those of Settings are in one with the role `alert` or `status`.
+- Controls that exist today keep their role and name.
+- The addresses stay: `options.html?onboarding=1`, `options.html#board`, `options.html#settings` and `popup.html`.
+
+### 13.3 Browser calls
+
+A test cannot sign in to Google or look into the system's clipboard, so it puts stand-ins in their place. For this to work:
+
+- Google is reached as today: with a token from `chrome.identity.getAuthToken`, through the documented methods of the Google Sheets API v4 and the Google Drive API v3, at their public addresses. The tab is titled `My details`.
+- The connected tracker is stored as today, so that a tracker connected before the feature still works after it.
+- The clipboard is written with `navigator.clipboard.writeText`, `navigator.clipboard.write` or `document.execCommand("copy")`, looked up at the moment of the click.
+- The product has no switch, setting or special build for tests.
