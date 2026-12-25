@@ -61,8 +61,8 @@ A band in the header's pine colour at the very bottom of the popup, below the fo
 │ [Clear]              [Add to tracker]    │
 ├──────────────────────────────────────────┤
 │ My details                          Edit │  pine
-│ [Full name ⧉] [Email ⧉] [Phone ⧉]        │  pine
-│ [LinkedIn ⧉] [GitHub ⧉]                  │  pine
+│ [Full name ⧉] [Email ⧉] [Phone ⧉]       │  pine
+│ [LinkedIn ⧉] [GitHub ⧉]                 │  pine
 └──────────────────────────────────────────┘
 ```
 
