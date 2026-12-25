@@ -6,6 +6,7 @@ import type { callRpc } from "@/service/contract/tracker-rpc";
 import type { SiteHealth } from "@/service/contract/site-health";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { SiteServices } from "./site-access";
+import type { FileServices } from "./file-access";
 
 export interface Services {
   rpc: typeof callRpc;
@@ -21,6 +22,8 @@ export interface Services {
     subscribe: (cb: (h: SiteHealth[]) => void) => () => void;
   };
   sites: SiteServices;
+  /** The file dialogs and the access request of an Excel tracker (excel HLD §7). */
+  files: FileServices;
   about: { version: string; privacyUrl: string; issuesUrl: string };
 }
 

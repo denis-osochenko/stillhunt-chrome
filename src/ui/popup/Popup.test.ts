@@ -13,10 +13,10 @@ import { PRODUCT_NAME } from "@/config";
 import { must } from "@@/test/helpers/must";
 import { siteNames } from "@/sites/catalog";
 import { toneFromColour } from "@/tracker/tone";
-import { DUPLICATE_HINT } from "./controller.svelte";
+import { duplicateHint } from "@/ui/job-form/types";
 import Popup from "./Popup.svelte";
 import { until } from "@@/test/helpers/until";
-import { fakeSiteServices } from "@@/test/helpers/services";
+import { fakeFileServices, fakeSiteServices } from "@@/test/helpers/services";
 import type { PopupServices } from "./services";
 
 afterEach(() => {
@@ -59,6 +59,7 @@ function mountPopup(
     rpc: vi.fn(async () => ({ status: "done", result: null })) as never,
     snapshots: { read: vi.fn(async () => s), subscribe: () => () => {} },
     sites: fakeSiteServices(),
+    files: fakeFileServices(),
     activeTab: async () => ({ id: 1, url: "https://x.test/j" }),
     drafts: {
       read: async () => null,
@@ -145,12 +146,15 @@ describe("Popup", () => {
     await fireEvent.input(company, { target: { value: "Acme" } });
     expect((add as HTMLButtonElement).disabled).toBe(false);
     await fireEvent.keyDown(company, { key: "Enter" });
-    expect(s.rpc).toHaveBeenCalledWith("tracker.insertRow", {
-      company: "Acme",
-      title: "",
-      link: "https://x.test/j",
-      status: "Saved",
-    });
+    // The add waits for the file-access gate first, so the RPC follows a tick later.
+    await until(() =>
+      expect(s.rpc).toHaveBeenCalledWith("tracker.insertRow", {
+        company: "Acme",
+        title: "",
+        link: "https://x.test/j",
+        status: "Saved",
+      }),
+    );
     expect(await inMain().findByText("Added to My tracker.")).toBeTruthy();
   });
 
@@ -466,7 +470,9 @@ describe("Popup form layout", () => {
     // "Applied" has no sheet colour: the neutral pill.
     expect(notice.querySelector(".sh-pill")?.getAttribute("style")).toBeNull();
     expect(within(notice).getByText("added 30 Oct")).toBeTruthy();
-    expect(notice.querySelector(".dup-hint")?.textContent).toBe(DUPLICATE_HINT);
+    expect(notice.querySelector(".dup-hint")?.textContent).toBe(
+      duplicateHint("popup", "sheet"),
+    );
     // The form below stays fully readable: no dimming.
     expect(document.querySelector(".body")?.classList.contains("dim")).toBe(
       false,

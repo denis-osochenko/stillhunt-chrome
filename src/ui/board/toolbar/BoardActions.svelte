@@ -6,6 +6,7 @@
   import DateFilter from "./DateFilter.svelte";
   import StatusFilter from "./StatusFilter.svelte";
   import { countText } from "./count-text";
+  import { trackerWord } from "@/ui/shared/file-state";
 
   let {
     ctl,
@@ -15,6 +16,7 @@
 
   const snapshot = $derived(ctl.snapshot);
   const readOnly = $derived(snapshot?.readOnly === true);
+  const word = $derived(trackerWord(snapshot));
   const text = $derived(
     countText(ctl.board.visible, ctl.board.total, filtered, snapshot?.loadedAt),
   );
@@ -61,7 +63,7 @@
   <span class="icons">
     <IconButton
       label="Refresh"
-      tip="Reload from sheet"
+      tip={`Reload from ${word}`}
       onclick={() => void ctl.refresh()}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

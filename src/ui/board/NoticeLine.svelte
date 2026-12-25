@@ -5,7 +5,8 @@
   import { goTo } from "@/ui/shared/app-view";
   import type { BoardController } from "./state/controller.svelte";
 
-  let { ctl }: { ctl: BoardController } = $props();
+  let { ctl, onsetup }: { ctl: BoardController; onsetup?: () => void } =
+    $props();
   const { auth, rpc } = getServices();
   const notice = $derived(ctl.notice);
   /** PRD §4: a first load that fails shows the error with Try again (no snapshot yet). */
@@ -37,6 +38,9 @@
     if (notice?.action === "Settings") goTo("settings");
     else if (notice?.action === "Sign in") void signIn();
     else if (notice?.action === "Try again") void ctl.refresh();
+    else if (notice?.action === "Set up again") onsetup?.();
+    // files.request must be the click's first call.
+    else if (notice?.kind === "fileAccess") void ctl.allowFile();
     // permissions.request must be the click's first call.
     else if (notice?.action === "Allow" && notice.siteId)
       void ctl.allowSite(notice.siteId);

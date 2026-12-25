@@ -9,8 +9,10 @@ import {
   isOurFormula,
   localizeFormula,
   matchesSpec,
+  compactRuleFormula,
   ruleFormula,
 } from "./formulas";
+import { evaluate, stringLiterals } from "@@/test/helpers/formula-eval";
 
 const INNER = `","&SUBSTITUTE(SUBSTITUTE(LOWER(TRIM(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE($E1,CHAR(13),""),CHAR(10),","),";",","))),", ",",")," ,",",")&","`;
 const NORM = `SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(${INNER},",,",","),",,",","),",,",",")`;
@@ -200,5 +202,107 @@ describe("formula semantics agree with the category oracle", () => {
       .map((x) => x.trim())
       .filter(Boolean);
     expect(evaluate(cell)).toBe(oracle(chain));
+  });
+});
+
+describe("compactRuleFormula", () => {
+  const PREFIX = 'AND(N("stillhunt:v1")=0,ROW()>1,';
+  const spec = (
+    labels: string[],
+    fallback?: RuleSpec["fallback"],
+  ): RuleSpec => ({
+    kind: "category",
+    category: "Closed",
+    labels,
+    color: "#000000",
+    ...(fallback ? { fallback } : {}),
+  });
+  const cellIs = (f: string, cell: string): boolean =>
+    evaluate(f, { row: 2, cells: { E1: cell } }) === true;
+  const CASES = [
+    ...P.map((l) => l.label),
+    'He said "hi"',
+    "R&D  round",
+    "Nope",
+    "",
+    "Applied, HR screening",
+    "Applied;Rejected",
+    "a\nSaved",
+    "Applied,",
+    ",Saved,,",
+    "  saved  ",
+  ];
+
+  it("keeps the prefix of ruleFormula", () => {
+    expect(compactRuleFormula(spec(["saved"]), "E").startsWith(PREFIX)).toBe(
+      true,
+    );
+  });
+
+  it("decides like matchesSpec for every seed category, with odd labels and a fallback", () => {
+    for (const base of ruleSpecs(P, C)) {
+      const odd = {
+        ...base,
+        labels: [...base.labels, 'He said "hi"', "R&D round"],
+      };
+      for (const s of [
+        base,
+        odd,
+        { ...odd, fallback: { known: ["Saved", "R&D round"] } },
+      ]) {
+        for (const cell of CASES) {
+          expect(
+            cellIs(compactRuleFormula(s, "E"), cell),
+            `${s.category} ${JSON.stringify(cell)}`,
+          ).toBe(matchesSpec(cell, s));
+        }
+      }
+    }
+  });
+
+  it("fits 120 labels of 60 characters in under 8192 characters, one FIND, literals at most 255", () => {
+    const labels = Array.from({ length: 120 }, (_, i) =>
+      String(i).padStart(3, "0").padEnd(60, "x"),
+    );
+    const f = compactRuleFormula(spec(labels), "E");
+    expect(f.length).toBeLessThan(8192);
+    expect(f.split("FIND(").length - 1).toBe(1);
+    for (const lit of stringLiterals(f))
+      expect(lit.raw.length).toBeLessThanOrEqual(255);
+    expect(cellIs(f, labels[119] as string)).toBe(true);
+    expect(cellIs(f, labels[0] as string)).toBe(true);
+    expect(cellIs(f, "nope")).toBe(false);
+  });
+
+  it("never splits a doubled quote across literals", () => {
+    const labels = Array.from({ length: 40 }, (_, i) =>
+      `q${i}"`.padEnd(40, '"'),
+    );
+    const f = compactRuleFormula(spec(labels), "E");
+    for (const lit of stringLiterals(f)) {
+      expect(lit.raw.length).toBeLessThanOrEqual(255);
+      expect(lit.raw).not.toMatch(/(^|[^"])"("")*$/);
+    }
+    expect(cellIs(f, labels[39] as string)).toBe(true);
+  });
+
+  it("leaves out a label longer than 200 characters", () => {
+    const long = "x".repeat(201);
+    const ok = "y".repeat(200);
+    expect(compactRuleFormula(spec([long]), "E")).toBe(`${PREFIX}ROW()<1)`);
+    const f = compactRuleFormula(spec([long, ok]), "E");
+    expect(cellIs(f, ok)).toBe(true);
+    expect(cellIs(f, long)).toBe(false);
+  });
+
+  it("with no labels and no fallback never matches", () => {
+    expect(compactRuleFormula(spec([]), "E")).toBe(`${PREFIX}ROW()<1)`);
+  });
+
+  it("a fallback with no known labels matches any non-empty last label", () => {
+    const f = compactRuleFormula(spec([], { known: [] }), "E");
+    expect(cellIs(f, "Applied")).toBe(true);
+    expect(cellIs(f, "")).toBe(false);
+    expect(cellIs(f, "  ")).toBe(false);
   });
 });

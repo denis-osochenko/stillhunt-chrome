@@ -5,14 +5,20 @@ import { canWrite } from "@/ui/shared/can-write";
 import type { Tone } from "@/tracker/tone";
 import { createJobForm } from "@/ui/job-form/controller.svelte";
 import type { DraftAdapter } from "@/ui/job-form/types";
+import { fileState, isFileTracker, problemText } from "@/ui/shared/file-state";
 import { createSiteNudge } from "@/ui/shared/site-nudge.svelte";
 import type { PopupServices } from "./services";
 
-export { DUPLICATE_HINT } from "@/ui/job-form/types";
 export type { Field, StatusKind } from "@/ui/job-form/types";
 
 export type View =
-  "loading" | "setup" | "signin" | "readonly" | "form" | "added";
+  | "loading"
+  | "setup"
+  | "signin"
+  | "readonly"
+  | "fileProblem"
+  | "form"
+  | "added";
 /** The row just written, for the confirmation view. */
 export interface AddedRow {
   company: string;
@@ -57,11 +63,22 @@ export function createPopup(services: PopupServices) {
     },
   };
   const prefill = { link: "", status: "" };
+  /** PRD §7.1: an Excel file's add asks for access in the click; a refusal ends it as a failure. */
+  async function askAccess(): Promise<string | null> {
+    const s = snapshot;
+    if (!isFileTracker(s) || s?.source === null || s?.source === undefined)
+      return null;
+    const granted = await services.files.request(s.source.id);
+    return granted
+      ? null
+      : `Allow access to “${s.source.name}” to add jobs. What you typed is kept.`;
+  }
   const jobForm = createJobForm({
     rpc,
     snapshot: () => snapshot,
     draft,
     prefill,
+    beforeSubmit: askAccess,
     onSubmitted: (row: NewRow) => {
       written = {
         company: row.company,
@@ -78,14 +95,28 @@ export function createPopup(services: PopupServices) {
       ? "loading"
       : written !== null
         ? "added"
-        : snapshot === null || snapshot.backend === null
+        : snapshot === null ||
+            snapshot.backend === null ||
+            fileState(snapshot) === "notHere"
           ? "setup"
           : snapshot.error?.code === "AuthExpired"
             ? "signin"
-            : !canWrite(snapshot)
-              ? "readonly"
-              : "form",
+            : fileNeedsProblem(snapshot)
+              ? "fileProblem"
+              : !canWrite(snapshot) && fileState(snapshot) !== "access"
+                ? "readonly"
+                : "form",
   );
+
+  /**
+   * PRD §7.2 and §8.1 row 8: a file problem, or a file that can't be changed, has no form.
+   * Withdrawn access is not one of them: the add asks for it.
+   */
+  function fileNeedsProblem(s: TrackerSnapshot | null): boolean {
+    if (!isFileTracker(s)) return false;
+    const state = fileState(s);
+    return state === "problem" || (state !== "access" && !canWrite(s));
+  }
 
   async function init(): Promise<void> {
     siteNudge.start();
@@ -99,6 +130,13 @@ export function createPopup(services: PopupServices) {
     // A push that arrived during the read is newer. No stored copy: ask the worker once.
     snapshot ??=
       snap ?? (await rpc("tracker.load", undefined).catch(() => null));
+    // A stored file copy shows at once; the file is read again in the background (PRD §7.1).
+    if (snap !== null && isFileTracker(snap))
+      void rpc("tracker.load", undefined)
+        .then((s) => {
+          snapshot = s;
+        })
+        .catch(() => {});
     tab = t;
     prefill.link = pageUrl(t?.url);
     await jobForm.init();
@@ -116,6 +154,20 @@ export function createPopup(services: PopupServices) {
     services.close();
   }
 
+  /**
+   * Open board: for an Excel file the click asks for access first and opens the board
+   * whatever the answer; a grant starts a reload without waiting for it.
+   */
+  async function openBoard(): Promise<void> {
+    if (!isFileTracker(snapshot)) return open(services.openBoard());
+    const granted = await askAccess().then(
+      (refusal) => refusal === null,
+      () => false,
+    );
+    if (granted) void rpc("tracker.refresh", undefined).catch(() => {});
+    return open(services.openBoard());
+  }
+
   return {
     get view() {
       return view;
@@ -131,6 +183,22 @@ export function createPopup(services: PopupServices) {
     },
     get canSubmit() {
       return view === "form" && jobForm.canSubmit;
+    },
+    /** The file's text of PRD §7.2 when the view is fileProblem; "" otherwise. */
+    get problemNotice() {
+      return view === "fileProblem" && snapshot !== null
+        ? problemText(snapshot)
+        : "";
+    },
+    /** The Excel file's name for the set-up line when this computer never opened it; null otherwise. */
+    get notHereName() {
+      return fileState(snapshot) === "notHere"
+        ? (snapshot?.source?.name ?? "")
+        : null;
+    },
+    /** An Excel tracker: no button opens its file (PRD §8). */
+    get fileTracker() {
+      return isFileTracker(snapshot);
     },
     /** The row just written; the confirmation view shows while it is set. */
     get added() {
@@ -171,7 +239,7 @@ export function createPopup(services: PopupServices) {
     signIn: () => open(services.openOptions(false)),
     openSettings: () => open(services.openOptions(false)),
     /** Opens the Board view and closes the popup (board HLD §10). */
-    openBoard: () => open(services.openBoard()),
+    openBoard,
     openSheet: async () => {
       if (snapshot?.source) await open(services.openSheet(snapshot.source.id));
     },

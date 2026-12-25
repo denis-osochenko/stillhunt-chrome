@@ -7,12 +7,15 @@
   import Popup from "@/ui/popup/Popup.svelte";
   import type { PopupServices } from "@/ui/popup/services";
   import { browserSiteServices } from "@/ui/shared/site-access";
+  import { browserFileServices } from "@/ui/shared/file-access";
+  import { indexedDbHandles } from "@/platform/file-handles";
   import { sheetUrlOf } from "@/ui/shared/sheet-url";
 
   const services: PopupServices = {
     rpc: callRpc,
     snapshots: { read: readSnapshot, subscribe: onSnapshot },
     sites: browserSiteServices(),
+    files: browserFileServices(indexedDbHandles()),
     activeTab: async () => {
       const [t] = await browser.tabs.query({
         active: true,

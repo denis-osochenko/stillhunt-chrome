@@ -12,11 +12,13 @@ import type { SiteGrants } from "@/platform/site-grants";
 import type { TrackerSnapshot } from "./contract/snapshot";
 import type { SiteAccess } from "./site-access";
 import type { TrackerService } from "./tracker-service";
+import type { AppView } from "@/platform/app-page";
 
 export interface WorkerDeps {
   service: Pick<
     TrackerService,
     | "load"
+    | "check"
     | "write"
     | "retry"
     | "create"
@@ -30,7 +32,8 @@ export interface WorkerDeps {
   >;
   /** Drops the cached backend (account switch). */
   invalidate?: () => void;
-  openOptions: () => Promise<void>;
+  /** Opens the app page on a view (excel HLD §6: the board for an unreadable file). */
+  openOptions: (view: AppView) => Promise<void>;
   /** Subscribes to the `online` event. */
   onOnline: (cb: () => void) => void;
   /** Storage setup (idempotent, never throws); resolves false while storage is not restricted: then every tracker call fails and the stored snapshot is dropped. */
@@ -122,6 +125,9 @@ export function startWorker({
   const handlers: RpcHandlers<RpcMap> = {
     "tracker.load": () => reload(30_000),
     "tracker.refresh": () => reload(0),
+    "tracker.check": async () => {
+      await service.check();
+    },
     "page.load": async ({ force }, { caller }) => {
       let maxAge = force ? 0 : 30_000;
       if (force && caller === "content") {
@@ -174,7 +180,11 @@ export function startWorker({
       await reload(0);
     },
     "ui.openOptions": async () => {
-      await openOptions();
+      // excel HLD §6: a file that cannot be read is fixed on the board, which picks it again.
+      const stored = await readSnapshot();
+      await openOptions(
+        stored?.error?.code === "FileAccess" ? "board" : "settings",
+      );
     },
   };
   const gated = Object.fromEntries(

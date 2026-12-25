@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import { SEED_CATEGORIES } from "./categories";
 import { SEED_LABELS } from "./labels";
 import {
+  MAIN_TITLE,
   parseSettings,
   parseStatuses,
+  SETTINGS_TITLE,
   settingsTable,
+  STATUSES_TITLE,
   statusesTable,
   type ParsedSettings,
 } from "./tabs";
@@ -233,6 +236,16 @@ describe("tabs", () => {
       "Fresh posts window (hours)",
       "Board columns",
       "Stale after (days)",
+    ]);
+  });
+});
+
+describe("tab titles", () => {
+  it("names the main, Statuses and Settings tabs", () => {
+    expect([MAIN_TITLE, STATUSES_TITLE, SETTINGS_TITLE]).toEqual([
+      "Tracker",
+      "Statuses",
+      "Settings",
     ]);
   });
 });

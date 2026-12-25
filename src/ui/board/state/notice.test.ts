@@ -107,3 +107,78 @@ describe("noticeOf (PRD §5.2, first that applies)", () => {
     });
   });
 });
+
+describe("noticeOf for an Excel file (PRD §7.1, §7.2)", () => {
+  const file = (over: Partial<TrackerSnapshot> = {}) =>
+    snap({
+      backend: "excel-file",
+      source: { name: "Job tracker 2026-12.xlsx", id: "f1" },
+      ...over,
+    });
+
+  it("withdrawn access is the first notice, with Allow, even when view-only", () => {
+    expect(
+      noticeOf(
+        file({
+          readOnly: true,
+          error: { code: "FileAccess", message: "x" },
+          stale: true,
+          loadedAt: Date.UTC(2026, 11, 18, 14, 2),
+        }),
+      ),
+    ).toEqual({
+      kind: "fileAccess",
+      text: "Allow access to “Job tracker 2026-12.xlsx” to see the latest copy and make changes.",
+      action: "Allow",
+    });
+  });
+
+  it("adds the advice for Chrome's own question", () => {
+    const withError = file({
+      readOnly: true,
+      error: { code: "FileAccess", message: "x" },
+    });
+    expect(noticeOf(withError, null, true)?.text).toBe(
+      "Allow access to “Job tracker 2026-12.xlsx” to see the latest copy and make changes. If Chrome offers “Allow on every visit”, choose it and Chrome won't ask again.",
+    );
+    expect(noticeOf(withError, null, false)?.text).toBe(
+      "Allow access to “Job tracker 2026-12.xlsx” to see the latest copy and make changes.",
+    );
+  });
+
+  it("any other file problem is the problem notice, with Set up again", () => {
+    expect(
+      noticeOf(
+        file({
+          readOnly: true,
+          error: {
+            code: "FileMissing",
+            message: "it was moved, renamed or deleted",
+          },
+          stale: true,
+          loadedAt: Date.UTC(2026, 11, 18, 14, 2),
+        }),
+      ),
+    ).toEqual({
+      kind: "fileProblem",
+      text: "Can't use “Job tracker 2026-12.xlsx”: it was moved, renamed or deleted. Showing the copy from 14:02.",
+      action: "Set up again",
+    });
+  });
+
+  it("a file problem beats a waiting change and a site nudge", () => {
+    const n = noticeOf(
+      file({
+        readOnly: true,
+        error: { code: "FileLocked", message: "another program is using it" },
+        waitingWrites: 2,
+      }),
+      { siteId: "linkedin", name: "LinkedIn" },
+    );
+    expect(n?.kind).toBe("fileProblem");
+  });
+
+  it("a clean file snapshot has no file notice", () => {
+    expect(noticeOf(file())).toBeNull();
+  });
+});

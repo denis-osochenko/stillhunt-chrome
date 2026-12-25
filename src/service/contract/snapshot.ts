@@ -76,6 +76,10 @@ export interface TrackerSnapshot {
   failed?: FailedWrite[];
   /** The Sheets sheetId of the main tab (board HLD §11); absent for the memory backend. */
   mainTabId?: number;
+  /** The file state the snapshot was read at (excel HLD §6); absent for storages that cannot tell. */
+  stamp?: string;
+  /** When the last write to an Excel file failed with a File error (excel HLD §6). */
+  writeFailedAt?: number;
 }
 
 /** Stored values are untrusted after an upgrade or a bad write: no rows array reads as null. */

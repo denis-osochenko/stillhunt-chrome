@@ -12,6 +12,7 @@
   } from "@/tracker/settings";
   import { toneFromColour } from "@/tracker/tone";
   import { canWrite } from "@/ui/shared/can-write";
+  import { trackerWord } from "@/ui/shared/file-state";
   import Section from "@/ui/kit/Section.svelte";
   import { toneStyle } from "@/ui/kit/tone-style";
   import { getServices } from "@/ui/shared/services";
@@ -77,7 +78,7 @@
 
 <Section
   title="Board"
-  description="Column order and when a job needs a nudge. Saved in your sheet."
+  description={`Column order and when a job needs a nudge. Saved in your ${trackerWord(snapshot)}.`}
 >
   {#if writable}
     <div class="fields">

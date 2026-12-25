@@ -194,3 +194,28 @@ describe("JobSitesSection", () => {
     expect(screen.getByText(/"abc" in the Settings tab/)).not.toBeNull();
   });
 });
+
+describe("JobSitesSection for an Excel file", () => {
+  it("says the choice is saved in the file and that the file can't be changed", () => {
+    render(
+      snap(undefined, {
+        ...{
+          backend: "excel-file",
+          source: { name: "Job tracker 2026-12.xlsx", id: "file1" },
+        },
+        readOnly: true,
+      }),
+    );
+    expect(
+      screen.getByText(
+        "Saved in your file; Chrome asks for access in each browser.",
+      ),
+    ).not.toBeNull();
+    expect(
+      screen.getByText(
+        "This file can't be changed right now: your choice applies to this browser only.",
+      ),
+    ).not.toBeNull();
+    expect(screen.queryByText(/View-only spreadsheet/)).toBeNull();
+  });
+});

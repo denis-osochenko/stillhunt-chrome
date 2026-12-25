@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { toneFromColour } from "@/tracker/tone";
 import { createPopup } from "./controller.svelte";
-import { fakeSiteServices } from "@@/test/helpers/services";
+import { fakeFileServices, fakeSiteServices } from "@@/test/helpers/services";
 import type { PopupServices } from "./services";
 
 const LABELS = [
@@ -47,6 +47,7 @@ function setup(
       }),
     },
     sites: fakeSiteServices(),
+    files: fakeFileServices(),
     activeTab: vi.fn(async () => ({ id: 7, url: "https://x.test/job" })),
     drafts: {
       read: vi.fn(async () => null),
@@ -319,5 +320,159 @@ describe("confirmation and notes", () => {
       hosts.push(ctl.added?.host ?? "?");
     }
     expect(hosts).toEqual(["localhost", "jobs.test", "jobs.test", ""]);
+  });
+});
+
+describe("file trackers", () => {
+  // The background reload answers tracker.load with the same snapshot.
+  const fileSetup = (
+    over: Partial<PopupServices> = {},
+    s: TrackerSnapshot | null = snap(),
+  ) =>
+    setup(
+      {
+        rpc: vi.fn(async (m: string) =>
+          m === "tracker.load" || m === "tracker.refresh"
+            ? s
+            : { status: "done", result: null },
+        ) as never,
+        ...over,
+      },
+      s,
+    );
+  const FILE = {
+    backend: "excel-file" as const,
+    source: { name: "Jobs.xlsx", id: "f1" },
+  };
+  const REFUSED =
+    "Allow access to “Jobs.xlsx” to add jobs. What you typed is kept.";
+
+  it("withdrawn access is the form, not read-only, and the add asks for access", async () => {
+    const { ctl } = fileSetup(
+      {},
+      snap({
+        ...FILE,
+        readOnly: true,
+        error: { code: "FileAccess", message: "x" },
+      }),
+    );
+    await ctl.init();
+    expect(ctl.view).toBe("form");
+  });
+
+  it("a file that was never opened here is setup, with its name", async () => {
+    const { ctl } = fileSetup(
+      {},
+      snap({ ...FILE, error: { code: "FileNotHere", message: "x" } }),
+    );
+    await ctl.init();
+    expect(ctl.view).toBe("setup");
+    expect(ctl.notHereName).toBe("Jobs.xlsx");
+  });
+
+  it("a file problem is fileProblem with the notice, and no form", async () => {
+    const { ctl } = fileSetup(
+      {},
+      snap({
+        ...FILE,
+        readOnly: true,
+        loadedAt: new Date(2026, 11, 25, 14, 2).getTime(),
+        error: {
+          code: "FileMissing",
+          message: "it was moved, renamed or deleted",
+        },
+      }),
+    );
+    await ctl.init();
+    expect(ctl.view).toBe("fileProblem");
+    expect(ctl.problemNotice).toBe(
+      "Can't use “Jobs.xlsx”: it was moved, renamed or deleted. Showing the copy from 14:02.",
+    );
+    expect(ctl.canSubmit).toBe(false);
+  });
+
+  it("a read-only file without a problem code is fileProblem too", async () => {
+    const { ctl } = fileSetup({}, snap({ ...FILE, readOnly: true }));
+    await ctl.init();
+    expect(ctl.view).toBe("fileProblem");
+  });
+
+  it("Set up again opens the page in set-up mode", async () => {
+    const { ctl, services } = fileSetup(
+      {},
+      snap({ ...FILE, error: { code: "FileMissing", message: "x" } }),
+    );
+    await ctl.init();
+    await ctl.setUp();
+    expect(services.openOptions).toHaveBeenCalledWith(true);
+  });
+
+  it("the add asks for access before the RPC; a refusal keeps the form", async () => {
+    const files = fakeFileServices({ request: vi.fn(async () => false) });
+    const { ctl, services } = fileSetup({ files }, snap({ ...FILE }));
+    await ctl.init();
+    ctl.jobForm.setField("company", "Acme");
+    await ctl.submit();
+    expect(files.request).toHaveBeenCalledWith("f1");
+    expect(services.rpc).not.toHaveBeenCalledWith(
+      "tracker.insertRow",
+      expect.anything(),
+    );
+    expect(ctl.jobForm.status).toEqual({ kind: "failed", text: REFUSED });
+    expect(ctl.jobForm.form.company).toBe("Acme");
+    expect(ctl.added).toBeNull();
+  });
+
+  it("a granted add goes on to the RPC", async () => {
+    const files = fakeFileServices({ request: vi.fn(async () => true) });
+    const { ctl, services } = fileSetup({ files }, snap({ ...FILE }));
+    await ctl.init();
+    ctl.jobForm.setField("company", "Acme");
+    await ctl.submit();
+    expect(services.rpc).toHaveBeenCalledWith("tracker.insertRow", {
+      company: "Acme",
+      title: "",
+      link: "https://x.test/job",
+      status: "Saved",
+    });
+    expect(ctl.added?.company).toBe("Acme");
+  });
+
+  it("Google Sheets adds never ask for file access", async () => {
+    const { ctl, services } = fileSetup({});
+    await ctl.init();
+    ctl.jobForm.setField("company", "Acme");
+    await ctl.submit();
+    expect(services.files.request).not.toHaveBeenCalled();
+    expect(ctl.jobForm.word).toBe("sheet");
+  });
+
+  it("the form reads a stored file copy at once and reloads it in the background", async () => {
+    const rpc = vi.fn(() => new Promise(() => {}));
+    const { ctl } = fileSetup({ rpc: rpc as never }, snap({ ...FILE }));
+    await ctl.init();
+    expect(ctl.view).toBe("form");
+    expect(rpc).toHaveBeenCalledWith("tracker.load", undefined);
+    expect(ctl.jobForm.word).toBe("file");
+  });
+
+  it("Open board asks for access, opens the board even when refused, and refreshes after a grant", async () => {
+    const refused = fakeFileServices({ request: vi.fn(async () => false) });
+    const a = fileSetup({ files: refused }, snap({ ...FILE }));
+    await a.ctl.init();
+    await a.ctl.openBoard();
+    expect(refused.request).toHaveBeenCalledWith("f1");
+    expect(a.services.openBoard).toHaveBeenCalled();
+    expect(a.services.rpc).not.toHaveBeenCalledWith(
+      "tracker.refresh",
+      undefined,
+    );
+
+    const granted = fakeFileServices({ request: vi.fn(async () => true) });
+    const b = fileSetup({ files: granted }, snap({ ...FILE }));
+    await b.ctl.init();
+    await b.ctl.openBoard();
+    expect(b.services.rpc).toHaveBeenCalledWith("tracker.refresh", undefined);
+    expect(b.services.openBoard).toHaveBeenCalled();
   });
 });

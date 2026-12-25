@@ -3,17 +3,32 @@ import { BACKEND_TYPES, type BackendConfig } from "@/backends/types";
 
 export type { BackendConfig };
 
-/** HLD §10: stored in storage.sync under sh:backend, in the Sheets key names. */
-interface StoredConfig {
-  type: BackendConfig["type"];
+/** HLD §10: stored in storage.sync under sh:backend. Sheets keeps its own key names. */
+interface StoredSheet {
+  type: "google-sheets";
   sheetId: string;
   sheetName?: string;
 }
+
+/** excel HLD §3: the file's id and its display name. */
+interface StoredExcel {
+  type: "excel-file";
+  fileId: string;
+  fileName?: string;
+}
+
+type StoredConfig = StoredSheet | StoredExcel;
 
 function decode(v: unknown): BackendConfig | null {
   if (typeof v !== "object" || v === null) return null;
   const r = v as Record<string, unknown>;
   const type = BACKEND_TYPES.find((t) => t === r.type);
+  if (type === "excel-file") {
+    if (typeof r.fileId !== "string") return null;
+    const config: BackendConfig = { type, id: r.fileId };
+    if (typeof r.fileName === "string") config.name = r.fileName;
+    return config;
+  }
   if (type === undefined || typeof r.sheetId !== "string") return null;
   const config: BackendConfig = { type, id: r.sheetId };
   if (typeof r.sheetName === "string") config.name = r.sheetName;
@@ -21,7 +36,12 @@ function decode(v: unknown): BackendConfig | null {
 }
 
 function encode(c: BackendConfig): StoredConfig {
-  const stored: StoredConfig = { type: c.type, sheetId: c.id };
+  if (c.type === "excel-file") {
+    const stored: StoredExcel = { type: c.type, fileId: c.id };
+    if (c.name !== undefined) stored.fileName = c.name;
+    return stored;
+  }
+  const stored: StoredSheet = { type: c.type, sheetId: c.id };
   if (c.name !== undefined) stored.sheetName = c.name;
   return stored;
 }

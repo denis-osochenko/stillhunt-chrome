@@ -1,4 +1,4 @@
-import type { TrackerErrorCode } from "@/errors";
+import { isFileError, type TrackerErrorCode } from "@/errors";
 
 export interface ErrorCopy {
   message: string;
@@ -21,6 +21,8 @@ const CODE_COPY: Partial<Record<TrackerErrorCode, string>> = {
   PickerUnavailable:
     "The file picker didn't load. Check your connection and try again.",
   NotConfigured: "No tracker is connected yet.",
+  FileAccess: "Chrome needs your permission to open the file.",
+  FileNotHere: "This file has not been opened in this browser yet.",
 };
 
 /** Reads `code`/`message` defensively; `e` may be any value. */
@@ -50,6 +52,12 @@ export function describeError(e: unknown): ErrorCopy {
     message !== undefined
   ) {
     return { message };
+  }
+  // excel HLD §5.1: the file reason in plain words, as a sentence.
+  if (code !== undefined && isFileError(code) && message !== undefined) {
+    return {
+      message: `${message.charAt(0).toUpperCase()}${message.slice(1)}.`,
+    };
   }
 
   return message === undefined

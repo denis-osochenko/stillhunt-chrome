@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { SchemaError } from "@/tracker/parse";
-import { RETRYABLE, TrackerError, toErrorInfo } from "@/errors";
+import {
+  FILE_ERROR_CODES,
+  isFileError,
+  RETRYABLE,
+  TRACKER_ERROR_CODES,
+  TrackerError,
+  toErrorInfo,
+} from "@/errors";
 
 describe("TrackerError", () => {
   it("carries code, message and current", () => {
@@ -93,5 +100,30 @@ describe("new error codes", () => {
       "TypedCell",
     );
     expect(RETRYABLE.has("TypedCell")).toBe(false);
+  });
+});
+
+describe("file error codes", () => {
+  const FILE_CODES = [
+    "FileAccess",
+    "FileNotHere",
+    "FileMissing",
+    "FileLocked",
+    "FileReadOnly",
+    "FileUnreadable",
+    "FileProtected",
+    "FileUnsupported",
+  ];
+
+  it("lists the eight Excel file codes", () => {
+    expect(FILE_ERROR_CODES).toEqual(FILE_CODES);
+    expect(TRACKER_ERROR_CODES).toEqual(expect.arrayContaining(FILE_CODES));
+    for (const c of FILE_CODES) expect(isFileError(c)).toBe(true);
+    expect(isFileError("Forbidden")).toBe(false);
+    expect(isFileError(undefined)).toBe(false);
+  });
+
+  it("none of them is retryable", () => {
+    for (const c of FILE_CODES) expect(RETRYABLE.has(c as never)).toBe(false);
   });
 });

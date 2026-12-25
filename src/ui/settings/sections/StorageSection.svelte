@@ -6,6 +6,13 @@
   import { sheetUrl as sheetLink } from "@/ui/shared/sheet-url";
   import { canWrite } from "@/ui/shared/can-write";
   import { describeError } from "@/ui/shared/error-text";
+  import {
+    accessText,
+    FILE_NOTES,
+    fileState,
+    isFileTracker,
+    problemText,
+  } from "@/ui/shared/file-state";
   import { getServices } from "@/ui/shared/services";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
 
@@ -24,7 +31,13 @@
     working = $bindable(false),
     onClose,
   }: Props = $props();
-  const { rpc, auth } = getServices();
+  const { rpc, auth, files } = getServices();
+
+  const isFile = $derived(isFileTracker(snapshot));
+  const fileNow = $derived(fileState(snapshot));
+  // Set when Chrome shows its own question during Allow (excel HLD §7): the notice adds its advice.
+  let asking = $state(false);
+  let allowing = $state(false);
 
   const authExpired = $derived(
     snapshot.error?.code === "AuthExpired" &&
@@ -41,8 +54,10 @@
   $effect(() => {
     working = busy || refreshing || reconnecting;
   });
-  // add-page HLD §8: one gate for the alert and the Reconnect button.
-  const viewOnly = $derived(snapshot.backend !== null && !canWrite(snapshot));
+  // add-page HLD §8: one gate for the alert and the Reconnect button. A file never shows it: its notice says what to do.
+  const viewOnly = $derived(
+    !isFile && snapshot.backend !== null && !canWrite(snapshot),
+  );
   // A note about the last Reconnect belongs to that tracker only.
   $effect(() => {
     void snapshot.source?.id;
@@ -58,7 +73,7 @@
   });
   const alertText = $derived(
     problem ||
-      (authExpired
+      (authExpired || isFile
         ? ""
         : snapshot.error
           ? describeError(snapshot.error).message
@@ -69,6 +84,24 @@
       ? "Signed out of Google. Sign in to sync with your tracker."
       : "",
   );
+
+  /** PRD §7.1: asks for access as the click's first call, then reads the copy again. */
+  async function allow() {
+    if (allowing) return;
+    allowing = true;
+    problem = "";
+    try {
+      const granted = await files.request(snapshot.source?.id ?? "", () => {
+        asking = true;
+      });
+      if (granted) await rpc("tracker.refresh", undefined);
+    } catch (e) {
+      problem = describeError(e).message;
+    } finally {
+      asking = false;
+      allowing = false;
+    }
+  }
 
   async function refresh() {
     if (refreshing) return;
@@ -132,7 +165,9 @@
 
 <Section
   title="Tracker"
-  description="The Google Sheet your jobs are kept in."
+  description={isFile
+    ? "The Excel file your jobs are kept in."
+    : "The Google Sheet your jobs are kept in."}
   id="section-storage"
 >
   {#snippet aside()}
@@ -150,6 +185,24 @@
     {/if}
   {/snippet}
   <div class="stack">
+    {#if isFile && fileNow === "access"}
+      <Notice
+        title={accessText(snapshot.source?.name ?? "", asking)}
+        role="alert"
+      >
+        <p>
+          <button class="primary" disabled={allowing} onclick={allow}>
+            Allow
+          </button>
+        </p>
+      </Notice>
+    {:else if isFile && fileNow === "problem"}
+      <Notice title={problemText(snapshot)} role="alert">
+        <p>
+          <button class="quiet" onclick={onSwitch}>Set up again</button>
+        </p>
+      </Notice>
+    {/if}
     {#if viewOnly}
       <Notice title="Can't edit this tracker" role="alert">
         <p>
@@ -168,15 +221,55 @@
       </svg>
       <div class="names">
         {#if snapshot.source}
-          {#if sheetUrl}<a href={sheetUrl} target="_blank" rel="noreferrer">
-              <strong>{snapshot.source.name}</strong>
-            </a>{:else}<strong>{snapshot.source.name}</strong>{/if}
+          <!-- One row: the name may shrink, the kind after it never wraps (PRD §6). -->
+          <div class="name-row">
+            {#if isFile}
+              <span class="name">
+                <strong class="file-name" title={snapshot.source.name}>
+                  {snapshot.source.name}
+                </strong>
+              </span>
+              <span class="kind muted">· Excel file</span>
+            {:else}
+              <span class="name">
+                {#if sheetUrl}<a
+                    href={sheetUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <strong>{snapshot.source.name}</strong>
+                  </a>{:else}<strong>{snapshot.source.name}</strong>{/if}
+              </span>
+              {#if snapshot.backend === "google-sheets"}
+                <span class="kind muted">· Google Sheets</span>
+              {/if}
+            {/if}
+          </div>
+          {#if isFile}
+            <span class="muted">
+              On your computer, in the folder where you saved it.
+            </span>
+          {/if}
         {/if}
         {#if snapshot.source && summary}
           <span class="muted">{summary}</span>
         {/if}
       </div>
     </div>
+    {#if isFile}
+      <div class="notes">
+        <p class="muted">
+          Backup and sync are up to you. Keep the file in a folder your cloud
+          storage syncs.
+        </p>
+        <p><strong>Good to know</strong></p>
+        <ul>
+          {#each FILE_NOTES as note (note)}
+            <li>{note}</li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
     {#if waiting > 0}
       <p class="muted">
         {waiting}
@@ -275,6 +368,26 @@
   }
   .sheet-icon rect {
     fill: var(--sh-hover);
+  }
+  .name-row {
+    display: flex;
+    align-items: baseline;
+    gap: var(--sh-space-2);
+    min-width: 0;
+  }
+  .name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .kind {
+    flex: none;
+    white-space: nowrap;
+  }
+  .notes ul {
+    margin: var(--sh-space-1) 0 0;
+    padding-left: var(--sh-space-4);
   }
   .names {
     display: flex;

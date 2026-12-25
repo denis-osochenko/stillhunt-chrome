@@ -30,6 +30,22 @@ export class PopupPage extends ExtensionPage {
   get addButton(): Locator {
     return this.page.getByRole("button", { name: "Add to tracker" });
   }
+  /** Fills the add form and submits it. */
+  async addJob(company: string, title: string): Promise<void> {
+    await this.company.fill(company);
+    await this.title.fill(title);
+    await this.addButton.click();
+  }
+  /** The popup's text for a refused write, e.g. the access notice. */
+  refusal(text: string): Locator {
+    return this.page.locator("p").filter({ hasText: text });
+  }
+
+  /** The Set up again button of the popup's file notice. */
+  get setUpAgainButton(): Locator {
+    return this.page.getByRole("button", { name: "Set up again", exact: true });
+  }
+
   /** The header icon that opens the board. */
   get openBoardButton(): Locator {
     return this.page.getByRole("button", { name: "Open board" });

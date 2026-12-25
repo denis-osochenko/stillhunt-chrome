@@ -4,7 +4,8 @@ import { TrackerError } from "@/errors";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { trackerTitle } from "@/tracker/title";
 import type { SiteServices } from "@/ui/shared/site-access";
-import { fakeSiteServices } from "@@/test/helpers/services";
+import { fakeFileServices, fakeSiteServices } from "@@/test/helpers/services";
+import type { FileServices } from "@/ui/shared/file-access";
 import { SERVICES_KEY } from "@/ui/shared/services";
 import Onboarding from "@/ui/onboarding/Onboarding.svelte";
 
@@ -44,6 +45,7 @@ export type Setup = {
   folder?: ReturnType<typeof vi.fn>;
   signOut?: ReturnType<typeof vi.fn>;
   sites?: SiteServices;
+  files?: FileServices;
   extra?: Record<string, unknown>;
 };
 
@@ -74,8 +76,10 @@ export function setup(over: Setup = {}) {
   const folder = over.folder ?? vi.fn();
   const signOut = over.signOut ?? vi.fn(async () => {});
   const sites = over.sites ?? fakeSiteServices();
+  const files = over.files ?? fakeFileServices();
   const services = {
     sites,
+    files,
     rpc,
     auth: { getToken, signOut },
     pick: { spreadsheet, folder },
@@ -85,7 +89,14 @@ export function setup(over: Setup = {}) {
     props: { ...over.extra },
     context: new Map([[SERVICES_KEY, services]]),
   } as never);
-  return { rpc, getToken, spreadsheet, folder, signOut, sites, unmount };
+  return { rpc, getToken, spreadsheet, folder, signOut, sites, files, unmount };
+}
+
+/** The Google path: renders, then takes the Google Sheets card on the storage step. */
+export function setupGoogle(over: Setup = {}) {
+  const s = setup(over);
+  fireEvent.click(screen.getByRole("button", { name: /^Google Sheets/ }));
+  return s;
 }
 
 export const click = async (name: RegExp | string) =>

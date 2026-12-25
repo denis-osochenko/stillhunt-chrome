@@ -3,6 +3,7 @@ import type { Component } from "svelte";
 import { vi } from "vitest";
 import { SERVICES_KEY, type Services } from "@/ui/shared/services";
 import type { SiteServices } from "@/ui/shared/site-access";
+import type { FileServices } from "@/ui/shared/file-access";
 
 export const ABOUT = {
   version: "1.2.3",
@@ -26,6 +27,20 @@ export function fakeSiteServices(
   };
 }
 
+/** Fake file services: a browser with both pickers, picks cancelled, access granted on request. */
+export function fakeFileServices(
+  over: Partial<FileServices> = {},
+): FileServices {
+  return {
+    available: () => true,
+    pickSave: vi.fn(async () => null),
+    pickOpen: vi.fn(async () => null),
+    request: vi.fn(async () => true),
+    adopt: vi.fn(async () => {}),
+    ...over,
+  };
+}
+
 /** A Services object whose pieces can be replaced one by one. */
 export function fakeServices(over: Partial<Services> = {}): Services {
   return {
@@ -44,6 +59,7 @@ export function fakeServices(over: Partial<Services> = {}): Services {
       subscribe: vi.fn(() => () => {}),
     },
     sites: fakeSiteServices(),
+    files: fakeFileServices(),
     about: ABOUT,
     ...over,
   };

@@ -28,8 +28,10 @@ export interface BackendFactory {
   /** Creates a new tracker and returns the config that points at it. */
   create(
     type: BackendType,
-    opts: { title: string; statusMode: StatusMode },
+    opts: { title: string; statusMode: StatusMode; fileId?: string },
   ): Promise<BackendConfig>;
+  /** Tells every provider which id to keep; null when no tracker is connected. Never throws. */
+  retain(config: BackendConfig | null): Promise<void>;
   /** BadRequest when the backend has no folders. */
   moveToFolder(config: BackendConfig, folderId: string): Promise<void>;
   /** Previews a file: what opening it as a tracker would add. Reads only. */

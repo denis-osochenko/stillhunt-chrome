@@ -12,6 +12,7 @@ import { row, snap } from "@@/test/helpers/board";
 import { renderSection } from "@@/test/helpers/services";
 import { until } from "@@/test/helpers/until";
 import { STORAGE_KEYS } from "@/platform/storage";
+import { duplicateHint } from "@/ui/job-form/types";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { rowKey } from "@/tracker/keys";
 import type { TrackerRow } from "@/tracker/types";
@@ -212,6 +213,24 @@ describe("AddDialog", () => {
     expect(
       within(card as HTMLElement).getByText("Waiting to save"),
     ).toBeTruthy();
+  });
+
+  it("an Excel file's duplicate notice points to the card and has no Open sheet", async () => {
+    mountAdd([addRow("Acme", 2)], undefined, {
+      backend: "excel-file",
+      source: { name: "Job tracker.xlsx", id: "f1" },
+    });
+    const { dialog } = await openDialog();
+    await fireEvent.input(await within(dialog).findByLabelText("Company"), {
+      target: { value: "Acme" },
+    });
+    const notice = await within(dialog).findByText("Already in your tracker");
+    expect(
+      notice.closest(".sh-notice")?.querySelector(".dup-hint")?.textContent,
+    ).toBe(duplicateHint("board", "file"));
+    expect(
+      within(dialog).queryByRole("button", { name: "Open sheet" }),
+    ).toBeNull();
   });
 
   it("shows the duplicate notice and disables Add to tracker", async () => {

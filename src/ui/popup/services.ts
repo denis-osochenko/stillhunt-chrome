@@ -3,6 +3,7 @@ import type { Draft } from "@/service/contract/drafts";
 import type { callRpc } from "@/service/contract/tracker-rpc";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { SiteServices } from "@/ui/shared/site-access";
+import type { FileServices } from "@/ui/shared/file-access";
 
 export interface PopupServices {
   rpc: typeof callRpc;
@@ -11,6 +12,8 @@ export interface PopupServices {
     subscribe: (cb: (s: TrackerSnapshot) => void) => () => void;
   };
   sites: SiteServices;
+  /** Access to an Excel tracker's file: the Add and Open board clicks ask for it (PRD §7.1). */
+  files: FileServices;
   /** The focused tab of the current window; null when there is none. */
   activeTab: () => Promise<{ id: number; url: string } | null>;
   drafts: {

@@ -597,3 +597,82 @@ describe("hooks", () => {
     expect(ctl.form.status).toBe("Applied");
   });
 });
+
+describe("beforeSubmit", () => {
+  const REFUSED =
+    "Allow access to “My tracker” to add jobs. What you typed is kept.";
+
+  function gated<F extends () => Promise<string | null>>(beforeSubmit: F) {
+    const rpc = vi.fn(async () => ({ status: "done", result: null }));
+    const draft: DraftAdapter = {
+      read: vi.fn(async () => null),
+      write: vi.fn(async () => {}),
+      drop: vi.fn(async () => {}),
+    };
+    const ctl = createJobForm({
+      rpc: rpc as never,
+      snapshot: () => snap(),
+      draft,
+      prefill: { link: "", status: "" },
+      beforeSubmit,
+    });
+    ctl.setField("company", "Acme");
+    ctl.setField("title", "Dev");
+    return { ctl, rpc, draft, beforeSubmit };
+  }
+
+  it("a text stops the add as failed: no draft drop and no RPC", async () => {
+    const { ctl, rpc, draft } = gated(async () => REFUSED);
+    expect(await ctl.submit()).toBeNull();
+    expect(rpc).not.toHaveBeenCalled();
+    expect(draft.drop).not.toHaveBeenCalled();
+    expect(ctl.status).toEqual({ kind: "failed", text: REFUSED });
+  });
+
+  it("a refusal keeps the typed values and writes the draft", async () => {
+    const { ctl, draft } = gated(async () => REFUSED);
+    await ctl.submit();
+    expect(ctl.form.company).toBe("Acme");
+    expect(ctl.form.title).toBe("Dev");
+    expect(draft.write).toHaveBeenLastCalledWith(
+      expect.objectContaining({ company: "Acme", title: "Dev" }),
+    );
+  });
+
+  it("is the first call of submit: the RPC is sent after a grant", async () => {
+    const { ctl, rpc, beforeSubmit } = gated(
+      vi.fn(async (): Promise<string | null> => null),
+    );
+    await ctl.submit();
+    expect(beforeSubmit).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith("tracker.insertRow", {
+      company: "Acme",
+      title: "Dev",
+    });
+    const [gate] = beforeSubmit.mock.invocationCallOrder;
+    const [send] = rpc.mock.invocationCallOrder;
+    expect(gate).toBeLessThan(send ?? Infinity);
+  });
+
+  it("a refused add can be tried again and goes through once granted", async () => {
+    let granted = false;
+    const { ctl, rpc } = gated(async () => (granted ? null : REFUSED));
+    await ctl.submit();
+    expect(ctl.canSubmit).toBe(true);
+    granted = true;
+    await ctl.submit();
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(ctl.status.kind).toBe("added");
+  });
+
+  it("a throw is a failure too, and the RPC is not sent", async () => {
+    const { ctl, rpc } = gated(async () => {
+      throw new Error("no access");
+    });
+    await ctl.submit();
+    expect(rpc).not.toHaveBeenCalled();
+    expect(ctl.status.kind).toBe("failed");
+    expect(ctl.form.company).toBe("Acme");
+  });
+});

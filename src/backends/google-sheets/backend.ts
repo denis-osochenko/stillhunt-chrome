@@ -33,7 +33,8 @@ import {
   withAdded,
 } from "./side-tabs";
 import { SheetSession, text } from "./sheet-state";
-import { finalRowNumber, orderOf, sortRows } from "./sorting";
+import { finalRowNumber, orderOf } from "../ops/order";
+import { sortRows } from "./sorting";
 import { isOurValidation, statusValidationRequest } from "./format-requests";
 import {
   insertRowRequests,

@@ -37,6 +37,12 @@ describe.skipIf(!built)("built manifest", () => {
     expect(m.homepage_url).toBe(SITE_URL);
   });
 
+  it("has the public description, word for word", () => {
+    expect(m.description).toBe(
+      "Organise your job search in an Excel file or Google Sheet you own. Optionally, see each job's status on job sites like LinkedIn.",
+    );
+  });
+
   it("has no linkedin host permission", () => {
     expect(JSON.stringify(m.host_permissions)).not.toContain("linkedin");
   });

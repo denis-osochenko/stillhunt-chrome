@@ -440,3 +440,20 @@ describe("read-only tracker (add-page HLD §8)", () => {
     expect(screen.getByRole("button", { name: "Add Ghosted" })).not.toBeNull();
   });
 });
+
+describe("LabelsSection for an Excel file", () => {
+  it("points the category colours at the Categories tab of the file", () => {
+    renderSection(LabelsSection, {
+      snapshot: settingsSnap({
+        backend: "excel-file",
+        source: { name: "Job tracker 2026-12.xlsx", id: "file1" },
+      }),
+      rpc: vi.fn(),
+    } as never);
+    expect(
+      screen.getByText(
+        /A category's colour comes from the Categories tab in your file and tints its rows and status pills\./,
+      ),
+    ).toBeTruthy();
+  });
+});

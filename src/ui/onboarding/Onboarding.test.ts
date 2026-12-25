@@ -7,11 +7,11 @@ import {
   click,
   defaultTitle,
   PICKER_COPY,
-  setup,
   signedOut,
   snap,
   TRACKER_PREVIEW,
   skipSites,
+  setupGoogle,
 } from "@@/test/helpers/onboarding";
 
 afterEach(() => {
@@ -23,14 +23,14 @@ describe("Onboarding", () => {
     const signedIn = () => vi.fn(async () => "cached");
 
     it("shows a status while the silent check is pending", () => {
-      setup({ getToken: vi.fn(() => new Promise<string>(() => {})) });
+      setupGoogle({ getToken: vi.fn(() => new Promise<string>(() => {})) });
       expect(screen.getByRole("status").textContent).toBe("Checking sign-in…");
       expect(screen.queryByRole("button")).toBeNull();
     });
 
     it("skips the sign-in step without a rpc auth.changed", async () => {
       const getToken = signedIn();
-      const { rpc } = setup({ getToken });
+      const { rpc } = setupGoogle({ getToken });
       expect(
         await screen.findByText(
           "Start a new tracker or use one you already have?",
@@ -43,7 +43,7 @@ describe("Onboarding", () => {
     });
 
     it("shows the sign-in step when the silent check fails", async () => {
-      setup({
+      setupGoogle({
         getToken: vi.fn(async () => {
           throw new Error("boom");
         }),
@@ -60,13 +60,13 @@ describe("Onboarding", () => {
 
     it("offers Cancel on the choice step", async () => {
       const onCancel = vi.fn();
-      setup({ getToken: signedIn(), extra: { onCancel } });
+      setupGoogle({ getToken: signedIn(), extra: { onCancel } });
       await click(/Cancel/);
       expect(onCancel).toHaveBeenCalledTimes(1);
     });
 
     it("passes the cached token to the picker", async () => {
-      const { spreadsheet } = setup({
+      const { spreadsheet } = setupGoogle({
         getToken: signedIn(),
         spreadsheet: vi.fn(() => new Promise(() => {})),
       });
@@ -78,7 +78,7 @@ describe("Onboarding", () => {
   });
 
   it("step 1: no page title, one primary action, progress, promises; step 2: two cards", async () => {
-    setup();
+    setupGoogle();
     await screen.findByRole("button", { name: /Sign in/ });
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
     const primary = () =>
@@ -116,7 +116,7 @@ describe("Onboarding", () => {
   });
 
   it("signs in, creates with the chosen mode and shows the link", async () => {
-    const { rpc, getToken } = setup();
+    const { rpc, getToken } = setupGoogle();
     await click(/Sign in/);
     expect(getToken).toHaveBeenCalledWith(true);
     expect(rpc).toHaveBeenCalledWith("auth.changed", { signedIn: true });
@@ -144,7 +144,7 @@ describe("Onboarding", () => {
       if (method === "auth.changed") return undefined;
       throw new TrackerError("Conflict", "Someone changed the file");
     });
-    setup({
+    setupGoogle({
       rpc,
       spreadsheet: vi.fn(async () => ({ fileId: "f1", name: "Mine" })),
     });
@@ -166,7 +166,7 @@ describe("Onboarding", () => {
           }
         : snap(),
     );
-    setup({
+    setupGoogle({
       rpc,
       spreadsheet: vi.fn(async () => ({ fileId: "f1", name: "Mine" })),
     });
@@ -204,7 +204,7 @@ describe("Onboarding", () => {
           }
         : snap(),
     );
-    setup({
+    setupGoogle({
       rpc,
       spreadsheet: vi.fn(async () => ({ fileId: "f1", name: "Mine" })),
     });
@@ -230,7 +230,7 @@ describe("Onboarding", () => {
           }
         : snap(),
     );
-    setup({
+    setupGoogle({
       rpc,
       spreadsheet: vi.fn(async () => ({ fileId: "f1", name: "Mine" })),
     });
@@ -250,7 +250,7 @@ describe("Onboarding", () => {
           finish = r;
         }),
     );
-    const { rpc } = setup({ spreadsheet });
+    const { rpc } = setupGoogle({ spreadsheet });
     await click(/Sign in/);
     await click(/Open an existing tracker/);
     const button = screen.getByRole("button", {
@@ -274,7 +274,7 @@ describe("Onboarding", () => {
       .fn()
       .mockRejectedValueOnce(new TrackerError("PickerUnavailable", "x"))
       .mockResolvedValue({ fileId: "f", name: "n" });
-    setup({ spreadsheet });
+    setupGoogle({ spreadsheet });
     await click(/Sign in/);
     await click(/Open an existing tracker/);
     expect(await screen.findByText(PICKER_COPY)).toBeTruthy();
@@ -291,7 +291,7 @@ describe("Onboarding", () => {
           finish = r;
         }),
     );
-    setup({
+    setupGoogle({
       rpc: vi.fn(async () => undefined),
       getToken: signedOut(interactive),
     });
@@ -307,7 +307,7 @@ describe("Onboarding", () => {
   });
 
   it("disables Create a new tracker while a Sheets pick is in flight", async () => {
-    setup({
+    setupGoogle({
       rpc: vi.fn(async () => undefined),
       spreadsheet: vi.fn(() => new Promise(() => {})),
     });
@@ -324,7 +324,7 @@ describe("Onboarding", () => {
       if (method === "auth.changed") return undefined;
       throw new TrackerError("SchemaInvalid", "The Status column is missing");
     });
-    setup({ rpc });
+    setupGoogle({ rpc });
     await click(/Sign in/);
     await click(/Create a new tracker/);
     await click(/Create tracker/);
@@ -344,7 +344,7 @@ describe("Onboarding", () => {
         ? { snapshot: s, folderMoveFailed: false }
         : s;
     });
-    setup({ rpc });
+    setupGoogle({ rpc });
     await click(/Sign in/);
     await click(/Create a new tracker/);
     await click(/Create tracker/);
@@ -357,7 +357,7 @@ describe("Onboarding", () => {
   it("calls onCancel from Cancel on the first step and onFinished from Open board", async () => {
     const onFinished = vi.fn();
     const onCancel = vi.fn();
-    setup({ extra: { onFinished, onCancel } });
+    setupGoogle({ extra: { onFinished, onCancel } });
     await click(/Cancel/);
     expect(onCancel).toHaveBeenCalledTimes(1);
     await click(/Sign in/);
@@ -377,7 +377,7 @@ describe("Onboarding", () => {
         throw new TrackerError("PendingWrites", "Some changes are pending");
       return snap();
     });
-    setup({
+    setupGoogle({
       rpc,
       spreadsheet: vi.fn(async () => ({ fileId: "f1", name: "Mine" })),
     });
@@ -400,7 +400,7 @@ describe("Onboarding", () => {
       if (method === "tracker.load") return snap({ pendingWrites: 2 });
       throw new TrackerError("PendingWrites", "Some changes are pending");
     });
-    setup({ rpc });
+    setupGoogle({ rpc });
     await click(/Sign in/);
     await click(/Create a new tracker/);
     await click(/Create tracker/);
@@ -417,7 +417,7 @@ describe("Onboarding", () => {
   });
   describe("steps", () => {
     it("focus moves to the step heading and the title follows", async () => {
-      setup();
+      setupGoogle();
       await click(/Sign in/);
       const choose = await screen.findByRole("heading", { level: 2 });
       expect(choose.getAttribute("tabindex")).toBe("-1");
@@ -432,7 +432,7 @@ describe("Onboarding", () => {
 
     it("the page title is restored when onboarding goes away", async () => {
       document.title = "Settings";
-      const { unmount } = setup();
+      const { unmount } = setupGoogle();
       await screen.findByRole("button", { name: /Sign in/ });
       expect(document.title).toBe(
         `${PRODUCT_NAME} – Connect your Google account`,
@@ -442,7 +442,7 @@ describe("Onboarding", () => {
     });
 
     it("Enter in the name field creates the tracker", async () => {
-      const { rpc } = setup();
+      const { rpc } = setupGoogle();
       await click(/Sign in/);
       await click(/Create a new tracker/);
       const name = (await screen.findByLabelText("Name")) as HTMLInputElement;
@@ -458,7 +458,7 @@ describe("Onboarding", () => {
     });
 
     it("Enter does not create with a blank name", async () => {
-      const { rpc } = setup();
+      const { rpc } = setupGoogle();
       await click(/Sign in/);
       await click(/Create a new tracker/);
       const name = (await screen.findByLabelText("Name")) as HTMLInputElement;
@@ -472,7 +472,7 @@ describe("Onboarding", () => {
         if (m === "tracker.create") throw new Error("HTTP 500 {internal}");
         return undefined;
       });
-      setup({ rpc });
+      setupGoogle({ rpc });
       await click(/Sign in/);
       await click(/Create a new tracker/);
       await click(/Create tracker/);
@@ -491,7 +491,7 @@ describe("Onboarding", () => {
     const signedIn = () => vi.fn(async () => "cached");
 
     it("is offered on the new-or-existing choice and goes back to sign-in", async () => {
-      const { signOut, rpc } = setup({ getToken: signedIn() });
+      const { signOut, rpc } = setupGoogle({ getToken: signedIn() });
       await click("Use another account");
       expect(signOut).toHaveBeenCalledTimes(1);
       expect(rpc).toHaveBeenCalledWith("auth.changed", { signedIn: false });
@@ -502,7 +502,7 @@ describe("Onboarding", () => {
     });
 
     it("is offered on the new tracker form", async () => {
-      const { signOut } = setup({ getToken: signedIn() });
+      const { signOut } = setupGoogle({ getToken: signedIn() });
       await click(/Create a new tracker/);
       await screen.findByText("How should statuses work?");
       await click("Use another account");
@@ -513,7 +513,7 @@ describe("Onboarding", () => {
     });
 
     it("step 2: choice cards with descriptions; account link placement", async () => {
-      setup({ getToken: signedIn() });
+      setupGoogle({ getToken: signedIn() });
       for (const [name, desc] of [
         ["Create a new tracker", /new Google Sheet, set up and ready/],
         ["Open an existing tracker", /sheet you already use/],
@@ -537,7 +537,7 @@ describe("Onboarding", () => {
     });
 
     it("is not offered before sign-in", async () => {
-      setup();
+      setupGoogle();
       await screen.findByRole("button", { name: /Sign in with Google/ });
       expect(
         screen.queryByRole("button", { name: "Use another account" }),

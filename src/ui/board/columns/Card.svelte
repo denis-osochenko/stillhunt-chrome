@@ -6,6 +6,7 @@
   import { beginDrag } from "./drag";
   import { cardAge } from "./card-text";
   import type { Card } from "../model";
+  import { trackerWord } from "@/ui/shared/file-state";
 
   let { card, ctl }: { card: Card; ctl: BoardController } = $props();
 
@@ -14,6 +15,11 @@
   let article: HTMLElement | undefined;
   let endDrag: (() => void) | null = null;
   const draggable = $derived(ctl.snapshot?.readOnly === false);
+  const duplicateTip = $derived(
+    trackerWord(ctl.snapshot) === "file"
+      ? "Two rows share this company and title. Edit one of them here or in the file."
+      : "Two rows share this company and title. Edit one of them in the sheet.",
+  );
 
   /** Closes the menu; focus returns to its menu button (PRD §12) unless the user moved on (outside click, scroll). */
   function close(focus = true) {
@@ -57,12 +63,7 @@
       <span class="ti none">Whole company</span>
     {/if}
     {#if card.duplicate}
-      <span
-        class="dup"
-        title="Two rows share this company and title. Edit one of them in the sheet."
-      >
-        Duplicate row
-      </span>
+      <span class="dup" title={duplicateTip}> Duplicate row </span>
     {/if}
     <span class="foot">
       {#if card.showPill}<StatusPill label={card.label} tone={card.tone} />{/if}

@@ -7,7 +7,7 @@ import { createFakeSheetsApi } from "@@/test/fakes/sheets/api";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { writeBackendConfig } from "./backend-config";
 import { googleSheetsProvider } from "@/backends/google-sheets/provider";
-import type { BackendProvider } from "@/backends/types";
+import type { BackendProvider, BackendType } from "@/backends/types";
 import type { CreateParams } from "./contract/outcomes";
 import { TrackerService } from "./tracker-service";
 import { createBackendFactory } from "./backend-factory";
@@ -258,5 +258,96 @@ describe("createBackendFactory", () => {
       );
       expect(src).not.toMatch(/google-sheets/);
     });
+  });
+});
+
+describe("createBackendFactory providers", () => {
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** A provider that records what it is told; the rest of the interface is unused here. */
+  function recordingProvider(
+    type: BackendType,
+    log: Array<[BackendType, string | null]>,
+    opts: { retainFails?: boolean } = {},
+  ): BackendProvider {
+    return {
+      type,
+      build: () => {
+        throw new Error("unused");
+      },
+      create: async () => {
+        throw new Error("unused");
+      },
+      inspect: async () => {
+        throw new Error("unused");
+      },
+      retain: async (id: string | null) => {
+        log.push([type, id]);
+        if (opts.retainFails) throw new Error("storage gone");
+      },
+    };
+  }
+
+  it("retain keeps the connected id and clears the other providers", async () => {
+    const log: Array<[BackendType, string | null]> = [];
+    const factory = createBackendFactory({
+      providers: [
+        recordingProvider("google-sheets", log),
+        recordingProvider("excel-file", log),
+      ],
+    });
+    await factory.retain({ type: "excel-file", id: "F1" });
+    expect(log).toEqual([
+      ["google-sheets", null],
+      ["excel-file", "F1"],
+    ]);
+    log.length = 0;
+    await factory.retain(null);
+    expect(log).toEqual([
+      ["google-sheets", null],
+      ["excel-file", null],
+    ]);
+  });
+
+  it("retain logs a provider's rejection and never throws", async () => {
+    const log: Array<[BackendType, string | null]> = [];
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const factory = createBackendFactory({
+      providers: [recordingProvider("excel-file", log, { retainFails: true })],
+    });
+    await expect(
+      factory.retain({ type: "excel-file", id: "F1" }),
+    ).resolves.toBeUndefined();
+    expect(log).toEqual([["excel-file", "F1"]]);
+    expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it("create passes the fileId to the provider", async () => {
+    const seen: unknown[] = [];
+    const provider = {
+      type: "excel-file",
+      build: () => {
+        throw new Error("unused");
+      },
+      create: async (opts: unknown) => {
+        seen.push(opts);
+        return { type: "excel-file", id: "F1" };
+      },
+      inspect: async () => {
+        throw new Error("unused");
+      },
+    } as unknown as BackendProvider;
+    const factory = createBackendFactory({ providers: [provider] });
+    await factory.create("excel-file", {
+      title: "T",
+      statusMode: "single",
+      fileId: "F1",
+    });
+    expect(seen).toEqual([{ title: "T", statusMode: "single", fileId: "F1" }]);
   });
 });

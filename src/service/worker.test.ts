@@ -35,6 +35,9 @@ function fakeService() {
     retry: vi.fn(async () => {
       calls.push("retry");
     }),
+    check: vi.fn(async () => {
+      calls.push("check");
+    }),
     create: vi.fn(async () => ({ snapshot: snap, folderMoveFailed: false })),
     open: vi.fn(async () => snap),
     discardPending: vi.fn(async () => {}),
@@ -91,6 +94,38 @@ describe("startWorker", () => {
       [{ maxAgeMs: 30_000 }],
       [{ maxAgeMs: 0 }],
     ]);
+  });
+
+  it("tracker.check runs the service's check for the page", async () => {
+    const service = fakeService();
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    service.calls.length = 0;
+    expect(await callRpc("tracker.check", undefined)).toBeUndefined();
+    expect(service.calls).toEqual(["check"]);
+  });
+
+  it("ui.openOptions opens the board when the stored copy needs file access", async () => {
+    const service = fakeService();
+    const openOptions = vi.fn(async () => {});
+    startWorker({ service, openOptions, onOnline: () => {} });
+    await writeSnapshot({
+      ...snap,
+      error: { code: "FileAccess", message: "access is needed" },
+    });
+    await callRpc("ui.openOptions", undefined);
+    expect(openOptions).toHaveBeenCalledWith("board");
+  });
+
+  it("ui.openOptions opens the settings for any other stored state", async () => {
+    const service = fakeService();
+    const openOptions = vi.fn(async () => {});
+    startWorker({ service, openOptions, onOnline: () => {} });
+    await writeSnapshot({
+      ...snap,
+      error: { code: "FileLocked", message: "another program is using it" },
+    });
+    await callRpc("ui.openOptions", undefined);
+    expect(openOptions).toHaveBeenCalledWith("settings");
   });
 
   it("every write and admin method is refused to a content script", async () => {
@@ -296,9 +331,13 @@ describe("startWorker", () => {
     startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
     expect(await callRpc("tracker.disconnect", undefined)).toEqual(snap);
     await expect(
-      callRpc("tracker.inspect", { fileId: "1AbCdEfGhIjKlMnOp" }),
+      callRpc("tracker.inspect", {
+        type: "google-sheets",
+        fileId: "1AbCdEfGhIjKlMnOp",
+      }),
     ).rejects.toMatchObject({ code: "Unknown" });
     expect(service.inspect).toHaveBeenCalledWith({
+      type: "google-sheets",
       fileId: "1AbCdEfGhIjKlMnOp",
     });
   });

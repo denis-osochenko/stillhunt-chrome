@@ -44,6 +44,66 @@ export function ruleFormula(spec: RuleSpec, statusCol: string): string {
   return `${head}OR(${branches.join(",")}))`;
 }
 
+/** Labels longer than this are left out of the compact rule (excel HLD §2, E9). */
+const COMPACT_LABEL_MAX = 200;
+/** Excel's longest string literal, counted with its doubled quotes. */
+const LITERAL_MAX = 255;
+
+/** The label as the rule compares it: lowercased, spaces collapsed; empty and over-long labels dropped. */
+function usableLabels(labels: readonly string[]): string[] {
+  return labels
+    .map((l) => collapseSpaces(l.trim().toLowerCase()))
+    .filter((l) => l !== "" && l.length <= COMPACT_LABEL_MAX);
+}
+
+/** The text split into literal contents of at most LITERAL_MAX characters; a doubled quote is never split. */
+function literalContents(text: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+  for (const ch of text) {
+    const unit = ch === '"' ? '""' : ch;
+    if (cur.length + unit.length > LITERAL_MAX) {
+      out.push(cur);
+      cur = "";
+    }
+    cur += unit;
+  }
+  if (cur !== "") out.push(cur);
+  return out;
+}
+
+/** `ISNUMBER(FIND(",L,", list))`: the list is `,a,b,` as literals joined with `&`, one FIND for all labels. */
+function knownLabelTest(labels: string[], latest: string): string {
+  const list = `,${labels.map((l) => `${l},`).join("")}`;
+  const literals = literalContents(list)
+    .map((c) => `"${c}"`)
+    .join("&");
+  return `ISNUMBER(FIND(","&${latest}&",",${literals}))`;
+}
+
+/**
+ * The same rule as ruleFormula in one FIND: the latest label is compared with
+ * the list of known labels. Labels over 200 characters are left out (excel HLD §2, E9).
+ */
+export function compactRuleFormula(spec: RuleSpec, statusCol: string): string {
+  const head = `AND(${MARKER},ROW()>1,`;
+  const latest = `TRIM(RIGHT(SUBSTITUTE(${norm(statusCol)},",",REPT(" ",255)),510))`;
+  const branches: string[] = [];
+  const labels = usableLabels(spec.labels);
+  if (labels.length > 0) branches.push(knownLabelTest(labels, latest));
+  if (spec.fallback) {
+    const known = usableLabels(spec.fallback.known);
+    branches.push(
+      known.length === 0
+        ? `${latest}<>""`
+        : `AND(${latest}<>"",NOT(${knownLabelTest(known, latest)}))`,
+    );
+  }
+  if (branches.length === 0) return `${head}ROW()<1)`;
+  if (branches.length === 1) return `${head}${branches[0]})`;
+  return `${head}OR(${branches.join(",")}))`;
+}
+
 export type ArgSeparator = "," | ";";
 
 /**

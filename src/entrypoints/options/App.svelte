@@ -12,6 +12,8 @@
   import AppShell from "@/ui/app/App.svelte";
   import { clearOnboardingFlag } from "@/ui/onboarding/flag";
   import { browserSiteServices } from "@/ui/shared/site-access";
+  import { browserFileServices } from "@/ui/shared/file-access";
+  import { indexedDbHandles } from "@/platform/file-handles";
   import type { Services } from "@/ui/shared/services";
 
   const services: Services = {
@@ -21,6 +23,7 @@
     snapshots: { read: readSnapshot, subscribe: onSnapshot },
     health: { read: readSiteHealths, subscribe: onSiteHealths },
     sites: browserSiteServices(),
+    files: browserFileServices(indexedDbHandles()),
     about: {
       version: browser.runtime.getManifest().version,
       privacyUrl: `${SITE_URL}privacy.html`,

@@ -70,8 +70,9 @@ export function headerEditsGroups(ctx: ContractCtx): void {
           ),
         "TypedCell",
       );
-      expect(err.message).toBe(
-        "This cell holds a number or a date in the sheet. Edit it there.",
+      // The noun differs by storage (Sheets: sheet, Excel file); each backend pins its own text.
+      expect(err.message).toMatch(
+        /^This cell holds a number or a date in the (sheet|file)\. Edit it there\.$/,
       );
       await h.backend.updateCells(
         ref("Acme", "Engineer", 3),

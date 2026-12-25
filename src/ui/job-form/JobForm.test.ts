@@ -21,7 +21,7 @@ async function submitWith(outcome: WriteOutcome) {
   });
   await ctl.init();
   const onDone = vi.fn();
-  render(JobForm, { props: { ctl, onDone } });
+  render(JobForm, { props: { ctl, where: "popup", onDone } });
   await fireEvent.input(screen.getByLabelText("Company"), {
     target: { value: "Acme" },
   });
@@ -43,7 +43,7 @@ describe("JobForm maxlength", () => {
       prefill: { link: "", status: "" },
     });
     await ctl.init();
-    render(JobForm, { props: { ctl } });
+    render(JobForm, { props: { ctl, where: "popup" } });
     await fireEvent.click(screen.getByRole("button", { name: "Add a note" }));
     expect(screen.getByLabelText("Company").getAttribute("maxlength")).toBe(
       "200",
@@ -96,7 +96,7 @@ describe("JobForm onDone", () => {
       prefill: { link: "", status: "" },
     });
     const onDone = vi.fn();
-    render(JobForm, { props: { ctl, onDone } });
+    render(JobForm, { props: { ctl, where: "popup", onDone } });
     await fireEvent.input(screen.getByLabelText("Company"), {
       target: { value: "Acme" },
     });
