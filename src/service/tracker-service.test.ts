@@ -51,7 +51,9 @@ describe("TrackerService", () => {
         backends: factory,
         now: () => 0,
       });
-      await expect(service.inspect({ fileId: "f1" })).resolves.toEqual(preview);
+      await expect(
+        service.inspect({ type: "google-sheets", fileId: "f1" }),
+      ).resolves.toEqual(preview);
       expect(factory.inspect).toHaveBeenCalledWith("google-sheets", "f1");
     });
   });

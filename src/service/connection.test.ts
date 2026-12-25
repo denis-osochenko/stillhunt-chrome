@@ -71,6 +71,9 @@ async function setup(
     source: { name: "Mem", id: config.id },
   });
   const invalidate = vi.fn();
+  const retain = vi.fn<(c: BackendConfig | null) => Promise<void>>(
+    async () => {},
+  );
   const forConfig = vi.fn((c: BackendConfig) => handleFor(c));
   const createBackend = vi.fn(async (...args: [string, unknown]) => {
     void args;
@@ -84,6 +87,7 @@ async function setup(
     moveToFolder: async () => {},
     inspect: () => Promise.reject(new TrackerError("NotConfigured")),
     canEdit: async () => opts.canEdit ?? true,
+    retain,
     invalidate,
   };
   const mem = memoryStores();
@@ -116,6 +120,7 @@ async function setup(
     invalidate,
     forConfig,
     createBackend,
+    retain,
   };
 }
 
@@ -136,6 +141,66 @@ describe("TrackerConnection", () => {
     expect(t.dropInflight).toHaveBeenCalled();
     expect(t.q.clearDropped).toHaveBeenCalled();
     expect(t.mem.failedClear).toHaveBeenCalled();
+  });
+
+  it("create stores the config before the factory retains it", async () => {
+    const t = await setup();
+    const storedAtRetain: unknown[] = [];
+    t.retain.mockImplementation(async () => {
+      storedAtRetain.push(t.mem.state().config);
+    });
+    await t.conn.create({ type: "google-sheets", statusMode: "single" });
+    expect(t.retain).toHaveBeenCalledWith({
+      type: "google-sheets",
+      id: "new1",
+      name: "N",
+    });
+    expect(storedAtRetain).toEqual([
+      { type: "google-sheets", id: "new1", name: "N" },
+    ]);
+  });
+
+  it("create passes a fileId to the factory only when given", async () => {
+    const t = await setup();
+    await t.conn.create({
+      type: "excel-file",
+      statusMode: "single",
+      fileId: "F1",
+    });
+    expect(t.createBackend.mock.calls[0]?.[1]).toEqual({
+      title: expect.any(String) as unknown,
+      statusMode: "single",
+      fileId: "F1",
+    });
+    await t.conn.create({ type: "google-sheets", statusMode: "single" });
+    expect(t.createBackend.mock.calls[1]?.[1]).not.toHaveProperty("fileId");
+  });
+
+  it("open stores the config before the factory retains it", async () => {
+    const t = await setup();
+    const storedAtRetain: unknown[] = [];
+    t.retain.mockImplementation(async () => {
+      storedAtRetain.push(t.mem.state().config);
+    });
+    await t.conn.open({
+      type: "google-sheets",
+      fileId: "f9",
+      name: "Jobs",
+    });
+    expect(storedAtRetain).toEqual([
+      { type: "google-sheets", id: "f9", name: "Jobs" },
+    ]);
+  });
+
+  it("disconnect stores no config before the factory retains null", async () => {
+    const t = await setup();
+    const storedAtRetain: unknown[] = [];
+    t.retain.mockImplementation(async () => {
+      storedAtRetain.push(t.mem.state().config);
+    });
+    await t.conn.disconnect();
+    expect(t.retain).toHaveBeenCalledWith(null);
+    expect(storedAtRetain).toEqual([null]);
   });
 
   it("create passes the requested backend type to the factory", async () => {

@@ -26,6 +26,7 @@ describe("VALIDATORS", () => {
       [
         "tracker.load",
         "tracker.refresh",
+        "tracker.check",
         "tracker.insertRow",
         "tracker.setStatus",
         "tracker.updateCells",
@@ -55,6 +56,7 @@ describe("VALIDATORS", () => {
     for (const m of [
       "tracker.load",
       "tracker.refresh",
+      "tracker.check",
       "tracker.discardPending",
       "tracker.disconnect",
       "ui.openOptions",
@@ -321,6 +323,20 @@ describe("VALIDATORS", () => {
     rejects("tracker.create", { ...ok, statusMode: "x" });
   });
 
+  it("tracker.create takes a fileId for excel-file and drops it for google-sheets", () => {
+    const excel = { type: "excel-file", statusMode: "single", fileId: FILE };
+    expect(VALIDATORS["tracker.create"](excel)).toEqual(excel);
+    rejects("tracker.create", { type: "excel-file", statusMode: "single" });
+    rejects("tracker.create", { ...excel, fileId: "bad id with spaces" });
+    expect(
+      VALIDATORS["tracker.create"]({
+        type: "google-sheets",
+        statusMode: "single",
+        fileId: "bad id with spaces",
+      }),
+    ).toStrictEqual({ type: "google-sheets", statusMode: "single" });
+  });
+
   it("tracker.create title and tracker.open name share MAX_NAME_LENGTH", () => {
     const create = { type: "google-sheets", statusMode: "single" };
     const open = { type: "google-sheets", fileId: FILE };
@@ -344,12 +360,16 @@ describe("VALIDATORS", () => {
     rejects("tracker.open", { ...ok, type: "csv" });
   });
 
-  it("tracker.inspect", () => {
-    expect(VALIDATORS["tracker.inspect"]({ fileId: FILE })).toEqual({
-      fileId: FILE,
+  it("tracker.inspect takes the backend type and the file id", () => {
+    const ok = { type: "excel-file", fileId: FILE };
+    expect(VALIDATORS["tracker.inspect"](ok)).toEqual(ok);
+    rejects("tracker.inspect", { fileId: FILE });
+    rejects("tracker.inspect", { type: "csv", fileId: FILE });
+    rejects("tracker.inspect", {
+      type: "google-sheets",
+      fileId: "x".repeat(201),
     });
-    rejects("tracker.inspect", { fileId: "x".repeat(201) });
-    rejects("tracker.inspect", {});
+    rejects("tracker.inspect", { type: "google-sheets" });
   });
 
   it("auth.changed", () => {

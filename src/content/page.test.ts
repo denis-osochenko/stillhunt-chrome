@@ -167,6 +167,36 @@ it.each([
   },
 );
 
+it("FileAccess shows the copy's time, and a click opens the app page", async () => {
+  const { env, state, document } = setup(
+    snap([], {
+      loadedAt: 1,
+      error: { code: "FileAccess", message: "access is needed" },
+    }),
+  );
+  await startPage(env).ready;
+  expect(label(document)).toContain("Tracker");
+  expect(descr(document)).toContain(
+    `Showing the copy from 14:02. Open ${PRODUCT_NAME} to update it.`,
+  );
+  must(btn(document)).click();
+  await flush();
+  expect(state.opened).toBe(1);
+  expect(state.loads).toEqual([false]);
+});
+
+it("FileAccess without a loadedAt only asks to open the app", async () => {
+  const { env, document } = setup(
+    snap([], {
+      loadedAt: null,
+      error: { code: "FileAccess", message: "access is needed" },
+    }),
+  );
+  await startPage(env).ready;
+  expect(descr(document)).toContain(`Open ${PRODUCT_NAME} to update it.`);
+  expect(descr(document)).not.toContain("Showing the copy");
+});
+
 it("a click without an error refreshes", async () => {
   const { env, state, document } = setup(snap([]));
   await startPage(env).ready;

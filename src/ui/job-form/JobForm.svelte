@@ -8,17 +8,20 @@
   import { FIELD_LIMITS } from "@/tracker/rows";
   import type { RowRef } from "@/tracker/types";
   import { rowRefOf } from "./controller.svelte";
-  import { DUPLICATE_HINT, type Field, type JobFormController } from "./types";
+  import { duplicateHint, type Field, type JobFormController } from "./types";
 
   let {
     ctl,
+    where,
     onDone,
     onOpenSheet,
   }: {
     ctl: JobFormController;
+    /** Where the form is shown: the hint of the duplicate notice depends on it (PRD §8.1). */
+    where: "popup" | "board";
     /** Called after a row was written or queued. */
     onDone?: (outcome: WriteOutcome, ref: RowRef | null) => void;
-    /** Shows "Open sheet" in the duplicate notice. */
+    /** Shows "Open sheet" in the duplicate notice; a Google Sheet only (PRD §8.1 row 6). */
     onOpenSheet?: () => void;
   } = $props();
   let company = $state<HTMLInputElement>();
@@ -126,8 +129,8 @@
               {/if}
             </div>
           {/if}
-          <p class="dup-hint">{DUPLICATE_HINT}</p>
-          {#if onOpenSheet}
+          <p class="dup-hint">{duplicateHint(where, ctl.word)}</p>
+          {#if onOpenSheet && ctl.word === "sheet"}
             <button type="button" class="link" onclick={() => onOpenSheet()}>
               Open sheet
             </button>

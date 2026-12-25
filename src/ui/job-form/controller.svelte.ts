@@ -13,6 +13,7 @@ import {
 } from "@/tracker/tone";
 import type { RowRef } from "@/tracker/types";
 import { describeError } from "@/ui/shared/error-text";
+import { trackerWord } from "@/ui/shared/file-state";
 import { formatDate } from "./date";
 import {
   type DraftAdapter,
@@ -33,6 +34,8 @@ export interface JobFormDeps {
   prefill: { link: string; status: string };
   /** Called with the row sent, once it was written or queued. */
   onSubmitted?: (row: NewRow) => void;
+  /** Runs first in submit: a text refuses the add (failed, form and draft kept), null lets it go on. */
+  beforeSubmit?: () => Promise<string | null>;
 }
 
 /** What a finished add (done or queued) hands back. */
@@ -195,7 +198,6 @@ export function createJobForm(deps: JobFormDeps) {
       const v = form[k].trim();
       if (v !== "") row[k] = v;
     }
-    // Drop the draft first: a popup closed during the add must not bring it back.
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
     let keep = false;
@@ -203,6 +205,14 @@ export function createJobForm(deps: JobFormDeps) {
     adding = true;
     result = null;
     try {
+      // The first await: a refusal (say, no access to the file) ends the add before anything is sent.
+      const refusal = deps.beforeSubmit ? await deps.beforeSubmit() : null;
+      if (refusal !== null) {
+        result = { kind: "failed", text: refusal };
+        keep = true;
+        return null;
+      }
+      // Drop the draft first: a popup closed during the add must not bring it back.
       await dropDraft();
       const out = await rpc("tracker.insertRow", row);
       if (out.status === "done") {
@@ -230,11 +240,11 @@ export function createJobForm(deps: JobFormDeps) {
       keep = true;
     } finally {
       adding = false;
-    }
-    // The form stays, so its draft comes back.
-    if (keep) {
-      dirty = true;
-      writeDraft();
+      // The form stays, so its draft comes back.
+      if (keep) {
+        dirty = true;
+        writeDraft();
+      }
     }
     return submitted;
   }
@@ -261,6 +271,10 @@ export function createJobForm(deps: JobFormDeps) {
     },
     get canSubmit() {
       return canSubmit;
+    },
+    /** The word for the tracker in the page's copy: "sheet" or "file" (PRD §8). */
+    get word() {
+      return trackerWord(snap());
     },
     get notesOpen() {
       return notesOpen;

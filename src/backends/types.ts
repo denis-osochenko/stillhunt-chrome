@@ -15,9 +15,8 @@ import type {
 
 export type { CellValues };
 
-export const BACKEND_TYPES = ["google-sheets"] as const;
+export const BACKEND_TYPES = ["google-sheets", "excel-file"] as const;
 export type BackendType = (typeof BACKEND_TYPES)[number];
-export const DEFAULT_BACKEND: BackendType = "google-sheets";
 
 /** Which tracker file a backend works on: its kind, the file's id and its display name. */
 export interface BackendConfig {
@@ -61,8 +60,11 @@ export interface BackendProvider {
   create(opts: {
     title: string;
     statusMode: StatusMode;
+    fileId?: string;
   }): Promise<BackendConfig>;
   inspect(id: string): Promise<TrackerPreview>;
+  /** The connected tracker changed: drop what is kept for any other id; null = none is connected. */
+  retain?(id: string | null): Promise<void>;
   /** Absent: every tracker is editable. */
   canEdit?(id: string): Promise<boolean>;
   /** Absent: the backend has no folders. */
@@ -71,6 +73,10 @@ export interface BackendProvider {
 
 /** HLD §6. Every method fails with a TrackerError. */
 export interface TrackerBackend {
+  /** The storage's state now, when it can tell cheaply; absent for storages that cannot. */
+  currentStamp?(): Promise<string>;
+  /** The state the last read or write of this instance saw. */
+  lastStamp?(): string | undefined;
   load(): Promise<LoadResult>;
   insertRow(fields: NewRow): Promise<RowRef>; // lands in its sorted place
   setStatus(

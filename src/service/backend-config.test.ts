@@ -113,3 +113,47 @@ describe("backend config", () => {
     expect(await readBackendConfig()).toBeNull();
   });
 });
+
+describe("backend config for excel-file", () => {
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
+
+  it("round-trips the Excel shape with its file id and name", async () => {
+    await writeBackendConfig({
+      type: "excel-file",
+      id: "F1",
+      name: "Jobs.xlsx",
+    });
+    expect(
+      (await fakeBrowser.storage.sync.get("sh:backend"))["sh:backend"],
+    ).toStrictEqual({
+      type: "excel-file",
+      fileId: "F1",
+      fileName: "Jobs.xlsx",
+    });
+    expect(await readBackendConfig()).toStrictEqual({
+      type: "excel-file",
+      id: "F1",
+      name: "Jobs.xlsx",
+    });
+  });
+
+  it("writes and reads an Excel config without a name", async () => {
+    await writeBackendConfig({ type: "excel-file", id: "F2" });
+    expect(
+      (await fakeBrowser.storage.sync.get("sh:backend"))["sh:backend"],
+    ).toStrictEqual({ type: "excel-file", fileId: "F2" });
+    expect(await readBackendConfig()).toStrictEqual({
+      type: "excel-file",
+      id: "F2",
+    });
+  });
+
+  it("reads an Excel value without fileId as null", async () => {
+    await fakeBrowser.storage.sync.set({
+      "sh:backend": { type: "excel-file" },
+    });
+    expect(await readBackendConfig()).toBeNull();
+  });
+});

@@ -23,7 +23,40 @@ const EXTENSION_DIR = path.resolve(
   process.env.EXTENSION_DIR ?? ".output/chrome-mv3",
 );
 
+/**
+ * Launches Chromium with the built extension in the given profile. Only the LinkedIn fixture is served;
+ * every other http(s) request is aborted, so nothing leaves the machine. Used by the fixture and by
+ * tests that restart the browser on the same profile.
+ */
+export async function launchExtension(
+  userDataDir: string,
+): Promise<BrowserContext> {
+  const context = await chromium.launchPersistentContext(userDataDir, {
+    channel: "chromium", // the new headless mode, which loads extensions
+    args: [
+      `--disable-extensions-except=${EXTENSION_DIR}`,
+      `--load-extension=${EXTENSION_DIR}`,
+    ],
+  });
+  const html = readFileSync(FIXTURE, "utf8");
+  await context.route(
+    (url) => url.protocol === "http:" || url.protocol === "https:",
+    (route) => {
+      const url = new URL(route.request().url());
+      if (
+        url.origin + url.pathname === SEARCH_URL &&
+        route.request().resourceType() === "document"
+      )
+        return route.fulfill({ contentType: "text/html", body: html });
+      return route.abort();
+    },
+  );
+  return context;
+}
+
 interface Fixtures {
+  /** The profile directory of this test's browser; a test that relaunches the browser reuses it. */
+  profileDir: string;
   context: BrowserContext;
   serviceWorker: Worker;
   extensionId: string;
@@ -44,29 +77,13 @@ interface Fixtures {
 }
 
 export const test = base.extend<Fixtures>({
-  context: async ({}, use) => {
-    const userDataDir = mkdtempSync(path.join(tmpdir(), "stillhunt-e2e-"));
-    const context = await chromium.launchPersistentContext(userDataDir, {
-      channel: "chromium", // the new headless mode, which loads extensions
-      args: [
-        `--disable-extensions-except=${EXTENSION_DIR}`,
-        `--load-extension=${EXTENSION_DIR}`,
-      ],
-    });
-    const html = readFileSync(FIXTURE, "utf8");
-    // Only the fixture is served; every other http(s) request is aborted, so nothing leaves the machine.
-    await context.route(
-      (url) => url.protocol === "http:" || url.protocol === "https:",
-      (route) => {
-        const url = new URL(route.request().url());
-        if (
-          url.origin + url.pathname === SEARCH_URL &&
-          route.request().resourceType() === "document"
-        )
-          return route.fulfill({ contentType: "text/html", body: html });
-        return route.abort();
-      },
-    );
+  profileDir: async ({}, use) => {
+    const dir = mkdtempSync(path.join(tmpdir(), "stillhunt-e2e-"));
+    await use(dir);
+    rmSync(dir, { recursive: true, force: true });
+  },
+  context: async ({ profileDir }, use) => {
+    const context = await launchExtension(profileDir);
     // Install opens the onboarding tab in the one window, as the active tab. Wait for it, so every page a
     // test opens comes later and takes the front; a background tab gets throttled frames (rAF at 1 Hz).
     await baseExpect
@@ -79,7 +96,6 @@ export const test = base.extend<Fixtures>({
       .toBe(true);
     await use(context);
     await context.close();
-    rmSync(userDataDir, { recursive: true, force: true });
   },
   serviceWorker: async ({ context }, use) => {
     const worker =

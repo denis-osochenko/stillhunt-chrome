@@ -9,20 +9,27 @@
   import DiscardStep from "./steps/DiscardStep.svelte";
   import DoneStep from "./steps/DoneStep.svelte";
   import ErrorStep from "./steps/ErrorStep.svelte";
-  import NewTrackerStep from "./steps/NewTrackerStep.svelte";
   import ReadOnlyConfirmStep from "./steps/ReadOnlyConfirmStep.svelte";
   import ReadOnlyRefusedStep from "./steps/ReadOnlyRefusedStep.svelte";
   import SitesStep from "./steps/SitesStep.svelte";
-  import SignInStep from "./steps/SignInStep.svelte";
+  import StorageStep from "./steps/StorageStep.svelte";
   import WorkingStep from "./steps/WorkingStep.svelte";
+  import SignInStep from "./google/SignInStep.svelte";
+  import NewTrackerStep from "./google/NewTrackerStep.svelte";
+  import FileRefusedStep from "./excel/FileRefusedStep.svelte";
+  import NewFileStep from "./excel/NewFileStep.svelte";
 
   type Props = {
     /** Shown on the first steps when the page was opened to switch trackers. */
     onCancel?: () => void;
     /** Shown on the done step. */
     onFinished?: () => void;
+    /** The page was opened to switch trackers: the choice steps say so (PRD §6). */
+    switching?: boolean;
+    /** The file name of a tracker not opened on this computer (PRD §7.3). */
+    elsewhere?: string;
   };
-  let { onCancel, onFinished }: Props = $props();
+  let { onCancel, onFinished, switching, elsewhere }: Props = $props();
 
   const previousTitle = document.title;
   onDestroy(() => {
@@ -37,6 +44,12 @@
     get onFinished() {
       return onFinished;
     },
+    get switching() {
+      return switching;
+    },
+    get elsewhere() {
+      return elsewhere;
+    },
     setTitle: (title) => {
       document.title = title;
     },
@@ -48,12 +61,18 @@
 
   {#if ctl.checking}
     <p role="status">Checking sign-in…</p>
+  {:else if ctl.step === "storage"}
+    <StorageStep {ctl} />
   {:else if ctl.step === "signIn"}
     <SignInStep {ctl} />
   {:else if ctl.step === "newOrExisting"}
     <ChooseStep {ctl} />
   {:else if ctl.step === "statusMode"}
     <NewTrackerStep {ctl} />
+  {:else if ctl.step === "newFile"}
+    <NewFileStep {ctl} />
+  {:else if ctl.step === "fileRefused"}
+    <FileRefusedStep {ctl} />
   {:else if ctl.step === "working"}
     <WorkingStep {ctl} />
   {:else if ctl.step === "confirmOpen"}

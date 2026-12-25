@@ -1,13 +1,21 @@
 /** HLD §9: the onboarding flow as a controller; every transition is an explicit assignment. */
 import { PRODUCT_NAME } from "@/config";
 import type { TrackerPreview } from "@/backends/types";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { describeError } from "@/ui/shared/error-text";
 import { readonlyView } from "@/ui/shared/readonly-view";
 import type { Services } from "@/ui/shared/services";
-import type { Action, OnboardingOptions, PickedFile, Step } from "./types";
+import type {
+  Action,
+  OnboardingOptions,
+  PickedFile,
+  Step,
+  Storage,
+} from "./types";
 import { headingOf, loadProblemOf } from "./headings";
 import { initialForm, initialUi } from "./initial-state";
-import * as google from "./google-steps";
+import * as google from "./google/google-steps";
+import { createExcelFlow } from "./excel/excel-flow";
 import { createSitesStep } from "./sites-step.svelte";
 
 export type { Step, OnboardingOptions };
@@ -19,10 +27,15 @@ export function createOnboarding(
   services: Services,
   opts: OnboardingOptions = {},
 ) {
-  const { rpc, sites } = services;
+  const { rpc, sites, files } = services;
+  const elsewhere = opts.elsewhere !== undefined;
 
-  // Starts on a silent sign-in check; `checking` hides every step until it settles.
-  const ui = $state(initialUi());
+  // A tracker that is not on this computer starts at the Excel choice (PRD §7.3).
+  const ui = $state(
+    elsewhere
+      ? initialUi("newOrExisting", "excel-file")
+      : initialUi("storage", "google-sheets"),
+  );
   const form = $state(initialForm());
   const siteStep = createSitesStep(sites);
   // Non-reactive: the action behind Try again, and the one behind "Discard and continue".
@@ -31,6 +44,20 @@ export function createOnboarding(
   let discardBack: Step = "newOrExisting";
 
   const loadProblem = () => loadProblemOf(ui.result);
+
+  function opened(snapshot: TrackerSnapshot) {
+    ui.result = { snapshot, folderMoveFailed: false };
+    go("sites");
+    void siteStep.load();
+  }
+  const excelFlow = createExcelFlow({
+    services,
+    ui,
+    form,
+    go,
+    fail,
+    opened,
+  });
 
   const headingFor = (s: Step) =>
     headingOf(s, {
@@ -165,7 +192,10 @@ export function createOnboarding(
     go("working");
     let preview: TrackerPreview;
     try {
-      preview = await rpc("tracker.inspect", { fileId: file.fileId });
+      preview = await rpc("tracker.inspect", {
+        type: "google-sheets",
+        fileId: file.fileId,
+      });
     } catch (e) {
       await fail(e, () => inspectThenOpen(file));
       return;
@@ -187,6 +217,7 @@ export function createOnboarding(
   }
 
   async function chooseExisting(): Promise<void> {
+    if (ui.backend === "excel-file") return excelFlow.chooseFile();
     if (ui.picking) return;
     ui.picking = true;
     let file;
@@ -203,22 +234,36 @@ export function createOnboarding(
     await inspectThenOpen(file);
   }
 
-  // Already signed in (e.g. opened to switch trackers): skip the sign-in step.
-  google.checkSession(services).then(
-    () => {
-      ui.checking = false;
-      go("newOrExisting");
-    },
-    () => {
-      ui.checking = false;
-      go("signIn"); // title for the first step a new user sees
-    },
-  );
+  /** Storage card: Google checks for a silent sign-in first, so the Google path makes its call only here. */
+  async function chooseGoogle(): Promise<void> {
+    if (ui.checking) return;
+    ui.backend = "google-sheets";
+    ui.checking = true;
+    const signedIn = await google.checkSession(services).then(
+      () => true,
+      () => false,
+    );
+    ui.checking = false;
+    go(signedIn ? "newOrExisting" : "signIn");
+  }
 
   const api = {
     form,
     get nameOk() {
       return form.name.trim() !== "";
+    },
+    get backend(): Storage {
+      return ui.backend;
+    },
+    get switching(): boolean {
+      return opts.switching ?? false;
+    },
+    get elsewhere(): string | undefined {
+      return opts.elsewhere;
+    },
+    /** False in a browser that does not let extensions open files (PRD §4.1). */
+    get filesAvailable() {
+      return files.available();
     },
     sites: siteStep,
     continueFromSites() {
@@ -241,13 +286,21 @@ export function createOnboarding(
     },
     signIn,
     switchAccount,
+    chooseGoogle,
+    chooseExcel() {
+      ui.backend = "excel-file";
+      go("newOrExisting");
+    },
     chooseNew() {
-      go("statusMode");
+      go(ui.backend === "excel-file" ? "newFile" : "statusMode");
     },
     chooseExisting,
     changeFolder,
     // A button handler: ignores its arguments.
     create: () => create(false),
+    createFile: excelFlow.createFile,
+    chooseFile: excelFlow.chooseFile,
+    tryAgain: excelFlow.tryAgain,
     async retry() {
       const again = retryAction;
       retryAction = null;
@@ -256,15 +309,23 @@ export function createOnboarding(
     back() {
       retryAction = null;
       if (ui.step === "error" && ui.error) go(ui.error.backTo);
-      else if (ui.step === "statusMode") go("newOrExisting");
-      else if (ui.step === "readOnlyRefused") {
+      else if (ui.step === "signIn" || ui.step === "newOrExisting")
+        go("storage");
+      else if (ui.step === "statusMode" || ui.step === "newFile")
+        go("newOrExisting");
+      else if (ui.step === "fileRefused") {
+        ui.refused = null;
+        go("newOrExisting");
+      } else if (ui.step === "readOnlyRefused") {
         ui.readOnly = null;
         go("newOrExisting");
       }
     },
     async confirmOpen() {
       const c = ui.confirm;
-      if (c) await openSheet(c.file, false);
+      if (!c) return;
+      if (ui.backend === "excel-file") await excelFlow.openConfirmed();
+      else await openSheet(c.file, false);
     },
     async pickAnother() {
       ui.confirm = null;

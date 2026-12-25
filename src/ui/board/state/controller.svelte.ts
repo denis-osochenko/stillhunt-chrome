@@ -11,6 +11,7 @@ import type {
   UndoRecord,
 } from "@/tracker/types";
 import { describeError } from "@/ui/shared/error-text";
+import { trackerWord } from "@/ui/shared/file-state";
 import type { Services } from "@/ui/shared/services";
 import { createEdits, failedSaveText, send } from "./edits";
 import { fold } from "@/tracker/keys";
@@ -49,13 +50,18 @@ interface LastMove {
 
 type Moved = { newCell: string; undo: UndoRecord };
 
-function conflictText(company: string): string {
-  return `${company} changed in the sheet. Showing its current status.`;
+/** The conflict line, in the words of the tracker's storage (PRD §8.2). */
+function conflictText(company: string, word: "sheet" | "file"): string {
+  return `${company} changed in the ${word}. Showing its current status.`;
 }
 
-function reason(company: string, e: TrackerErrorInfo | unknown): string {
+function reason(
+  company: string,
+  e: TrackerErrorInfo | unknown,
+  word: "sheet" | "file",
+): string {
   return (e as { code?: string } | null)?.code === "Conflict"
-    ? conflictText(company)
+    ? conflictText(company, word)
     : describeError(e).message;
 }
 
@@ -82,6 +88,10 @@ export function createBoard(
   let tick = $state(0);
   /** The last read failed with this (the first load's error shows when there is no snapshot yet). */
   let loadError = $state.raw<unknown>(null);
+  /** Chrome is showing its own question for the file's access (PRD §7.1). */
+  let asking = $state(false);
+  /** An Allow click is in progress: a second click waits for it. */
+  let allowing = false;
   let destroyed = false;
 
   let last: LastMove | null = null;
@@ -105,7 +115,7 @@ export function createBoard(
       : buildBoard(overlay.effective(s), view, today(), overlay.writes);
   });
   const siteNudge = createSiteNudge(services.sites, () => snapshot);
-  const notice = $derived(noticeOf(snapshot, siteNudge.value));
+  const notice = $derived(noticeOf(snapshot, siteNudge.value, asking));
 
   const rowOf = (key: string) => overlay.rows().find((r) => r.ref.key === key);
 
@@ -167,7 +177,7 @@ export function createBoard(
       shown.add(f.id);
       toast(
         f.error.code === "Conflict" && f.type === "setStatus"
-          ? conflictText(f.company)
+          ? conflictText(f.company, trackerWord(snapshot))
           : failedSaveText(f.company, f.error),
       );
     }
@@ -193,7 +203,7 @@ export function createBoard(
     );
     if (outcome.status === "failed") {
       overlay.untrack(entry);
-      toast(reason(row.company, outcome.error));
+      toast(reason(row.company, outcome.error, trackerWord(snapshot)));
       await reload();
       return;
     }
@@ -251,7 +261,7 @@ export function createBoard(
     );
     if (outcome.status === "failed") {
       overlay.untrack(entry);
-      toast(reason(u.company, outcome.error));
+      toast(reason(u.company, outcome.error, trackerWord(snapshot)));
     } else entry.settled = true;
     await reload();
   }
@@ -392,6 +402,22 @@ export function createBoard(
       await reload();
     },
     refresh: () => reload(true),
+    /** The notice's Allow for a file: asks for access as the click's first call, then re-reads the file (PRD §7.1). */
+    async allowFile(): Promise<void> {
+      if (allowing) return;
+      allowing = true;
+      try {
+        const id = snapshot?.source?.id ?? "";
+        const granted = await services.files.request(id, () => (asking = true));
+        if (granted) await reload(true);
+      } catch (e) {
+        toast(describeError(e).message);
+      } finally {
+        // The advice shows only while Chrome's question is open (PRD §7.1).
+        asking = false;
+        allowing = false;
+      }
+    },
     ackFailed,
     allowSite: siteNudge.allow,
     siteNotHere: siteNudge.notHere,

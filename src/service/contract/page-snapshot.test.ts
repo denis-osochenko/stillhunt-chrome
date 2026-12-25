@@ -133,6 +133,51 @@ describe("toPageSnapshot", () => {
     expect(out.error).toEqual({ code: "Unknown", message: "Request failed" });
   });
 
+  it("names the file in a File error, after its reason", () => {
+    const out = toPageSnapshot(
+      snapshot({
+        source: { id: "f1", name: "Jobs.xlsx" },
+        error: {
+          code: "FileLocked",
+          message: "another program is using it",
+        },
+      }),
+    );
+    expect(out.error).toEqual({
+      code: "FileLocked",
+      message: "can't use “Jobs.xlsx”: another program is using it",
+    });
+  });
+
+  it("passes FileAccess with its own message", () => {
+    const out = toPageSnapshot(
+      snapshot({
+        source: { id: "f1", name: "Jobs.xlsx" },
+        error: { code: "FileAccess", message: "access is needed" },
+      }),
+    );
+    expect(out.error).toEqual({
+      code: "FileAccess",
+      message: "access is needed",
+    });
+  });
+
+  it("passes FileNotHere to the page as NotConfigured", () => {
+    const out = toPageSnapshot(
+      snapshot({
+        source: { id: "f1", name: "Jobs.xlsx" },
+        error: {
+          code: "FileNotHere",
+          message: "the file has not been opened in this browser",
+        },
+      }),
+    );
+    expect(out.error).toEqual({
+      code: "NotConfigured",
+      message: "No tracker is connected yet.",
+    });
+  });
+
   it("carries only the error code and message", () => {
     const out = toPageSnapshot(
       snapshot({

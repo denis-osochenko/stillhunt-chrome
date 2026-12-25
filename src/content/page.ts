@@ -74,6 +74,9 @@ export function startPage(env: PageEnv): PageHandle {
   const notConfigured = (): boolean => snap?.error?.code === "NotConfigured";
   // Sheets sign-in lapsed (for example after Sign out); only the options page can sign in again.
   const authExpired = (): boolean => snap?.error?.code === "AuthExpired";
+  // excel HLD §6: the file cannot be read here; the stored copy stays and the board picks the file again.
+  const fileAccess = (): boolean =>
+    failure === null && snap?.error?.code === "FileAccess";
 
   function buttonState(): ButtonState {
     if (state === "orphaned")
@@ -96,6 +99,15 @@ export function startPage(env: PageEnv): PageHandle {
         label: "Sign in again",
         description:
           "Sign in again. Google sign-in expired. Click to open settings.",
+      };
+    if (snap && fileAccess())
+      return {
+        kind: "loaded",
+        label: "Tracker",
+        description:
+          snap.loadedAt === null
+            ? `Open ${PRODUCT_NAME} to update it.`
+            : `Showing the copy from ${env.formatTime(snap.loadedAt)}. Open ${PRODUCT_NAME} to update it.`,
       };
     if (error !== null)
       return {
@@ -228,7 +240,8 @@ export function startPage(env: PageEnv): PageHandle {
     paintButton();
     b.addEventListener("click", () => {
       if (state === "orphaned") env.reload();
-      else if (notConfigured() || authExpired()) env.openOptions();
+      else if (notConfigured() || authExpired() || fileAccess())
+        env.openOptions();
       else void refresh(true);
     });
     document.body.appendChild(b);

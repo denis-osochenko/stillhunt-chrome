@@ -54,6 +54,21 @@ export function createBackendFactory(deps: {
     async create(type, opts) {
       return provider(type).create(opts);
     },
+    // excel HLD §6: each provider keeps only the file the config points at.
+    async retain(config) {
+      await Promise.all(
+        deps.providers.map(async (p) => {
+          if (p.retain === undefined) return;
+          try {
+            await p.retain(
+              config !== null && config.type === p.type ? config.id : null,
+            );
+          } catch (e) {
+            console.warn(`Could not update the ${p.type} storage`, e);
+          }
+        }),
+      );
+    },
     async moveToFolder(config, folderId) {
       const p = provider(config.type);
       if (p.moveToFolder === undefined)

@@ -1,5 +1,6 @@
 import { TrackerError } from "@/errors";
 import { trackerTitle } from "@/tracker/title";
+import type { StatusMode } from "@/tracker/types";
 import { configKey, type BackendConfig } from "./backend-config";
 import { requireTracker } from "./access";
 import {
@@ -40,6 +41,7 @@ export class TrackerConnection {
       await c.queue.clear();
       await c.stores.failed.clear();
       await c.stores.config.write(null);
+      await c.backends.retain(null);
       await c.stores.access.clear();
       c.backends.invalidate();
       return c.loadNow(null);
@@ -67,14 +69,17 @@ export class TrackerConnection {
     c.dropInflight();
     return c.serial(async () => {
       const discard = await this.guardPending(params.discardPending);
-      const config = await c.backends.create(params.type, {
+      const opts: { title: string; statusMode: StatusMode; fileId?: string } = {
         title: params.title ?? trackerTitle(new Date(c.now())),
         statusMode: params.statusMode,
-      });
+      };
+      if (params.fileId !== undefined) opts.fileId = params.fileId;
+      const config = await c.backends.create(params.type, opts);
       if (discard) await c.queue.clear(); // a failed create keeps the old writes
       // Stored before anything else can fail: the spreadsheet exists now.
       await c.stores.access.write(configKey(config) ?? "", "edit", c.now());
       await c.stores.config.write(config);
+      await c.backends.retain(config);
       await c.queue.clearDropped(); // a count about the previous tracker
       await c.stores.failed.clear();
       let folderMoveFailed = false;
@@ -120,6 +125,7 @@ export class TrackerConnection {
       const access = editable ? "edit" : "read-only";
       await c.stores.access.write(target, access, c.now()); // before the config: a crash between the two leaves the old tracker reading as `edit`, which the Forbidden check corrects
       await c.stores.config.write(config);
+      await c.backends.retain(config);
       await c.queue.clearDropped(); // a count about the previous tracker
       await c.stores.failed.clear();
       if (editable) await formatQuietly(handle);

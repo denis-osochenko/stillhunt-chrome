@@ -5,6 +5,7 @@ import { renderSection } from "@@/test/helpers/services";
 import { clickButton, settingsSnap } from "@@/test/helpers/settings";
 import { until } from "@@/test/helpers/until";
 import type { BackendType } from "@/backends/types";
+import { PRODUCT_NAME } from "@/config";
 import AccountSection from "./AccountSection.svelte";
 
 function account(over: Record<string, unknown> = {}) {
@@ -136,5 +137,43 @@ describe("AccountSection", () => {
     );
     expect(rpc).toHaveBeenCalledWith("auth.changed", { signedIn: false });
     expect(onDisconnected).not.toHaveBeenCalled();
+  });
+});
+
+describe("AccountSection for an Excel file", () => {
+  const fileSnapshot = () =>
+    settingsSnap({
+      backend: "excel-file",
+      source: { name: "Job tracker 2026-12.xlsx", id: "file1" },
+    });
+
+  it("is titled Tracker file with one Disconnect button and its note", () => {
+    account({ snapshot: fileSnapshot() });
+    expect(screen.getByRole("heading", { name: "Tracker file" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Account" })).toBeNull();
+    const buttons = screen.getAllByRole("button").map((b) => b.textContent);
+    expect(buttons.map((t) => t?.trim())).toEqual(["Disconnect"]);
+    expect(
+      screen.getByText(
+        `${PRODUCT_NAME} forgets this file. The file itself is not changed.`,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Google/)).toBeNull();
+  });
+
+  it("Disconnect calls tracker.disconnect and never auth", async () => {
+    const signOut = vi.fn(async () => undefined);
+    const rpc = vi.fn(async () =>
+      settingsSnap({ backend: null, source: null }),
+    );
+    const onDisconnected = vi.fn();
+    account({ snapshot: fileSnapshot(), rpc, signOut, onDisconnected });
+    await clickButton(/^Disconnect$/);
+    await until(() => expect(onDisconnected).toHaveBeenCalledTimes(1));
+    expect(rpc).toHaveBeenCalledWith("tracker.disconnect", undefined);
+    expect(signOut).not.toHaveBeenCalled();
+    expect(onDisconnected).toHaveBeenCalledWith(
+      settingsSnap({ backend: null, source: null }),
+    );
   });
 });

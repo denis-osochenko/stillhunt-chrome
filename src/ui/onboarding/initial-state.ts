@@ -3,13 +3,21 @@ import type { TrackerPreview } from "@/backends/types";
 import { trackerTitle } from "@/tracker/title";
 import type { StatusMode } from "@/tracker/types";
 import type { ErrorCopy } from "@/ui/shared/error-text";
-import type { Folder, PickedFile, Result, Step } from "./types";
+import type {
+  Folder,
+  FileRefusal,
+  PickedFile,
+  Result,
+  Step,
+  Storage,
+} from "./types";
 
 type Preview = { file: PickedFile; preview: TrackerPreview };
 
-export const initialUi = () => ({
-  checking: true,
-  step: "signIn" as Step,
+export const initialUi = (start: Step, backend: Storage) => ({
+  checking: false,
+  step: start,
+  backend,
   picking: false,
   pickingFolder: false,
   signingIn: false,
@@ -18,6 +26,7 @@ export const initialUi = () => ({
   discard: null as { count: number | null } | null,
   confirm: null as Preview | null,
   readOnly: null as Preview | null,
+  refused: null as FileRefusal | null,
   result: null as Result | null,
 });
 

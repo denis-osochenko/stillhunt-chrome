@@ -2,7 +2,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { PRODUCT_NAME } from "@/config";
-  import { APP_VIEWS, type AppView } from "@/platform/app-page";
+  import { APP_VIEWS, SETUP_HASH, type AppView } from "@/platform/app-page";
   import { siteById } from "@/sites/catalog";
   import type { SiteHealth } from "@/service/contract/site-health";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
@@ -12,7 +12,9 @@
   import Onboarding from "@/ui/onboarding/Onboarding.svelte";
   import Settings from "@/ui/settings/Settings.svelte";
   import { goTo, hashOf } from "@/ui/shared/app-view";
+  import { fileState, isFileTracker } from "@/ui/shared/file-state";
   import { setServices, type Services } from "@/ui/shared/services";
+  import { watchFile } from "./file-watch";
   import { titleFor, unconfigured, viewFor } from "./router";
 
   type Props = {
@@ -57,6 +59,8 @@
   // Decided once: the done step of onboarding must stay up after the snapshot turns configured.
   let onboarding = $state<boolean | null>(null);
   let switching = $state(false);
+  // Bumped on each request for set-up, so the onboarding view starts again at its first step.
+  let setupKey = $state(0);
   let loadError = $state("");
   let hash = $state(location.hash);
 
@@ -140,16 +144,45 @@
   onMount(() => {
     const stop = snapshots.subscribe((s) => adopt(s, true));
     const stopHealth = healthSource.subscribe((h) => (healths = h));
+    syncHash();
     healthSource
       .read()
       .then((h) => (healths = healths.length ? healths : h))
       .catch(() => {});
     void load();
+    // An Excel file can change outside the page: re-check it while one is shown (excel HLD §6).
+    const stopWatch = watchFile({
+      check: () => rpc("tracker.check", undefined),
+      active: () =>
+        isFileTracker(snapshot) && fileState(snapshot) !== "notHere",
+      document,
+    });
     return () => {
       stop();
       stopHealth();
+      stopWatch();
     };
   });
+
+  /** Reads the address hash. A request for set-up (`#setup`, board HLD §5.3) puts `#settings` back, then shows set-up from its first step. */
+  function syncHash() {
+    if (location.hash !== SETUP_HASH) {
+      hash = location.hash;
+      return;
+    }
+    history.replaceState(
+      null,
+      "",
+      location.pathname + location.search + hashOf("settings"),
+    );
+    hash = hashOf("settings");
+    // Set-up is already showing when no tracker is connected: its step stays.
+    if (snapshot === null ? onboarding === true : unconfigured(snapshot))
+      return;
+    switching = true;
+    if (snapshot !== null) onboarding = false;
+    setupKey += 1;
+  }
 
   function disconnected(s: TrackerSnapshot) {
     adopt(s, true);
@@ -165,11 +198,14 @@
   }
 </script>
 
-<svelte:window onhashchange={() => (hash = location.hash)} />
+<svelte:window onhashchange={syncHash} />
 
 {#if boardFirstLoad || (snapshot && view === "board" && onboarding !== null)}
   <!-- One branch, so the board keeps its state when the first load ends. -->
-  <Board onunconfigured={() => (onboarding = true)} />
+  <Board
+    onunconfigured={() => (onboarding = true)}
+    onsetup={() => (switching = true)}
+  />
 {:else if onboarding === null && !loadError}
   <BrandBar size="page" title={`${PRODUCT_NAME} settings`} />
   <main class="column">
@@ -186,10 +222,16 @@
 {:else if view === "setup"}
   <!-- add-page HLD §8: the bar spans the window, the column below it is page-w wide. -->
   <BrandBar size="page" narrow title={`Set up ${PRODUCT_NAME}`} />
-  <Onboarding
-    onCancel={switching ? () => (switching = false) : undefined}
-    onFinished={finished}
-  />
+  {#key setupKey}
+    <Onboarding
+      onCancel={switching ? () => (switching = false) : undefined}
+      onFinished={finished}
+      {switching}
+      elsewhere={fileState(snapshot) === "notHere"
+        ? snapshot?.source?.name
+        : undefined}
+    />
+  {/key}
 {:else if view === "settings" && snapshot}
   <Settings
     {snapshot}

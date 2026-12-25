@@ -154,3 +154,43 @@ describe("describeError", () => {
     expect(() => describeError(Object.create(null))).not.toThrow();
   });
 });
+
+describe("describeError for file errors", () => {
+  it("gives the reason as a sentence", () => {
+    expect(
+      describeError({
+        code: "FileMissing",
+        message: "it was moved, renamed or deleted",
+      }),
+    ).toEqual({ message: "It was moved, renamed or deleted." });
+    expect(
+      describeError({
+        code: "FileUnreadable",
+        message: "it isn't a readable Excel file",
+      }),
+    ).toEqual({ message: "It isn't a readable Excel file." });
+  });
+
+  it("gives the access sentence for FileAccess", () => {
+    expect(
+      describeError({ code: "FileAccess", message: "access is needed" }),
+    ).toEqual({
+      message: "Chrome needs your permission to open the file.",
+    });
+  });
+
+  it("gives the not-opened sentence for FileNotHere", () => {
+    expect(
+      describeError({
+        code: "FileNotHere",
+        message: "the file has not been opened in this browser",
+      }),
+    ).toEqual({
+      message: "This file has not been opened in this browser yet.",
+    });
+  });
+
+  it("keeps the generic copy for a file error without a message", () => {
+    expect(describeError({ code: "FileLocked" })).toEqual({ message: GENERIC });
+  });
+});

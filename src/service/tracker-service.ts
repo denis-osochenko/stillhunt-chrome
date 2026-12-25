@@ -1,6 +1,6 @@
 import { toErrorInfo, type TrackerErrorInfo } from "@/errors";
 import {
-  DEFAULT_BACKEND,
+  type BackendType,
   type TrackerPreview,
   type WriteOp,
 } from "@/backends/types";
@@ -28,6 +28,8 @@ import { chromeStores, type ServiceStores } from "./stores";
 import type { BackendHandle, TrackerServiceDeps } from "./types";
 import { emptySnapshot, type TrackerSnapshot } from "./contract/snapshot";
 import { freshSnapshot, staleSnapshot } from "./stale-snapshot";
+import { writeFile, type FileContext } from "./direct-write";
+import { checkFile, freshFileSnapshot } from "./file-check";
 
 /**
  * HLD §7. The one owner of tracker state, living in the worker. Loads and queue
@@ -80,13 +82,17 @@ export class TrackerService {
     const promise: Promise<TrackerSnapshot> = this.serial(async () => {
       const handle = await this.handle();
       if (maxAgeMs > 0 && handle !== null) {
-        const hit = freshSnapshot(
-          await this.stores.snapshot.read(),
-          handle,
-          maxAgeMs,
-          this.deps.now(),
-          await this.queue.length(),
-        );
+        const stored = await this.stores.snapshot.read();
+        const hit =
+          handle.kind === "excel-file"
+            ? await freshFileSnapshot(stored, handle, maxAgeMs, this.deps.now())
+            : freshSnapshot(
+                stored,
+                handle,
+                maxAgeMs,
+                this.deps.now(),
+                await this.queue.length(),
+              );
         if (hit) return hit;
       }
       return this.loadNow(handle);
@@ -109,8 +115,11 @@ export class TrackerService {
   }
 
   /** What opening the file as a tracker would add; reads only. */
-  inspect(params: { fileId: string }): Promise<TrackerPreview> {
-    return this.deps.backends.inspect(DEFAULT_BACKEND, params.fileId);
+  inspect(params: {
+    type: BackendType;
+    fileId: string;
+  }): Promise<TrackerPreview> {
+    return this.deps.backends.inspect(params.type, params.fileId);
   }
 
   disconnect(): Promise<TrackerSnapshot> {
@@ -144,9 +153,20 @@ export class TrackerService {
     return this.connection.reconnect();
   }
 
+  /** excel HLD §6: `tracker.check` (page only). Re-reads an Excel file only when its stored copy no longer matches. */
+  check(): Promise<void> {
+    return this.serial(() => checkFile(this.fileContext()));
+  }
+
   async write(op: WriteOp): Promise<WriteOutcome> {
-    if ((await this.handle()) === null)
-      return { status: "failed", error: NOT_CONFIGURED };
+    const first = await this.handle();
+    if (first === null) return { status: "failed", error: NOT_CONFIGURED };
+    // excel HLD §6: an Excel file is written at once and never queued; the sheets' view-only check does not apply.
+    // Stamped with the tracker it was seen for, so a switch cannot redirect it.
+    if (first.kind === "excel-file") {
+      const target = configKey(first.config);
+      return this.serial(() => writeFile(this.fileContext(), op, target));
+    }
     // add-page HLD §4.3: nothing is queued for a view-only tracker.
     if ((await this.access()) === "read-only")
       return { status: "failed", error: READ_ONLY_ERROR };
@@ -260,6 +280,15 @@ export class TrackerService {
     return run;
   }
 
+  private fileContext(): FileContext {
+    return {
+      stores: this.stores,
+      now: () => this.deps.now(),
+      handle: () => this.handle(),
+      loadNow: (handle) => this.loadNow(handle),
+    };
+  }
+
   private settle(id: string, outcome: WriteOutcome): void {
     this.outcomes.set(id, outcome);
   }
@@ -316,12 +345,16 @@ export class TrackerService {
         snapshot = staleSnapshot(
           handle,
           prev,
-          access === "read-only",
+          // excel HLD §6: a failed read of an Excel file shows the copy read-only.
+          access === "read-only" || handle.kind === "excel-file",
           toErrorInfo(err),
           counts,
         );
       }
     }
+    // excel HLD §6: the file state this copy was read at; absent when the storage cannot tell.
+    const stamp = handle?.backend.lastStamp?.();
+    if (stamp !== undefined) snapshot.stamp = stamp;
     snapshot = await this.withQueue(snapshot, kept, prev);
     await this.stores.snapshot.write(snapshot);
     return snapshot;

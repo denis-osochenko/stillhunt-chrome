@@ -1,4 +1,4 @@
-import type { BrowserContext, Locator } from "@playwright/test";
+import { expect, type BrowserContext, type Locator } from "@playwright/test";
 import { ExtensionPage } from "./extension-page";
 
 export const ONBOARDING_PATH = "options.html?onboarding=1";
@@ -10,7 +10,10 @@ export class OnboardingPage extends ExtensionPage {
     await super.open(ONBOARDING_PATH);
   }
 
-  /** Opens the onboarding view with a stubbed silent sign-in, so it lands on the choose step. */
+  /**
+   * Opens the onboarding view with a stubbed silent sign-in, then picks Google Sheets on the storage step,
+   * so it lands on the choose step.
+   */
   async openSignedIn(): Promise<void> {
     await this.page.addInitScript(() => {
       (
@@ -21,6 +24,72 @@ export class OnboardingPage extends ExtensionPage {
         Promise.resolve({ token: "e2e-token" });
     });
     await this.open();
+    await this.chooseGoogle();
+    await expect(this.heading).toHaveText(
+      "Start a new tracker or use one you already have?",
+    );
+  }
+
+  /** Picks the Google Sheets card of the storage step, which leads to sign-in. */
+  async chooseGoogle(): Promise<void> {
+    await this.page
+      .locator("button.choice", { hasText: "Google Sheets" })
+      .click();
+  }
+
+  /** Picks the Excel file card of the storage step. */
+  async chooseExcel(): Promise<void> {
+    await this.page.locator("button.choice", { hasText: "Excel file" }).click();
+  }
+
+  /** Picks "Create a new tracker" on the Excel choice step. */
+  async chooseCreate(): Promise<void> {
+    await this.page
+      .getByRole("button", { name: /^Create a new tracker/ })
+      .click();
+  }
+
+  /** Picks "Open an existing tracker" on the Excel choice step. */
+  async chooseOpen(): Promise<void> {
+    await this.page
+      .getByRole("button", { name: /^Open an existing tracker/ })
+      .click();
+  }
+
+  /** Selects a status mode on the new Excel tracker form. */
+  async statusMode(mode: "history" | "single"): Promise<void> {
+    const name = mode === "history" ? /^Status history/ : /^One status per job/;
+    await this.page.getByRole("radio", { name }).check();
+  }
+
+  /** The File name field of the new Excel tracker form. */
+  get fileName(): Locator {
+    return this.page.getByLabel("File name");
+  }
+
+  /** The new Excel tracker form's save button. */
+  get chooseWhereToSave(): Locator {
+    return this.page.getByRole("button", { name: "Choose where to save" });
+  }
+
+  /** The Use this file button of the preview step. */
+  get useThisFile(): Locator {
+    return this.page.getByRole("button", { name: "Use this file" });
+  }
+
+  /** The job sites step's Continue. */
+  get continueButton(): Locator {
+    return this.page.getByRole("button", { name: "Continue" });
+  }
+
+  /** The done step's Open board. */
+  get openBoardButton(): Locator {
+    return this.page.getByRole("button", { name: "Open board" });
+  }
+
+  /** The Back button of the current step. */
+  get backButton(): Locator {
+    return this.page.getByRole("button", { name: "Back", exact: true });
   }
 
   /** The choose step's two cards. */

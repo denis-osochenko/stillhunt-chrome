@@ -4,7 +4,12 @@
   import type { EditResult } from "../state/edits";
   import PanelField from "./PanelField.svelte";
   import type { CheckResult } from "./field-edit.svelte";
-  import { COMPANY_REQUIRED, LIMITS } from "./panel-text";
+  import {
+    COMPANY_REQUIRED,
+    LIMITS,
+    panelNotes,
+    type PanelNotes,
+  } from "./panel-text";
   import { isFormula } from "./cell-rules";
 
   type Save = (
@@ -22,11 +27,14 @@
     save,
     useMine,
     onclose,
+    notes = panelNotes(null),
   }: {
     column: string;
     url: string | null;
     row: TrackerRow;
     readOnly: boolean;
+    /** The notes in the tracker's words (PRD §8.2). */
+    notes?: PanelNotes;
     duplicateOf: (field: "company" | "title") => (text: string) => CheckResult;
     save: (header: string) => Save;
     useMine: (header: string) => (text: string) => Promise<EditResult>;
@@ -63,6 +71,7 @@
       value={row.company}
       limit={LIMITS.Company}
       readonly={readOnly}
+      {notes}
       formula={isFormula(row, "Company")}
       check={checkCompany}
       save={save("Company")}
@@ -75,6 +84,7 @@
     value={row.title}
     limit={LIMITS.Title}
     readonly={readOnly}
+    {notes}
     formula={isFormula(row, "Title")}
     check={duplicateOf("title")}
     save={save("Title")}
@@ -87,6 +97,7 @@
     value={row.link ?? ""}
     limit={LIMITS.Link}
     readonly={readOnly}
+    {notes}
     formula={isFormula(row, "Link")}
     save={save("Link")}
     useMine={useMine("Link")}

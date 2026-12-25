@@ -4,6 +4,8 @@ import type { PageSnapshot, PageTones } from "@/tracker/page-view";
 import { DEFAULT_FRESH_HOURS, resolveFreshHours } from "@/tracker/settings";
 import { labelColour, toneFromColour, toneKey } from "@/tracker/tone";
 import type { TrackerSnapshot } from "./snapshot";
+import { isFileError, type TrackerErrorInfo } from "@/errors";
+import { NOT_CONFIGURED } from "./outcomes";
 
 export type { PageHealth } from "@/sites/types";
 
@@ -15,6 +17,28 @@ function tonesOf(s: TrackerSnapshot): PageTones {
     if (tone) tones[toneKey(def.label)] = tone;
   }
   return tones;
+}
+
+/**
+ * excel HLD §6: a file the page cannot use names the file with the reason;
+ * a file that was never opened here reads as no tracker (the Set up button).
+ */
+function pageError(
+  error: TrackerErrorInfo,
+  name: string | undefined,
+): NonNullable<PageSnapshot["error"]> {
+  if (error.code === "FileNotHere")
+    return { code: "NotConfigured", message: NOT_CONFIGURED.message };
+  if (isFileError(error.code) && error.code !== "FileAccess")
+    return {
+      code: error.code,
+      message: `can't use “${name ?? ""}”: ${error.message}`,
+    };
+  // An Unknown error carries raw exception text (URLs, fetch details); a page never sees it.
+  return {
+    code: error.code,
+    message: error.code === "Unknown" ? GENERIC_ERROR_MESSAGE : error.message,
+  };
 }
 
 export function toPageSnapshot(s: TrackerSnapshot): PageSnapshot {
@@ -32,13 +56,7 @@ export function toPageSnapshot(s: TrackerSnapshot): PageSnapshot {
     freshMinutes: resolveFreshHours(s.schema).hours * 60,
     tones: tonesOf(s),
   };
-  // An Unknown error carries raw exception text (URLs, fetch details); a page never sees it.
-  if (s.error)
-    out.error = {
-      code: s.error.code,
-      message:
-        s.error.code === "Unknown" ? GENERIC_ERROR_MESSAGE : s.error.message,
-    };
+  if (s.error) out.error = pageError(s.error, s.source?.name);
   return out;
 }
 

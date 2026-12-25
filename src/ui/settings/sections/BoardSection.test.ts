@@ -305,3 +305,20 @@ describe("BoardSection", () => {
     expect(screen.getByText("Mark a job stale after: 21 days")).not.toBeNull();
   });
 });
+
+describe("BoardSection for an Excel file", () => {
+  it("says the board settings are saved in the file", () => {
+    renderSection(BoardSection, {
+      snapshot: snap(undefined, {
+        backend: "excel-file",
+        source: { name: "Job tracker 2026-12.xlsx", id: "file1" },
+      }),
+      rpc: vi.fn(),
+    });
+    expect(
+      screen.getByText(
+        "Column order and when a job needs a nudge. Saved in your file.",
+      ),
+    ).toBeTruthy();
+  });
+});

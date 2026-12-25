@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
+  import { PRODUCT_NAME } from "@/config";
   import { describeError } from "@/ui/shared/error-text";
+  import { isFileTracker } from "@/ui/shared/file-state";
   import Section from "@/ui/kit/Section.svelte";
   import { getServices } from "@/ui/shared/services";
 
@@ -17,12 +19,17 @@
   let busy = $state(false);
   let problem = $state("");
 
+  // An Excel file has no Google account: its section only forgets the file (excel HLD §7).
+  const isFile = $derived(isFileTracker(snapshot));
+  const title = $derived(isFile ? "Tracker file" : "Account");
   const description = $derived(
-    snapshot.backend !== "google-sheets"
-      ? "Connected to a tracker."
-      : snapshot.error?.code === "AuthExpired"
-        ? "Signed out of Google."
-        : "Signed in with Google.",
+    isFile
+      ? undefined
+      : snapshot.backend !== "google-sheets"
+        ? "Connected to a tracker."
+        : snapshot.error?.code === "AuthExpired"
+          ? "Signed out of Google."
+          : "Signed in with Google.",
   );
 
   /** Signs out of Google (Sheets only), then forgets the tracker; the page re-enters onboarding. */
@@ -53,7 +60,7 @@
 </script>
 
 {#if snapshot.backend !== null}
-  <Section title="Account" {description}>
+  <Section {title} {description}>
     <div class="stack">
       <button
         class="danger"
@@ -61,11 +68,15 @@
         aria-describedby="disconnect-note"
         onclick={signOutAndDisconnect}
       >
-        Sign out and disconnect
+        {isFile ? "Disconnect" : "Sign out and disconnect"}
       </button>
       <p id="disconnect-note" class="muted">
-        Signs you out of Google and forgets the tracker in this browser. Your
-        spreadsheet is not changed.
+        {#if isFile}
+          {PRODUCT_NAME} forgets this file. The file itself is not changed.
+        {:else}
+          Signs you out of Google and forgets the tracker in this browser. Your
+          spreadsheet is not changed.
+        {/if}
       </p>
       <p role="alert">{problem}</p>
     </div>

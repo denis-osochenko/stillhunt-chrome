@@ -8,6 +8,7 @@ test("an unseeded onboarding", async ({ context, extensionId, onboarding }) => {
     await expect.poll(find, { timeout: 10_000 }).toBeDefined();
     const tab = find();
     if (!tab) throw new Error("onboarding tab missing");
+    await tab.chooseGoogle();
     await expect(tab.signInButton).toBeVisible();
   });
 
@@ -26,6 +27,7 @@ test("an unseeded onboarding", async ({ context, extensionId, onboarding }) => {
   });
 
   await test.step("onboarding shows step 1 of 3 and the two promises", async () => {
+    await onboarding.chooseGoogle();
     await expect(onboarding.progressCaption).toHaveText(
       "Step 1 of 3: connect, pick a tracker, done",
     );

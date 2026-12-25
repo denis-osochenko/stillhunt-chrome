@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { ExtensionPage } from "./extension-page";
 import { OptionsPage } from "./options.page";
 
@@ -153,6 +153,50 @@ export class BoardPage extends ExtensionPage {
   async reduceMotion(): Promise<void> {
     await this.page.emulateMedia({ reducedMotion: "reduce" });
   }
+  /** Adds a job through the Add job dialog and waits for its card. */
+  async addJob(company: string, title: string): Promise<void> {
+    await this.addJobButton.click();
+    await this.page.getByLabel("Company").fill(company);
+    await this.page.getByLabel("Title").fill(title);
+    await this.page.getByRole("button", { name: "Add to tracker" }).click();
+    await this.card(company).waitFor();
+  }
+  /**
+   * Moves a card to any status through its menu: the "All statuses" fly-out when the label is not most used.
+   * A save that lands meanwhile can re-render the card and close its menu, so the whole pick is retried.
+   */
+  async moveTo(company: string, label: string): Promise<void> {
+    const menu = this.page.getByRole("menu", { name: "Card menu" });
+    await expect(async () => {
+      if (!(await menu.isVisible())) await this.menuButton(company).click();
+      await this.page
+        .getByRole("menuitem", { name: /^All statuses/ })
+        .click({ timeout: 1_000 });
+      await this.page
+        .getByRole("menu", { name: "All statuses" })
+        .getByRole("menuitem", { name: label, exact: true })
+        .click({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
+  }
+  /** The Allow button of a notice (access withdrawn). */
+  get allowButton(): Locator {
+    return this.page.getByRole("button", { name: "Allow", exact: true });
+  }
+  /** The Set up again button of a notice (a file problem). */
+  get setUpAgainButton(): Locator {
+    return this.page.getByRole("button", { name: "Set up again", exact: true });
+  }
+  /** The set-up view's first heading, when the board tab shows set-up. */
+  get setupHeading(): Locator {
+    return this.page.getByRole("heading", {
+      name: "Where should your tracker live?",
+    });
+  }
+  /** Re-reads the tracker: the bar's Refresh button. */
+  async refresh(): Promise<void> {
+    await this.refreshButton.click();
+  }
+
   /** The bar's Add job button. */
   get addJobButton(): Locator {
     return this.page.getByRole("button", { name: "Add job" });

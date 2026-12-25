@@ -42,6 +42,33 @@ describe("repository licence and community files", () => {
     expect(readme).not.toMatch(/EXTENSION_ID|placeholder/i);
   });
 
+  it("README set-up starts with the storage choice and says what each storage needs", () => {
+    const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+    const setup = readme.slice(
+      readme.indexOf("## Set up"),
+      readme.indexOf("## Use"),
+    );
+    expect(setup).toMatch(/1\. \*\*Choose where your tracker lives\.\*\*/);
+    expect(readme).toContain(
+      "A Google account is needed only for Google Sheets.",
+    );
+    expect(readme).toContain(
+      "Backing up and syncing an Excel file is up to you.",
+    );
+  });
+
+  it("README Limits says what an Excel file may hold and to close it in Excel", () => {
+    const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+    const limits = readme.slice(
+      readme.indexOf("### Limits"),
+      readme.indexOf("## Privacy"),
+    );
+    expect(limits).toContain("digital signature");
+    expect(limits).toContain(
+      "Don't edit the file in Excel while you use Stillhunt. Changes made in both at the same time can be lost.",
+    );
+  });
+
   it("README links the privacy policy and carries the not-affiliated line", () => {
     const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
     expect(readme).toContain(`${SITE_URL}privacy.html`);
@@ -65,9 +92,13 @@ describe("repository licence and community files", () => {
     expect(readme).toContain(TERMS_NOTE);
   });
 
-  it("README's intro presents the Google Sheets tracker and names LinkedIn as the first supported site", () => {
+  it("README's intro presents both storages and names LinkedIn as the first supported site", () => {
     const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
     const intro = readme.split("## Is it safe?")[0];
+    expect(intro).toContain(
+      "Stillhunt organises your job search in a spreadsheet you own, an Excel file or a Google Sheet, and shows it on the job sites you browse.",
+    );
+    expect(intro).toMatch(/excel file/i);
     expect(intro).toMatch(/google sheet/i);
     expect(intro).toMatch(/job sites?/i);
     expect(intro).toMatch(/first supported site/i);
@@ -85,6 +116,30 @@ describe("repository licence and community files", () => {
     expect(desc).not.toBe("");
     expect(desc.length).toBeLessThanOrEqual(132);
     expect(desc).toMatch(/google sheet/i);
+  });
+
+  it("the store listing name in branding.md names both storages", () => {
+    const brand = fs.readFileSync(path.join(root, "docs/branding.md"), "utf8");
+    expect(brand).toContain(
+      "Store listing name: **Stillhunt – job search tracker in Excel or Google Sheets**.",
+    );
+  });
+
+  it("the one-liner in branding.md names both storages", () => {
+    const brand = fs.readFileSync(path.join(root, "docs/branding.md"), "utf8");
+    expect(brand).toContain(
+      "**One line:** Stillhunt organises your job search in a spreadsheet you own, an Excel file or a Google Sheet,",
+    );
+  });
+
+  it("the bug report asks which storage the tracker uses", () => {
+    const bug = fs.readFileSync(
+      path.join(root, ".github/ISSUE_TEMPLATE/bug_report.yml"),
+      "utf8",
+    );
+    expect(bug).toMatch(
+      /type: dropdown\n\s+id: storage\n[^]*?options:\n\s+- Excel file\n\s+- Google Sheets/,
+    );
   });
 
   it("the owner's release runbook stays out of the repository", () => {

@@ -8,7 +8,7 @@
 </script>
 
 {#snippet sub()}
-  Adding to <strong>{tracker}</strong>
+  Adding to <strong class="name" title={tracker}>{tracker}</strong>
 {/snippet}
 
 {#snippet icons()}
@@ -68,5 +68,14 @@
   }
   strong {
     color: var(--sh-bar-text);
+  }
+  /* A long file name is cut short; the tooltip has the whole of it. */
+  .name {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
   }
 </style>

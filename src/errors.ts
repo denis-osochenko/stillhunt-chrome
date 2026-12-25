@@ -3,6 +3,20 @@ import type { CellValues } from "@/tracker/types";
 /** What a web page (content script) is told when the real error is not ours to show. */
 export const GENERIC_ERROR_MESSAGE = "Request failed";
 
+/** Excel file errors (excel HLD §5.1); none is retryable. */
+export const FILE_ERROR_CODES = [
+  "FileAccess",
+  "FileNotHere",
+  "FileMissing",
+  "FileLocked",
+  "FileReadOnly",
+  "FileUnreadable",
+  "FileProtected",
+  "FileUnsupported",
+] as const;
+
+export type FileErrorCode = (typeof FILE_ERROR_CODES)[number];
+
 export const TRACKER_ERROR_CODES = [
   "AuthExpired",
   /** The user closed or declined the interactive Google sign-in; not a failure. */
@@ -32,6 +46,7 @@ export const TRACKER_ERROR_CODES = [
   /** The spreadsheet is view-only for this account (add-page HLD §7); never retried. */
   "ReadOnly",
   "PendingWrites",
+  ...FILE_ERROR_CODES,
   "Unknown",
 ] as const;
 
@@ -87,6 +102,10 @@ export function isUnsent(e: unknown): boolean {
 }
 
 const CODES: ReadonlySet<string> = new Set(TRACKER_ERROR_CODES);
+
+export function isFileError(code: string | undefined): code is FileErrorCode {
+  return (FILE_ERROR_CODES as readonly string[]).includes(code ?? "");
+}
 
 export function isTrackerErrorCode(v: unknown): v is TrackerErrorCode {
   return typeof v === "string" && CODES.has(v);

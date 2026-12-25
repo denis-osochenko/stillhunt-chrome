@@ -94,16 +94,17 @@ const until = (f: () => boolean) => poll(() => expect(f()).toBe(true));
 
 async function toChoice(over: Partial<Fakes> = {}, opts = {}) {
   const s = setup({ getToken: signedOutToken(), ...over }, opts);
-  await until(() => !s.ctl.checking);
+  await s.ctl.chooseGoogle();
   await s.ctl.signIn();
   return s;
 }
 
 describe("onboarding controller", () => {
-  it("starts on a silent check and skips sign-in when a token is cached", async () => {
+  it("starts on the storage step; the Google card runs the silent check and skips sign-in when a token is cached", async () => {
     const { ctl, getToken, rpc } = setup();
-    expect(ctl.checking).toBe(true);
-    await until(() => !ctl.checking);
+    expect(ctl.step).toBe("storage");
+    expect(getToken).not.toHaveBeenCalled();
+    await ctl.chooseGoogle();
     expect(getToken).toHaveBeenCalledWith(false);
     expect(ctl.step).toBe("newOrExisting");
     expect(rpc).not.toHaveBeenCalled();
@@ -115,7 +116,7 @@ describe("onboarding controller", () => {
         throw new Error("boom");
       }),
     });
-    await until(() => !ctl.checking);
+    await ctl.chooseGoogle();
     expect(ctl.step).toBe("signIn");
     expect(ctl.error).toBeNull();
   });
@@ -133,7 +134,7 @@ describe("onboarding controller", () => {
         throw new TrackerError(i ? "SignInCancelled" : "AuthExpired", "x");
       }),
     });
-    await until(() => !ctl.checking);
+    await ctl.chooseGoogle();
     await ctl.signIn();
     expect(ctl.step).toBe("signIn");
     expect(ctl.error).toBeNull();
@@ -149,7 +150,7 @@ describe("onboarding controller", () => {
       return "tok";
     });
     const { ctl } = setup({ getToken });
-    await until(() => !ctl.checking);
+    await ctl.chooseGoogle();
     await ctl.signIn();
     expect(ctl.step).toBe("error");
     expect(ctl.error?.copy.message).toMatch(/Can't reach Google/);
@@ -257,12 +258,14 @@ describe("onboarding controller", () => {
     const picked = () => vi.fn(async () => ({ fileId: "f1", name: "Mine" }));
     const opened = (rpc: ReturnType<typeof vi.fn>) =>
       rpc.mock.calls.some(([m]) => m === "tracker.open");
-
     it("a foreign spreadsheet is not opened until confirmed", async () => {
       const rpc = rpcFor(foreign);
       const { ctl } = await toChoice({ rpc, spreadsheet: picked() });
       await ctl.chooseExisting();
-      expect(rpc).toHaveBeenCalledWith("tracker.inspect", { fileId: "f1" });
+      expect(rpc).toHaveBeenCalledWith("tracker.inspect", {
+        type: "google-sheets",
+        fileId: "f1",
+      });
       expect(ctl.step).toBe("confirmOpen");
       expect(ctl.heading).toBe("Use “Mine” as your tracker?");
       expect(ctl.confirm?.preview).toEqual(foreign);
@@ -467,7 +470,7 @@ describe("onboarding controller", () => {
     });
     const spreadsheet = vi.fn(async () => null);
     const { ctl } = setup({ getToken, spreadsheet });
-    await until(() => !ctl.checking); // consumes "cached"
+    await ctl.chooseGoogle(); // consumes "cached"
     await ctl.chooseExisting();
     expect(spreadsheet).toHaveBeenCalledWith(
       expect.objectContaining({ token: "fresh" }),
@@ -480,7 +483,7 @@ describe("onboarding controller", () => {
     const getToken = vi.fn(async () => tokens.shift() as string);
     const folder = vi.fn(async () => null);
     const { ctl } = setup({ getToken, folder });
-    await until(() => !ctl.checking);
+    await ctl.chooseGoogle();
     ctl.chooseNew();
     await ctl.changeFolder();
     expect(folder).toHaveBeenCalledWith(
@@ -496,7 +499,7 @@ describe("onboarding controller", () => {
     });
     const spreadsheet = vi.fn();
     const { ctl } = setup({ getToken, spreadsheet });
-    await until(() => !ctl.checking);
+    await ctl.chooseGoogle();
     ctl.form.name = "Mine";
     ctl.form.statusMode = "history";
     await ctl.chooseExisting();
@@ -519,7 +522,7 @@ describe("onboarding controller", () => {
     });
     const folder = vi.fn();
     const { ctl } = setup({ getToken, folder });
-    await until(() => !ctl.checking);
+    await ctl.chooseGoogle();
     ctl.chooseNew();
     ctl.form.name = "Mine";
     ctl.form.statusMode = "history";
@@ -534,11 +537,9 @@ describe("onboarding controller", () => {
 
   it("sets the page title on the first step when the silent check fails", async () => {
     const setTitle = vi.fn();
-    const { ctl } = setup(
-      { getToken: vi.fn(async () => Promise.reject(new Error("x"))) },
-      { setTitle },
-    );
-    await until(() => !ctl.checking);
+    const getToken = vi.fn(async () => Promise.reject(new Error("x")));
+    const { ctl } = setup({ getToken }, { setTitle });
+    await ctl.chooseGoogle();
     expect(setTitle).toHaveBeenLastCalledWith(
       expect.stringMatching(/ – Connect your Google account$/),
     );
@@ -701,7 +702,7 @@ describe("onboarding controller", () => {
     const onFinished = vi.fn();
     const onCancel = vi.fn();
     const { ctl } = setup({}, { setTitle, onFinished, onCancel });
-    await until(() => !ctl.checking);
+    await ctl.chooseGoogle();
     expect(setTitle).toHaveBeenLastCalledWith(
       expect.stringMatching(/ – Start a new tracker/),
     );
@@ -730,7 +731,7 @@ describe("onboarding controller", () => {
         : Promise.reject(new TrackerError("AuthExpired", "x")),
     );
     const { ctl } = setup({ getToken });
-    await until(() => !ctl.checking);
+    await ctl.chooseGoogle();
     const a = ctl.signIn();
     void ctl.signIn();
     expect(getToken.mock.calls.filter((c) => c[0] === true)).toHaveLength(1);
@@ -776,7 +777,7 @@ describe("onboarding controller", () => {
         return snap();
       });
       const s = setup({ getToken: vi.fn(async () => "tok"), rpc });
-      await until(() => !s.ctl.checking);
+      await s.ctl.chooseGoogle();
       await s.ctl.switchAccount();
       expect(s.ctl.step).toBe("signIn");
       expect(s.ctl.error).toBeNull();

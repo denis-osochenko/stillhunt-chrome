@@ -1,12 +1,19 @@
 <script lang="ts">
+  import { PRODUCT_NAME } from "@/config";
   import { focusOnMount } from "../focus";
-  import AccountButton from "./AccountButton.svelte";
+  import AccountButton from "../google/AccountButton.svelte";
   import type { Onboarding } from "../controller.svelte";
 
   let { ctl }: { ctl: Onboarding } = $props();
+  const excel = $derived(ctl.backend === "excel-file");
 </script>
 
 <h2 tabindex="-1" use:focusOnMount>{ctl.heading}</h2>
+{#if ctl.elsewhere !== undefined}
+  <p>
+    Your tracker is the Excel file “{ctl.elsewhere}”. Open it on this computer.
+  </p>
+{/if}
 <div class="choices">
   <button
     type="button"
@@ -23,7 +30,9 @@
     </svg>
     <span class="title" id="choice-new-title">Create a new tracker</span>
     <span class="desc" id="choice-new-desc">
-      A new Google Sheet, set up and ready. Name and folder come next.
+      {excel
+        ? "A new Excel file, set up and ready. Name and place come next."
+        : "A new Google Sheet, set up and ready. Name and folder come next."}
     </span>
   </button>
   <button
@@ -43,20 +52,38 @@
       Open an existing tracker
     </span>
     <span class="desc" id="choice-existing-desc">
-      Pick a sheet you already use from your Google Drive.
+      {excel
+        ? "Pick an Excel file you already use."
+        : "Pick a sheet you already use from your Google Drive."}
     </span>
   </button>
 </div>
-<div class="footer">
-  {#if ctl.canCancel}
-    <button type="button" class="link" onclick={ctl.cancel}>Cancel</button>
-  {:else}
-    <span></span>
+{#if excel}
+  <p>
+    <strong>
+      Don't edit this file in Excel while you use {PRODUCT_NAME}. Changes made
+      in both at the same time can be lost.
+    </strong>
+  </p>
+  {#if ctl.switching}
+    <p class="muted">
+      This changes the tracker on every computer that uses this Chrome profile.
+    </p>
   {/if}
-  <span class="account">
-    <span class="muted">Wrong Google account?</span>
-    <AccountButton {ctl} disabled={ctl.picking} />
+{/if}
+<div class="footer">
+  <span class="left">
+    <button type="button" class="link" onclick={ctl.back}>Back</button>
+    {#if ctl.canCancel}
+      <button type="button" class="link" onclick={ctl.cancel}>Cancel</button>
+    {/if}
   </span>
+  {#if !excel}
+    <span class="account">
+      <span class="muted">Wrong Google account?</span>
+      <AccountButton {ctl} disabled={ctl.picking} />
+    </span>
+  {/if}
 </div>
 
 <style>
@@ -115,6 +142,7 @@
     gap: var(--sh-space-2);
   }
 
+  .left,
   .account {
     display: inline-flex;
     align-items: center;

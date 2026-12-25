@@ -13,6 +13,8 @@ export type CreateParams = {
   statusMode: StatusMode;
   title?: string;
   discardPending?: boolean;
+  /** The picked file an Excel tracker is created from (excel HLD §6). */
+  fileId?: string;
   /** Drive folder picked by the user; the new file is moved there, best effort. */
   folderId?: string;
 };

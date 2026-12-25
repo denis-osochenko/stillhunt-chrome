@@ -111,6 +111,7 @@
     {#if ready}
       <JobForm
         ctl={form}
+        where="board"
         onDone={(o, r) => void done(o, r)}
         onOpenSheet={openSheet}
       />

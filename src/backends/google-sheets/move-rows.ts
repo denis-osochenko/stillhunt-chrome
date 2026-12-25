@@ -64,16 +64,3 @@ function longestIncreasingSubsequence(seq: number[]): Set<number> {
   }
   return result;
 }
-
-export function applyOrder<T>(rows: readonly T[], order: number[]): T[] {
-  const result: T[] = [];
-  for (const i of order) {
-    if (!(i in rows)) {
-      throw new Error(
-        `applyOrder: index ${i} out of range for ${rows.length} rows`,
-      );
-    }
-    result.push(rows[i] as T);
-  }
-  return result;
-}

@@ -235,3 +235,21 @@ describe("PreferencesSection", () => {
     expect(screen.queryByText(/Fresh posts/)).toBeNull();
   });
 });
+
+describe("PreferencesSection for an Excel file", () => {
+  it("says the settings are kept in the Settings tab of the file", () => {
+    renderSection(PreferencesSection, {
+      snapshot: snap(undefined, {
+        backend: "excel-file",
+        source: { name: "Job tracker 2026-12.xlsx", id: "file1" },
+      }),
+      rpc: vi.fn(),
+    });
+    expect(
+      screen.getByText(
+        "Saved in the Settings tab of your file, so every browser uses them.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/sheet/)).toBeNull();
+  });
+});

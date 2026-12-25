@@ -21,5 +21,16 @@ export interface DraftAdapter {
 
 export type JobFormController = ReturnType<typeof createJobForm>;
 
-export const DUPLICATE_HINT =
-  "Change the company or title to add a different role. To update this one, edit its row in the sheet.";
+const ADD_A_ROLE =
+  "Change the company or title to add a different role. To update this one, ";
+
+/** PRD §8.1 rows 6 and 7: the duplicate notice's hint; an Excel file has no link to its row. */
+export function duplicateHint(
+  where: "popup" | "board",
+  word: "sheet" | "file",
+): string {
+  if (word === "sheet") return `${ADD_A_ROLE}edit its row in the sheet.`;
+  return where === "popup"
+    ? `${ADD_A_ROLE}find it on the board.`
+    : `${ADD_A_ROLE}close this and open its card.`;
+}

@@ -12,6 +12,11 @@ export class ExtensionPage {
     await this.page.goto(`chrome-extension://${this.extensionId}/${path}`);
   }
 
+  /** The browser page, for context-level waits and for the extension's shared localStorage. */
+  get browserPage(): Page {
+    return this.page;
+  }
+
   /** The page's first h2; onboarding steps announce their heading. */
   get heading(): Locator {
     return this.page.locator("h2").first();

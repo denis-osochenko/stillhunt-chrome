@@ -44,15 +44,28 @@
   </div>
 
   <footer class="pp-footer">
-    <button type="button" onclick={() => ctl.addAnother()}>Add another</button>
-    {#if ctl.sheetName !== ""}
+    {#if ctl.fileTracker}
+      <!-- An Excel file has no sheet to open here (PRD §8.1 row 5): the one action is filled and at the right. -->
       <button
         type="button"
-        class="primary"
-        onclick={() => void ctl.openSheet()}
+        class="primary only"
+        onclick={() => ctl.addAnother()}
       >
-        Open sheet
+        Add another
       </button>
+    {:else}
+      <button type="button" onclick={() => ctl.addAnother()}>
+        Add another
+      </button>
+      {#if ctl.sheetName !== ""}
+        <button
+          type="button"
+          class="primary"
+          onclick={() => void ctl.openSheet()}
+        >
+          Open sheet
+        </button>
+      {/if}
     {/if}
   </footer>
 {/if}
@@ -121,6 +134,9 @@
     margin-top: var(--sh-space-2);
     font-size: var(--sh-text-xs);
     color: var(--sh-muted);
+  }
+  .only {
+    margin-left: auto;
   }
   .hint {
     margin: 0;

@@ -3,6 +3,7 @@
   import { onDestroy, onMount } from "svelte";
   import { sheetUrl } from "@/ui/shared/sheet-url";
   import { getServices } from "@/ui/shared/services";
+  import { isFileTracker } from "@/ui/shared/file-state";
   import AddDialog from "./AddDialog.svelte";
   import AppHeader from "@/ui/app/AppHeader.svelte";
   import BoardActions from "./toolbar/BoardActions.svelte";
@@ -15,7 +16,10 @@
   import Toasts from "./Toasts.svelte";
 
   /** Called whenever a load fails because no tracker is connected, so the shell can start set-up. */
-  let { onunconfigured }: { onunconfigured?: () => void } = $props();
+  let {
+    onunconfigured,
+    onsetup,
+  }: { onunconfigured?: () => void; onsetup?: () => void } = $props();
 
   const ctl = createBoard(getServices());
   let adding = $state(false);
@@ -27,6 +31,12 @@
       ctl.view.statuses.length > 0,
   );
   const url = $derived(snapshot === null ? null : sheetUrl(snapshot));
+  const readOnly = $derived(snapshot?.readOnly === true);
+
+  // A read-only board has no Add job button; a dialog open when the file stops being writable closes (PRD §7.2).
+  $effect(() => {
+    if (readOnly) adding = false;
+  });
 
   $effect(() => {
     if ((ctl.loadError as { code?: string } | null)?.code === "NotConfigured")
@@ -44,6 +54,13 @@
         {#if url}<a href={url} target="_blank" rel="noreferrer">
             {snapshot.source.name} ↗
           </a>
+          <!-- An Excel file cannot be opened from the page: its name is plain text (PRD §8). -->
+        {:else if isFileTracker(snapshot)}<span
+            class="file"
+            title={snapshot.source.name}
+          >
+            {snapshot.source.name}
+          </span>
         {:else}{snapshot.source.name}{/if}
       {/if}
     {/snippet}
@@ -51,7 +68,7 @@
       <BoardActions {ctl} {filtered} onadd={() => (adding = true)} />
     {/snippet}
   </AppHeader>
-  <NoticeLine {ctl} />
+  <NoticeLine {ctl} {onsetup} />
   <div class="main">
     <main
       class="board"
@@ -95,6 +112,13 @@
   }
   .page :global(.bar a) {
     color: var(--sh-bar-text);
+  }
+  .file {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
   }
   /* Clips the overlay panel while it slides in from off-screen; clip, not hidden, so focus cannot scroll it. */
   .main {

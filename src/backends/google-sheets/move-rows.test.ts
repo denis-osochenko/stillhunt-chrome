@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyOrder, moveRowsRequests } from "./move-rows";
+import { applyOrder } from "../ops/order";
+import { moveRowsRequests } from "./move-rows";
 
 type MoveRequest = {
   moveDimension: {
@@ -95,21 +96,6 @@ describe("moveRowsRequests", () => {
     expect(() => moveRowsRequests(1, [0, 2])).toThrow(Error);
     expect(() => moveRowsRequests(1, [-1, 0])).toThrow(Error);
     expect(() => moveRowsRequests(1, [0, 0.5])).toThrow(Error);
-  });
-});
-
-describe("applyOrder", () => {
-  it("returns a new array in the desired order", () => {
-    const rows = ["a", "b", "c", "d"];
-    const ordered = applyOrder(rows, [2, 0, 3, 1]);
-    expect(ordered).toEqual(["c", "a", "d", "b"]);
-    expect(ordered).not.toBe(rows);
-    expect(rows).toEqual(["a", "b", "c", "d"]);
-  });
-
-  it("throws when an order index is out of range", () => {
-    expect(() => applyOrder(["a", "b"], [0, 2])).toThrow(Error);
-    expect(() => applyOrder(["a", "b"], [-1])).toThrow(Error);
   });
 });
 
