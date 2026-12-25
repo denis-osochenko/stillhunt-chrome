@@ -24,6 +24,7 @@ export interface PageEnv {
   /** location.reload in production. */
   reload: () => void;
   openOptions: () => void;
+  openBoard: () => void;
   reportHealth: (state: PageHealth) => void;
   formatTime: (ms: number) => string;
   debounceMs?: number;
@@ -71,7 +72,13 @@ export function startPage(env: PageEnv): PageHandle {
   let unsubscribe: (() => void) | null = null;
   let unextend: (() => void) | undefined;
 
-  const notConfigured = (): boolean => snap?.error?.code === "NotConfigured";
+  // Excel HLD §9: a file this computer never opened is set up like no tracker.
+  const notConfigured = (): boolean =>
+    snap?.error?.code === "NotConfigured" ||
+    snap?.error?.code === "FileNotHere";
+  // Only an extension page can ask for file access again; the rows are the last good copy.
+  const accessNeeded = (): boolean =>
+    failure === null && snap?.error?.code === "AccessNeeded";
   // Sheets sign-in lapsed (for example after Sign out); only the options page can sign in again.
   const authExpired = (): boolean => snap?.error?.code === "AuthExpired";
 
@@ -82,7 +89,11 @@ export function startPage(env: PageEnv): PageHandle {
         label: "Reload page",
         description: `Reload page. ${PRODUCT_NAME} was updated. Click to reload this page.`,
       };
-    const error = failure ?? snap?.error?.message ?? null;
+    let error = failure ?? snap?.error?.message ?? null;
+    // Its message is a sentence; the description below adds its own full stop.
+    if (failure === null && snap?.error?.code === "FileProblem")
+      error = snap.error.message.replace(/\.$/, "");
+    if (accessNeeded()) error = null;
     if (failure === null && notConfigured())
       return {
         kind: "setup",
@@ -121,6 +132,18 @@ export function startPage(env: PageEnv): PageHandle {
         label: "Tracker",
         description: "Loading the tracker.",
       };
+    if (accessNeeded()) {
+      const from =
+        snap.loadedAt === null
+          ? ""
+          : `Showing the copy from ${env.formatTime(snap.loadedAt)}. `;
+      return {
+        kind: "loaded",
+        label: "Tracker",
+        description: `${from}Open ${PRODUCT_NAME} to update it.`,
+        announce: "access",
+      };
+    }
     const n = snap.rows.length;
     const at =
       snap.loadedAt === null ? "" : ` ${env.formatTime(snap.loadedAt)}`;
@@ -229,6 +252,7 @@ export function startPage(env: PageEnv): PageHandle {
     b.addEventListener("click", () => {
       if (state === "orphaned") env.reload();
       else if (notConfigured() || authExpired()) env.openOptions();
+      else if (accessNeeded()) env.openBoard();
       else void refresh(true);
     });
     document.body.appendChild(b);

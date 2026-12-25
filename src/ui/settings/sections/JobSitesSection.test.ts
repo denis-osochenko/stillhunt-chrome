@@ -193,4 +193,37 @@ describe("JobSitesSection", () => {
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.getByText(/"abc" in the Settings tab/)).not.toBeNull();
   });
+
+  it.each([true, false])(
+    "the switch of a file works only while the file can be used (%s)",
+    (usable) => {
+      render(
+        snap(undefined, {
+          backend: "excel",
+          source: { id: "f1", name: "Jobs.xlsx" },
+          readOnly: !usable,
+          ...(usable
+            ? {}
+            : { error: { code: "AccessNeeded" as const, message: "" } }),
+        }),
+      );
+      expect(sw().disabled).toBe(!usable);
+    },
+  );
+
+  it("an Excel tracker that can't be written has no view-only line", async () => {
+    render(
+      snap(undefined, {
+        backend: "excel",
+        readOnly: true,
+        error: { code: "AccessNeeded", message: "x" },
+      }),
+    );
+    expect(document.body.textContent).not.toMatch(/view-only|spreadsheet/i);
+    expect(
+      screen.getByText(
+        "Saved in your file; Chrome asks for access in each browser.",
+      ),
+    ).toBeTruthy();
+  });
 });

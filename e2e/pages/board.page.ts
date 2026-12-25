@@ -307,4 +307,78 @@ export class BoardPage extends ExtensionPage {
       heights: all.map((z) => Math.round(z.getBoundingClientRect().height)),
     }));
   }
+
+  // A tracker file (Excel PRD §7, §8)
+
+  /** The notice line under the header that says `text`. */
+  notice(text: string | RegExp): Locator {
+    return this.page.getByRole("status").filter({ hasText: text });
+  }
+  get allowButton(): Locator {
+    return this.page.getByRole("button", { name: "Allow", exact: true });
+  }
+  get setUpAgainButton(): Locator {
+    return this.page.getByRole("button", { name: "Set up again" });
+  }
+  /** The tracker's name under the product name. */
+  trackerName(name: string): Locator {
+    return this.page.getByRole("banner").getByText(name);
+  }
+  /** The names of the open card menu's items. */
+  get menuItems(): Locator {
+    return this.page
+      .getByRole("menu", { name: "Card menu" })
+      .getByRole("menuitem");
+  }
+  async openMenu(company: string): Promise<void> {
+    await this.card(company).hover();
+    await this.menuButton(company).click();
+  }
+  /** Moves a card with its menu, through All statuses. */
+  async moveViaMenu(company: string, label: string): Promise<void> {
+    await this.openMenu(company);
+    await this.menuItem("All statuses").click();
+    await this.page
+      .getByRole("menu", { name: "All statuses" })
+      .getByRole("menuitem", { name: label, exact: true })
+      .click();
+  }
+  /** The Add job dialog. */
+  get addDialog(): Locator {
+    return this.page.getByRole("dialog", { name: /^Add a job/ });
+  }
+  async addJob(company: string, title: string): Promise<void> {
+    await this.addJobButton.click();
+    await this.addDialog.getByLabel("Company").fill(company);
+    await this.addDialog.getByLabel("Title").fill(title);
+    await this.addDialog
+      .getByRole("button", { name: "Add to tracker" })
+      .click();
+  }
+  /** The card panel. */
+  get panel(): Locator {
+    return this.page.getByRole("dialog", { name: "Job details" });
+  }
+  async openPanel(company: string): Promise<void> {
+    await this.cardBody(company).click();
+    await this.panel.waitFor();
+  }
+  async closePanel(): Promise<void> {
+    await this.panel.getByRole("button", { name: "Close" }).click();
+  }
+  /** Sets the window's size. */
+  async resize(width: number, height = 800): Promise<void> {
+    await this.page.setViewportSize({ width, height });
+  }
+
+  /** Set-up's first step, shown in place in this tab. */
+  get storageChoice(): Locator {
+    return this.page.getByRole("heading", {
+      name: "Where should your tracker live?",
+    });
+  }
+  /** Leaves set-up again without changing the tracker. */
+  get cancelButton(): Locator {
+    return this.page.getByRole("button", { name: "Cancel" });
+  }
 }

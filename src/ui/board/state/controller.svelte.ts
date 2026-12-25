@@ -1,5 +1,5 @@
 /** board HLD §7, §8.1–8.2, §8.4: the board's state, its writes and its freshness. The components only render it. */
-import type { TrackerErrorInfo } from "@/errors";
+import { isFileState, type TrackerErrorInfo } from "@/errors";
 import type { WriteOutcome } from "@/service/contract/outcomes";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { todayLocal } from "@/tracker/dates";
@@ -10,9 +10,9 @@ import type {
   TrackerRow,
   UndoRecord,
 } from "@/tracker/types";
-import { describeError } from "@/ui/shared/error-text";
+import { trackerWord } from "@/ui/shared/tracker-words";
 import type { Services } from "@/ui/shared/services";
-import { createEdits, failedSaveText, send } from "./edits";
+import { createEdits, failedSaveText, saveErrorText, send } from "./edits";
 import { fold } from "@/tracker/keys";
 import { buildBoard, cardPlace, type Board, type BoardView } from "../model";
 import { msToNextMidnight } from "./midnight";
@@ -49,14 +49,8 @@ interface LastMove {
 
 type Moved = { newCell: string; undo: UndoRecord };
 
-function conflictText(company: string): string {
-  return `${company} changed in the sheet. Showing its current status.`;
-}
-
-function reason(company: string, e: TrackerErrorInfo | unknown): string {
-  return (e as { code?: string } | null)?.code === "Conflict"
-    ? conflictText(company)
-    : describeError(e).message;
+function conflictText(company: string, word: "file" | "sheet"): string {
+  return `${company} changed in the ${word}. Showing its current status.`;
 }
 
 export function createBoard(
@@ -110,6 +104,17 @@ export function createBoard(
   const rowOf = (key: string) => overlay.rows().find((r) => r.ref.key === key);
 
   const toast = (text: string, undo = false) => toasts.push(text, undo);
+  const word = () => trackerWord(snapshot);
+
+  /** A move or undo that failed: says why, and re-reads unless the file itself is the reason (Excel HLD §6). */
+  async function refused(company: string, error: TrackerErrorInfo) {
+    toast(
+      error.code === "Conflict"
+        ? conflictText(company, word())
+        : saveErrorText(error, word()),
+    );
+    if (!isFileState(error)) await reload();
+  }
 
   /** Bumps `tick` just after each local midnight: card ages count whole local days (board HLD §6). */
   function armMidnight() {
@@ -167,8 +172,8 @@ export function createBoard(
       shown.add(f.id);
       toast(
         f.error.code === "Conflict" && f.type === "setStatus"
-          ? conflictText(f.company)
-          : failedSaveText(f.company, f.error),
+          ? conflictText(f.company, word())
+          : failedSaveText(f.company, f.error, word()),
       );
     }
     rpc("tracker.ackFailed", { ids: fresh.map((f) => f.id) }).catch(() => {});
@@ -193,8 +198,7 @@ export function createBoard(
     );
     if (outcome.status === "failed") {
       overlay.untrack(entry);
-      toast(reason(row.company, outcome.error));
-      await reload();
+      await refused(row.company, outcome.error);
       return;
     }
     const t =
@@ -251,8 +255,10 @@ export function createBoard(
     );
     if (outcome.status === "failed") {
       overlay.untrack(entry);
-      toast(reason(u.company, outcome.error));
-    } else entry.settled = true;
+      await refused(u.company, outcome.error);
+      return;
+    }
+    entry.settled = true;
     await reload();
   }
 
@@ -277,6 +283,7 @@ export function createBoard(
     selected: () => selected,
     select: (key) => (selected = key),
     toast: (text) => void toast(text),
+    word,
   });
 
   return {

@@ -4,6 +4,7 @@
   import { dropDraft, readDraft, writeDraft } from "@/service/contract/drafts";
   import { onSnapshot, readSnapshot } from "@/service/contract/snapshot";
   import { openAppPage } from "@/platform/app-page";
+  import { browserFiles } from "@/platform/local-file";
   import Popup from "@/ui/popup/Popup.svelte";
   import type { PopupServices } from "@/ui/popup/services";
   import { browserSiteServices } from "@/ui/shared/site-access";
@@ -13,6 +14,7 @@
     rpc: callRpc,
     snapshots: { read: readSnapshot, subscribe: onSnapshot },
     sites: browserSiteServices(),
+    files: browserFiles(),
     activeTab: async () => {
       const [t] = await browser.tabs.query({
         active: true,
@@ -22,7 +24,8 @@
     },
     drafts: { read: readDraft, write: writeDraft, drop: dropDraft },
     // board HLD §5.3: the app page, focused or opened, on the asked view.
-    openOptions: (onboarding) => openAppPage("settings", { onboarding }),
+    openOptions: (onboarding, restart) =>
+      openAppPage("settings", { onboarding, restart }),
     openBoard: () => openAppPage("board"),
     openSheet: async (sheetId) => {
       await browser.tabs.create({ url: sheetUrlOf(sheetId) });

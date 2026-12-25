@@ -86,4 +86,19 @@ export class OptionsPage extends ExtensionPage {
       ),
     };
   }
+
+  get disconnectButton(): Locator {
+    return this.page.getByRole("button", { name: "Disconnect", exact: true });
+  }
+  /** Any text of the Settings view. */
+  text(text: string | RegExp): Locator {
+    return this.page.getByText(text);
+  }
+
+  /** Set-up's first step, shown in place in this tab. */
+  get storageChoice(): Locator {
+    return this.page.getByRole("heading", {
+      name: "Where should your tracker live?",
+    });
+  }
 }

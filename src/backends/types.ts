@@ -15,9 +15,8 @@ import type {
 
 export type { CellValues };
 
-export const BACKEND_TYPES = ["google-sheets"] as const;
+export const BACKEND_TYPES = ["google-sheets", "excel"] as const;
 export type BackendType = (typeof BACKEND_TYPES)[number];
-export const DEFAULT_BACKEND: BackendType = "google-sheets";
 
 /** Which tracker file a backend works on: its kind, the file's id and its display name. */
 export interface BackendConfig {
@@ -41,6 +40,8 @@ export interface LoadResult {
   writeRefused?: true;
   /** The backend-specific id of the main tab (board HLD §11); absent when the backend has none. */
   mainTabId?: number;
+  /** Local files: the stamp of the copy that was read; pages compare it with the file's (Excel HLD §5). */
+  fileStamp?: string;
 }
 
 /** What `tracker.inspect` tells the user about a file before it is connected. */
@@ -57,16 +58,22 @@ export interface TrackerPreview {
 /** What the service needs from one kind of storage; the factory picks the provider by `BackendConfig.type`. */
 export interface BackendProvider {
   readonly type: BackendType;
+  /** The tracker is on this computer: every load reads it and changes are never queued (Excel HLD §2 E4). */
+  readonly local?: true;
   build(config: BackendConfig, opts?: { readOnly?: boolean }): TrackerBackend;
   create(opts: {
     title: string;
     statusMode: StatusMode;
+    /** Excel: the picked file (`FileServices.pickNew`); `title` is its name. */
+    fileId?: string;
   }): Promise<BackendConfig>;
   inspect(id: string): Promise<TrackerPreview>;
   /** Absent: every tracker is editable. */
   canEdit?(id: string): Promise<boolean>;
   /** Absent: the backend has no folders. */
   moveToFolder?(id: string, folderId: string): Promise<void>;
+  /** Forgets everything kept on this computer for trackers other than `id` (null: for all). */
+  release?(id: string | null): Promise<void>;
 }
 
 /** HLD §6. Every method fails with a TrackerError. */

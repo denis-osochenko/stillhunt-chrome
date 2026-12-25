@@ -12,6 +12,10 @@
   import Onboarding from "@/ui/onboarding/Onboarding.svelte";
   import Settings from "@/ui/settings/Settings.svelte";
   import { goTo, hashOf } from "@/ui/shared/app-view";
+  import {
+    createFileAccess,
+    setFileAccess,
+  } from "@/ui/shared/file-access.svelte";
   import { setServices, type Services } from "@/ui/shared/services";
   import { titleFor, unconfigured, viewFor } from "./router";
 
@@ -101,6 +105,17 @@
     if (unconfigured(s) && onboarding === false) onboarding = true;
   }
 
+  // Excel HLD §9: one per page; every view finds it in context.
+  // svelte-ignore state_referenced_locally
+  const files = setFileAccess(
+    createFileAccess({
+      files: services.files,
+      snapshot: () => snapshot,
+      refresh: async () =>
+        adopt(await rpc("tracker.refresh", undefined), false),
+    }),
+  );
+
   // One load for both views.
   async function load() {
     loadError = "";
@@ -145,7 +160,9 @@
       .then((h) => (healths = healths.length ? healths : h))
       .catch(() => {});
     void load();
+    files.start();
     return () => {
+      files.stop();
       stop();
       stopHealth();
     };
@@ -154,6 +171,13 @@
   function disconnected(s: TrackerSnapshot) {
     adopt(s, true);
     onboarding = true;
+  }
+
+  /** Leaves set-up; the connected tracker stays. */
+  function cancelled() {
+    switching = false;
+    onboarding = false;
+    onOnboardingFinished?.();
   }
 
   function finished() {
@@ -169,7 +193,10 @@
 
 {#if boardFirstLoad || (snapshot && view === "board" && onboarding !== null)}
   <!-- One branch, so the board keeps its state when the first load ends. -->
-  <Board onunconfigured={() => (onboarding = true)} />
+  <Board
+    onunconfigured={() => (onboarding = true)}
+    onsetup={() => (switching = true)}
+  />
 {:else if onboarding === null && !loadError}
   <BrandBar size="page" title={`${PRODUCT_NAME} settings`} />
   <main class="column">
@@ -187,7 +214,8 @@
   <!-- add-page HLD §8: the bar spans the window, the column below it is page-w wide. -->
   <BrandBar size="page" narrow title={`Set up ${PRODUCT_NAME}`} />
   <Onboarding
-    onCancel={switching ? () => (switching = false) : undefined}
+    current={snapshot}
+    onCancel={unconfigured(snapshot) ? undefined : cancelled}
     onFinished={finished}
   />
 {:else if view === "settings" && snapshot}

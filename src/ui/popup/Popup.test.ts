@@ -16,7 +16,7 @@ import { toneFromColour } from "@/tracker/tone";
 import { DUPLICATE_HINT } from "./controller.svelte";
 import Popup from "./Popup.svelte";
 import { until } from "@@/test/helpers/until";
-import { fakeSiteServices } from "@@/test/helpers/services";
+import { fakeFileServices, fakeSiteServices } from "@@/test/helpers/services";
 import type { PopupServices } from "./services";
 
 afterEach(() => {
@@ -59,6 +59,7 @@ function mountPopup(
     rpc: vi.fn(async () => ({ status: "done", result: null })) as never,
     snapshots: { read: vi.fn(async () => s), subscribe: () => () => {} },
     sites: fakeSiteServices(),
+    files: fakeFileServices(),
     activeTab: async () => ({ id: 1, url: "https://x.test/j" }),
     drafts: {
       read: async () => null,

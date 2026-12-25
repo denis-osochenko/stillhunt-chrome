@@ -44,8 +44,15 @@
   </div>
 
   <footer class="pp-footer">
-    <button type="button" onclick={() => ctl.addAnother()}>Add another</button>
-    {#if ctl.sheetName !== ""}
+    <!-- Excel PRD §8.1 row 5: alone it is the main button, at the right. -->
+    <button
+      type="button"
+      class={{ primary: ctl.isFile, alone: ctl.isFile }}
+      onclick={() => ctl.addAnother()}
+    >
+      Add another
+    </button>
+    {#if ctl.sheetName !== "" && !ctl.isFile}
       <button
         type="button"
         class="primary"
@@ -58,6 +65,9 @@
 {/if}
 
 <style>
+  .alone {
+    margin-left: auto;
+  }
   .body {
     flex: 1;
     display: flex;

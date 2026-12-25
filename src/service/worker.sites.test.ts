@@ -42,6 +42,7 @@ function fakeService(log: string[] = []) {
     reconnect: vi.fn(),
     cancelPending: vi.fn(),
     ackFailed: vi.fn(),
+    configChanged: vi.fn(async () => {}),
   };
 }
 
@@ -63,6 +64,7 @@ describe("startWorker site access", () => {
     startWorker({
       service,
       openOptions: async () => {},
+      openBoard: async () => {},
       onOnline: () => {},
       siteAccess: access,
       grants,

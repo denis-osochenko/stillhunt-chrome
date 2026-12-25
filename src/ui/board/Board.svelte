@@ -3,6 +3,7 @@
   import { onDestroy, onMount } from "svelte";
   import { sheetUrl } from "@/ui/shared/sheet-url";
   import { getServices } from "@/ui/shared/services";
+  import { isFile } from "@/ui/shared/tracker-words";
   import AddDialog from "./AddDialog.svelte";
   import AppHeader from "@/ui/app/AppHeader.svelte";
   import BoardActions from "./toolbar/BoardActions.svelte";
@@ -15,7 +16,14 @@
   import Toasts from "./Toasts.svelte";
 
   /** Called whenever a load fails because no tracker is connected, so the shell can start set-up. */
-  let { onunconfigured }: { onunconfigured?: () => void } = $props();
+  let {
+    onunconfigured,
+    onsetup,
+  }: {
+    onunconfigured?: () => void;
+    /** "Set up again" in the file problem notice (Excel PRD §7.2). */
+    onsetup?: () => void;
+  } = $props();
 
   const ctl = createBoard(getServices());
   let adding = $state(false);
@@ -44,6 +52,8 @@
         {#if url}<a href={url} target="_blank" rel="noreferrer">
             {snapshot.source.name} ↗
           </a>
+        {:else if isFile(snapshot)}
+          <span title={snapshot.source.name}>{snapshot.source.name}</span>
         {:else}{snapshot.source.name}{/if}
       {/if}
     {/snippet}
@@ -51,7 +61,7 @@
       <BoardActions {ctl} {filtered} onadd={() => (adding = true)} />
     {/snippet}
   </AppHeader>
-  <NoticeLine {ctl} />
+  <NoticeLine {ctl} {onsetup} />
   <div class="main">
     <main
       class="board"

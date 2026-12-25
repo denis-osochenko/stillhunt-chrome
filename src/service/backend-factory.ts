@@ -29,6 +29,7 @@ export function createBackendFactory(deps: {
       kind: p.type,
       config,
       source: { id: config.id, name: config.name ?? "" },
+      ...(p.local ? { local: true as const } : {}),
     };
   };
   let cached: { key: string; handle: BackendHandle } | undefined;
@@ -69,6 +70,15 @@ export function createBackendFactory(deps: {
     async canEdit(config) {
       const p = provider(config.type);
       return p.canEdit === undefined ? true : p.canEdit(config.id);
+    },
+    async release(config) {
+      for (const p of deps.providers) {
+        try {
+          await p.release?.(p.type === config?.type ? config.id : null);
+        } catch (e) {
+          console.warn("Could not forget the previous tracker", e);
+        }
+      }
     },
     invalidate() {
       cached = undefined;

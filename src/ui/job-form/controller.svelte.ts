@@ -13,6 +13,7 @@ import {
 } from "@/tracker/tone";
 import type { RowRef } from "@/tracker/types";
 import { describeError } from "@/ui/shared/error-text";
+import { isFile } from "@/ui/shared/tracker-words";
 import { formatDate } from "./date";
 import {
   type DraftAdapter,
@@ -33,6 +34,10 @@ export interface JobFormDeps {
   prefill: { link: string; status: string };
   /** Called with the row sent, once it was written or queued. */
   onSubmitted?: (row: NewRow) => void;
+  /** Called synchronously by a submit, still inside the click; a rejection fails the add. Undefined: nothing to wait for. */
+  beforeSubmit?: () => Promise<void> | undefined;
+  /** Called when the add failed and the form keeps what was typed. */
+  onFailed?: () => void;
 }
 
 /** What a finished add (done or queued) hands back. */
@@ -122,7 +127,7 @@ export function createJobForm(deps: JobFormDeps) {
     !adding && form.company.trim() !== "" && duplicate === undefined,
   );
 
-  function writeDraft() {
+  function writeDraft(): Promise<void> | undefined {
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
     if (adding || !dirty) return;
@@ -137,7 +142,7 @@ export function createJobForm(deps: JobFormDeps) {
       notes: form.notes,
       updatedAt: Date.now(),
     };
-    void draft.write(d).catch(() => {});
+    return draft.write(d).catch(() => {});
   }
 
   /** Back to an empty form: Link and Status from the prefill. */
@@ -181,12 +186,18 @@ export function createJobForm(deps: JobFormDeps) {
     dirty = true;
     result = null;
     if (timer !== undefined) clearTimeout(timer);
-    timer = setTimeout(writeDraft, DRAFT_DELAY_MS);
+    timer = setTimeout(() => void writeDraft(), DRAFT_DELAY_MS);
   }
 
   /** Adds the row. Resolves with the outcome when it was written or queued, else null (the form stays). */
   async function submit(): Promise<Submitted | null> {
     if (!canSubmit) return null;
+    // Excel PRD §7.1: Chrome asks for file access only within the click, so nothing is awaited before this.
+    const allowed = deps.beforeSubmit?.();
+    // A change to a file is never queued: when the host closes before the answer, the draft is the only copy.
+    const local = isFile(snap());
+    // Chrome's question can close the host too: keep the edits until it is answered.
+    const saved = allowed || local ? writeDraft() : undefined;
     const row: NewRow = {
       company: form.company.trim(),
       title: form.title.trim(),
@@ -195,7 +206,6 @@ export function createJobForm(deps: JobFormDeps) {
       const v = form[k].trim();
       if (v !== "") row[k] = v;
     }
-    // Drop the draft first: a popup closed during the add must not bring it back.
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
     let keep = false;
@@ -203,8 +213,11 @@ export function createJobForm(deps: JobFormDeps) {
     adding = true;
     result = null;
     try {
-      await dropDraft();
+      if (allowed || saved) await Promise.all([allowed, saved]);
+      // From here on the queue has the row: a popup closed during the add must not bring it back.
+      if (!local) await dropDraft();
       const out = await rpc("tracker.insertRow", row);
+      if (local && out.status === "done") await dropDraft();
       if (out.status === "done") {
         submitted = { outcome: out, row };
         deps.onSubmitted?.(row);
@@ -234,8 +247,9 @@ export function createJobForm(deps: JobFormDeps) {
     // The form stays, so its draft comes back.
     if (keep) {
       dirty = true;
-      writeDraft();
+      void writeDraft();
     }
+    if (result?.kind === "failed") deps.onFailed?.();
     return submitted;
   }
 
@@ -288,6 +302,6 @@ export function createJobForm(deps: JobFormDeps) {
     clear,
     addAnother,
     /** Writes the draft now (the host is closing). */
-    flush: writeDraft,
+    flush: () => void writeDraft(),
   };
 }

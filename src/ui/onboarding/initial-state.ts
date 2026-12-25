@@ -3,13 +3,18 @@ import type { TrackerPreview } from "@/backends/types";
 import { trackerTitle } from "@/tracker/title";
 import type { StatusMode } from "@/tracker/types";
 import type { ErrorCopy } from "@/ui/shared/error-text";
-import type { Folder, PickedFile, Result, Step } from "./types";
+import type { Folder, PickedFile, Result, Step, Storage } from "./types";
 
 type Preview = { file: PickedFile; preview: TrackerPreview };
 
 export const initialUi = () => ({
-  checking: true,
-  step: "signIn" as Step,
+  /** The silent sign-in check behind the Google Sheets card; hides every step. */
+  checking: false,
+  step: "storage" as Step,
+  storage: "google-sheets" as Storage,
+  /** The Excel file picked last, and why it was refused. */
+  picked: null as PickedFile | null,
+  fileProblem: "",
   picking: false,
   pickingFolder: false,
   signingIn: false,
@@ -25,4 +30,6 @@ export const initialForm = () => ({
   statusMode: "history" as StatusMode,
   name: trackerTitle(new Date()),
   folder: null as Folder | null,
+  /** Excel: the new file's name, without `.xlsx`. */
+  fileName: trackerTitle(new Date()),
 });

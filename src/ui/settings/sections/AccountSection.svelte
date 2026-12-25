@@ -2,6 +2,8 @@
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import { describeError } from "@/ui/shared/error-text";
   import Section from "@/ui/kit/Section.svelte";
+  import { PRODUCT_NAME } from "@/config";
+  import { isFile } from "@/ui/shared/tracker-words";
   import { getServices } from "@/ui/shared/services";
 
   type Props = {
@@ -17,12 +19,16 @@
   let busy = $state(false);
   let problem = $state("");
 
+  // Excel PRD §6: a file has no account, only Disconnect.
+  const file = $derived(isFile(snapshot));
   const description = $derived(
-    snapshot.backend !== "google-sheets"
-      ? "Connected to a tracker."
-      : snapshot.error?.code === "AuthExpired"
-        ? "Signed out of Google."
-        : "Signed in with Google.",
+    file
+      ? undefined
+      : snapshot.backend !== "google-sheets"
+        ? "Connected to a tracker."
+        : snapshot.error?.code === "AuthExpired"
+          ? "Signed out of Google."
+          : "Signed in with Google.",
   );
 
   /** Signs out of Google (Sheets only), then forgets the tracker; the page re-enters onboarding. */
@@ -53,7 +59,7 @@
 </script>
 
 {#if snapshot.backend !== null}
-  <Section title="Account" {description}>
+  <Section title={file ? "Disconnect" : "Account"} {description}>
     <div class="stack">
       <button
         class="danger"
@@ -61,11 +67,15 @@
         aria-describedby="disconnect-note"
         onclick={signOutAndDisconnect}
       >
-        Sign out and disconnect
+        {file ? "Disconnect" : "Sign out and disconnect"}
       </button>
       <p id="disconnect-note" class="muted">
-        Signs you out of Google and forgets the tracker in this browser. Your
-        spreadsheet is not changed.
+        {#if file}
+          {PRODUCT_NAME} forgets this file. The file itself is not changed.
+        {:else}
+          Signs you out of Google and forgets the tracker in this browser. Your
+          spreadsheet is not changed.
+        {/if}
       </p>
       <p role="alert">{problem}</p>
     </div>

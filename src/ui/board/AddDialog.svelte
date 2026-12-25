@@ -7,8 +7,10 @@
   import { rowKey } from "@/tracker/keys";
   import { createJobForm } from "@/ui/job-form/controller.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
+  import { useFileAccess } from "@/ui/shared/file-access.svelte";
   import { getServices } from "@/ui/shared/services";
   import { sheetUrl } from "@/ui/shared/sheet-url";
+  import { isFile } from "@/ui/shared/tracker-words";
   import { boardDraft } from "./board-draft";
   import type { BoardController } from "./state/controller.svelte";
   import { cardEl } from "./shared/card-el";
@@ -21,10 +23,19 @@
   }
   let { ctl, open, onclose }: Props = $props();
 
+  /** Excel PRD §8.1 row 7: there is no sheet to open. */
+  const FILE_DUPLICATE_HINT =
+    "Change the company or title to add a different role. To update this one, close this and open its card.";
+
   const { rpc } = getServices();
+  const access = useFileAccess();
+  const file = $derived(isFile(ctl.snapshot));
   let sent: NewRow | null = null;
   const form = createJobForm({
     rpc,
+    // A refusal is not special here: the write then fails and says why.
+    beforeSubmit: () =>
+      file && access ? access.ensure().then(() => {}) : undefined,
     // The duplicate check sees the waiting writes too (board HLD §8.1).
     snapshot: () =>
       ctl.snapshot === null ? null : { ...ctl.snapshot, rows: ctl.rows },
@@ -112,7 +123,8 @@
       <JobForm
         ctl={form}
         onDone={(o, r) => void done(o, r)}
-        onOpenSheet={openSheet}
+        onOpenSheet={file ? undefined : openSheet}
+        duplicateHint={file ? FILE_DUPLICATE_HINT : undefined}
       />
     {/if}
   {/if}

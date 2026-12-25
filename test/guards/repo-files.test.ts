@@ -65,26 +65,42 @@ describe("repository licence and community files", () => {
     expect(readme).toContain(TERMS_NOTE);
   });
 
-  it("README's intro presents the Google Sheets tracker and names LinkedIn as the first supported site", () => {
+  it("README's intro presents both kinds of tracker and names LinkedIn as the first supported site", () => {
     const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
     const intro = readme.split("## Is it safe?")[0];
-    expect(intro).toMatch(/google sheet/i);
+    expect(intro).toMatch(/an Excel file or a Google Sheet/);
     expect(intro).toMatch(/job sites?/i);
     expect(intro).toMatch(/first supported site/i);
     expect(intro).not.toMatch(/for people searching for jobs on LinkedIn/i);
+  });
+
+  it("README's set-up starts with the storage choice and asks for a Google account only for Google Sheets", () => {
+    const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+    expect(readme).toContain(
+      "A Google account is needed only if you keep your tracker in Google Sheets.",
+    );
+    const setUp = readme.slice(
+      readme.indexOf("## Set up"),
+      readme.indexOf("## Use"),
+    );
+    expect(setUp.indexOf("**Excel file**")).toBeGreaterThan(0);
+    expect(setUp.indexOf("**Excel file**")).toBeLessThan(
+      setUp.indexOf("sign in with Google"),
+    );
+    expect(setUp).toContain("Backing it up and syncing it is up to you");
   });
 
   it("package.json and the manifest description do not frame the product as LinkedIn-only", () => {
     const pkg = JSON.parse(
       fs.readFileSync(path.join(root, "package.json"), "utf8"),
     );
-    expect(pkg.description).toMatch(/google sheet/i);
+    expect(pkg.description).toMatch(/Excel file or a Google Sheet/);
     const cfg = fs.readFileSync(path.join(root, "wxt.config.ts"), "utf8");
     const m = /description:\s*\n?\s*"([^"]+)"/.exec(cfg);
     const desc = m?.[1] ?? "";
     expect(desc).not.toBe("");
     expect(desc.length).toBeLessThanOrEqual(132);
-    expect(desc).toMatch(/google sheet/i);
+    expect(desc).toMatch(/Excel file or Google Sheet/);
   });
 
   it("the owner's release runbook stays out of the repository", () => {

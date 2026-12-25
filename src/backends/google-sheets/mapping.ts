@@ -1,10 +1,9 @@
 import { fold } from "@/tracker/keys";
 import { CATEGORIES_TITLE } from "@/tracker/categories";
 import type { Cell, TrackerTables } from "@/tracker/parse";
+import { MAIN_TITLE, SETTINGS_TITLE, STATUSES_TITLE } from "@/tracker/tabs";
 
-export const MAIN_TITLE = "Tracker";
-export const STATUSES_TITLE = "Statuses";
-export const SETTINGS_TITLE = "Settings";
+export { MAIN_TITLE, SETTINGS_TITLE, STATUSES_TITLE };
 
 export interface SheetProperties {
   sheetId: number;

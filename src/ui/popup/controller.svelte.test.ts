@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { toneFromColour } from "@/tracker/tone";
 import { createPopup } from "./controller.svelte";
-import { fakeSiteServices } from "@@/test/helpers/services";
+import { fakeFileServices, fakeSiteServices } from "@@/test/helpers/services";
 import type { PopupServices } from "./services";
 
 const LABELS = [
@@ -47,6 +47,7 @@ function setup(
       }),
     },
     sites: fakeSiteServices(),
+    files: fakeFileServices(),
     activeTab: vi.fn(async () => ({ id: 7, url: "https://x.test/job" })),
     drafts: {
       read: vi.fn(async () => null),
@@ -319,5 +320,46 @@ describe("confirmation and notes", () => {
       hosts.push(ctl.added?.host ?? "?");
     }
     expect(hosts).toEqual(["localhost", "jobs.test", "jobs.test", ""]);
+  });
+});
+
+describe("an Excel tracker", () => {
+  const file = (code?: "AccessNeeded" | "FileProblem" | "FileNotHere") =>
+    snap({
+      backend: "excel",
+      source: { name: "Jobs.xlsx", id: "f1" },
+      readOnly: code !== undefined,
+      ...(code && { error: { code, message: "x" } }),
+    });
+
+  it.each([
+    [undefined, "form"],
+    ["AccessNeeded", "form"],
+    ["FileProblem", "problem"],
+    ["FileNotHere", "nothere"],
+  ] as const)("error %s shows the %s view", async (code, view) => {
+    const { ctl } = setup({}, file(code));
+    await ctl.init();
+    expect(ctl.view).toBe(view);
+    ctl.destroy();
+  });
+
+  it("becomes editable again when a later read succeeds", async () => {
+    const { ctl, push } = setup({}, file("FileProblem"));
+    await ctl.init();
+    push(file());
+    expect(ctl.view).toBe("form");
+    ctl.destroy();
+  });
+
+  it("a Google Sheets tracker never asks for a file", async () => {
+    const { ctl, services } = setup();
+    await ctl.init();
+    ctl.setField("company", "Globex");
+    await ctl.submit();
+    await ctl.openBoard();
+    expect(services.files.requestAccess).not.toHaveBeenCalled();
+    expect(services.files.prepare).not.toHaveBeenCalled();
+    expect(services.rpc).not.toHaveBeenCalledWith("tracker.refresh", undefined);
   });
 });

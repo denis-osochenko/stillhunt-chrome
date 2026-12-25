@@ -82,6 +82,19 @@ describe("openAppPage", () => {
     expect(update.url).not.toContain("?onboarding=1");
     expect(tabCreate).not.toHaveBeenCalled();
   });
+  it("restart sends an open page into set-up again", async () => {
+    getContexts.mockResolvedValue([optionsContext(7, 3)]);
+    await openAppPage("settings", { onboarding: true, restart: true });
+    const [tabId, update] = must(tabUpdate.mock.calls[0]) as [
+      number,
+      { url: string },
+    ];
+    expect(tabId).toBe(7);
+    expect(update.url).toBe(
+      browser.runtime.getURL("/options.html") + "?onboarding=1#settings",
+    );
+    expect(tabCreate).not.toHaveBeenCalled();
+  });
   it("keeps the open tab's query when it switches the view", async () => {
     const base = browser.runtime.getURL("/options.html");
     getContexts.mockResolvedValue([

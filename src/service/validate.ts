@@ -168,6 +168,7 @@ export const VALIDATORS: Validators = {
   "tracker.discardPending": none,
   "tracker.disconnect": none,
   "ui.openOptions": none,
+  "ui.openBoard": none,
   "tracker.insertRow": newRow,
   "tracker.setStatus": (p) => {
     const o = obj(p, "params");
@@ -218,6 +219,7 @@ export const VALIDATORS: Validators = {
     if (title !== undefined) out.title = title;
     const discard = optBool(o, "discardPending");
     if (discard !== undefined) out.discardPending = discard;
+    if (out.type === "excel") out.fileId = id(o["fileId"], "fileId");
     if (o["folderId"] !== undefined)
       out.folderId = id(o["folderId"], "folderId");
     return out;
@@ -242,9 +244,10 @@ export const VALIDATORS: Validators = {
     return { key: key as SettingKey, value: str(o["value"], "value", max) };
   },
   "tracker.reconnect": none,
-  "tracker.inspect": (p) => ({
-    fileId: id(obj(p, "params")["fileId"], "fileId"),
-  }),
+  "tracker.inspect": (p) => {
+    const o = obj(p, "params");
+    return { type: discriminator(o), fileId: id(o["fileId"], "fileId") };
+  },
   "auth.changed": (p) => ({
     signedIn: bool(obj(p, "params")["signedIn"], "signedIn"),
   }),

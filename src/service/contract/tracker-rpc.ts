@@ -1,5 +1,10 @@
 /** The tracker's RPC map: one shared request/response type map for every context. */
-import type { CellChanges, CellValues, TrackerPreview } from "@/backends/types";
+import type {
+  BackendType,
+  CellChanges,
+  CellValues,
+  TrackerPreview,
+} from "@/backends/types";
 import { createRpc, type Caller } from "@/platform/rpc";
 import type { PageSnapshot } from "@/tracker/page-view";
 import type { NewRow } from "@/tracker/rows";
@@ -76,12 +81,16 @@ export const RPC = {
   /** The options page calls this after an interactive sign-in or sign-out. */
   "auth.changed": rpc<{ signedIn: boolean }, undefined>(PAGE_ONLY),
   "ui.openOptions": rpc<undefined, undefined>(ANY),
+  /** Excel HLD §9: a job site's button opens the board, where access can be given back. */
+  "ui.openBoard": rpc<undefined, undefined>(ANY),
   /** The content script's view: company, title, status and date only. */
   "page.load": rpc<{ force: boolean }, PageSnapshot>(ANY),
   "site.health": rpc<{ siteId: string; state: PageHealth }, undefined>(ANY),
   "site.choose": rpc<{ siteId: string; on: boolean }, WriteOutcome>(PAGE_ONLY),
   "site.dismiss": rpc<{ siteId: string }, undefined>(PAGE_ONLY),
-  "tracker.inspect": rpc<{ fileId: string }, TrackerPreview>(PAGE_ONLY),
+  "tracker.inspect": rpc<{ type: BackendType; fileId: string }, TrackerPreview>(
+    PAGE_ONLY,
+  ),
   "tracker.disconnect": rpc<undefined, TrackerSnapshot>(PAGE_ONLY),
 } as const;
 

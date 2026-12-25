@@ -36,6 +36,15 @@ describe("describeError", () => {
     });
   });
 
+  it.each(["AccessNeeded", "FileProblem", "FileNotHere"] as const)(
+    "passes a %s message through",
+    (code) => {
+      expect(describeError({ code, message: "Can't use “a.xlsx”." })).toEqual({
+        message: "Can't use “a.xlsx”.",
+      });
+    },
+  );
+
   it("maps Offline", () => {
     expect(describeError(new TrackerError("Offline", "boom"))).toEqual({
       message:

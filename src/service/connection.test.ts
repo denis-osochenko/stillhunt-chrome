@@ -85,6 +85,7 @@ async function setup(
     inspect: () => Promise.reject(new TrackerError("NotConfigured")),
     canEdit: async () => opts.canEdit ?? true,
     invalidate,
+    release: async () => {},
   };
   const mem = memoryStores();
   const { q, queue } = fakeQueue(opts.queued ?? 0);

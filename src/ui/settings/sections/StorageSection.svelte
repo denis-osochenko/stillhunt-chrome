@@ -5,6 +5,13 @@
   import Section from "@/ui/kit/Section.svelte";
   import { sheetUrl as sheetLink } from "@/ui/shared/sheet-url";
   import { canWrite } from "@/ui/shared/can-write";
+  import { isFileState } from "@/errors";
+  import FileNotes from "@/ui/kit/FileNotes.svelte";
+  import {
+    createFileAccess,
+    useFileAccess,
+  } from "@/ui/shared/file-access.svelte";
+  import { isFile } from "@/ui/shared/tracker-words";
   import { describeError } from "@/ui/shared/error-text";
   import { getServices } from "@/ui/shared/services";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
@@ -24,7 +31,17 @@
     working = $bindable(false),
     onClose,
   }: Props = $props();
-  const { rpc, auth } = getServices();
+  const { rpc, auth, files } = getServices();
+  // The page's own file access; a section shown without the app shell makes one.
+  const access =
+    useFileAccess() ??
+    createFileAccess({
+      files,
+      snapshot: () => snapshot,
+      refresh: () => rpc("tracker.refresh", undefined),
+    });
+  const file = $derived(isFile(snapshot));
+  const notice = $derived(access.notice);
 
   const authExpired = $derived(
     snapshot.error?.code === "AuthExpired" &&
@@ -42,7 +59,10 @@
     working = busy || refreshing || reconnecting;
   });
   // add-page HLD §8: one gate for the alert and the Reconnect button.
-  const viewOnly = $derived(snapshot.backend !== null && !canWrite(snapshot));
+  // A file that can't be written shows the file notice instead (Excel PRD §7).
+  const viewOnly = $derived(
+    !file && snapshot.backend !== null && !canWrite(snapshot),
+  );
   // A note about the last Reconnect belongs to that tracker only.
   $effect(() => {
     void snapshot.source?.id;
@@ -60,7 +80,7 @@
     problem ||
       (authExpired
         ? ""
-        : snapshot.error
+        : snapshot.error && !(notice && isFileState(snapshot.error))
           ? describeError(snapshot.error).message
           : ""),
   );
@@ -132,7 +152,9 @@
 
 <Section
   title="Tracker"
-  description="The Google Sheet your jobs are kept in."
+  description={file
+    ? "The Excel file your jobs are kept in."
+    : "The Google Sheet your jobs are kept in."}
   id="section-storage"
 >
   {#snippet aside()}
@@ -161,13 +183,37 @@
         </p>
       </Notice>
     {/if}
+    {#if notice}
+      <div
+        class="sh-notice file-notice"
+        role={notice.kind === "problem" ? "alert" : "status"}
+      >
+        <span>{notice.text}</span>
+        <button
+          type="button"
+          onclick={() =>
+            notice.kind === "access" ? void access.allow() : onSwitch()}
+        >
+          {notice.action}
+        </button>
+      </div>
+    {/if}
     <div class="source">
       <svg class="sheet-icon" viewBox="0 0 24 24" aria-hidden="true">
         <rect x="3" y="2.5" width="18" height="19" rx="2.5" />
         <path d="M7 8h10M7 12h10M7 16h10M11.5 8v9" />
       </svg>
       <div class="names">
-        {#if snapshot.source}
+        {#if snapshot.source && file}
+          <!-- Excel PRD §6, §8.1 row 3: the name is text, there is nothing to open. -->
+          <span class="file-line">
+            <strong title={snapshot.source.name}>{snapshot.source.name}</strong>
+            <span class="kind">· Excel file</span>
+          </span>
+          <span class="muted">
+            On your computer, in the folder where you saved it.
+          </span>
+        {:else if snapshot.source}
           {#if sheetUrl}<a href={sheetUrl} target="_blank" rel="noreferrer">
               <strong>{snapshot.source.name}</strong>
             </a>{:else}<strong>{snapshot.source.name}</strong>{/if}
@@ -177,6 +223,13 @@
         {/if}
       </div>
     </div>
+    {#if file}
+      <p>
+        Backup and sync are up to you. Keep the file in a folder your cloud
+        storage syncs.
+      </p>
+      <FileNotes />
+    {/if}
     {#if waiting > 0}
       <p class="muted">
         {waiting}
@@ -276,7 +329,29 @@
   .sheet-icon rect {
     fill: var(--sh-hover);
   }
+  .file-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sh-space-3);
+    overflow-wrap: anywhere;
+  }
+  .file-line {
+    display: flex;
+    gap: var(--sh-space-2);
+    min-width: 0;
+  }
+  .file-line strong {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .kind {
+    flex: none;
+  }
   .names {
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: var(--sh-space-1);

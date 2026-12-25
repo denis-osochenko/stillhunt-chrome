@@ -23,6 +23,59 @@ export class OnboardingPage extends ExtensionPage {
     await this.open();
   }
 
+  /** The storage choice's cards; their names start with the storage's (Excel PRD §14.2). */
+  get excelCard(): Locator {
+    return this.page.getByRole("button", { name: /^Excel file/ });
+  }
+  get googleCard(): Locator {
+    return this.page.getByRole("button", { name: /^Google Sheets/ });
+  }
+  get createNew(): Locator {
+    return this.page.getByRole("button", { name: /^Create a new tracker/ });
+  }
+  get openExisting(): Locator {
+    return this.page.getByRole("button", { name: /^Open an existing tracker/ });
+  }
+  statusMode(name: "Status history" | "One status per job"): Locator {
+    return this.page.getByRole("radio", { name: new RegExp(`^${name}`) });
+  }
+  get fileName(): Locator {
+    return this.page.getByLabel("File name");
+  }
+  button(name: string): Locator {
+    return this.page.getByRole("button", { name, exact: true });
+  }
+  /** Any text of the current step. */
+  text(text: string | RegExp): Locator {
+    return this.page.getByText(text);
+  }
+  /** The step's error message. */
+  get alert(): Locator {
+    return this.page.getByRole("alert").filter({ hasText: /\S/ });
+  }
+
+  /** Set-up up to the Excel "create or open" choice. */
+  async chooseExcel(): Promise<void> {
+    await this.open();
+    await this.excelCard.click();
+  }
+
+  /** Set-up with a new Excel tracker, through to the Done step. */
+  async createExcelTracker(name: string): Promise<void> {
+    await this.chooseExcel();
+    await this.createNew.click();
+    await this.fileName.fill(name);
+    await this.button("Choose where to save").click();
+    await this.button("Continue").click();
+  }
+
+  /** Set-up with an existing tracker file, through to the Done step; the open dialog's file is chosen first. */
+  async openExcelTracker(): Promise<void> {
+    await this.chooseExcel();
+    await this.openExisting.click();
+    await this.button("Continue").click();
+  }
+
   /** The choose step's two cards. */
   get choiceCards(): Locator {
     return this.page.locator("button.choice");

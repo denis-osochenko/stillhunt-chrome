@@ -2,9 +2,13 @@
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 
 export type Step =
+  | "storage"
   | "signIn"
   | "newOrExisting"
   | "statusMode"
+  | "excelNew"
+  | "excelAccess"
+  | "excelRefused"
   | "working"
   | "confirmOpen"
   | "readOnlyConfirm"
@@ -15,11 +19,14 @@ export type Step =
   | "error";
 
 export interface OnboardingOptions {
+  /** The tracker connected now; null on a first set-up. */
+  current?: TrackerSnapshot | null;
   onFinished?: () => void;
   onCancel?: () => void;
   setTitle?: (title: string) => void;
 }
 
+export type Storage = "excel" | "google-sheets";
 export type Folder = { folderId: string; name: string };
 export type PickedFile = { fileId: string; name: string };
 export type Result = { snapshot: TrackerSnapshot; folderMoveFailed: boolean };

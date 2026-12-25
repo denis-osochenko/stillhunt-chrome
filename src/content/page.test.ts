@@ -51,6 +51,7 @@ function setup(
     disconnects: 0,
     unsubs: 0,
     opened: 0,
+    boards: 0,
     health: [] as PageHealth[],
     mutation: null as null | ((r: unknown[]) => void),
   };
@@ -82,6 +83,9 @@ function setup(
     },
     openOptions: () => {
       state.opened++;
+    },
+    openBoard: () => {
+      state.boards++;
     },
     reportHealth: (h) => {
       state.health.push(h);
@@ -696,4 +700,59 @@ it("a failing page extension does not stop the decorations", async () => {
     must(document.querySelector(ALTEN)).classList.contains("sh-dim-strong"),
   ).toBe(true);
   warn.mockRestore();
+});
+
+// Excel HLD §9: what a job page shows when the tracker file cannot be used.
+const fileState = (code: string, message = "x", loadedAt: number | null = 1) =>
+  snap([altenRow("AI Tech Lead")], {
+    loadedAt,
+    error: { code: code as never, message },
+  });
+const marked = (d: Document) =>
+  must(d.querySelector(ALTEN)).classList.contains("sh-dim-strong");
+
+it.each([
+  [1, `Showing the copy from 14:02. Open ${PRODUCT_NAME} to update it.`],
+  [null, `Open ${PRODUCT_NAME} to update it.`],
+])(
+  "withdrawn access keeps the marks, and a click opens the board (loaded %s)",
+  async (loadedAt, text) => {
+    const { env, state, document } = setup(
+      fileState("AccessNeeded", "x", loadedAt),
+    );
+    await startPage(env).ready;
+    expect(marked(document)).toBe(true);
+    expect(label(document)).toContain("Tracker");
+    expect(label(document)).not.toContain("error");
+    expect(descr(document)).toBe(text);
+    inner(document).click();
+    await flush();
+    expect(state.boards).toBe(1);
+    expect(state.opened).toBe(0);
+    expect(state.loads).toEqual([false]);
+  },
+);
+
+it("a file problem shows Tracker error with the reason and keeps the marks", async () => {
+  const { env, state, document } = setup(
+    fileState("FileProblem", "Can't use “Jobs.xlsx”: it can't be changed."),
+  );
+  await startPage(env).ready;
+  expect(marked(document)).toBe(true);
+  expect(label(document)).toContain("Tracker error");
+  expect(descr(document)).toBe(
+    "Tracker error: Can't use “Jobs.xlsx”: it can't be changed. Click to try again.",
+  );
+  inner(document).click();
+  await flush();
+  expect(state.loads).toEqual([false, true]);
+  expect(state.boards).toBe(0);
+});
+
+it("a file this computer never opened shows the set-up state", async () => {
+  const { env, state, document } = setup(fileState("FileNotHere"));
+  await startPage(env).ready;
+  expect(label(document)).toContain("Set up tracker");
+  inner(document).click();
+  expect(state.opened).toBe(1);
 });

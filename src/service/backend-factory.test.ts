@@ -259,4 +259,28 @@ describe("createBackendFactory", () => {
       expect(src).not.toMatch(/google-sheets/);
     });
   });
+
+  it("a local provider marks its handles, and release keeps only the current tracker's file", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const release = vi.fn(async () => {});
+    const other = vi.fn(async () => Promise.reject(new Error("no storage")));
+    const provider = (over: Partial<BackendProvider>) =>
+      ({ build: () => ({}), ...over }) as unknown as BackendProvider;
+    const factory = createBackendFactory({
+      providers: [
+        provider({ type: "google-sheets", release: other }),
+        provider({ type: "excel", local: true, release }),
+      ],
+    });
+    const excel = { type: "excel", id: "f1", name: "a.xlsx" } as const;
+    expect(factory.forConfig(excel).local).toBe(true);
+    expect(
+      factory.forConfig({ type: "google-sheets", id: "g" }).local,
+    ).toBeUndefined();
+    await factory.release(excel);
+    expect(release).toHaveBeenLastCalledWith("f1");
+    expect(other).toHaveBeenLastCalledWith(null);
+    await factory.release(null);
+    expect(release).toHaveBeenLastCalledWith(null);
+  });
 });

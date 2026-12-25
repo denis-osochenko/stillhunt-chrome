@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="Stillhunt organises your job search in a Google Sheet you own. Optionally, see each job's status on job sites like LinkedIn."
+      content="Stillhunt organises your job search in a spreadsheet you own, an Excel file or a Google Sheet, and shows it on the job sites you browse."
     />
     <meta
       name="google-site-verification"
       content="zrYAsajuNNot3O8cwEfXcBwmAyii7s976APsO4kZfrI"
     />
-    <title>Stillhunt – job search tracker in Google Sheets</title>
+    <title>Stillhunt – job search tracker in Excel or Google Sheets</title>
     <link rel="stylesheet" href="home.css" />
   </head>
   <body class="home">
@@ -39,10 +39,10 @@
         </nav>
       </div>
       <div class="container hero">
-        <h1>Your job search, in a sheet you own.</h1>
+        <h1>Your job search, in a spreadsheet you own.</h1>
         <p class="lede">
-          Stillhunt keeps your tracker in your own Google Sheet and shows it as
-          a board you work from.
+          Stillhunt keeps your tracker in an Excel file or a Google Sheet and
+          shows it as a board you work from.
         </p>
         <div class="cta">
           <span class="pond" aria-hidden="true"
@@ -121,7 +121,7 @@
                 <tr><td>Lucerne</td><td>Design Manager</td><td>Applied</td></tr>
               </table>
             </figure>
-            <p>Add to tracker writes a new row to your sheet.</p>
+            <p>Add to tracker writes a new row to your spreadsheet.</p>
           </li>
           <li>
             <figure class="shot j-card" aria-hidden="true">
@@ -138,7 +138,7 @@
         <h2>Work from the board</h2>
         <p class="band-lede">
           See every application on a board and move it along in a click; the
-          sheet stays yours.
+          spreadsheet stays yours.
         </p>
         <!-- prettier-ignore -->
         <div class="annotated">
@@ -169,31 +169,47 @@
           </figure>
           <p class="note n-drag">Drag a card onto the exact status. Stillhunt writes it and today's date to the row; Undo puts it back.</p>
           <p class="note n-stale">No status change for two weeks? The card gets an amber mark. You set how long.</p>
-          <p class="note n-panel">Open a card to edit any field. Each change saves to the sheet.</p>
+          <p class="note n-panel">Open a card to edit any field. Each change saves to your spreadsheet.</p>
         </div>
         <p class="band-foot">
           Search by company, title, link, notes or salary, and filter by date or
-          status. If a row changed in the sheet meanwhile, Stillhunt shows the
-          new value instead of writing over it. It never deletes a row.
+          status. If a row changed in the spreadsheet meanwhile, Stillhunt shows
+          the new value instead of writing over it. It never deletes a row.
         </p>
       </section>
       <section class="section">
-        <h2>The sheet stays yours</h2>
+        <h2>The spreadsheet stays yours</h2>
         <div class="prose cols">
-          <p>
-            Every job is a row in a Google Sheet in your Drive, coloured by its
-            status. Edit it by hand whenever you like; the board picks the
-            change up.
-          </p>
-          <p>
-            There are no servers: the extension runs entirely in your browser
-            and talks only to your own Google Sheet. The code is
-            source-available on
-            <a href="https://github.com/denis-osochenko/stillhunt-chrome"
-              >GitHub</a
-            >, and the <a href="privacy.html">privacy policy</a> lists
-            everything it stores.
-          </p>
+          <div>
+            <p>
+              Every job is a row in a spreadsheet, coloured by its status. You
+              choose where it lives when you set Stillhunt up, and you can
+              switch later.
+            </p>
+            <p>
+              There are no servers: the extension runs entirely in your browser.
+              With an Excel file it talks to nobody; with Google Sheets it talks
+              only to Google. The code is source-available on
+              <a href="https://github.com/denis-osochenko/stillhunt-chrome"
+                >GitHub</a
+              >, and the <a href="privacy.html">privacy policy</a> lists
+              everything it stores.
+            </p>
+          </div>
+          <ul>
+            <li>
+              <strong>Excel file</strong> (recommended): a file on your
+              computer. Changes save almost instantly, with no limits and no
+              Google sign-in. Backup and sync are up to you: keep it in a folder
+              your cloud storage syncs. Don't edit it in Excel while you use
+              Stillhunt.
+            </li>
+            <li>
+              <strong>Google Sheets</strong>: a sheet in your Google Drive, on
+              any device. It needs a Google account, and you can edit it by hand
+              at any time; the board picks the change up.
+            </li>
+          </ul>
           <!-- prettier-ignore -->
           <figure class="shot sheet" aria-hidden="true">
             <table class="grid">
@@ -229,8 +245,8 @@
               </li>
               <li>
                 Labels each dimmed card with a <strong>chip</strong>: your
-                status in the colour you gave its category in the sheet, and
-                when you added it.
+                status in the colour you gave its category in the spreadsheet,
+                and when you added it.
               </li>
               <li>
                 <strong>Sorts</strong> each results page by posting time, newest

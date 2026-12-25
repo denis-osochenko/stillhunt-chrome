@@ -107,3 +107,53 @@ describe("noticeOf (PRD §5.2, first that applies)", () => {
     });
   });
 });
+
+describe("noticeOf: a tracker in a file (Excel PRD §7)", () => {
+  const file = (over: Partial<TrackerSnapshot>) =>
+    snap({
+      backend: "excel",
+      source: { name: "Jobs.xlsx", id: "f1" },
+      loadedAt: new Date(2026, 11, 18, 14, 2).getTime(),
+      ...over,
+    });
+
+  it("withdrawn access wins over read-only and offers Allow", () => {
+    expect(
+      noticeOf(
+        file({
+          readOnly: true,
+          error: { code: "AccessNeeded", message: "x" },
+        }),
+      ),
+    ).toEqual({
+      kind: "file",
+      text: "Allow access to “Jobs.xlsx” to see the latest copy and make changes.",
+      action: "Allow",
+    });
+  });
+
+  it("a file problem gives the reason and the age of the copy", () => {
+    expect(
+      noticeOf(
+        file({
+          readOnly: true,
+          stale: true,
+          error: {
+            code: "FileProblem",
+            message: "Can't use “Jobs.xlsx”: it can't be changed.",
+          },
+        }),
+      ),
+    ).toEqual({
+      kind: "file",
+      text: "Can't use “Jobs.xlsx”: it can't be changed. Showing the copy from 14:02.",
+      action: "Set up again",
+    });
+  });
+
+  it("another failed read speaks of the file", () => {
+    expect(
+      noticeOf(file({ error: { code: "Unknown", message: "x" } }))?.text,
+    ).toBe("Couldn't reach your file. Showing the copy from 14:02.");
+  });
+});

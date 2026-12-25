@@ -242,3 +242,15 @@ describe("page snapshot store", () => {
     expect(cb.mock.calls).toEqual([[toPageSnapshot(snapshot())]]);
   });
 });
+
+describe("toPageSnapshot file states (Excel HLD §9)", () => {
+  it.each(["AccessNeeded", "FileProblem", "FileNotHere"] as const)(
+    "shows %s with its message and the age of the copy",
+    (code) => {
+      const error = { code, message: "“Jobs.xlsx” can't be read." };
+      const page = toPageSnapshot(snapshot({ error, stale: true }));
+      expect(page.error).toEqual(error);
+      expect(page.loadedAt).toBe(42);
+    },
+  );
+});

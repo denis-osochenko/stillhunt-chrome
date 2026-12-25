@@ -27,10 +27,12 @@ export interface WorkerDeps {
     | "reconnect"
     | "cancelPending"
     | "ackFailed"
+    | "configChanged"
   >;
   /** Drops the cached backend (account switch). */
   invalidate?: () => void;
   openOptions: () => Promise<void>;
+  openBoard: () => Promise<void>;
   /** Subscribes to the `online` event. */
   onOnline: (cb: () => void) => void;
   /** Storage setup (idempotent, never throws); resolves false while storage is not restricted: then every tracker call fails and the stored snapshot is dropped. */
@@ -43,6 +45,8 @@ export interface WorkerDeps {
   grants?: Pick<SiteGrants, "onAdded" | "onRemoved">;
   /** Subscribes to snapshot writes; returns an unsubscribe. */
   onSnapshot?: (cb: (s: TrackerSnapshot) => void) => () => void;
+  /** Subscribes to changes of the stored tracker config, also those Chrome syncs in. */
+  onConfigChanged?: (cb: () => void) => void;
 }
 
 /** Least gap between two forced page loads from a job-site page. */
@@ -59,12 +63,14 @@ export function startWorker({
   service,
   invalidate,
   openOptions,
+  openBoard,
   onOnline,
   ready,
   now = Date.now,
   siteAccess,
   grants,
   onSnapshot,
+  onConfigChanged,
 }: WorkerDeps): void {
   let lastContentForce: number | undefined;
   const reportHealth = createHealthWriter(now);
@@ -88,6 +94,11 @@ export function startWorker({
       : service.retry()
     ).catch((e: unknown) => console.warn("Retry failed", e));
   };
+  onConfigChanged?.(() => {
+    (ready ? ready() : Promise.resolve(true))
+      .then((ok) => (ok ? service.configChanged() : undefined))
+      .catch((e: unknown) => console.warn("Could not follow the profile", e));
+  });
   // While storage is unrestricted a content script could read the snapshot: drop it once, keep the queue.
   let dropped = false;
   const dropSnapshot = async (): Promise<void> => {
@@ -131,7 +142,9 @@ export function startWorker({
           t - lastContentForce < CONTENT_FORCE_MIN_MS
         ) {
           const stored = await readSnapshot();
-          if (stored) return toPageSnapshot(stored);
+          // A local file has no request limit to protect: it is read (Excel HLD §5).
+          if (stored && stored.backend !== "excel")
+            return toPageSnapshot(stored);
           maxAge = 30_000;
         } else lastContentForce = t;
       }
@@ -176,11 +189,14 @@ export function startWorker({
     "ui.openOptions": async () => {
       await openOptions();
     },
+    "ui.openBoard": async () => {
+      await openBoard();
+    },
   };
   const gated = Object.fromEntries(
     Object.entries(handlers).map(([name, fn]) => [
       name,
-      name === "ui.openOptions"
+      name === "ui.openOptions" || name === "ui.openBoard"
         ? fn
         : async (params: unknown, ctx: unknown) => {
             await gate();

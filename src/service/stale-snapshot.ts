@@ -1,15 +1,34 @@
-import type { TrackerErrorInfo } from "@/errors";
+import { isFileState, type TrackerErrorInfo } from "@/errors";
 import type { Counts, TrackerSnapshot } from "./contract/snapshot";
 import type { BackendHandle } from "./types";
 
-/** A failed load: keeps the last good copy, but only if it is of the same tracker. */
+/**
+ * A file without the columns of a tracker is one more thing wrong with the
+ * file: the same state and the same way out (Excel PRD §7.2).
+ */
+const ofFile = (
+  handle: BackendHandle,
+  error: TrackerErrorInfo,
+): TrackerErrorInfo =>
+  handle.local && error.code === "SchemaInvalid"
+    ? {
+        code: "FileProblem",
+        message: `Can't use “${handle.source?.name ?? ""}”: it has no “Company” and “Title” columns.`,
+      }
+    : error;
+
+/**
+ * A failed load or a failed save to a file: keeps the last good copy, but only
+ * if it is of the same tracker. A file that cannot be used is read-only (Excel HLD §9).
+ */
 export function staleSnapshot(
   handle: BackendHandle,
   prev: TrackerSnapshot | null,
   readOnly: boolean,
-  error: TrackerErrorInfo,
+  cause: TrackerErrorInfo,
   counts: Counts,
 ): TrackerSnapshot {
+  const error = ofFile(handle, cause);
   const keep =
     prev !== null &&
     prev.backend === handle.kind &&
@@ -23,7 +42,10 @@ export function staleSnapshot(
       : {}),
     rows: keep ? prev.rows : [],
     unknownLabels: keep ? prev.unknownLabels : [],
-    readOnly,
+    readOnly: readOnly || isFileState(error),
+    ...(keep && prev.fileStamp !== undefined
+      ? { fileStamp: prev.fileStamp }
+      : {}),
     loadedAt: keep ? prev.loadedAt : null,
     stale: true,
     error,

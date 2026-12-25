@@ -9,10 +9,10 @@ export type AppView = (typeof APP_VIEWS)[number]["id"];
 /** The view an address hash that names no view addresses. */
 export const DEFAULT_VIEW: AppView = "settings";
 
-/** Opens the extension page on `view`, or focuses the open one and switches its hash (board HLD §5.3). The focus path changes only the hash, never the query; `?onboarding=1` goes on the new-tab URL only. */
+/** Opens the extension page on `view`, or focuses the open one and switches its hash (board HLD §5.3). The focus path changes only the hash, and `?onboarding=1` goes on a new tab only, unless `restart` sends the open page into set-up again (Excel PRD §7.2). */
 export async function openAppPage(
   view: AppView,
-  opts?: { onboarding?: boolean },
+  opts?: { onboarding?: boolean; restart?: boolean },
 ): Promise<void> {
   const base = browser.runtime.getURL("/options.html");
   const contexts = await browser.runtime.getContexts({
@@ -22,6 +22,8 @@ export async function openAppPage(
   if (open) {
     const url = new URL(open.documentUrl ?? base);
     url.hash = view;
+    if (opts?.onboarding === true && opts.restart === true)
+      url.search = "?onboarding=1";
     await browser.tabs.update(open.tabId, {
       active: true,
       url: url.toString(),

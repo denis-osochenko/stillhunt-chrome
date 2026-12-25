@@ -93,10 +93,11 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
   let readOnly = (await ctx.access()) === "read-only";
   for (const e of entries) {
     // Conflict (not NotConfigured): a tracker exists, this edit was meant for another.
+    // A local file takes nothing from the queue (Excel HLD §2 E4): an entry
+    // here was made for another tracker.
     if (
-      e.target !== undefined &&
-      current !== undefined &&
-      e.target !== current
+      handle.local ||
+      (e.target !== undefined && current !== undefined && e.target !== current)
     ) {
       await discard(ctx, e, SWITCHED, "remove", written);
       continue;
