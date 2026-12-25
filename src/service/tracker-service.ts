@@ -1,6 +1,7 @@
-import { toErrorInfo, type TrackerErrorInfo } from "@/errors";
+import { isFileState, toErrorInfo, type TrackerErrorInfo } from "@/errors";
 import {
-  DEFAULT_BACKEND,
+  runOp,
+  type BackendType,
   type TrackerPreview,
   type WriteOp,
 } from "@/backends/types";
@@ -16,12 +17,13 @@ import {
   DISCARDED,
   NOT_CONFIGURED,
   STILL_QUEUED,
+  SWITCHED,
   type CreateParams,
   type CreateResult,
   type OpenParams,
   type WriteOutcome,
 } from "./contract/outcomes";
-import { runDrain, type DrainContext } from "./drain";
+import { formatQuietly, runDrain, type DrainContext } from "./drain";
 import { WriteQueue, type QueueEntry } from "./queue";
 import { publishedQueue, toFailedWrite } from "./published";
 import { chromeStores, type ServiceStores } from "./stores";
@@ -70,7 +72,8 @@ export class TrackerService {
    * fresh, error-free stored snapshot of the current tracker is returned
    * without a fetch (queue empty). A `maxAgeMs: 0` caller never joins a load
    * that may still resolve from cache; it queues its own fetch, which later
-   * callers then share.
+   * callers then share. A local file is always read, and only callers that
+   * asked before the read began share it (Excel HLD §5).
    */
   load(opts?: { maxAgeMs?: number }): Promise<TrackerSnapshot> {
     const maxAgeMs = opts?.maxAgeMs ?? 0;
@@ -79,7 +82,10 @@ export class TrackerService {
       return shared.promise;
     const promise: Promise<TrackerSnapshot> = this.serial(async () => {
       const handle = await this.handle();
-      if (maxAgeMs > 0 && handle !== null) {
+      // A later caller may have seen the file change since: it reads again.
+      if (handle?.local && this.inflight?.promise === promise)
+        this.inflight = undefined;
+      if (maxAgeMs > 0 && handle !== null && !handle.local) {
         const hit = freshSnapshot(
           await this.stores.snapshot.read(),
           handle,
@@ -97,6 +103,21 @@ export class TrackerService {
     return promise;
   }
 
+  /** Chrome synced another tracker into the profile (Excel PRD §7.3): shows it. Nothing to do after a change made here. */
+  configChanged(): Promise<void> {
+    return this.serial(async () => {
+      const handle = await this.handle();
+      const shown = await this.stores.snapshot.read();
+      if (
+        (handle?.kind ?? null) === (shown?.backend ?? null) &&
+        handle?.source?.id === shown?.source?.id
+      )
+        return;
+      this.inflight = undefined; // later loads must see the change
+      await this.loadNow(handle);
+    });
+  }
+
   /** add-page HLD §4: the stored access of the current tracker. */
   private async access(): Promise<Access> {
     return this.stores.access.read(configKey(await this.stores.config.read()));
@@ -109,8 +130,11 @@ export class TrackerService {
   }
 
   /** What opening the file as a tracker would add; reads only. */
-  inspect(params: { fileId: string }): Promise<TrackerPreview> {
-    return this.deps.backends.inspect(DEFAULT_BACKEND, params.fileId);
+  inspect(params: {
+    type: BackendType;
+    fileId: string;
+  }): Promise<TrackerPreview> {
+    return this.deps.backends.inspect(params.type, params.fileId);
   }
 
   disconnect(): Promise<TrackerSnapshot> {
@@ -145,11 +169,15 @@ export class TrackerService {
   }
 
   async write(op: WriteOp): Promise<WriteOutcome> {
-    if ((await this.handle()) === null)
-      return { status: "failed", error: NOT_CONFIGURED };
+    const seen = await this.handle();
+    if (seen === null) return { status: "failed", error: NOT_CONFIGURED };
     // add-page HLD §4.3: nothing is queued for a view-only tracker.
     if ((await this.access()) === "read-only")
       return { status: "failed", error: READ_ONLY_ERROR };
+    if (seen.local) {
+      this.inflight = undefined; // later loads must see this change
+      return this.serial(() => this.writeLocal(op, configKey(seen.config)));
+    }
     // Stamped with the tracker it was made for, so a switch cannot redirect it.
     const target = configKey(await this.stores.config.read());
     const entry = await this.queue.push(op, target); // persisted before any attempt
@@ -181,6 +209,50 @@ export class TrackerService {
       this.outcomes.delete(entry.id);
       this.waiters.delete(entry.id);
     }
+  }
+
+  /**
+   * Excel HLD §2 E4: a change to a local file is saved now or fails. It is
+   * never queued or retried. Runs on the chain.
+   */
+  private async writeLocal(
+    op: WriteOp,
+    target: string | undefined,
+  ): Promise<WriteOutcome> {
+    const handle = await this.handle();
+    if (handle === null) return { status: "failed", error: NOT_CONFIGURED };
+    if (configKey(handle.config) !== target)
+      return { status: "failed", error: SWITCHED };
+    let outcome: WriteOutcome;
+    try {
+      const result = await runOp(handle.backend, op);
+      // HLD §6.1: new labels need colour rules; a failure here is not the write's.
+      if (op.type === "addLabels") await formatQuietly(handle);
+      outcome = { status: "done", result: result ?? null };
+    } catch (e) {
+      outcome = { status: "failed", error: toErrorInfo(e) };
+    }
+    const publish =
+      outcome.status === "failed" && isFileState(outcome.error)
+        ? this.publishStale(handle, outcome.error) // Excel HLD §6: not read again
+        : this.loadNow(handle);
+    // A failure to publish must not change what happened to the file.
+    await publish.catch((e: unknown) =>
+      console.warn("Could not publish the tracker", e),
+    );
+    return outcome;
+  }
+
+  private async publishStale(
+    handle: BackendHandle,
+    error: TrackerErrorInfo,
+  ): Promise<void> {
+    const prev = await this.stores.snapshot.read();
+    const snap = staleSnapshot(handle, prev, true, error, {
+      pendingWrites: await this.queue.length(),
+      droppedWrites: await this.queue.dropped(),
+    });
+    await this.stores.snapshot.write(await this.withQueue(snap, [], prev));
   }
 
   /** board HLD §8.4: removes a waiting entry; `notFound` once it ran or was dropped. */
@@ -279,8 +351,14 @@ export class TrackerService {
       snapshot = emptySnapshot(NOT_CONFIGURED, counts);
     } else {
       try {
-        const { schema, rows, unknownLabels, writeRefused, mainTabId } =
-          await handle.backend.load();
+        const {
+          schema,
+          rows,
+          unknownLabels,
+          writeRefused,
+          mainTabId,
+          fileStamp,
+        } = await handle.backend.load();
         // add-page HLD §4.2: a refused cosmetic write may mean view-only.
         const flipped =
           writeRefused === true &&
@@ -309,6 +387,7 @@ export class TrackerService {
           stale: false,
           ...counts,
           ...(mainTabId !== undefined ? { mainTabId } : {}),
+          ...(fileStamp !== undefined ? { fileStamp } : {}),
         };
       } catch (err) {
         kept = done; // rows still old: overlay stays until a load succeeds

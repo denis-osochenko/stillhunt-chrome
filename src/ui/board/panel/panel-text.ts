@@ -14,9 +14,22 @@ export const LIMITS = {
 
 export const NO_LONGER = "This job is no longer in the tracker.";
 export const COMPANY_REQUIRED = "Company is required.";
-export const FORMULA_NOTE = "Formula in the sheet";
-export const TYPED_NOTE = "Number or date in the sheet";
-export const CONFLICT_NOTE = "Changed in the sheet.";
+/** The notes about a cell, by what the tracker is (Excel PRD §5, §8.2). */
+export const PANEL_NOTES = {
+  sheet: {
+    formula: "Formula in the sheet",
+    typed: "Number or date in the sheet",
+    conflict: "Changed in the sheet.",
+  },
+  file: {
+    formula:
+      "Formula in the file. Updates when the file is opened in Excel or Google Sheets.",
+    typed: "Number or date in the file",
+    conflict: "Changed in the file.",
+  },
+} as const;
+/** Context key of the panel: a getter of "file" or "sheet" for its fields. */
+export const WORD_KEY = Symbol("tracker-word");
 /** The panel's notice for a Company/Title that makes the row a duplicate (the add form has its own, `DUPLICATE_HINT`). */
 export const PANEL_DUPLICATE_HINT =
   "Another job already has this company and title.";

@@ -2,7 +2,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { createPopup } from "./controller.svelte";
-  import { DUPLICATE_HINT } from "@/ui/job-form/types";
   import AddedView from "./AddedView.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
   import PopupHeader from "./PopupHeader.svelte";
@@ -26,7 +25,7 @@
   // The one live region: it exists before its text changes, so every outcome is announced once.
   const announce = $derived(
     ctl.status.kind === "duplicate"
-      ? `${ctl.status.text} ${DUPLICATE_HINT}`
+      ? `${ctl.status.text} ${ctl.duplicateHint}`
       : ctl.status.text,
   );
   const showTracker = $derived(ctl.view === "form" || ctl.view === "added");
@@ -37,6 +36,7 @@
 <main>
   <PopupHeader
     tracker={showTracker ? ctl.sheetName : ""}
+    fullName={ctl.isFile}
     onopenboard={() => void ctl.openBoard()}
   />
 
@@ -53,7 +53,12 @@
         </button>
       </div>
     {/if}
-    <JobForm ctl={ctl.jobForm} onOpenSheet={() => void ctl.openSheet()} />
+    <!-- Excel PRD §8.1 row 6: a file has nothing to open. -->
+    <JobForm
+      ctl={ctl.jobForm}
+      duplicateHint={ctl.duplicateHint}
+      onOpenSheet={ctl.isFile ? undefined : () => void ctl.openSheet()}
+    />
   {:else if ctl.view === "added"}
     <AddedView {ctl} />
   {:else}
@@ -76,6 +81,27 @@
           onclick={() => void ctl.openSheet()}
         >
           Open sheet
+        </button>
+      {:else if ctl.view === "problem"}
+        <p role="alert">{ctl.fileProblem}</p>
+        <button
+          type="button"
+          class="primary"
+          onclick={() => void ctl.setUpAgain()}
+        >
+          Set up again
+        </button>
+      {:else if ctl.view === "nothere"}
+        <p>
+          Your tracker is the Excel file “{ctl.sheetName}”. Open it on this
+          computer.
+        </p>
+        <button
+          type="button"
+          class="primary"
+          onclick={() => void ctl.openSettings()}
+        >
+          Set up tracker
         </button>
       {/if}
       <p class="out">{ctl.status.text}</p>
@@ -113,6 +139,7 @@
     padding: var(--sh-space-5) var(--sh-space-4) var(--sh-space-4);
   }
   .body p {
+    overflow-wrap: anywhere;
     margin: 0 0 var(--sh-space-3);
   }
   .body p.out:empty {

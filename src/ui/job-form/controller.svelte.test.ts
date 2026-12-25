@@ -52,6 +52,8 @@ interface Services {
   draft: DraftAdapter;
   prefill: { link: string; status: string };
   onSubmitted: ReturnType<typeof vi.fn>;
+  beforeSubmit?: () => Promise<void> | undefined;
+  onFailed?: () => void;
 }
 
 function setup(
@@ -75,6 +77,8 @@ function setup(
     draft: services.draft,
     prefill: services.prefill,
     onSubmitted: services.onSubmitted as never,
+    beforeSubmit: services.beforeSubmit,
+    onFailed: services.onFailed,
   });
   return { ctl, services };
 }
@@ -595,5 +599,47 @@ describe("hooks", () => {
     ctl.setField("status", "Saved");
     ctl.addAnother();
     expect(ctl.form.status).toBe("Applied");
+  });
+});
+
+describe("beforeSubmit", () => {
+  it("runs inside the submit call and keeps the draft until it resolves", async () => {
+    let allow: () => void = () => {};
+    const beforeSubmit = vi.fn(
+      () => new Promise<void>((r) => (allow = r)) as Promise<void>,
+    );
+    const { ctl, services } = setup({ beforeSubmit });
+    await ctl.init();
+    ctl.setField("company", "Globex");
+    const done = ctl.submit();
+    expect(beforeSubmit).toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(services.draft.write).toHaveBeenCalledWith(
+      expect.objectContaining({ company: "Globex" }),
+    );
+    expect(services.draft.drop).not.toHaveBeenCalled();
+    expect(services.rpc).not.toHaveBeenCalled();
+    allow();
+    await done;
+    expect(services.draft.drop).toHaveBeenCalled();
+    expect(services.rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("a rejection fails the add, keeps the text and reports the failure", async () => {
+    const onFailed = vi.fn();
+    const { ctl, services } = setup({
+      beforeSubmit: () =>
+        Promise.reject(
+          Object.assign(new Error("Not allowed"), { code: "AccessNeeded" }),
+        ),
+      onFailed,
+    });
+    await ctl.init();
+    ctl.setField("company", "Globex");
+    expect(await ctl.submit()).toBeNull();
+    expect(ctl.status).toEqual({ kind: "failed", text: "Not allowed" });
+    expect(ctl.form.company).toBe("Globex");
+    expect(services.rpc).not.toHaveBeenCalled();
+    expect(onFailed).toHaveBeenCalled();
   });
 });

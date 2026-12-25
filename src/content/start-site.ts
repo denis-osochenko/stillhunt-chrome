@@ -11,6 +11,7 @@ export interface SiteServices {
   onSnapshot(cb: (s: PageSnapshot) => void): () => void;
   load(force: boolean): Promise<PageSnapshot>;
   openOptions(): Promise<void>;
+  openBoard(): Promise<unknown>;
   reportHealth(siteId: string, state: PageHealth): Promise<void>;
   readSiteOn(): Promise<Record<string, boolean>>;
   watchSiteOn(cb: (r: Record<string, boolean>) => void): () => void;
@@ -49,6 +50,9 @@ export function startSite(opts: {
         reload: () => location.reload(),
         openOptions: () => {
           guard(services.openOptions).catch(() => {});
+        },
+        openBoard: () => {
+          guard(services.openBoard).catch(() => {});
         },
         reportHealth: (state) => {
           if (state !== "ok")

@@ -1,5 +1,5 @@
 /** board HLD §8.3: panel edits through `tracker.updateCells`, with conflicts kept for "use mine". */
-import type { TrackerErrorInfo } from "@/errors";
+import { isFileState, type TrackerErrorInfo } from "@/errors";
 import type { WriteOutcome } from "@/service/contract/outcomes";
 import type { PendingWrite } from "@/service/contract/snapshot";
 import { fold, rowKey } from "@/tracker/keys";
@@ -29,6 +29,25 @@ export interface EditDeps {
   selected(): string | null;
   select(key: string | null): void;
   toast(text: string): void;
+  /** "file" or "sheet", for the texts (Excel PRD §8.2); "sheet" when omitted. */
+  word?(): Word;
+}
+
+type Word = "file" | "sheet";
+
+/** The backends word these for a sheet; a file user reads their own (Excel PRD §8.2). */
+const FILE_TEXT: Partial<Record<string, string>> = {
+  FormulaCell: "This cell holds a formula in the file.",
+  TypedCell: "This cell holds a number or a date in the file. Edit it there.",
+};
+
+/** What a refused or failed write says. */
+export function saveErrorText(error: unknown, word: Word = "sheet"): string {
+  const code = (error as { code?: string } | null)?.code ?? "";
+  return (
+    (word === "file" ? FILE_TEXT[code] : undefined) ??
+    describeError(error).message
+  );
 }
 
 /** An RPC that may throw is read as a failed outcome. */
@@ -43,8 +62,12 @@ export async function send(
 }
 
 /** The message for a failed save nobody is waiting on. */
-export function failedSaveText(company: string, error: unknown): string {
-  return `A change to ${company} couldn't be saved: ${describeError(error).message}`;
+export function failedSaveText(
+  company: string,
+  error: unknown,
+  word?: Word,
+): string {
+  return `A change to ${company} couldn't be saved: ${saveErrorText(error, word)}`;
 }
 
 export function createEdits(d: EditDeps) {
@@ -93,8 +116,9 @@ export function createEdits(d: EditDeps) {
     if (d.selected() === next) d.select(key);
     // The field that would show the failure is gone (panel closed or on another card): say it here (PRD §3).
     if (d.selected() !== key)
-      d.toast(failedSaveText(row.company, outcome.error));
-    await d.reload();
+      d.toast(failedSaveText(row.company, outcome.error, d.word?.()));
+    // Excel HLD §6: a read would succeed where the save failed and hide the reason.
+    if (!isFileState(outcome.error)) await d.reload();
     if (outcome.error.code === "Conflict") {
       const cur = outcome.error.current ?? {};
       const theirs = Object.hasOwn(cur, header)
@@ -103,7 +127,7 @@ export function createEdits(d: EditDeps) {
       conflicts.set(slot(key, header), theirs);
       return { conflict: theirs };
     }
-    return { error: describeError(outcome.error).message };
+    return { error: saveErrorText(outcome.error, d.word?.()) };
   }
 
   return {

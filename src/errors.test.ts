@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SchemaError } from "@/tracker/parse";
-import { RETRYABLE, TrackerError, toErrorInfo } from "@/errors";
+import { RETRYABLE, TrackerError, isFileState, toErrorInfo } from "@/errors";
 
 describe("TrackerError", () => {
   it("carries code, message and current", () => {
@@ -93,5 +93,17 @@ describe("new error codes", () => {
       "TypedCell",
     );
     expect(RETRYABLE.has("TypedCell")).toBe(false);
+  });
+});
+
+describe("isFileState", () => {
+  it.each(["AccessNeeded", "FileProblem", "FileNotHere"] as const)(
+    "%s makes the tracker read-only until a read succeeds",
+    (code) => expect(isFileState({ code })).toBe(true),
+  );
+  it("no error and every other error does not", () => {
+    expect(isFileState(undefined)).toBe(false);
+    expect(isFileState({ code: "Offline" })).toBe(false);
+    expect(isFileState({ code: "ReadOnly" })).toBe(false);
   });
 });

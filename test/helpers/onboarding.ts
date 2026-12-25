@@ -1,10 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/svelte";
+import { flushSync } from "svelte";
 import { vi } from "vitest";
 import { TrackerError } from "@/errors";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import type { FileServices } from "@/platform/local-file";
 import { trackerTitle } from "@/tracker/title";
 import type { SiteServices } from "@/ui/shared/site-access";
-import { fakeSiteServices } from "@@/test/helpers/services";
+import { fakeFileServices, fakeSiteServices } from "@@/test/helpers/services";
 import { SERVICES_KEY } from "@/ui/shared/services";
 import Onboarding from "@/ui/onboarding/Onboarding.svelte";
 
@@ -44,7 +46,10 @@ export type Setup = {
   folder?: ReturnType<typeof vi.fn>;
   signOut?: ReturnType<typeof vi.fn>;
   sites?: SiteServices;
+  files?: FileServices;
   extra?: Record<string, unknown>;
+  /** Stay on the first step instead of choosing Google Sheets there. */
+  stay?: boolean;
 };
 
 export const TRACKER_PREVIEW = {
@@ -74,8 +79,10 @@ export function setup(over: Setup = {}) {
   const folder = over.folder ?? vi.fn();
   const signOut = over.signOut ?? vi.fn(async () => {});
   const sites = over.sites ?? fakeSiteServices();
+  const files = over.files ?? fakeFileServices();
   const services = {
     sites,
+    files,
     rpc,
     auth: { getToken, signOut },
     pick: { spreadsheet, folder },
@@ -85,7 +92,11 @@ export function setup(over: Setup = {}) {
     props: { ...over.extra },
     context: new Map([[SERVICES_KEY, services]]),
   } as never);
-  return { rpc, getToken, spreadsheet, folder, signOut, sites, unmount };
+  if (!over.stay) {
+    screen.getByRole("button", { name: "Google Sheets" }).click();
+    flushSync();
+  }
+  return { rpc, getToken, spreadsheet, folder, signOut, sites, files, unmount };
 }
 
 export const click = async (name: RegExp | string) =>

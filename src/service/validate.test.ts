@@ -36,6 +36,7 @@ describe("VALIDATORS", () => {
         "tracker.discardPending",
         "auth.changed",
         "ui.openOptions",
+        "ui.openBoard",
         "page.load",
         "site.health",
         "site.choose",
@@ -58,6 +59,7 @@ describe("VALIDATORS", () => {
       "tracker.discardPending",
       "tracker.disconnect",
       "ui.openOptions",
+      "ui.openBoard",
     ] as const)
       expect(VALIDATORS[m](undefined)).toBeUndefined();
   });
@@ -321,6 +323,15 @@ describe("VALIDATORS", () => {
     rejects("tracker.create", { ...ok, statusMode: "x" });
   });
 
+  it("tracker.create needs the picked file for Excel, and only then", () => {
+    const ok = { type: "excel", statusMode: "history", fileId: FILE };
+    expect(VALIDATORS["tracker.create"](ok)).toEqual(ok);
+    rejects("tracker.create", { type: "excel", statusMode: "history" });
+    expect(
+      VALIDATORS["tracker.create"]({ ...ok, type: "google-sheets" }),
+    ).not.toHaveProperty("fileId");
+  });
+
   it("tracker.create title and tracker.open name share MAX_NAME_LENGTH", () => {
     const create = { type: "google-sheets", statusMode: "single" };
     const open = { type: "google-sheets", fileId: FILE };
@@ -345,10 +356,14 @@ describe("VALIDATORS", () => {
   });
 
   it("tracker.inspect", () => {
-    expect(VALIDATORS["tracker.inspect"]({ fileId: FILE })).toEqual({
-      fileId: FILE,
-    });
-    rejects("tracker.inspect", { fileId: "x".repeat(201) });
+    for (const type of ["google-sheets", "excel"])
+      expect(VALIDATORS["tracker.inspect"]({ type, fileId: FILE })).toEqual({
+        type,
+        fileId: FILE,
+      });
+    rejects("tracker.inspect", { type: "excel", fileId: "x".repeat(201) });
+    rejects("tracker.inspect", { type: "csv", fileId: FILE });
+    rejects("tracker.inspect", { fileId: FILE });
     rejects("tracker.inspect", {});
   });
 

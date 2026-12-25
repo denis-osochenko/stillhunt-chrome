@@ -59,11 +59,13 @@ src/
   config.ts  errors.ts  svelte.d.ts
   entrypoints/      WXT entrypoints: background.ts, linkedin.content.ts, the options and popup pages
   tracker/          pure format logic: columns, column-names, labels, categories, status, colors, tone, formulas, sort, keys, dates, tabs, parse, rows, settings, title, types, page-view (the page's view of the tracker)
-  platform/         generic rpc, storage keys, auth, picker client, app page (the view table), install hook, site grants, start-once
+  platform/         generic rpc, storage keys, auth, picker client, local files, app page (the view table), install hook, site grants, start-once
   sites/            types.ts, registry.ts, catalog.ts, and one folder per site (linkedin/)
   backends/
     types.ts  memory.ts
     ops/            table-ops  row-ops  settings-ops  formula-cells
+    xlsx/           reads and edits .xlsx packages: zip  xml  xml-order  package  workbook  sheet  styles  colors  num-format  shared-strings  a1  formula-refs  row-map  row-moves  references  rules  filter  links  compat
+    excel/          file  document  edits  formatting  create  inspect  problems  backend  provider
     google-sheets/  client, api-types, requests, format-requests, mapping, move-rows, sheet-state, side-tabs, formatting, sorting, inspect, provision, access, backend, provider
   service/
     contract/       tracker-rpc  snapshot  page-snapshot  page-services  outcomes  site-health  sites  drafts
@@ -94,12 +96,12 @@ ui/
   settings/
     Settings.svelte  AboutFooter.svelte
     sections/  AccountSection.svelte  AppearanceSection.svelte  BoardSection.svelte  LabelsSection.svelte  PreferencesSection.svelte  StatusModeSection.svelte  StorageSection.svelte  setting-picker.svelte.ts  outcome.ts  chain-count.ts  tracker-stats.ts
-  onboarding/  Onboarding.svelte, its controller (the step machine), google-steps.ts (sign-in, account and Picker steps), progress, the sites step state and status-examples.ts; steps/ holds one component per step
+  onboarding/  Onboarding.svelte, its controller (the step machine), progress, the sites step state, the status mode fields and status-examples.ts; steps/ holds one component per step both storages have, google/ the sign-in, account and Picker steps, excel/ the file steps
   popup/       the toolbar popup: Popup.svelte, its controller, header and added view
   job-form/    JobForm.svelte and the form logic the popup and the board's add dialog share
-  kit/         shared components: BrandBar, IconButton, Mark, Notice, Ripples, Section, StatusPill, StatusSelect, and tone-style.ts
+  kit/         shared components: BrandBar, FileNotes, IconButton, Mark, Notice, Ripples, Section, StatusPill, StatusSelect, and tone-style.ts
   styles/      tokens, fonts, base and component stylesheets, with their tests
-  shared/      services.ts  can-write.ts  error-text.ts  sheet-url.ts  color-scheme.ts  app-view.ts
+  shared/      services.ts  can-write.ts  error-text.ts  sheet-url.ts  color-scheme.ts  app-view.ts  tracker-words.ts  file-access.svelte.ts
 ```
 
 `test/` and `site/`:
@@ -110,8 +112,8 @@ test/
   guards/     rules about the repo and product: file-size  folder-size  test-names  import-style  no-nul  lint-rules  repo-files  workflows  package-scripts  config-imports  polling  product-name  style-guard  manifest  icons
   env/        the test environment checking itself: environment  setup  svelte-setup  rune-env
   contracts/  site-adapter.ts, and backend/: harness, one file per operation group, suite
-  fakes/      sheets/ (the fake Sheets API: model, apply-request, api) and the fake site grants
-  fixtures/   saved page HTML, one folder per site (linkedin/default.html, ...)
+  fakes/      sheets/ (the fake Sheets API: model, apply-request, api), excel/ (a file handle) and the fake site grants
+  fixtures/   saved page HTML, one folder per site (linkedin/default.html, ...), and excel/ (files written by another program)
   helpers/    shared test setup, one file per feature
   live/       opt-in tests against the real API
 site/         site.test.ts and site-demo.test.ts, beside the pages they check

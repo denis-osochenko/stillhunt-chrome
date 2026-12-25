@@ -116,4 +116,25 @@ export class PopupPage extends ExtensionPage {
       return false;
     });
   }
+
+  /** The header's text while adding: "Adding to <tracker>". */
+  addingTo(name: string): Locator {
+    return this.page.locator("header").getByText(name);
+  }
+  get addedHeading(): Locator {
+    return this.page.getByRole("heading", { name: /^Added/ });
+  }
+  get openSheetButton(): Locator {
+    return this.page.getByRole("button", { name: "Open sheet" });
+  }
+  get alert(): Locator {
+    return this.page.getByRole("alert").filter({ hasText: /\S/ });
+  }
+  /** The outcome of an add, as announced and shown. */
+  text(text: string | RegExp): Locator {
+    return this.page.locator("main").getByText(text);
+  }
+  get setUpAgainButton(): Locator {
+    return this.page.getByRole("button", { name: "Set up again" });
+  }
 }

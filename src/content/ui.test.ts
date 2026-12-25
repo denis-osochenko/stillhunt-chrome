@@ -523,3 +523,17 @@ it("the chip's box never widens its card and lets clicks through; only the chip 
   expect(host).toMatch(/pointer-events:\s*none/);
   expect(block("\\.chip")).toMatch(/pointer-events:\s*auto/);
 });
+
+it("a normal button can carry the withdrawn-access hover text (Excel PRD §7.1)", () => {
+  const host = createButton(document);
+  const text = "Showing the copy from 14:05. Open the app to update it.";
+  setButton(
+    host,
+    { kind: "loaded", label: "Tracker", description: text },
+    false,
+  );
+  const button = must(shadowOf(host)?.querySelector("button"));
+  expect(button.title).toBe(text);
+  expect(button.getAttribute("aria-label")).toBe(text);
+  expect(host.classList.contains("sh-refresh-error")).toBe(false);
+});

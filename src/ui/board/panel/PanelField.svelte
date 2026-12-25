@@ -1,9 +1,9 @@
 <!-- board HLD §7 Panel: one editable cell. Saves on blur and Enter (one-line) when changed; shows the formula, conflict and error states (PRD §7.3). -->
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { getContext, untrack } from "svelte";
   import type { EditResult } from "../state/edits";
   import { createFieldEdit, type CheckResult } from "./field-edit.svelte";
-  import { CONFLICT_NOTE, FORMULA_NOTE, TYPED_NOTE } from "./panel-text";
+  import { PANEL_NOTES, WORD_KEY } from "./panel-text";
   import { isHttp } from "../shared/http-link";
   import Notice from "@/ui/kit/Notice.svelte";
 
@@ -48,6 +48,9 @@
   } = $props();
 
   const uid = $props.id();
+  const getWord = getContext<(() => "file" | "sheet") | undefined>(WORD_KEY);
+  const word = $derived(getWord?.() ?? "sheet");
+  const notes = $derived(PANEL_NOTES[word]);
   const edit = createFieldEdit({
     value: () => value,
     limit: untrack(() => limit),
@@ -69,7 +72,13 @@
       .filter((x) => x !== null)
       .join(" ") || undefined,
   );
-  const showValue = $derived(readonly || formula || typed);
+  // Excel PRD §7.1: a file that stops being writable must not hide unsaved text.
+  const kept = $derived(word === "file" && edit.unsaved);
+  const showValue = $derived((readonly && !kept) || formula || typed);
+  // Sent even when the file cannot be written now: it is saved, or the answer says why not.
+  const leave = () => {
+    if (!readonly || kept) void commit();
+  };
 </script>
 
 <div class="f" class:band class:area>
@@ -86,9 +95,8 @@
         aria-invalid={edit.error !== null}
         aria-required={required}
         aria-describedby={describedBy}
-        onblur={() => {
-          void commit();
-        }}></textarea>
+        {readonly}
+        onblur={leave}></textarea>
     {/if}
   {:else}
     <!-- The Link line: the text fades out at the right edge, Open ↗ sits after it (PRD §7.3). -->
@@ -103,11 +111,10 @@
           aria-describedby={describedBy}
           aria-required={required}
           placeholder={band ? label : undefined}
-          onblur={() => {
-            void commit();
-          }}
+          {readonly}
+          onblur={leave}
           onkeydown={(e) => {
-            if (e.key === "Enter") void commit();
+            if (e.key === "Enter") leave();
           }}
         />
       {/if}
@@ -116,17 +123,17 @@
       {/if}
     </div>
   {/if}
-  {#if formula}<span class="hint">{FORMULA_NOTE}</span>{:else if typed}<span
+  {#if formula}<span class="hint">{notes.formula}</span>{:else if typed}<span
       class="hint"
     >
-      {TYPED_NOTE}
+      {notes.typed}
     </span>{/if}
   {#if required && edit.draft.trim() === ""}<span class="hint">
       Required
     </span>{/if}
   {#if edit.mine !== null}
     <div class="conflict" role="status" id="{uid}-conflict">
-      <span class="hint">{CONFLICT_NOTE}</span>
+      <span class="hint">{notes.conflict}</span>
       <span class="mine">{edit.mine}</span>
       <button type="button" onclick={() => void edit.keepMine()}>
         Use my text

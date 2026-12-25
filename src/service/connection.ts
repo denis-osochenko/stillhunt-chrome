@@ -42,6 +42,7 @@ export class TrackerConnection {
       await c.stores.config.write(null);
       await c.stores.access.clear();
       c.backends.invalidate();
+      await c.backends.release(null);
       return c.loadNow(null);
     });
   }
@@ -70,6 +71,7 @@ export class TrackerConnection {
       const config = await c.backends.create(params.type, {
         title: params.title ?? trackerTitle(new Date(c.now())),
         statusMode: params.statusMode,
+        ...(params.fileId !== undefined ? { fileId: params.fileId } : {}),
       });
       if (discard) await c.queue.clear(); // a failed create keeps the old writes
       // Stored before anything else can fail: the spreadsheet exists now.
@@ -88,7 +90,9 @@ export class TrackerConnection {
       }
       const handle = c.backends.forConfig(config);
       await formatQuietly(handle);
-      return { snapshot: await c.loadNow(handle), folderMoveFailed };
+      const snapshot = await c.loadNow(handle);
+      await c.backends.release(config);
+      return { snapshot, folderMoveFailed };
     });
   }
 
@@ -123,7 +127,9 @@ export class TrackerConnection {
       await c.queue.clearDropped(); // a count about the previous tracker
       await c.stores.failed.clear();
       if (editable) await formatQuietly(handle);
-      return c.loadNow(handle);
+      const snapshot = await c.loadNow(handle);
+      await c.backends.release(config);
+      return snapshot;
     });
   }
 

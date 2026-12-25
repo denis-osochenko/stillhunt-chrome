@@ -3,6 +3,7 @@
   import type { BoardController } from "../state/controller.svelte";
   import IconButton from "@/ui/kit/IconButton.svelte";
   import { goTo } from "@/ui/shared/app-view";
+  import { trackerWord } from "@/ui/shared/tracker-words";
   import DateFilter from "./DateFilter.svelte";
   import StatusFilter from "./StatusFilter.svelte";
   import { countText } from "./count-text";
@@ -61,7 +62,7 @@
   <span class="icons">
     <IconButton
       label="Refresh"
-      tip="Reload from sheet"
+      tip="Reload from {trackerWord(snapshot)}"
       onclick={() => void ctl.refresh()}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

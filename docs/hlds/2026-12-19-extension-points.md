@@ -67,23 +67,24 @@ The `site.health` validator rejects a `siteId` that is not in the catalog with B
 
 ```ts
 // backends/types.ts
-export const BACKEND_TYPES = ["google-sheets"] as const;
+export const BACKEND_TYPES = ["google-sheets", "excel"] as const;
 export type BackendType = (typeof BACKEND_TYPES)[number];
-export const DEFAULT_BACKEND: BackendType = "google-sheets";
 export interface BackendConfig { type: BackendType; id: string; name?: string }
 export interface BackendProvider {
   readonly type: BackendType;
+  readonly local?: true;                       // a file on this computer: never queued, always read
   build(config: BackendConfig, opts?: { readOnly?: boolean }): TrackerBackend;
-  create(opts: { title: string; statusMode: StatusMode }): Promise<BackendConfig>;
+  create(opts: { title: string; statusMode: StatusMode; fileId?: string }): Promise<BackendConfig>;
   inspect(id: string): Promise<TrackerPreview>;
   canEdit?(id: string): Promise<boolean>;      // absent: every tracker is editable
   moveToFolder?(id: string, folderId: string): Promise<void>; // absent: no folders
+  release?(id: string | null): Promise<void>;  // forget what is kept for other trackers
 }
 ```
 
 - `createBackendFactory({ providers })` picks the provider by `config.type` and caches one backend per config. A stored config whose type has no provider resolves `current()` to null (the app shows setup). `canEdit` resolves true when the provider has none; `moveToFolder` rejects with `TrackerError("BadRequest")` when the provider has none, and `TrackerService.create` reports `folderMoveFailed: true`.
-- `background.ts` passes `[googleSheetsProvider(defaultSheetsClient())]`. `TrackerService.inspect` uses `DEFAULT_BACKEND`.
-- `backend-config.ts` reads and writes `sh:backend` through the codec of X4: `{ type: "google-sheets", sheetId: "S", sheetName: "N" }` ⇄ `{ type: "google-sheets", id: "S", name: "N" }`. An unknown stored `type` reads as null. `configKey` is `<type>:<id>` (`google-sheets:S`), so a queued write drains to the sheet it was stamped with, whichever version queued it.
+- `background.ts` passes `googleSheetsProvider(defaultSheetsClient())` and `excelProvider(indexedDbHandles())`. `tracker.inspect` names the type it looks at. The Excel backend: [Excel HLD](2026-12-22-excel-storage.md).
+- `backend-config.ts` reads and writes `sh:backend` through the codec of X4: `{ type: "google-sheets", sheetId: "S", sheetName: "N" }` ⇄ `{ type: "google-sheets", id: "S", name: "N" }` (Excel: `fileId`, `fileName`). An unknown stored `type` reads as null. `configKey` is `<type>:<id>` (`google-sheets:S`), so a queued write drains to the sheet it was stamped with, whichever version queued it.
 - The RPC contract takes its types from the list: `TrackerSnapshot.backend` is `BackendType | null`; `CreateParams.type` and `OpenParams.type` are `BackendType`, and the validators reject any value outside `BACKEND_TYPES`. The in-memory test backend is labelled `"google-sheets"`; no production type names it.
 
 ## 5. App views

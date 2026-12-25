@@ -31,8 +31,8 @@
   </p>
 {/if}
 <div class="actions">
-  <button class="primary" onclick={ctl.confirmOpen}>
-    Use this spreadsheet
+  <button class="primary" disabled={ctl.picking} onclick={ctl.confirmOpen}>
+    {ctl.storage === "excel" ? "Use this file" : "Use this spreadsheet"}
   </button>
   <button onclick={ctl.pickAnother}>Pick another</button>
 </div>

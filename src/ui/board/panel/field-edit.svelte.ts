@@ -25,7 +25,7 @@ export interface FieldEditOptions {
 export function createFieldEdit(o: FieldEditOptions) {
   let draft = $state(o.value());
   /** The cell as it was when the edit began: sent as `expected`, so a sheet edit made meanwhile is a conflict. */
-  let base = o.value();
+  let base = $state(o.value());
   /** A save is in flight: the board's value is in motion (applied, then reverted on failure). */
   let busy = false;
   /** The field lost focus while a save was in flight: save again when it answers. */
@@ -126,6 +126,10 @@ export function createFieldEdit(o: FieldEditOptions) {
     },
     get error() {
       return error;
+    },
+    /** The field holds text that is not saved. */
+    get unsaved() {
+      return draft !== base;
     },
     get duplicate() {
       return duplicate;

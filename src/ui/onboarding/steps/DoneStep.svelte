@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FileNotes from "@/ui/kit/FileNotes.svelte";
   import Notice from "@/ui/kit/Notice.svelte";
   import { focusOnMount } from "../focus";
   import type { Onboarding } from "../controller.svelte";
@@ -22,6 +23,10 @@
 {/if}
 {#if ctl.sites.names.length > 0}
   <p>Showing your tracker on {ctl.sites.names.join(" and ")}.</p>
+{/if}
+{#if ctl.storage === "excel"}
+  <h3>Good to know</h3>
+  <FileNotes />
 {/if}
 {#if ctl.sheetUrl}
   <p>

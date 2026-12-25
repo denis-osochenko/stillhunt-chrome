@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import {
   configKey,
+  onBackendConfig,
   readBackendConfig,
   writeBackendConfig,
 } from "./backend-config";
@@ -111,5 +112,42 @@ describe("backend config", () => {
     });
     await writeBackendConfig(null);
     expect(await readBackendConfig()).toBeNull();
+  });
+
+  it("stores an Excel tracker as its file id and name", async () => {
+    const config = { type: "excel", id: "f1", name: "Jobs.xlsx" } as const;
+    await writeBackendConfig(config);
+    expect(
+      (await fakeBrowser.storage.sync.get("sh:backend"))["sh:backend"],
+    ).toEqual({ type: "excel", fileId: "f1", fileName: "Jobs.xlsx" });
+    expect(await readBackendConfig()).toEqual(config);
+    expect(configKey(config)).toBe("excel:f1");
+  });
+
+  it("reads an Excel tracker without a name as having none", async () => {
+    await writeBackendConfig({ type: "excel", id: "f1" });
+    expect(await readBackendConfig()).toStrictEqual({
+      type: "excel",
+      id: "f1",
+    });
+  });
+
+  it("does not read an Excel config without a file id", async () => {
+    await fakeBrowser.storage.sync.set({
+      "sh:backend": { type: "excel", sheetId: "S" },
+    });
+    expect(await readBackendConfig()).toBeNull();
+  });
+
+  it("onBackendConfig calls back for the stored config only, until stopped", async () => {
+    const seen = vi.fn();
+    const stop = onBackendConfig(seen);
+    await fakeBrowser.storage.sync.set({ other: 1 });
+    expect(seen).not.toHaveBeenCalled();
+    await writeBackendConfig({ type: "excel", id: "f", name: "Jobs.xlsx" });
+    expect(seen).toHaveBeenCalledTimes(1);
+    stop();
+    await fakeBrowser.storage.sync.remove("sh:backend");
+    expect(seen).toHaveBeenCalledTimes(1);
   });
 });

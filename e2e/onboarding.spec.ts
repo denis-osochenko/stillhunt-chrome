@@ -8,10 +8,22 @@ test("an unseeded onboarding", async ({ context, extensionId, onboarding }) => {
     await expect.poll(find, { timeout: 10_000 }).toBeDefined();
     const tab = find();
     if (!tab) throw new Error("onboarding tab missing");
-    await expect(tab.signInButton).toBeVisible();
+    await expect(tab.heading).toHaveText("Where should your tracker live?");
   });
 
   await onboarding.open();
+
+  await test.step("set-up starts with the storage choice, step 1 of 3", async () => {
+    await expect(onboarding.excelCard).toContainText("Recommended");
+    await expect(onboarding.googleCard).toBeVisible();
+    await expect(onboarding.signInButton).toBeHidden();
+    await expect(onboarding.progressCaption).toHaveText(
+      "Step 1 of 3: connect, pick a tracker, done",
+    );
+  });
+
+  await onboarding.googleCard.click();
+  await expect(onboarding.signInButton).toBeVisible();
 
   await test.step("extension pages draw no empty message boxes and no ring on the focused heading", async () => {
     await expect(onboarding.heading).toBeFocused();
@@ -40,6 +52,7 @@ test("an unseeded onboarding", async ({ context, extensionId, onboarding }) => {
 
 test("choice cards and page margins", async ({ onboarding }) => {
   await onboarding.openSignedIn();
+  await onboarding.googleCard.click();
   await expect(onboarding.choiceCards).toHaveCount(2);
   await onboarding.resize(1200);
 

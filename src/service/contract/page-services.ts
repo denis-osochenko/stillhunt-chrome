@@ -13,6 +13,7 @@ export function pageServices() {
     onSnapshot: onPageSnapshot,
     load: (force: boolean) => callRpc("page.load", { force }),
     openOptions: () => callRpc("ui.openOptions", undefined),
+    openBoard: () => callRpc("ui.openBoard", undefined),
     reportHealth: (siteId: string, state: PageHealth) =>
       callRpc("site.health", { siteId, state }).then(() => undefined),
     readSiteOn,

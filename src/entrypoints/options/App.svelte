@@ -1,6 +1,7 @@
 <script lang="ts">
   import { browser } from "wxt/browser";
   import { REPO_URL, SITE_URL } from "@/config";
+  import { browserFiles } from "@/platform/local-file";
   import { getToken, signOut } from "@/platform/auth";
   import { pickFolder, pickSpreadsheet } from "@/platform/picker-client";
   import { callRpc } from "@/service/contract/tracker-rpc";
@@ -18,6 +19,7 @@
     rpc: callRpc,
     auth: { getToken, signOut },
     pick: { spreadsheet: pickSpreadsheet, folder: pickFolder },
+    files: browserFiles(),
     snapshots: { read: readSnapshot, subscribe: onSnapshot },
     health: { read: readSiteHealths, subscribe: onSiteHealths },
     sites: browserSiteServices(),

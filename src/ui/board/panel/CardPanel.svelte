@@ -1,8 +1,9 @@
 <!-- board HLD §7 Panel: the card's details, docked, over the board or full width. Edits go through the controller (board HLD §8.3). -->
 <script lang="ts">
-  import { onDestroy, tick, untrack } from "svelte";
+  import { onDestroy, setContext, tick, untrack } from "svelte";
   import { currentLabel } from "@/tracker/status";
   import { rowUrl } from "@/ui/shared/sheet-url";
+  import { trackerWord } from "@/ui/shared/tracker-words";
   import StatusSelect from "@/ui/kit/StatusSelect.svelte";
   import type { BoardController } from "../state/controller.svelte";
   import PanelBand from "./PanelBand.svelte";
@@ -11,7 +12,13 @@
   import { createFocusReturn } from "./focus-return";
   import PanelHistory from "./PanelHistory.svelte";
   import UpdatedOn from "./UpdatedOn.svelte";
-  import { CONFLICT_NOTE, LIMITS, NO_LONGER, footerText } from "./panel-text";
+  import {
+    LIMITS,
+    NO_LONGER,
+    PANEL_NOTES,
+    WORD_KEY,
+    footerText,
+  } from "./panel-text";
   import {
     isFormula,
     isTyped,
@@ -26,6 +33,8 @@
   import { createPanelSize } from "./panel-size.svelte";
 
   let { ctl }: { ctl: BoardController } = $props();
+
+  setContext(WORD_KEY, () => trackerWord(ctl.snapshot));
 
   const size = createPanelSize();
   onDestroy(() => size.destroy());
@@ -139,7 +148,8 @@
     if (row === undefined) return;
     const s = session;
     const r = await edit("Updated on", s)(date, row.updatedOn ?? "");
-    if ("conflict" in r && s === session) failure = CONFLICT_NOTE;
+    if ("conflict" in r && s === session)
+      failure = PANEL_NOTES[trackerWord(snapshot)].conflict;
   }
   /** A drag is on: the overlay or full panel steps aside so the board shows; docked covers nothing and stays (PRD §7.3). */
   const away = $derived(ctl.drag !== null && size.mode !== "docked");

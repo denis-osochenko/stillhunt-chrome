@@ -9,6 +9,14 @@ const notConfigured = {
   backend: "google-sheets",
   error: { code: "NotConfigured" },
 } as TrackerSnapshot;
+const elsewhere = {
+  backend: "excel",
+  error: { code: "FileNotHere" },
+} as TrackerSnapshot;
+const noAccess = {
+  backend: "excel",
+  error: { code: "AccessNeeded" },
+} as TrackerSnapshot;
 
 describe("viewFor", () => {
   it.each([
@@ -20,6 +28,8 @@ describe("viewFor", () => {
     [null, "#board", false, "setup"],
     [none, "#board", false, "setup"],
     [notConfigured, "#settings", false, "setup"],
+    [elsewhere, "#board", false, "setup"],
+    [noAccess, "#board", false, "board"],
   ] as const)("%j %j force=%j -> %s", (snap, hash, force, want) => {
     expect(viewFor(snap, hash, force)).toBe(want);
   });

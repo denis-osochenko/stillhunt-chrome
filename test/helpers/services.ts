@@ -2,6 +2,7 @@ import { render } from "@testing-library/svelte";
 import type { Component } from "svelte";
 import { vi } from "vitest";
 import { SERVICES_KEY, type Services } from "@/ui/shared/services";
+import type { FileServices } from "@/platform/local-file";
 import type { SiteServices } from "@/ui/shared/site-access";
 
 export const ABOUT = {
@@ -26,6 +27,22 @@ export function fakeSiteServices(
   };
 }
 
+/** Fake file services: supported, nothing picked, access granted; every method is a recording vi.fn. */
+export function fakeFileServices(
+  over: Partial<FileServices> = {},
+): FileServices {
+  return {
+    supported: vi.fn(() => true),
+    pickNew: vi.fn(async () => null),
+    pickExisting: vi.fn(async () => null),
+    adopt: vi.fn(async () => {}),
+    prepare: vi.fn(async () => {}),
+    requestAccess: vi.fn(async () => true),
+    stamp: vi.fn(async () => ""),
+    ...over,
+  };
+}
+
 /** A Services object whose pieces can be replaced one by one. */
 export function fakeServices(over: Partial<Services> = {}): Services {
   return {
@@ -44,6 +61,7 @@ export function fakeServices(over: Partial<Services> = {}): Services {
       subscribe: vi.fn(() => () => {}),
     },
     sites: fakeSiteServices(),
+    files: fakeFileServices(),
     about: ABOUT,
     ...over,
   };

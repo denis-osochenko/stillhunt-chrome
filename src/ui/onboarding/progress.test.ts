@@ -4,7 +4,11 @@ import { progressStep } from "./progress";
 
 describe("progressStep", () => {
   const cases: [Step, 1 | 2 | 3][] = [
+    ["storage", 1],
     ["signIn", 1],
+    ["excelNew", 2],
+    ["excelAccess", 2],
+    ["excelRefused", 2],
     ["newOrExisting", 2],
     ["statusMode", 2],
     ["working", 2],

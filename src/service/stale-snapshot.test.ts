@@ -33,4 +33,34 @@ describe("staleSnapshot", () => {
     expect(out.mainTabId).toBeUndefined();
     expect("mainTabId" in out).toBe(false);
   });
+
+  it("is read-only and keeps the file's stamp when the file cannot be used", () => {
+    const prev = { ...snap(5), fileStamp: "s1" };
+    for (const code of [
+      "AccessNeeded",
+      "FileProblem",
+      "FileNotHere",
+    ] as const) {
+      const error = { code, message: "x" };
+      const out = staleSnapshot(handle("m"), prev, false, error, counts);
+      expect(out).toMatchObject({ readOnly: true, fileStamp: "s1" });
+    }
+    const other = staleSnapshot(handle("other"), prev, false, err, counts);
+    expect("fileStamp" in other).toBe(false);
+  });
+
+  it("treats a file without a tracker's columns as a file problem", () => {
+    const cause = { code: "SchemaInvalid", message: "x" } as const;
+    const file = { ...(handle("m") as object), local: true } as never;
+    expect(staleSnapshot(file, snap(5), false, cause, counts)).toMatchObject({
+      readOnly: true,
+      loadedAt: 5,
+      error: {
+        code: "FileProblem",
+        message: "Can't use “Mem”: it has no “Company” and “Title” columns.",
+      },
+    });
+    const sheet = staleSnapshot(handle("m"), snap(5), false, cause, counts);
+    expect(sheet).toMatchObject({ readOnly: false, error: cause });
+  });
 });
