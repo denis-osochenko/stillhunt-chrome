@@ -95,9 +95,12 @@ function moveNames(book: Workbook, m: ReferenceMover): void {
   if (changed) book.pkg.touch(book.part);
 }
 
-/** The rows of a filter or table that starts at the header: always to the last job. */
+/**
+ * The last row of a filter or table that starts at the header: the last job, or
+ * the row below the jobs that it ends on, such as a total, wherever that goes.
+ */
 const grown = (r2: number, map: RowMap): number =>
-  r2 > map.last ? r2 : Math.max(map.lastAfter, FIRST_JOB);
+  r2 > map.last ? map.row(r2) : Math.max(map.lastAfter, FIRST_JOB);
 
 function growFilterName(el: XmlElement, map: RowMap): boolean {
   const text = textOf(el);

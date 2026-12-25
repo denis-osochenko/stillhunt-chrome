@@ -29,7 +29,8 @@ Date: 2026-12-22. What to know before changing the Excel backend, the `.xlsx` co
 | `src/backends/xlsx/rules.ts`, `filter.ts`, `links.ts` | Colour rules, dropdowns, the filter, a hyperlink's target. |
 | `src/backends/xlsx/compat.ts` | `incompatibility`: names the first thing that cannot be kept. |
 | `src/backends/excel/file.ts` | `TrackerFile`: read, replace, stamps. |
-| `src/backends/excel/document.ts` | `openWorkbook`, `readTracker`: workbook to `TrackerDocument`, and the last job row. |
+| `src/backends/excel/document.ts` | `openWorkbook`, `readTracker`: workbook to `TrackerDocument`. |
+| `src/backends/excel/last-job.ts` | `lastJob`: which rows are jobs and which are the user's lines below them. |
 | `src/backends/excel/edits.ts` | Cell edits, sorting, adding a job, writing side tabs. |
 | `src/backends/excel/formatting.ts` | Colour rules, dropdowns and the Formatting version. |
 | `src/backends/excel/create.ts`, `inspect.ts` | A new file; the look at a picked file. |
@@ -54,7 +55,8 @@ Date: 2026-12-22. What to know before changing the Excel backend, the `.xlsx` co
 
 **Rows**
 
-- *The last job.* Rows after the last one that holds a job stay below the jobs (HLD §7). `lastJob` in `document.ts` decides: a row is not a job when it has a formula over the rows above it, no status, no dates, and not both a company and a title; a cell that is itself such a formula counts as empty. A "Total" line is recognised this way, with its formula in any column. A row with neither a company nor a title, no status and no dates is not a job either.
+- *The last job.* Rows after the last one that holds a job stay below the jobs (HLD §7). `lastJob` in `last-job.ts` decides. A row is a total line when it has a formula over several rows above it, or one worked out from another total line (`=F6*12`), and is not a job all the same. A row with such a formula is a job when it has both a company and a title, or one of them with a status or a real date; a cell that is itself such a formula counts as empty. The label of a total can therefore stand in any column. A row without such a formula is a job as soon as it has a company, a title, a status or a date.
+- *A formula can name the jobs without a cell.* `SUM(Table1[Salary])` and `SUM(Salaries)` are totals as `SUM(F2:F9)` is; `nameRefs` finds those words, `formulaRefs` only cells. Inside the table the same formula is a calculated column, not a total. A row taken for a job by mistake is not harmless: the user's table then grows over the total.
 - *Whole ranges grow, partial ones are refused.* `A2:A10` that ends at the last job becomes `A2:A11` when a job is added. `A2:A5` of ten jobs cannot follow a sort, so the file is refused as soon as it is opened, not at the first move.
 - *One cell can mean a place.* `C2` in `=C2` is a job's cell; in `OFFSET(C2,…)` or `C2:INDEX(…)` it is where a range starts. `FormulaRef.anchor` tells them apart, and `ReferenceMover.target` keeps an anchor in the first job row where it is. `range` marks `C2:C2`, which covers all jobs while there is only one; `$A$2:$F$2` does too in a name or on another tab (`FormulaPlace`).
 - *A blank row can belong to something.* A new job takes the row under the last job, unless a note, a link or a formula is about that row (`isReferredTo`).

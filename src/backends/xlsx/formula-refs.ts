@@ -299,6 +299,38 @@ export function formulaRefs(formula: string): FormulaRef[] {
   return scan(formula).map((f) => f.ref);
 }
 
+/**
+ * The words that can name something: a defined name, or a table with what is in
+ * its brackets (`spec`). Cells and numbers are among them; functions and tabs are not.
+ */
+export function nameRefs(
+  formula: string,
+): { name: string; spec: string | null }[] {
+  const out: { name: string; spec: string | null }[] = [];
+  let i = 0;
+  while (i < formula.length) {
+    const ch = formula.charAt(i);
+    const end = wordEnd(formula, i);
+    if (ch === '"' || ch === "'") i = quotedEnd(formula, i);
+    else if (ch === "{") i = braceEnd(formula, i);
+    else if (ch === "[") {
+      // "[1]!Rate" and "[1]Sheet1!Rate" are names of another workbook.
+      const after = bracketEnd(formula, i);
+      const tab = prefixAt(formula, after)?.end;
+      i = formula[after] === "!" ? after + 1 : (tab ?? after);
+      if (i > after) i = wordEnd(formula, i);
+    } else if (end === i) i++;
+    else {
+      const name = formula.slice(i, end);
+      const next = formula.charAt(end);
+      i = next === "[" ? bracketEnd(formula, end) : end;
+      if (next === "[") out.push({ name, spec: formula.slice(end, i) });
+      else if (next !== "(" && next !== "!") out.push({ name, spec: null });
+    }
+  }
+  return out;
+}
+
 /** Rewrites only the row numbers of "area" references: `map` returns the new rows, or null to leave the reference. Everything else, `$` marks and spacing included, stays as written. */
 export function mapRefRows(
   formula: string,

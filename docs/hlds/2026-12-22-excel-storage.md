@@ -112,6 +112,7 @@ Edits touch only the cells, rows, rules and tabs that belong to the tracker. Whe
 | Several job rows but not all, in a formula, named range, chart or pivot table | Cannot follow a sort: the file is not compatible. |
 | Areas of conditional formats, dropdowns, protected ranges and ignored errors | Split into the areas their rows moved to. |
 | Rows under the last job (for example a total) | Stay under the jobs. |
+| The user's table or filter from the header down | Reaches the last job, or the row below the jobs that it ends on, wherever that row goes. |
 | Sparklines and the newer forms of conditional formats and dropdowns (`extLst`) | As their plain forms: a sparkline follows its row, areas are split. |
 | Pictures and shapes on the sheet | Stay where they are, as when Excel or Google Sheets sorts. |
 

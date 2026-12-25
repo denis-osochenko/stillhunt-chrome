@@ -422,6 +422,35 @@ describe("row-moves names, charts, pivots and tables", () => {
     expect(sheet(1)).toContain('<autoFilter ref="A1:C5"/><tableParts>');
   });
 
+  it.each([
+    ["moves down with the row it ends on", "6", 1, "7"],
+    ["stays when no row is put in", "6", 0, "6"],
+    ["stays at the sheet's end", "1048576", 1, "1048576"],
+  ] as const)(
+    "a table or filter that ends below the jobs %s",
+    async (_, end, shift, want) => {
+      const area = (to: string) => `<autoFilter ref="A1:C${to}"/>`;
+      const { part, sheet } = await moved(
+        { after: area(end), rels: [["table", "/xl/tables/table1.xml"]] },
+        {
+          names: `<definedName name="_xlnm._FilterDatabase" localSheetId="0">Jobs!$A$1:$C$${end}</definedName>`,
+          parts: {
+            "xl/tables/table1.xml": [
+              `<table ref="A1:C${end}">${area(end)}</table>`,
+              `${ML}table+xml`,
+            ],
+          },
+        },
+        { add: true, shift },
+      );
+      expect(part("/xl/tables/table1.xml")).toBe(
+        `<table ref="A1:C${want}">${area(want)}</table>`,
+      );
+      expect(sheet(1)).toContain(area(want));
+      expect(part("/xl/workbook.xml")).toContain(`Jobs!$A$1:$C$${want}<`);
+    },
+  );
+
   it("keeps a calculated column's pattern for its table's first row", async () => {
     const column = (f: string) =>
       `<calculatedColumnFormula>${f}</calculatedColumnFormula>`;

@@ -4,17 +4,15 @@ import { CATEGORIES_TITLE } from "@/tracker/categories";
 import { mapHeader } from "@/tracker/columns";
 import type { Cell } from "@/tracker/parse";
 import { MAIN_TITLE, SETTINGS_TITLE, STATUSES_TITLE } from "@/tracker/tabs";
-import type { StandardColumn } from "@/tracker/types";
 import { typedCells } from "../ops/formula-cells";
 import { DATE_COLUMNS, type TrackerDocument } from "../ops/table-ops";
 import { incompatibility } from "../xlsx/compat";
-import { formulaRefs } from "../xlsx/formula-refs";
 import { formatNumber } from "../xlsx/num-format";
 import { PackageError } from "../xlsx/package";
-import { FIRST_JOB } from "../xlsx/row-map";
-import type { FormulaCell, Sheet } from "../xlsx/sheet";
+import type { Sheet } from "../xlsx/sheet";
 import { sameName, Workbook } from "../xlsx/workbook";
 import { TooLargeError, XmlError } from "../xlsx/xml";
+import { lastJob } from "./last-job";
 import { Unusable } from "./problems";
 
 export const SIDE_TITLES = {
@@ -97,47 +95,6 @@ function pickTabs(book: Workbook): Pick<Tracker, "main" | "side"> {
   return { main: book.sheet(main), side };
 }
 
-/** A formula over several rows of the main tab, such as a total. */
-const sumsUp = (f: FormulaCell, main: Sheet): boolean =>
-  formulaRefs(f.text).some(
-    ({ sheet, area, range }) =>
-      (sheet === null || sameName(sheet, main.name)) &&
-      (area.r1 === null ||
-        ((area.r1 !== area.r2 || (range && area.c1 === area.c2)) &&
-          area.r1 < f.row)),
-  );
-
-/**
- * The last job row. Below it can stand totals: rows with a formula over the
- * jobs that have no status, no dates, and not both a company and a title.
- */
-function lastJob(
-  main: Sheet,
-  table: readonly Cell[][],
-  formulas: readonly FormulaCell[],
-): number {
-  const { columns } = mapHeader(table[0] ?? []);
-  const byRow = new Map<number, FormulaCell[]>();
-  for (const f of formulas)
-    if (sumsUp(f, main)) byRow.set(f.row, [...(byRow.get(f.row) ?? []), f]);
-  for (let row = table.length; row >= FIRST_JOB; row--) {
-    const totals = byRow.get(row) ?? [];
-    /** Text of a cell that is not itself a total. */
-    const has = (name: StandardColumn): boolean => {
-      const col = columns[name];
-      return (
-        col !== undefined &&
-        text(table[row - 1]?.[col]) !== "" &&
-        !totals.some((f) => f.col - 1 === col)
-      );
-    };
-    const names = [has("Company"), has("Title")].filter(Boolean).length;
-    if (names === 2 || (names === 1 && totals.length === 0)) return row;
-    if ((["Status", ...DATE_COLUMNS] as const).some(has)) return row;
-  }
-  return FIRST_JOB - 1;
-}
-
 /** Colours of the Categories tab are the fills of column B; its text is never used. White counts as none. */
 function withFills(book: Workbook, sheet: Sheet, table: Cell[][]): Cell[][] {
   return table.map((row, i) => {
@@ -155,7 +112,7 @@ export function readTracker(book: Workbook, check = true): Tracker {
   const { main, side } = pickTabs(book);
   const all = main.table();
   const formulas = main.formulas();
-  const last = lastJob(main, all, formulas);
+  const last = lastJob(book, main, all, formulas);
   if (check) {
     const what = incompatibility(book, main, last);
     if (what !== null) throw new Unusable("contains", what);

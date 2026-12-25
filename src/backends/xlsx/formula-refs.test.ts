@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formulaRefs as allRefs,
   mapRefRows,
+  nameRefs,
   shiftFormula,
   type FormulaRef,
   type RefArea,
@@ -311,5 +312,28 @@ describe("formula-refs: shiftFormula", () => {
     ["1:2", -1, 0, "#REF!"],
   ])("formula-refs turns %s off the sheet into #REF!", (f, r, c, want) => {
     expect(shiftFormula(f, r, c)).toBe(want);
+  });
+});
+
+describe("nameRefs", () => {
+  const names = (f: string) =>
+    nameRefs(f).map((r) => (r.spec === null ? r.name : [r.name, r.spec]));
+
+  it("finds names and tables with their brackets", () => {
+    expect(names("SUM(Pay)*Rate_2+SUM(Table1[Pay])")).toEqual([
+      "Pay",
+      "Rate_2",
+      ["Table1", "[Pay]"],
+    ]);
+    expect(names("T[[#This Row],[a'[b]]/Löhne")).toEqual([
+      ["T", "[[#This Row],[a'[b]]"],
+      "Löhne",
+    ]);
+  });
+
+  it("leaves out functions, tabs, texts, arrays and other workbooks", () => {
+    expect(
+      names(`IF(Jobs!Pay="Rate",'My tab'!Pay,{"x"})&[1]!Pay&[1]Jobs!Pay`),
+    ).toEqual(["Pay", "Pay"]);
   });
 });
