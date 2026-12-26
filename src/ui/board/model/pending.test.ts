@@ -38,6 +38,26 @@ describe("applyPending", () => {
     expect(out.marks.size).toBe(0);
   });
 
+  it("a waiting change of My details touches no row", () => {
+    const r = rows();
+    const out = applyPending(
+      r,
+      [
+        {
+          id: "d",
+          type: "changeDetails",
+          key: "",
+          change: { kind: "remove", name: "Phone" },
+          attempts: 1,
+        },
+      ],
+      "single",
+      TODAY,
+    );
+    expect(out.rows).toBe(r);
+    expect(out.marks.size).toBe(0);
+  });
+
   it("setStatus in single mode replaces the chain, stamps today and moves the row to the top", () => {
     const { rows: out, marks } = applyPending(
       rows(),

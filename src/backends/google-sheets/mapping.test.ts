@@ -51,5 +51,13 @@ describe("mapping", () => {
       }),
     ).toEqual({ main: [["Company"]], statuses: [["Label"]] });
     expect(tablesFromBatchGet({})).toEqual({ main: [] });
+    expect(
+      tablesFromBatchGet({
+        valueRanges: [
+          { range: "Tracker!A1" },
+          { range: "'my DETAILS'!A1:B2", values: [["Name", "Value"]] },
+        ],
+      }),
+    ).toEqual({ main: [], details: [["Name", "Value"]] });
   });
 });

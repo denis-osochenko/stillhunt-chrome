@@ -1,7 +1,10 @@
 import { fold, rowKey } from "@/tracker/keys";
 import { splitStatus } from "@/tracker/status";
 import type { LocalDate, StatusMode, TrackerRow } from "@/tracker/types";
-import type { PendingWrite } from "@/service/contract/snapshot";
+import type {
+  PendingRowWrite,
+  PendingWrite,
+} from "@/service/contract/snapshot";
 
 type Mark = "saving" | "waiting";
 
@@ -64,10 +67,13 @@ function setField(row: TrackerRow, header: string, value: string): void {
  */
 export function applyPending(
   rows: TrackerRow[],
-  pending: PendingWrite[],
+  writes: PendingWrite[],
   mode: StatusMode,
   today: LocalDate,
 ): { rows: TrackerRow[]; marks: Map<string, Mark> } {
+  const pending = writes.filter(
+    (p): p is PendingRowWrite => p.type !== "changeDetails",
+  );
   if (pending.length === 0) return { rows, marks: new Map() };
   const work: Item[] = rows.map((row) => ({
     row,
@@ -112,7 +118,7 @@ export function applyPending(
     const row: TrackerRow = { ...cur.row };
     if (p.type === "setStatus") {
       // The run: setStatus entries on this key, entries on other keys in between do not break it.
-      const run: Array<PendingWrite & { type: "setStatus" }> = [];
+      const run: Array<PendingRowWrite & { type: "setStatus" }> = [];
       let last = n;
       for (let m = n; m < pending.length; m++) {
         const q = pending[m];

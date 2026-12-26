@@ -1,6 +1,11 @@
 import { formattingVersion, headerWidth } from "@/tracker/colors";
 import { mapHeader } from "@/tracker/columns";
 import { localDateToSerial, todayLocal } from "@/tracker/dates";
+import {
+  detailsOf,
+  type DetailChange,
+  type RemovedDetail,
+} from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import type { SettingKey } from "@/tracker/settings";
 import { rowToCells, type NewRow } from "@/tracker/rows";
@@ -18,12 +23,14 @@ import * as rowOps from "../ops/row-ops";
 import * as ops from "../ops/table-ops";
 import type {
   CellChanges,
+  ChangeLog,
   CellValues,
   LoadResult,
   StatusResult,
   TrackerBackend,
 } from "../types";
 import type { SheetsClient } from "./client";
+import { changeDetails } from "./details";
 import { format, statusValidation } from "./formatting";
 import { moveRowsRequests } from "./move-rows";
 import {
@@ -85,11 +92,21 @@ export class SheetsBackend implements TrackerBackend {
     this.sortOnLoad = opts?.sortOnLoad ?? this.formatOnLoad;
   }
 
+  changeDetails(
+    change: DetailChange,
+    log?: ChangeLog,
+  ): Promise<RemovedDetail | null> {
+    return this.session.retryStale(() =>
+      changeDetails(this.session, change, log),
+    );
+  }
+
   async load(): Promise<LoadResult> {
     // Read-only loads (formatOnLoad: false) skip the formula read; updateCells asks strictly, undoStatus not at all (board HLD §8.3).
     const state = await this.session.read(false, {
       formulas: this.formatOnLoad,
       typed: true,
+      shownDetails: true,
     });
     let refused = false; // only this load's refusals are reported (add-page HLD §4.2)
     let doc = state.doc;
@@ -135,6 +152,7 @@ export class SheetsBackend implements TrackerBackend {
       schema: parsed.schema,
       rows: withTyped(doc, withFormulas(doc, parsed.rows)),
       unknownLabels: parsed.unknownLabels,
+      details: detailsOf(doc.tables.details),
       mainTabId: state.main.sheetId,
       ...(refused ? { writeRefused: true as const } : {}),
     };

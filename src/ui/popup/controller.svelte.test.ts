@@ -3,42 +3,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { toneFromColour } from "@/tracker/tone";
 import { createPopup } from "./controller.svelte";
-import { fakeSiteServices } from "@@/test/helpers/services";
+import { popupServices, popupSnap } from "@@/test/helpers/popup";
+import { until } from "@@/test/helpers/until";
 import type { PopupServices } from "./services";
 
-const LABELS = [
-  { label: "Saved", category: "" },
-  { label: "Applied", category: "" },
-];
-
-export function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
-  return {
-    backend: "google-sheets",
-    source: { name: "My tracker", id: "sheet1" },
-    schema: {
-      columns: {},
-      extraHeaders: [],
-      statusMode: "single",
-      labels: LABELS,
-      categories: [],
-    },
-    rows: [],
-    unknownLabels: [],
-    readOnly: false,
-    loadedAt: 1,
-    stale: false,
-    pendingWrites: 0,
-    ...over,
-  };
-}
+const snap = popupSnap;
 
 function setup(
   over: Partial<PopupServices> = {},
   s: TrackerSnapshot | null = snap(),
 ) {
   let push: (s: TrackerSnapshot) => void = () => {};
-  const services: PopupServices = {
-    rpc: vi.fn(async () => ({ status: "done", result: null })) as never,
+  const services = popupServices(s, {
     snapshots: {
       read: vi.fn(async () => s),
       subscribe: vi.fn((cb) => {
@@ -46,19 +22,8 @@ function setup(
         return () => {};
       }),
     },
-    sites: fakeSiteServices(),
-    activeTab: vi.fn(async () => ({ id: 7, url: "https://x.test/job" })),
-    drafts: {
-      read: vi.fn(async () => null),
-      write: vi.fn(async () => {}),
-      drop: vi.fn(async () => {}),
-    },
-    openOptions: vi.fn(async () => {}),
-    openBoard: vi.fn(async () => {}),
-    openSheet: vi.fn(async () => {}),
-    close: vi.fn(),
     ...over,
-  };
+  });
   const ctl = createPopup(services);
   return { ctl, services, push: (x: TrackerSnapshot) => push(x) };
 }
@@ -319,5 +284,147 @@ describe("confirmation and notes", () => {
       hosts.push(ctl.added?.host ?? "?");
     }
     expect(hosts).toEqual(["localhost", "jobs.test", "jobs.test", ""]);
+  });
+});
+
+const DETAILS = [
+  { name: "Phone", value: " =1+1" },
+  { name: "Email", value: "" },
+  { name: "Website", value: "   " },
+  { name: "LinkedIn", value: "https://linkedin.com/in/alex-morgan-example" },
+];
+const FILLED = [DETAILS[0], DETAILS[3]];
+
+describe("details band", () => {
+  const withDetails = (over: Partial<TrackerSnapshot> = {}) =>
+    snap({ details: DETAILS, ...over });
+  const signedOut = { error: { code: "AuthExpired", message: "x" } } as const;
+
+  it("is none while loading", () => {
+    const { ctl } = setup({}, withDetails());
+    expect(ctl.band).toBeNull();
+  });
+
+  it("is none without a tracker", async () => {
+    const { ctl } = setup({}, withDetails({ backend: null }));
+    await ctl.init();
+    expect(ctl.view).toBe("setup");
+    expect(ctl.band).toBeNull();
+  });
+
+  it("form: the details with a value, in sheet order, and editable", async () => {
+    const { ctl } = setup({}, withDetails());
+    await ctl.init();
+    expect(ctl.band).toEqual({ details: FILLED, editable: true });
+  });
+
+  it("added: the same as the form", async () => {
+    const { ctl } = setup({}, withDetails());
+    await ctl.init();
+    ctl.setField("company", "Acme");
+    await ctl.submit();
+    expect(ctl.view).toBe("added");
+    expect(ctl.band).toEqual({ details: FILLED, editable: true });
+  });
+
+  it("form with no value filled in stays to offer Add", async () => {
+    for (const details of [[], [{ name: "Email", value: "" }]]) {
+      const { ctl } = setup({}, snap({ details }));
+      await ctl.init();
+      expect(ctl.band).toEqual({ details: [], editable: true });
+    }
+  });
+
+  it("signed out: the details of the last good copy, not editable", async () => {
+    const { ctl } = setup({}, withDetails({ stale: true, ...signedOut }));
+    await ctl.init();
+    expect(ctl.view).toBe("signin");
+    expect(ctl.band).toEqual({ details: FILLED, editable: false });
+  });
+
+  it("read-only: the details, not editable", async () => {
+    const { ctl } = setup({}, withDetails({ readOnly: true }));
+    await ctl.init();
+    expect(ctl.band).toEqual({ details: FILLED, editable: false });
+  });
+
+  it("signed out or read-only without a filled detail is none", async () => {
+    for (const over of [signedOut, { readOnly: true }]) {
+      const { ctl } = setup({}, snap(over));
+      await ctl.init();
+      expect(ctl.band).toBeNull();
+    }
+  });
+
+  it("a copy without details asks for one load, and offers nothing until it is there", async () => {
+    let answer!: (s: TrackerSnapshot) => void;
+    const rpc = vi.fn(() => new Promise((r) => (answer = r)));
+    const { ctl } = setup({ rpc: rpc as never }, snap({ details: undefined }));
+    await ctl.init();
+    expect(ctl.view).toBe("form");
+    expect(ctl.band).toBeNull();
+    expect(rpc.mock.calls).toEqual([["tracker.refresh", undefined]]);
+    answer(withDetails());
+    await until(() =>
+      expect(ctl.band).toEqual({ details: FILLED, editable: true }),
+    );
+  });
+
+  it("a failed load for the details leaves the form as it is", async () => {
+    const failed = snap({ details: undefined, ...signedOut });
+    let push: (s: TrackerSnapshot) => void = () => {};
+    const rpc = vi.fn(async () => {
+      push(failed);
+      return failed;
+    });
+    const t = setup({ rpc: rpc as never }, snap({ details: undefined }));
+    push = t.push;
+    await t.ctl.init();
+    await until(() => expect(rpc).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.ctl.view).toBe("form");
+    expect(t.ctl.band).toBeNull();
+    t.push(failed); // a later one is news
+    expect(t.ctl.view).toBe("signin");
+  });
+
+  it("a copy with details, or of no tracker, asks for no load", async () => {
+    for (const s of [withDetails(), snap({ backend: null })]) {
+      const { ctl, services } = setup({}, s);
+      await ctl.init();
+      expect(services.rpc).not.toHaveBeenCalled();
+    }
+  });
+
+  it("follows a pushed snapshot", async () => {
+    const { ctl, push } = setup();
+    await ctl.init();
+    push(withDetails());
+    expect(ctl.band?.details).toEqual(FILLED);
+  });
+
+  it("copies the value untouched and leaves form, draft and popup alone", async () => {
+    const { ctl, services } = setup({}, withDetails());
+    await ctl.init();
+    ctl.setField("company", "Ac");
+    vi.advanceTimersByTime(200);
+    vi.mocked(services.drafts.write).mockClear();
+    await ctl.copyDetail({ name: "Phone", value: " =1+1" });
+    expect(services.copy).toHaveBeenCalledWith(" =1+1");
+    expect(ctl.copied).toEqual({ name: "Phone", ok: true });
+    vi.advanceTimersByTime(2000);
+    expect(ctl.copied).toBeNull();
+    expect(ctl.form.company).toBe("Ac");
+    expect(services.drafts.write).not.toHaveBeenCalled();
+    expect(services.drafts.drop).not.toHaveBeenCalled();
+    expect(services.close).not.toHaveBeenCalled();
+  });
+
+  it("editDetails opens the section, then closes the popup", async () => {
+    const { ctl, services } = setup({}, withDetails());
+    await ctl.init();
+    await ctl.editDetails();
+    expect(services.openDetails).toHaveBeenCalled();
+    expect(services.close).toHaveBeenCalled();
   });
 });

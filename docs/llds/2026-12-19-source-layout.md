@@ -58,13 +58,13 @@ Lint zones in `eslint.config.js`, proved by `test/guards/lint-rules.test.ts`:
 src/
   config.ts  errors.ts  svelte.d.ts
   entrypoints/      WXT entrypoints: background.ts, linkedin.content.ts, the options and popup pages
-  tracker/          pure format logic: columns, column-names, labels, categories, status, colors, tone, formulas, sort, keys, dates, tabs, parse, rows, settings, title, types, page-view (the page's view of the tracker)
+  tracker/          pure format logic: columns, column-names, labels, categories, status, colors, tone, formulas, sort, keys, dates, details, tabs, parse, rows, settings, title, types, page-view (the page's view of the tracker)
   platform/         generic rpc, storage keys, auth, picker client, app page (the view table), install hook, site grants, start-once
   sites/            types.ts, registry.ts, catalog.ts, and one folder per site (linkedin/)
   backends/
     types.ts  memory.ts
-    ops/            table-ops  row-ops  settings-ops  formula-cells
-    google-sheets/  client, api-types, requests, format-requests, mapping, move-rows, sheet-state, side-tabs, formatting, sorting, inspect, provision, access, backend, provider
+    ops/            table-ops  row-ops  settings-ops  details-ops  formula-cells
+    google-sheets/  client, api-types, requests, format-requests, mapping, move-rows, sheet-state, side-tabs, formatting, sorting, inspect, provision, access, details, backend, provider
   service/
     contract/       tracker-rpc  snapshot  page-snapshot  page-services  outcomes  site-health  sites  drafts
     (root)          tracker-service  connection  stores  stale-snapshot  drain  queue  published  access  validate  worker  backend-factory  backend-config  storage-init  draft-cleanup  types
@@ -92,10 +92,11 @@ ui/
   app/         App.svelte  AppHeader.svelte  router.ts
   board/       the board feature
   settings/
-    Settings.svelte  AboutFooter.svelte
-    sections/  AccountSection.svelte  AppearanceSection.svelte  BoardSection.svelte  LabelsSection.svelte  PreferencesSection.svelte  StatusModeSection.svelte  StorageSection.svelte  setting-picker.svelte.ts  outcome.ts  chain-count.ts  tracker-stats.ts
+    Settings.svelte  AboutFooter.svelte  outcome.ts
+    details/   DetailsSection.svelte  DetailRow.svelte  controller.svelte.ts  message.svelte.ts  row-texts.svelte.ts  row-list.ts
+    sections/  AccountSection.svelte  AppearanceSection.svelte  BoardSection.svelte  LabelsSection.svelte  PreferencesSection.svelte  StatusModeSection.svelte  StorageSection.svelte  setting-picker.svelte.ts  chain-count.ts  tracker-stats.ts
   onboarding/  Onboarding.svelte, its controller (the step machine), google-steps.ts (sign-in, account and Picker steps), progress, the sites step state and status-examples.ts; steps/ holds one component per step
-  popup/       the toolbar popup: Popup.svelte, its controller, header and added view
+  popup/       the toolbar popup: Popup.svelte, its controller, header, added view and the My details band (DetailsBand.svelte, copy-detail.svelte.ts)
   job-form/    JobForm.svelte and the form logic the popup and the board's add dialog share
   kit/         shared components: BrandBar, IconButton, Mark, Notice, Ripples, Section, StatusPill, StatusSelect, and tone-style.ts
   styles/      tokens, fonts, base and component stylesheets, with their tests

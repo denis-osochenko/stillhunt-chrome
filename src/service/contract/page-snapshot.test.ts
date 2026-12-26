@@ -65,6 +65,13 @@ describe("toPageSnapshot freshMinutes", () => {
 });
 
 describe("toPageSnapshot", () => {
+  it("never carries the details: job-board pages do not get them", () => {
+    const out = toPageSnapshot(
+      snapshot({ details: [{ name: "Phone", value: "+48 555" }] }),
+    );
+    expect(JSON.stringify(out)).not.toMatch(/details|Phone|555/);
+  });
+
   it("keeps only company, title, status, addedOn", () => {
     const out = toPageSnapshot(snapshot());
     expect(out).toEqual({

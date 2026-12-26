@@ -27,6 +27,11 @@
     openSheet: async (sheetId) => {
       await browser.tabs.create({ url: sheetUrlOf(sheetId) });
     },
+    // my-details HLD §6: the clipboard is looked up at the click; a missing one rejects.
+    copy: async (text) => {
+      await navigator.clipboard.writeText(text);
+    },
+    openDetails: () => openAppPage("settings", { section: "my-details" }),
     close: () => window.close(),
   };
 </script>

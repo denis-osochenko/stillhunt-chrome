@@ -4,6 +4,8 @@ import { localDateToSerial } from "@/tracker/dates";
 import { SEED_LABELS as P } from "@/tracker/labels";
 import {
   createSpreadsheetBody,
+  styledCellRequest,
+  textCellRequest,
   insertRowRequests,
   updateRowCellsRequests,
   writeRowsRequest,
@@ -111,8 +113,46 @@ describe("updateRowCellsRequests", () => {
   });
 });
 
+describe("textCellRequest and styledCellRequest (my-details HLD §4)", () => {
+  const TEXT = { numberFormat: { type: "TEXT" } };
+  const start = { sheetId: 5, rowIndex: 2, columnIndex: 1 };
+
+  it("textCellRequest writes a string with the text format, or clears it", () => {
+    expect(textCellRequest(5, 2, 1, "=1")).toEqual({
+      updateCells: {
+        start,
+        rows: [
+          {
+            values: [
+              {
+                userEnteredValue: { stringValue: "=1" },
+                userEnteredFormat: TEXT,
+              },
+            ],
+          },
+        ],
+        fields: "userEnteredValue,userEnteredFormat.numberFormat",
+      },
+    });
+    expect((textCellRequest(5, 2, 1, "") as Any).updateCells.rows).toEqual([
+      { values: [{ userEnteredFormat: TEXT }] },
+    ]);
+  });
+
+  it("styledCellRequest writes value, format, note and dropdown as given", () => {
+    const data = { userEnteredValue: { formulaValue: "=A1" }, note: "n" };
+    expect(styledCellRequest(5, 2, 1, data)).toEqual({
+      updateCells: {
+        start,
+        rows: [{ values: [data] }],
+        fields: "userEnteredValue,userEnteredFormat,note,dataValidation",
+      },
+    });
+  });
+});
+
 describe("createSpreadsheetBody", () => {
-  it("builds four sheets", () => {
+  it("builds five sheets", () => {
     const b = createSpreadsheetBody(
       "Jobs",
       [...P],
@@ -127,6 +167,7 @@ describe("createSpreadsheetBody", () => {
       "Statuses",
       "Categories",
       "Settings",
+      "My details",
     ]);
     expect(b.sheets[0].properties.gridProperties).toEqual({
       frozenRowCount: 1,
@@ -170,14 +211,14 @@ describe("createSpreadsheetBody", () => {
 });
 
 describe("createSpreadsheetBody Categories tab", () => {
-  it("has 4 sheets, the 3rd titled Categories: names only, default fills, no hex text", () => {
+  it("has 5 sheets, the 3rd titled Categories: names only, default fills, no hex text", () => {
     const body = createSpreadsheetBody("T", [], []) as {
       sheets: Array<{
         properties: { title: string };
         data: Array<{ rowData: Array<{ values: object[] }> }>;
       }>;
     };
-    expect(body.sheets).toHaveLength(4);
+    expect(body.sheets).toHaveLength(5);
     const cats = body.sheets[2];
     expect(cats?.properties.title).toBe("Categories");
     const rows = cats?.data[0]?.rowData ?? [];

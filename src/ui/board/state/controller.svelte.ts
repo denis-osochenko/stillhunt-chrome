@@ -159,9 +159,11 @@ export function createBoard(
     tick++;
   }
 
-  /** Failed writes nobody was waiting for: each is shown once, then acknowledged (board HLD §8.4). */
+  /** Failed row writes nobody was waiting for: each is shown once, then acknowledged (board HLD §8.4). Settings reports those of My details. */
   function ackFailed() {
-    const fresh = (snapshot?.failed ?? []).filter((f) => !shown.has(f.id));
+    const fresh = (snapshot?.failed ?? []).filter(
+      (f) => f.type !== "changeDetails" && !shown.has(f.id),
+    );
     if (fresh.length === 0) return;
     for (const f of [...fresh].reverse()) {
       shown.add(f.id);

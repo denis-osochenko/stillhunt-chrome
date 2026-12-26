@@ -28,7 +28,7 @@ export async function moveToFolder(
 }
 
 /**
- * spreadsheets.create with Tracker, Statuses, Categories and Settings. A
+ * spreadsheets.create with Tracker, Statuses, Categories, Settings and My details. A
  * batchUpdate follows with the Category dropdown on Statuses and, in single
  * mode, the Status dropdown (D2); history mode gets no Status dropdown.
  */

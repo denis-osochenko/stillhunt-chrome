@@ -4,9 +4,11 @@ import { TrackerError } from "@/errors";
 import { must } from "@@/test/helpers/must";
 import { fixedFactory } from "@@/test/helpers/fixed-factory";
 import type { TrackerBackend } from "@/backends/types";
+import { PREDEFINED_DETAILS, type RemovedDetail } from "@/tracker/details";
 import { rowKey } from "@/tracker/keys";
 import { WriteQueue } from "./queue";
 import { TrackerService } from "./tracker-service";
+import { until } from "@@/test/helpers/until";
 import { seeded, serviceFor, stored } from "@@/test/helpers/tracker-service";
 
 /** Wraps a backend so every call fails with Offline while `on` is true. */
@@ -53,6 +55,45 @@ describe("TrackerService", () => {
       });
       await expect(service.inspect({ fileId: "f1" })).resolves.toEqual(preview);
       expect(factory.inspect).toHaveBeenCalledWith("google-sheets", "f1");
+    });
+  });
+
+  describe("details", () => {
+    it("the stored copy carries them, and a change shows in the next one", async () => {
+      const b = await seeded();
+      const service = serviceFor(b);
+      const names = PREDEFINED_DETAILS.map((name) => ({ name, value: "" }));
+      expect((await service.load()).details).toEqual(names);
+      const out = await service.write({
+        type: "changeDetails",
+        change: { kind: "add", name: "Portfolio", value: "x.dev" },
+      });
+      expect(out.status).toBe("done");
+      await until(async () =>
+        expect((await stored())?.details).toEqual([
+          ...names,
+          { name: "Portfolio", value: "x.dev" },
+        ]),
+      );
+    });
+
+    it("a removal answers with the row to restore, and restoring it brings it back", async () => {
+      const b = await seeded();
+      const service = serviceFor(b);
+      const out = await service.write({
+        type: "changeDetails",
+        change: { kind: "remove", name: "Phone" },
+      });
+      if (out.status !== "done") throw new Error(out.status);
+      const removed = out.result as RemovedDetail;
+      expect(removed).toMatchObject({ name: "Phone", after: "Email" });
+      await service.write({
+        type: "changeDetails",
+        change: { kind: "restore", removed },
+      });
+      expect((await service.load()).details?.map((d) => d.name)).toEqual(
+        PREDEFINED_DETAILS,
+      );
     });
   });
 

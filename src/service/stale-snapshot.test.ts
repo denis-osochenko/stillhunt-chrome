@@ -27,6 +27,15 @@ describe("staleSnapshot", () => {
     expect(out.loadedAt).toBe(5);
   });
 
+  it("keeps the details of the last good copy of the same tracker only", () => {
+    const details = [{ name: "Phone", value: "+48" }];
+    const prev = { ...snap(5), details };
+    const kept = staleSnapshot(handle("m"), prev, false, err, counts);
+    expect(kept.details).toEqual(details);
+    const other = staleSnapshot(handle("other"), prev, false, err, counts);
+    expect("details" in other).toBe(false);
+  });
+
   it("drops it for another tracker", () => {
     const prev = { ...snap(5), mainTabId: 7 };
     const out = staleSnapshot(handle("other"), prev, false, err, counts);

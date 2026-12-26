@@ -2,6 +2,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { createPopup } from "./controller.svelte";
+  import { outcomeText } from "./copy-detail.svelte";
+  import DetailsBand from "./DetailsBand.svelte";
   import { DUPLICATE_HINT } from "@/ui/job-form/types";
   import AddedView from "./AddedView.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
@@ -25,9 +27,11 @@
 
   // The one live region: it exists before its text changes, so every outcome is announced once.
   const announce = $derived(
-    ctl.status.kind === "duplicate"
-      ? `${ctl.status.text} ${DUPLICATE_HINT}`
-      : ctl.status.text,
+    ctl.copied
+      ? outcomeText(ctl.copied)
+      : ctl.status.kind === "duplicate"
+        ? `${ctl.status.text} ${DUPLICATE_HINT}`
+        : ctl.status.text,
   );
   const showTracker = $derived(ctl.view === "form" || ctl.view === "added");
 </script>
@@ -80,6 +84,16 @@
       {/if}
       <p class="out">{ctl.status.text}</p>
     </div>
+  {/if}
+
+  {#if ctl.band}
+    <DetailsBand
+      details={ctl.band.details}
+      editable={ctl.band.editable}
+      copied={ctl.copied}
+      oncopy={(d) => void ctl.copyDetail(d)}
+      onedit={() => void ctl.editDetails()}
+    />
   {/if}
 </main>
 

@@ -1,11 +1,13 @@
 /** add-page HLD §5: the toolbar popup as a controller; the component only renders it. */
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import type { Detail } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import { canWrite } from "@/ui/shared/can-write";
 import type { Tone } from "@/tracker/tone";
 import { createJobForm } from "@/ui/job-form/controller.svelte";
 import type { DraftAdapter } from "@/ui/job-form/types";
 import { createSiteNudge } from "@/ui/shared/site-nudge.svelte";
+import { createDetailCopy } from "./copy-detail.svelte";
 import type { PopupServices } from "./services";
 
 export { DUPLICATE_HINT } from "@/ui/job-form/types";
@@ -43,8 +45,11 @@ export function createPopup(services: PopupServices) {
   let snapshot = $state<TrackerSnapshot | null>(null);
   let tab: { id: number; url: string } | null = null;
   let written = $state<AddedRow | null>(null);
+  /** The load for `details` runs; a failure of it is not shown. */
+  let asking = false;
   let unsubscribe: (() => void) | undefined;
   const siteNudge = createSiteNudge(services.sites, () => snapshot);
+  const detailCopy = createDetailCopy(services.copy);
 
   // The popup's draft is per tab; without a tab there is nothing to keep.
   const draft: DraftAdapter = {
@@ -87,10 +92,22 @@ export function createPopup(services: PopupServices) {
               : "form",
   );
 
+  // my-details HLD §6. What a copy without `details` would show is not known yet.
+  const band = $derived.by<{ details: Detail[]; editable: boolean } | null>(
+    () => {
+      if (view === "loading" || view === "setup") return null;
+      if (snapshot?.details === undefined) return null;
+      const details = snapshot.details.filter((d) => d.value.trim() !== "");
+      const editable =
+        (view === "form" || view === "added") && canWrite(snapshot);
+      return editable || details.length > 0 ? { details, editable } : null;
+    },
+  );
+
   async function init(): Promise<void> {
     siteNudge.start();
     unsubscribe = services.snapshots.subscribe((s) => {
-      snapshot = s;
+      if (!(asking && s.error)) snapshot = s;
     });
     const [snap, t] = await Promise.all([
       services.snapshots.read(),
@@ -103,6 +120,20 @@ export function createPopup(services: PopupServices) {
     prefill.link = pageUrl(t?.url);
     await jobForm.init();
     ready = true;
+    void askDetails();
+  }
+
+  /**
+   * A copy stored without `details` gets them with one load. When that fails, the popup stays as it
+   * is: the form works without them (my-details HLD §6).
+   */
+  async function askDetails(): Promise<void> {
+    if (!snapshot || view === "setup" || snapshot.error) return;
+    if (snapshot.details !== undefined) return;
+    asking = true;
+    const loaded = await rpc("tracker.refresh", undefined).catch(() => null);
+    if (loaded?.details && !loaded.error) snapshot = loaded;
+    asking = false;
   }
 
   /** Back to an empty form, Link from the current tab. */
@@ -160,7 +191,19 @@ export function createPopup(services: PopupServices) {
     destroy: () => {
       unsubscribe?.();
       siteNudge.stop();
+      detailCopy.destroy();
     },
+    /** The band under the popup; null when it is not shown. */
+    get band() {
+      return band;
+    },
+    copyDetail: detailCopy.run,
+    /** The outcome of the last copy, while it shows. */
+    get copied() {
+      return detailCopy.outcome;
+    },
+    /** Opens Settings at My details and closes the popup. */
+    editDetails: () => open(services.openDetails()),
     /** The site to offer in the form view (PRD §9); null otherwise. */
     get nudge() {
       return view === "form" ? siteNudge.value : null;

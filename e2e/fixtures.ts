@@ -8,6 +8,8 @@ import {
   type BrowserContext,
   type Worker,
 } from "@playwright/test";
+import type { TrackerTables } from "../src/tracker/parse";
+import { FakeGoogle } from "./pages/google";
 import { ExtensionWorker } from "./pages/extension-worker";
 import { AppTabs } from "./pages/app-tabs";
 import { BoardPage } from "./pages/board.page";
@@ -29,6 +31,10 @@ interface Fixtures {
   extensionId: string;
   /** Storage reads and background actions, through the service worker. */
   worker: ExtensionWorker;
+  /** Signs in to a stand-in for Google that holds one spreadsheet made of these tables. */
+  signInToGoogle: (tables: TrackerTables) => Promise<FakeGoogle>;
+  /** The same, with that spreadsheet connected as the tracker. */
+  connectGoogle: (tables: TrackerTables) => Promise<FakeGoogle>;
   /** A page for the stubbed LinkedIn results URL (not opened yet), console errors collected. */
   linkedin: LinkedInJobsPage;
   /** The onboarding view, on a fresh page (not opened yet). */
@@ -92,6 +98,20 @@ export const test = base.extend<Fixtures>({
   },
   worker: async ({ serviceWorker }, use) => {
     await use(new ExtensionWorker(serviceWorker));
+  },
+  signInToGoogle: async ({ context, serviceWorker, worker }, use) => {
+    await use(async (tables) => {
+      const google = new FakeGoogle(context, serviceWorker, worker, tables);
+      await google.start();
+      return google;
+    });
+  },
+  connectGoogle: async ({ signInToGoogle }, use) => {
+    await use(async (tables) => {
+      const google = await signInToGoogle(tables);
+      await google.connect();
+      return google;
+    });
   },
   linkedin: async ({ context }, use) => {
     const page = await context.newPage();

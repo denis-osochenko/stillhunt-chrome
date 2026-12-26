@@ -11,7 +11,7 @@
   import BrandBar from "@/ui/kit/BrandBar.svelte";
   import Onboarding from "@/ui/onboarding/Onboarding.svelte";
   import Settings from "@/ui/settings/Settings.svelte";
-  import { goTo, hashOf } from "@/ui/shared/app-view";
+  import { goTo, hashOf, sectionOfHash } from "@/ui/shared/app-view";
   import { setServices, type Services } from "@/ui/shared/services";
   import { titleFor, unconfigured, viewFor } from "./router";
 
@@ -54,6 +54,9 @@
   });
 
   let snapshot = $state<TrackerSnapshot | null>(null);
+  /** Set-up shows whatever is connected, until it is left. */
+  // svelte-ignore state_referenced_locally
+  let forced = $state(forceOnboarding);
   // Decided once: the done step of onboarding must stay up after the snapshot turns configured.
   let onboarding = $state<boolean | null>(null);
   let switching = $state(false);
@@ -74,7 +77,7 @@
   // header, outlines and first-load error rather than the settings bar. A forced set-up never does.
   const boardFirstLoad = $derived(
     hash === hashOf("board") &&
-      !forceOnboarding &&
+      !forced &&
       snapshot === null &&
       onboarding !== true &&
       !switching,
@@ -95,7 +98,7 @@
     snapshot = s;
     // A snapshot makes an earlier failed load stale.
     loadError = "";
-    if (onboarding === null) onboarding = forceOnboarding || unconfigured(s);
+    if (onboarding === null) onboarding = forced || unconfigured(s);
     // Latch: once set-up shows, it stays until the done step's Open board, so a pushed
     // configured snapshot cannot replace the done step.
     if (unconfigured(s) && onboarding === false) onboarding = true;
@@ -112,13 +115,13 @@
       } catch (e) {
         if ((e as { code?: string } | null)?.code !== "NotConfigured") {
           loadError = describeError(e).message;
-          onboarding = forceOnboarding;
+          onboarding = forced;
           return;
         }
       }
     }
     if (first !== null) adopt(first, false);
-    onboarding = forceOnboarding || unconfigured(snapshot);
+    onboarding = forced || unconfigured(snapshot);
     if (stored !== null) {
       // Show what was stored, then ask the worker for a fresh copy.
       try {
@@ -151,15 +154,33 @@
     };
   });
 
+  /** The request is served: a later one is then a change of the hash again (my-details HLD K9). */
+  function sectionShown() {
+    history.replaceState(history.state, "", hashOf("settings"));
+    hash = location.hash;
+  }
+
+  // A section can only be asked for once a tracker is connected: set-up makes way for it (my-details HLD §7).
+  $effect(() => {
+    if (sectionOfHash(hash) === null || unconfigured(snapshot)) return;
+    if (onboarding !== true && !switching) return;
+    setUpDone();
+  });
+
   function disconnected(s: TrackerSnapshot) {
     adopt(s, true);
     onboarding = true;
   }
 
-  function finished() {
+  function setUpDone() {
+    forced = false;
     switching = false;
     onboarding = false;
     onOnboardingFinished?.();
+  }
+
+  function finished() {
+    setUpDone();
     goTo("board");
     hash = location.hash;
   }
@@ -196,6 +217,8 @@
     {layoutChanged}
     onSwitch={() => (switching = true)}
     onDisconnected={disconnected}
+    section={sectionOfHash(hash)}
+    onSectionShown={sectionShown}
   />
 {/if}
 

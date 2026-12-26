@@ -14,6 +14,8 @@ export interface TrackerTables {
   statuses?: Cell[][];
   settings?: Cell[][];
   categories?: Cell[][];
+  /** The My details tab (my-details HLD §5); not part of the schema. */
+  details?: Cell[][];
 }
 
 export class SchemaError extends Error {

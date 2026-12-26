@@ -43,6 +43,48 @@ export class PopupPage extends ExtensionPage {
   get addAnotherButton(): Locator {
     return this.page.getByRole("button", { name: "Add another" });
   }
+  /** The My details band below the form's footer. */
+  get details(): Locator {
+    return this.page.getByRole("region", { name: "My details" });
+  }
+  /** The copy buttons of the band, in order. */
+  get copyButtons(): Locator {
+    return this.details.getByRole("button", { name: /^Copy / });
+  }
+  copyButton(name: string): Locator {
+    return this.details.getByRole("button", {
+      name: `Copy ${name}`,
+      exact: true,
+    });
+  }
+  get editDetails(): Locator {
+    return this.details.getByRole("button", { name: "Edit", exact: true });
+  }
+  get addDetails(): Locator {
+    return this.details.getByRole("button", { name: "Add", exact: true });
+  }
+  /** The popup's one live region. */
+  get announced(): Locator {
+    return this.page.getByRole("status");
+  }
+  /** Puts a stand-in in place of the clipboard before the popup opens; `reject` makes every write fail. */
+  async stubClipboard(reject = false): Promise<void> {
+    await this.page.addInitScript((fail) => {
+      const copied: string[] = [];
+      Object.assign(globalThis, { copied });
+      navigator.clipboard.writeText = (text) => {
+        if (fail) return Promise.reject(new Error("refused"));
+        copied.push(text);
+        return Promise.resolve();
+      };
+    }, reject);
+  }
+  /** What the popup has written to the stand-in clipboard. */
+  async copied(): Promise<string[]> {
+    return this.page.evaluate(
+      () => (globalThis as unknown as { copied: string[] }).copied,
+    );
+  }
   /** The setup view's message, shown when no tracker is connected. */
   get setupMessage(): Locator {
     return this.page.getByText("No tracker is set up yet.");

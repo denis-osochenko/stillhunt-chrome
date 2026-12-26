@@ -50,6 +50,30 @@ describe("Section", () => {
     expect(screen.getByText("What we store")).toBeTruthy();
   });
 
+  it("shows one paragraph for each description text", () => {
+    render(Section, {
+      props: {
+        title: "My details",
+        description: ["First.", "Second."],
+        children: snippet("<span></span>"),
+      },
+    });
+    const paragraphs = document.querySelectorAll(".head p");
+    expect([...paragraphs].map((p) => p.textContent)).toEqual([
+      "First.",
+      "Second.",
+    ]);
+  });
+
+  it("makes the heading focusable by script only when asked", () => {
+    const children = snippet("<span></span>");
+    render(Section, { props: { title: "A", children } });
+    expect(screen.getByRole("heading").hasAttribute("tabindex")).toBe(false);
+    cleanup();
+    render(Section, { props: { title: "A", focusable: true, children } });
+    expect(screen.getByRole("heading").getAttribute("tabindex")).toBe("-1");
+  });
+
   it("renders the aside inside the section only when given", () => {
     render(Section, {
       props: { title: "Tracker", children: snippet("<span></span>") },

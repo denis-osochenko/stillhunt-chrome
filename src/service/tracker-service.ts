@@ -279,8 +279,14 @@ export class TrackerService {
       snapshot = emptySnapshot(NOT_CONFIGURED, counts);
     } else {
       try {
-        const { schema, rows, unknownLabels, writeRefused, mainTabId } =
-          await handle.backend.load();
+        const {
+          schema,
+          rows,
+          unknownLabels,
+          details,
+          writeRefused,
+          mainTabId,
+        } = await handle.backend.load();
         // add-page HLD §4.2: a refused cosmetic write may mean view-only.
         const flipped =
           writeRefused === true &&
@@ -304,6 +310,7 @@ export class TrackerService {
           schema,
           rows,
           unknownLabels,
+          details,
           readOnly: flipped || access === "read-only",
           loadedAt: this.deps.now(),
           stale: false,

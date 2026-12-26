@@ -2,6 +2,8 @@
 import { MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
 import { BACKEND_TYPES, type BackendType } from "@/backends/types";
+import type { DetailChange, RemovedDetail } from "@/tracker/details";
+import type { Cell } from "@/tracker/parse";
 import { FIELD_LIMITS, type NewRow } from "@/tracker/rows";
 import { SETTING_KEYS, type SettingKey } from "@/tracker/settings";
 import type {
@@ -23,6 +25,9 @@ const QUEUE_ID =
 const CELL_MAX = Math.max(...Object.values(FIELD_LIMITS));
 /** The whole prior Status cell (a label chain), not a job field. */
 const STATUS_CELL_MAX = 5000;
+/** Google Sheets' limits for one cell and one row. */
+const SHEET_CELL_MAX = 50_000;
+const SHEET_COLUMNS_MAX = 18_278;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function bad(what: string): never {
@@ -160,6 +165,63 @@ function labelDefs(v: unknown): LabelDef[] {
   });
 }
 
+/** A detail typed into the sheet by hand may be longer than the app allows: the limits for new text are the write op's (my-details HLD §3). */
+const detailText = (v: unknown, what: string, min = 0): string =>
+  str(v, what, SHEET_CELL_MAX, min);
+
+function sheetCell(v: unknown): Cell {
+  if (v === null || typeof v === "number" || typeof v === "boolean") return v;
+  return detailText(v, "cells");
+}
+
+function removedDetail(v: unknown): RemovedDetail {
+  const o = obj(v, "removed");
+  const { gap, cells: raw, styled } = o;
+  if (typeof gap !== "number" || !Number.isInteger(gap) || gap < 1) bad("gap");
+  if (!Array.isArray(raw) || raw.length > SHEET_COLUMNS_MAX) bad("cells");
+  const out: RemovedDetail = {
+    name: detailText(o["name"], "name", 1),
+    value: detailText(o["value"], "value"),
+    after: o["after"] === null ? null : detailText(o["after"], "after", 1),
+    gap,
+    cells: raw.map(sheetCell),
+  };
+  if (styled !== undefined) {
+    if (!Array.isArray(styled) || styled.length > SHEET_COLUMNS_MAX)
+      bad("styled");
+    out.styled = styled.map((c) => (c === null ? null : obj(c, "styled")));
+  }
+  const { repeats } = o;
+  if (repeats !== undefined) {
+    if (
+      typeof repeats !== "number" ||
+      !Number.isInteger(repeats) ||
+      repeats < 0
+    )
+      bad("repeats");
+    out.repeats = repeats;
+  }
+  return out;
+}
+
+function detailChange(v: unknown): DetailChange {
+  const o = obj(v, "change");
+  const { kind } = o;
+  if (kind === "restore") return { kind, removed: removedDetail(o["removed"]) };
+  const name = detailText(o["name"], "name", 1);
+  switch (kind) {
+    case "add":
+    case "setValue":
+      return { kind, name, value: detailText(o["value"], "value") };
+    case "rename":
+      return { kind, name, to: detailText(o["to"], "to") };
+    case "remove":
+      return { kind, name };
+    default:
+      return bad("kind");
+  }
+}
+
 type Validators = { [K in keyof RpcMap]: (p: unknown) => RpcMap[K]["params"] };
 
 export const VALIDATORS: Validators = {
@@ -241,6 +303,9 @@ export const VALIDATORS: Validators = {
     const max = key === "boardColumns" ? 1000 : 100;
     return { key: key as SettingKey, value: str(o["value"], "value", max) };
   },
+  "tracker.changeDetails": (p) => ({
+    change: detailChange(obj(p, "params")["change"]),
+  }),
   "tracker.reconnect": none,
   "tracker.inspect": (p) => ({
     fileId: id(obj(p, "params")["fileId"], "fileId"),

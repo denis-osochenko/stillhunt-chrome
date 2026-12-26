@@ -91,7 +91,8 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
   const written: QueueEntry[] = [];
   let held = false;
   let readOnly = (await ctx.access()) === "read-only";
-  for (const e of entries) {
+  for (const queued of entries) {
+    let e = queued;
     // Conflict (not NotConfigured): a tracker exists, this edit was meant for another.
     if (
       e.target !== undefined &&
@@ -113,7 +114,13 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       continue;
     }
     try {
-      const result = await runOp(handle.backend, e.op);
+      const result = await runOp(handle.backend, e.op, {
+        sent: e.sent ?? null,
+        sending: async (sent) => {
+          e = { ...e, sent };
+          await ctx.queue.markSent(e.id, sent);
+        },
+      });
       await ctx.queue.remove(e.id);
       // Stored at once: a worker that dies from here on leaves the mark for the
       // next instance. Only the gap between the remove and this publish is open.

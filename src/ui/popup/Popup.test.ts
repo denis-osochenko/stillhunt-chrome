@@ -16,6 +16,7 @@ import { toneFromColour } from "@/tracker/tone";
 import { DUPLICATE_HINT } from "./controller.svelte";
 import Popup from "./Popup.svelte";
 import { until } from "@@/test/helpers/until";
+import { popupServices, popupSnap } from "@@/test/helpers/popup";
 import { fakeSiteServices } from "@@/test/helpers/services";
 import type { PopupServices } from "./services";
 
@@ -27,50 +28,16 @@ afterEach(() => {
 const inMain = () => within(document.querySelector("main") as HTMLElement);
 const live = () => screen.getByRole("status");
 
-function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
-  return {
-    backend: "google-sheets",
-    source: { name: "My tracker", id: "sheet1" },
-    schema: {
-      columns: {},
-      extraHeaders: [],
-      statusMode: "single",
-      labels: [
-        { label: "Saved", category: "" },
-        { label: "Applied", category: "" },
-      ],
-      categories: [],
-    },
-    rows: [],
-    unknownLabels: [],
-    readOnly: false,
-    loadedAt: 1,
-    stale: false,
-    pendingWrites: 0,
-    ...over,
-  };
-}
+const snap = popupSnap;
 
 function mountPopup(
   s: TrackerSnapshot | null = snap(),
   over: Partial<PopupServices> = {},
 ) {
-  const services: PopupServices = {
-    rpc: vi.fn(async () => ({ status: "done", result: null })) as never,
-    snapshots: { read: vi.fn(async () => s), subscribe: () => () => {} },
-    sites: fakeSiteServices(),
+  const services = popupServices(s, {
     activeTab: async () => ({ id: 1, url: "https://x.test/j" }),
-    drafts: {
-      read: async () => null,
-      write: vi.fn(async () => {}),
-      drop: vi.fn(async () => {}),
-    },
-    openOptions: vi.fn(async () => {}),
-    openBoard: vi.fn(async () => {}),
-    openSheet: vi.fn(async () => {}),
-    close: vi.fn(),
     ...over,
-  };
+  });
   render(Popup, { props: { services } });
   return services;
 }

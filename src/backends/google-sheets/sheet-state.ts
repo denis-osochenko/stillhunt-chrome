@@ -1,4 +1,5 @@
 import { CATEGORIES_TITLE, rgbToHex } from "@/tracker/categories";
+import { detailColumns, DETAILS_TITLE } from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { TrackerError } from "@/errors";
 import { typedCells } from "../ops/formula-cells";
@@ -22,12 +23,13 @@ import {
   type ValueRange,
 } from "./mapping";
 
-export type SideTab = "statuses" | "settings" | "categories";
+export type SideTab = "statuses" | "settings" | "categories" | "details";
 
 export const SIDE_TITLES: Record<SideTab, string> = {
   statuses: STATUSES_TITLE,
   settings: SETTINGS_TITLE,
   categories: CATEGORIES_TITLE,
+  details: DETAILS_TITLE,
 };
 
 /** A batchUpdate the API refused (Unknown); `retryStale` may run the write once more. */
@@ -37,7 +39,7 @@ class WriteRejected extends TrackerError {
   }
 }
 
-/** One fresh read of the spreadsheet: tab ids plus the three tables. */
+/** One fresh read of the spreadsheet: tab ids plus the tables. */
 export interface State {
   main: SheetProperties;
   tabs: Partial<Record<SideTab, SheetProperties>>;
@@ -77,13 +79,27 @@ export class SheetSession {
    * A failed formula read leaves the set empty, except with "strict" (writes): then the error fails the read, so no write can overwrite a formula.
    * With `typed`, user-column cells holding a number or boolean fill `doc.typed` with the text the sheet shows, read once more (FORMATTED_VALUE) only when such cells exist; a failed read falls back to the raw text (board HLD §8.3).
    * With `typed: "marks"`, `doc.typed` marks those cells with their raw text and the shown text is not read: a write needs only the marks.
+   * With `shownDetails`, the My details table holds names and values as text, and a cached tab list without that tab is read again (my-details HLD §5).
    */
   async read(
     freshMeta = false,
-    opts: { formulas?: boolean | "strict"; typed?: boolean | "marks" } = {},
+    opts: {
+      formulas?: boolean | "strict";
+      typed?: boolean | "marks";
+      shownDetails?: boolean;
+    } = {},
   ): Promise<State> {
-    const cached = !freshMeta && this.meta !== undefined;
-    const meta = await this.metadata(freshMeta);
+    let cached = !freshMeta && this.meta !== undefined;
+    let meta = await this.metadata(freshMeta);
+    // Only the tab list can tell that the user has added a My details tab since.
+    if (
+      cached &&
+      opts.shownDetails &&
+      !findSheet(meta.sheets ?? [], DETAILS_TITLE)
+    ) {
+      meta = await this.metadata(true);
+      cached = false;
+    }
     const sheets = meta.sheets ?? [];
     const main = pickMainSheet(sheets)?.properties;
     if (main === undefined)
@@ -96,7 +112,15 @@ export class SheetSession {
     if (settings && settings.sheetId !== main.sheetId) tabs.settings = settings;
     if (categories && categories.sheetId !== main.sheetId)
       tabs.categories = categories;
-    const ranges = [main, tabs.statuses, tabs.settings, tabs.categories]
+    const details = findSheet(sheets, DETAILS_TITLE)?.properties;
+    if (details && details.sheetId !== main.sheetId) tabs.details = details;
+    const ranges = [
+      main,
+      tabs.statuses,
+      tabs.settings,
+      tabs.categories,
+      tabs.details,
+    ]
       .filter((s): s is SheetProperties => s !== undefined)
       .map((s) => quoteTitle(s.title));
     let resp: BatchGetResponse;
@@ -122,6 +146,8 @@ export class SheetSession {
     const typed = opts.typed ? typedCells(t.main) : undefined;
     if (typed && typed.size > 0 && opts.typed !== "marks")
       await this.readShown(main, typed);
+    if (opts.shownDetails && tabs.details && t.details)
+      await this.readShownDetails(tabs.details, t.details);
     const categoryTable = t.categories ?? [];
     if (tabs.categories !== undefined)
       await this.applyCategoryFills(tabs.categories, categoryTable);
@@ -135,6 +161,7 @@ export class SheetSession {
           statuses: t.statuses ?? [],
           settings: t.settings ?? [],
           categories: categoryTable,
+          ...(t.details ? { details: t.details } : {}),
         },
         rules: [],
         ...(formulas ? { formulas } : {}),
@@ -163,6 +190,36 @@ export class SheetSession {
     } catch (e) {
       console.warn("Could not read the sheet's displayed values", e);
     }
+  }
+
+  /**
+   * Replaces each number or boolean Name or Value cell below the header with the text the tab shows,
+   * so a date is copied as a date; a failed request leaves the raw text (my-details HLD §5).
+   */
+  private async readShownDetails(
+    tab: SheetProperties,
+    table: Cell[][],
+  ): Promise<void> {
+    const { name, value } = detailColumns(table);
+    const raw: Array<[Cell[], number, number]> = [];
+    table.forEach((row, r) => {
+      if (r === 0) return;
+      for (const c of [name, value])
+        if (typeof row[c] === "number" || typeof row[c] === "boolean")
+          raw.push([row, r, c]);
+    });
+    if (raw.length === 0) return;
+    let shown: Cell[][] = [];
+    try {
+      const resp = await this.client.get<ValueRange>(
+        `${this.path}/values/${encodeURIComponent(quoteTitle(tab.title))}`,
+        { valueRenderOption: "FORMATTED_VALUE" },
+      );
+      shown = resp.values ?? [];
+    } catch (e) {
+      console.warn("Could not read the displayed details", e);
+    }
+    for (const [row, r, c] of raw) row[c] = String(shown[r]?.[c] ?? row[c]);
   }
 
   /** "row:col" of the main tab's formula cells; a failed request leaves the set empty (board HLD §8.3). */

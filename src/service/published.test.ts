@@ -119,6 +119,27 @@ describe("toPendingWrite", () => {
     ).toMatchObject({ previous: [] });
   });
 
+  it("a change of the details carries the change, and fails under the detail's name", () => {
+    const change = { kind: "rename", name: "Phone", to: "Tel" } as const;
+    const e = entry({ type: "changeDetails", change });
+    expect(toPendingWrite(e, null)).toEqual({
+      id: "e1",
+      type: "changeDetails",
+      key: "",
+      change,
+      attempts: 2,
+    });
+    const error = { code: "Duplicate", message: "x" } as const;
+    expect(toFailedWrite(e, error, snap, 5)).toEqual({
+      id: "e1",
+      type: "changeDetails",
+      key: "",
+      company: "Phone",
+      error,
+      at: 5,
+    });
+  });
+
   it("is null for the other ops", () => {
     expect(
       toPendingWrite(entry({ type: "setStatusMode", mode: "single" }), snap),

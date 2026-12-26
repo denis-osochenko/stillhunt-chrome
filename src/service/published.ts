@@ -1,5 +1,6 @@
 import type { TrackerErrorInfo } from "@/errors";
 import { STORAGE_KEYS, readKey, removeKey, writeKey } from "@/platform/storage";
+import { detailName } from "@/tracker/details";
 import { rowKey } from "@/tracker/keys";
 import { parseStatus } from "@/tracker/status";
 import type { QueueEntry } from "./queue";
@@ -13,7 +14,7 @@ import type {
 export const FAILED_CAP = 10;
 
 /**
- * The queue entry as the pages see it; null for ops that are not row writes.
+ * The queue entry as the pages see it; null for ops that show nowhere while they wait.
  * `snap` is the stored snapshot: it supplies the label definitions and the
  * row chain an `undoStatus` needs for `previous`.
  */
@@ -69,6 +70,16 @@ export function toPendingWrite(
         ...held,
       };
     }
+    case "changeDetails":
+      return {
+        id,
+        type: "changeDetails",
+        key: "",
+        change: op.change,
+        ...(entry.sent ? { sent: entry.sent } : {}),
+        attempts,
+        ...held,
+      };
     default:
       return null;
   }
@@ -120,7 +131,7 @@ export function publishedQueue(
   };
 }
 
-/** A failed write for `entry`; null for ops that are not row writes. */
+/** A failed write for `entry`; null for ops that show nowhere. */
 export function toFailedWrite(
   entry: QueueEntry,
   error: TrackerErrorInfo,
@@ -132,7 +143,9 @@ export function toFailedWrite(
   const company =
     entry.op.type === "insertRow"
       ? entry.op.fields.company
-      : (snap?.rows.find((r) => r.ref.key === p.key)?.company ?? "");
+      : p.type === "changeDetails"
+        ? detailName(p.change)
+        : (snap?.rows.find((r) => r.ref.key === p.key)?.company ?? "");
   return { id: p.id, type: p.type, key: p.key, company, error, at };
 }
 

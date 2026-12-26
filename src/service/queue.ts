@@ -1,4 +1,5 @@
 import type { WriteOp } from "@/backends/types";
+import type { SentChange } from "@/tracker/details";
 import { STORAGE_KEYS, readKey, writeKey } from "@/platform/storage";
 
 export interface QueueEntry {
@@ -10,6 +11,8 @@ export interface QueueEntry {
   target?: string;
   /** board HLD §8.4: the write is not being written: its try sent no request (signed out; `attempts` stayed put) or it waits behind a failed entry. A later `bump` never clears it. Absent: not held. */
   held?: true;
+  /** my-details HLD §4: the change went out to the sheet, and its answer may have got lost. Absent: it was never sent. */
+  sent?: SentChange;
 }
 
 function isEntry(v: unknown): v is QueueEntry {
@@ -20,6 +23,7 @@ function isEntry(v: unknown): v is QueueEntry {
     createdAt?: unknown;
     attempts?: unknown;
     held?: unknown;
+    sent?: unknown;
   };
   return (
     typeof e.id === "string" &&
@@ -28,6 +32,7 @@ function isEntry(v: unknown): v is QueueEntry {
     Number.isInteger(e.attempts) &&
     e.attempts >= 0 &&
     (e.held === undefined || e.held === true) &&
+    (e.sent === undefined || (typeof e.sent === "object" && e.sent !== null)) &&
     typeof e.op === "object" &&
     e.op !== null &&
     typeof (e.op as { type?: unknown }).type === "string"
@@ -124,6 +129,14 @@ export class WriteQueue {
   hold(id: string): Promise<void> {
     return this.update((entries) => ({
       entries: entries.map((e) => (e.id === id ? { ...e, held: true } : e)),
+      value: undefined,
+    }));
+  }
+
+  /** my-details HLD §4: stored before the change goes out, so that a retry knows, also in a new worker. */
+  markSent(id: string, sent: SentChange): Promise<void> {
+    return this.update((entries) => ({
+      entries: entries.map((e) => (e.id === id ? { ...e, sent } : e)),
       value: undefined,
     }));
   }

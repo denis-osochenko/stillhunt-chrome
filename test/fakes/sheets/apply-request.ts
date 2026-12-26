@@ -63,7 +63,46 @@ const UPDATE_FIELDS = new Set([
   "userEnteredValue",
   "userEnteredFormat.numberFormat",
   "userEnteredFormat.backgroundColor",
+  "userEnteredFormat",
+  "note",
+  "dataValidation",
 ]);
+
+/** Moves the "row:col" entries at and below row `from` by `by` rows; a negative `by` drops the rows removed. */
+function shiftCells(sheet: FakeSheet, from: number, by: number): void {
+  const shift = <T>(map: Record<string, T>): Record<string, T> => {
+    const out: Record<string, T> = {};
+    for (const [key, value] of Object.entries(map)) {
+      const [r, c] = key.split(":").map(Number) as [number, number];
+      if (r < from) out[key] = value;
+      else if (r >= from - by) out[`${r + by}:${c}`] = value;
+    }
+    return out;
+  };
+  sheet.formulas = shift(sheet.formulas);
+  sheet.shown = shift(sheet.shown);
+  sheet.notes = shift(sheet.notes);
+  sheet.cellValidation = shift(sheet.cellValidation);
+}
+
+/** A written value replaces the formula and the shown text; a formula keeps a stand-in for its computed value. */
+function setEntered(sheet: FakeSheet, r: number, c: number, v: Json): void {
+  const key = `${r}:${c}`;
+  Reflect.deleteProperty(sheet.formulas, key);
+  Reflect.deleteProperty(sheet.shown, key);
+  const formula = (v.userEnteredValue as Json | undefined)?.formulaValue;
+  if (formula !== undefined) sheet.formulas[key] = String(formula);
+  setCell(sheet, r, c, formula === undefined ? cellFromData(v) : "(computed)");
+}
+
+function setOrDelete<T>(
+  map: Record<string, T>,
+  key: string,
+  value: T | undefined,
+): void {
+  if (value === undefined) Reflect.deleteProperty(map, key);
+  else map[key] = value;
+}
 
 export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
   const kinds = Object.keys(req);
@@ -91,7 +130,31 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
           ...Array.from({ length: n }, () => structuredClone(inherited)),
         );
       }
+      shiftCells(sheet, start, n);
       sheet.rowCount += n;
+      return {};
+    }
+    case "deleteDimension": {
+      const range = r.range as Json;
+      if (range.dimension !== "ROWS")
+        return unsupported(`deleteDimension ${String(range.dimension)}`);
+      const sheet = sheetById(ss, range.sheetId);
+      const start = range.startIndex as number;
+      const end = range.endIndex as number;
+      const n = end - start;
+      if (start < 0 || n <= 0 || end > sheet.rowCount)
+        throw new ApiError(400, "deleteDimension out of range");
+      if (sheet.rowCount - n <= sheet.frozenRows)
+        throw new ApiError(
+          400,
+          "You can't delete all the non-frozen rows in a sheet.",
+        );
+      for (const grid of [sheet.values, sheet.formats, sheet.fills] as Array<
+        unknown[]
+      >)
+        grid.splice(start, n);
+      shiftCells(sheet, start, -n);
+      sheet.rowCount -= n;
       return {};
     }
     case "moveDimension": {
@@ -136,8 +199,11 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
       if (!fields.every((f) => UPDATE_FIELDS.has(f)))
         return unsupported(`updateCells fields ${String(r.fields)}`);
       const withValue = fields.includes("userEnteredValue");
-      const withFormat = fields.includes("userEnteredFormat.numberFormat");
-      const withFill = fields.includes("userEnteredFormat.backgroundColor");
+      const whole = fields.includes("userEnteredFormat");
+      const withFormat =
+        whole || fields.includes("userEnteredFormat.numberFormat");
+      const withFill =
+        whole || fields.includes("userEnteredFormat.backgroundColor");
       const rows = r.rows as Array<{ values?: Json[] }>;
       rows.forEach((row, dr) => {
         (row.values ?? []).forEach((v, dc) => {
@@ -148,7 +214,16 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
               400,
               `Range (${sheet.title}!${letters(ci)}${ri + 1}) exceeds grid limits.`,
             );
-          if (withValue) setCell(sheet, ri, ci, cellFromData(v));
+          if (withValue) setEntered(sheet, ri, ci, v);
+          const key = `${ri}:${ci}`;
+          if (fields.includes("note"))
+            setOrDelete(sheet.notes, key, v.note as string | undefined);
+          if (fields.includes("dataValidation"))
+            setOrDelete(
+              sheet.cellValidation,
+              key,
+              v.dataValidation as object | undefined,
+            );
           if (withFill)
             setFill(
               sheet,

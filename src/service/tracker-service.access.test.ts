@@ -76,6 +76,18 @@ describe("TrackerService access (add-page HLD §4)", () => {
       expect(await new WriteQueue({ now: () => 1 }).length()).toBe(0);
     });
 
+    it("a change of the details is refused the same way", async () => {
+      const { backend, service } = await memService(true);
+      await writeAccess(TARGET, "read-only", 1);
+      const spy = vi.spyOn(backend, "changeDetails");
+      const out = await service.write({
+        type: "changeDetails",
+        change: { kind: "remove", name: "Phone" },
+      });
+      expect(out).toMatchObject({ error: { code: "ReadOnly" } });
+      expect(spy).not.toHaveBeenCalled();
+    });
+
     it("a Forbidden with canEdit true keeps its error and the access", async () => {
       const { backend, service } = await memService(true);
       backend.failNext("Forbidden");

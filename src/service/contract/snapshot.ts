@@ -8,6 +8,7 @@ import {
 } from "@/platform/storage";
 import { toPageSnapshot } from "./page-snapshot";
 import type { BackendType } from "@/backends/types";
+import type { Detail, DetailChange, SentChange } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type { LocalDate, TrackerRow, TrackerSchema } from "@/tracker/types";
 
@@ -40,13 +41,26 @@ export type PendingWrite =
   | (PendingBase & {
       type: "insertRow";
       fields: NewRow;
-    });
+    })
+  | PendingDetail;
+
+/** A change of My details (my-details HLD §4): no row of the board, so `key` is "". */
+export type PendingDetail = PendingBase & {
+  type: "changeDetails";
+  change: DetailChange;
+  /** It went out to the sheet, with the row it takes out; absent: never sent. */
+  sent?: SentChange;
+};
+
+/** The pending writes that show on the board. */
+export type PendingRowWrite = Exclude<PendingWrite, PendingDetail>;
 
 /** A write that failed after being queued (board HLD §8.4); newest first, at most 10. */
 export interface FailedWrite {
   id: string;
   type: PendingWrite["type"];
   key: string;
+  /** For a change of My details, the detail's name. */
   company: string;
   error: TrackerErrorInfo;
   at: number;
@@ -76,6 +90,8 @@ export interface TrackerSnapshot {
   failed?: FailedWrite[];
   /** The Sheets sheetId of the main tab (board HLD §11); absent for the memory backend. */
   mainTabId?: number;
+  /** The My details list (my-details HLD §5). Absent in copies stored before this field existed and before a first good load. */
+  details?: Detail[];
 }
 
 /** Stored values are untrusted after an upgrade or a bad write: no rows array reads as null. */

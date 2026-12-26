@@ -36,6 +36,10 @@ export interface FakeSheet {
   formulas: Record<string, string>;
   /** Text the sheet shows by "row0:col0" (a date or number format); the FORMATTED_VALUE render uses it, else the value as text. */
   shown: Record<string, string>;
+  /** Cell notes by "row0:col0". */
+  notes: Record<string, string>;
+  /** Data validation of single cells by "row0:col0" (`validation` holds whole columns). */
+  cellValidation: Record<string, object>;
 }
 
 export interface FakeSpreadsheet {
@@ -177,6 +181,8 @@ export function newSheet(
     frozenRows: 0,
     formulas: {},
     shown: {},
+    notes: {},
+    cellValidation: {},
   };
 }
 
@@ -256,6 +262,52 @@ export function setFill(
   (sheet.fills[r] as Array<string | undefined>)[c] = hex;
 }
 
+/** One cell as `CellData` (formula, value, format, note, dropdown); {} when it holds nothing. */
+export function cellDataOf(sheet: FakeSheet, r: number, c: number): Json {
+  const key = `${r}:${c}`;
+  const formula = sheet.formulas[key];
+  const value = sheet.values[r]?.[c];
+  const out: Json = {};
+  if (formula !== undefined) out.userEnteredValue = { formulaValue: formula };
+  else if (typeof value === "number")
+    out.userEnteredValue = { numberValue: value };
+  else if (typeof value === "boolean")
+    out.userEnteredValue = { boolValue: value };
+  else if (value !== undefined && value !== null && value !== "")
+    out.userEnteredValue = { stringValue: value };
+  const numberFormat = sheet.formats[r]?.[c];
+  const fill = sheet.fills[r]?.[c];
+  if (numberFormat !== undefined || fill !== undefined)
+    out.userEnteredFormat = structuredClone({
+      ...(numberFormat ? { numberFormat } : {}),
+      ...(fill ? { backgroundColor: hexToRgb(fill) } : {}),
+    });
+  if (sheet.notes[key] !== undefined) out.note = sheet.notes[key];
+  const rule = sheet.cellValidation[key];
+  if (rule !== undefined) out.dataValidation = structuredClone(rule);
+  return out;
+}
+
+const ROW_DATA_FIELDS =
+  "sheets(data(rowData(values(userEnteredValue,userEnteredFormat,note,dataValidation))))";
+
+/** GET of one whole row's cell data: `'Tab'!4:4`. */
+function rowData(ss: FakeSpreadsheet, ranges: string[]): Json {
+  const range = ranges[0];
+  if (ranges.length !== 1 || range === undefined)
+    return unsupported("row data of several ranges");
+  const sheet = sheetByTitle(ss, range);
+  const m = /^(\d+):(\d+)$/.exec(parseRange(range).a1 ?? "");
+  if (!m || m[1] !== m[2]) return unsupported(`row data range ${range}`);
+  const r = Number(m[1]) - 1;
+  const values = Array.from({ length: sheet.columnCount }, (_, c) =>
+    cellDataOf(sheet, r, c),
+  );
+  while (values.length > 0 && Object.keys(values.at(-1) as Json).length === 0)
+    values.pop();
+  return { sheets: [{ data: [{ rowData: [{ values }] }] }] };
+}
+
 export function getSpreadsheet(
   ss: FakeSpreadsheet,
   query: Record<string, string[]>,
@@ -266,6 +318,7 @@ export function getSpreadsheet(
   if (fields === undefined)
     return unsupported("GET spreadsheet without fields");
   const ranges = query.ranges ?? [];
+  if (fields === ROW_DATA_FIELDS) return rowData(ss, ranges);
   const withGrid = fields.includes("gridProperties");
   const withFormats = fields.includes("conditionalFormats");
   const withValidation = fields.includes("dataValidation");

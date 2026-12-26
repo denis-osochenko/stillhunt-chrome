@@ -55,6 +55,14 @@ describe("WriteQueue", () => {
     expect(await stored()).toEqual([b]);
   });
 
+  it("markSent keeps what went out with that entry only", async () => {
+    const q = new WriteQueue({ now: () => 1 });
+    const a = await q.push({ type: "setStatusMode", mode: "history" });
+    const b = await q.push({ type: "setStatusMode", mode: "single" });
+    await q.markSent(b.id, { removed: null });
+    expect(await q.load()).toEqual([a, { ...b, sent: { removed: null } }]);
+  });
+
   it("bump increments attempts in storage", async () => {
     const q = new WriteQueue({ now: () => 1 });
     const a = await q.push({ type: "setStatusMode", mode: "history" });

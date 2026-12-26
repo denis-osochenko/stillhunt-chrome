@@ -43,6 +43,7 @@ describe("VALIDATORS", () => {
         "tracker.inspect",
         "tracker.disconnect",
         "tracker.setSetting",
+        "tracker.changeDetails",
         "tracker.reconnect",
         "tracker.undoStatus",
         "tracker.cancelPending",
@@ -350,6 +351,80 @@ describe("VALIDATORS", () => {
     });
     rejects("tracker.inspect", { fileId: "x".repeat(201) });
     rejects("tracker.inspect", {});
+  });
+
+  describe("tracker.changeDetails", () => {
+    const parse = (change: unknown) =>
+      VALIDATORS["tracker.changeDetails"]({ change });
+    const refuses = (change: unknown) =>
+      rejects("tracker.changeDetails", { change });
+
+    it("passes every kind, dropping unknown keys", () => {
+      for (const change of [
+        { kind: "add", name: "Portfolio", value: "https://x.dev" },
+        { kind: "rename", name: "Phone", to: "Mobile" },
+        { kind: "setValue", name: "Phone", value: "" },
+        { kind: "remove", name: "Phone" },
+      ])
+        expect(parse({ ...change, extra: 1 })).toEqual({ change });
+      const removed = {
+        name: "Phone",
+        value: "+48",
+        after: null,
+        gap: 1,
+        cells: [null, null, 7, true, "x"],
+        repeats: 2,
+      };
+      expect(
+        parse({ kind: "restore", removed: { ...removed, extra: 1 } }),
+      ).toEqual({ change: { kind: "restore", removed } });
+      const styled = [null, { userEnteredValue: { numberValue: 1 } }];
+      expect(
+        parse({ kind: "restore", removed: { ...removed, styled } }),
+      ).toEqual({
+        change: { kind: "restore", removed: { ...removed, styled } },
+      });
+    });
+
+    it("lets a hand-typed long name or value through: the op words those limits", () => {
+      const long = "x".repeat(600);
+      expect(parse({ kind: "setValue", name: long, value: long })).toEqual({
+        change: { kind: "setValue", name: long, value: long },
+      });
+    });
+
+    it("refuses a malformed change", () => {
+      for (const c of [
+        null,
+        "add",
+        {},
+        { kind: "toString", name: "a" },
+        { kind: "add", name: "a" },
+        { kind: "add", name: "", value: "" },
+        { kind: "add", name: "a", value: 1 },
+        { kind: "add", name: "a", value: "x".repeat(50_001) },
+        { kind: "rename", name: "a" },
+        { kind: "remove" },
+        { kind: "restore" },
+      ])
+        refuses(c);
+      const removed = { name: "a", value: "", after: "b", gap: 1, cells: [] };
+      for (const over of [
+        { name: "" },
+        { value: undefined },
+        { after: undefined },
+        { gap: 0 },
+        { gap: 1.5 },
+        { repeats: -1 },
+        { repeats: 0.5 },
+        { repeats: "1" },
+        { cells: "x" },
+        { cells: [{}] },
+        { styled: ["x"] },
+        { styled: [undefined] },
+      ])
+        refuses({ kind: "restore", removed: { ...removed, ...over } });
+    });
   });
 
   it("auth.changed", () => {

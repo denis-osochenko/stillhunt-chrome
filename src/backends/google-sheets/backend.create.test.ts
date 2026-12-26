@@ -81,7 +81,7 @@ describe("createSheetsTracker seeds", () => {
 
 describe("createSheetsTracker", () => {
   it.each(["single", "history"] as const)(
-    "%s: three tabs, header row, Status mode setting",
+    "%s: five tabs, header row, Status mode setting",
     async (statusMode) => {
       const api = createFakeSheetsApi({ main: [] });
       const { client } = clientFor(api.fetch);
@@ -95,6 +95,7 @@ describe("createSheetsTracker", () => {
         "Statuses",
         "Categories",
         "Settings",
+        "My details",
       ]);
       expect(api.validationAt("Statuses", 1, res.spreadsheetId)).toEqual(
         CATEGORY_RULE,

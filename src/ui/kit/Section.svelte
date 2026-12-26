@@ -5,12 +5,16 @@
   let {
     title,
     description,
+    focusable = false,
     id,
     aside,
     children,
   }: {
     title: string;
-    description?: string;
+    /** One paragraph each. */
+    description?: string | readonly string[];
+    /** The heading can take focus by script and scrolls to just below the page header. */
+    focusable?: boolean;
     id?: string;
     /** A control pinned to the section's top-right corner, level with the heading. */
     aside?: Snippet;
@@ -22,15 +26,22 @@
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "");
+  const paragraphs = $derived(description ? [description].flat() : []);
   const headingId = $derived(id ?? "section-" + slug(title));
 </script>
 
 <section class="section" aria-labelledby={headingId}>
   <div class="head">
-    <h2 id={headingId}>{title}</h2>
-    {#if description}
-      <p>{description}</p>
-    {/if}
+    <h2
+      id={headingId}
+      class={{ target: focusable }}
+      {...focusable ? { tabindex: -1 } : {}}
+    >
+      {title}
+    </h2>
+    {#each paragraphs as text (text)}
+      <p>{text}</p>
+    {/each}
   </div>
   <div class="body">{@render children()}</div>
   {#if aside}
@@ -66,6 +77,10 @@
     font-size: var(--sh-text-lg);
     font-weight: var(--sh-weight-bold);
     color: var(--sh-heading);
+  }
+  /* Just below the page's sticky bar. */
+  .target {
+    scroll-margin-top: calc(var(--sh-header-h) + var(--sh-space-2));
   }
   p {
     margin: var(--sh-space-2) 0 0;

@@ -5,6 +5,7 @@ import {
 } from "@/tracker/categories";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { localDateToSerial } from "@/tracker/dates";
+import { DETAILS_TITLE, seedDetailsTable } from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { statusesTable } from "@/tracker/tabs";
 import type { LabelDef } from "@/tracker/types";
@@ -17,6 +18,8 @@ export const FIRST_DATA_ROW = 2;
 export const CATEGORY_COLUMN = 1;
 const HEADER_FILL = "#F1F3F4";
 const FROZEN = { frozenRowCount: 1 };
+/** my-details HLD §2 (K6): a detail stays text, also when the user edits the cell by hand. */
+const TEXT_FORMAT = { numberFormat: { type: "TEXT" } } as const;
 
 type Json = Record<string, unknown>;
 
@@ -92,6 +95,42 @@ export function updateRowCellsRequests(
   });
 }
 
+/** A string as plain text in a text-formatted cell; "" clears the value. */
+function textData(value: string): Json {
+  return { ...cellData(value, false), userEnteredFormat: TEXT_FORMAT };
+}
+
+export function textCellRequest(
+  sheetId: number,
+  rowIndex: number,
+  columnIndex: number,
+  value: string,
+): object {
+  return {
+    updateCells: {
+      start: { sheetId, rowIndex, columnIndex },
+      rows: [{ values: [textData(value)] }],
+      fields: "userEnteredValue,userEnteredFormat.numberFormat",
+    },
+  };
+}
+
+/** A cell copied from `CellData` read earlier: value or formula, format, note and dropdown. */
+export function styledCellRequest(
+  sheetId: number,
+  rowIndex: number,
+  columnIndex: number,
+  data: object,
+): object {
+  return {
+    updateCells: {
+      start: { sheetId, rowIndex, columnIndex },
+      rows: [{ values: [data] }],
+      fields: "userEnteredValue,userEnteredFormat,note,dataValidation",
+    },
+  };
+}
+
 /** One updateCells writing a block of plain values (no date formats) from (rowIndex0, columnIndex0). */
 export function writeRowsRequest(
   sheetId: number,
@@ -146,6 +185,16 @@ function categoryRows(): Json[] {
 
 const rowsOf = (table: Cell[][]): Json[] =>
   table.map((r) => ({ values: r.map((c) => cellData(c, false)) }));
+
+/** The My details tab for spreadsheets.create: the names, their value cells empty and formatted as text. */
+function detailRows(): Json[] {
+  return seedDetailsTable().map(([name, value], i) => ({
+    values: [
+      cellData(name ?? "", false),
+      i === 0 ? cellData(value ?? "", false) : textData(value ?? ""),
+    ],
+  }));
+}
 
 /** Row 1 gets the header style; the other rows are left as given. */
 const withHeaderStyle = (rows: Json[]): Json[] =>
@@ -217,6 +266,16 @@ export function createSpreadsheetBody(
             startRow: 0,
             startColumn: 0,
             rowData: withHeaderStyle(rowsOf(settings)),
+          },
+        ],
+      },
+      {
+        properties: { title: DETAILS_TITLE, gridProperties: FROZEN },
+        data: [
+          {
+            startRow: 0,
+            startColumn: 0,
+            rowData: withHeaderStyle(detailRows()),
           },
         ],
       },

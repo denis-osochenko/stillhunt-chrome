@@ -3,6 +3,7 @@ import { SEED_CATEGORIES, categoriesTable } from "@/tracker/categories";
 import { rowKey } from "@/tracker/keys";
 import { SEED_LABELS } from "@/tracker/labels";
 import { settingsTable, statusesTable } from "@/tracker/tabs";
+import { type ContractFactory } from "@@/test/contracts/backend/harness";
 import { runBackendContract } from "@@/test/contracts/backend/suite";
 import { TrackerError } from "@/errors";
 import { MemoryBackend } from "./memory";
@@ -27,7 +28,7 @@ function twoRows(): TrackerDocument {
   };
 }
 
-runBackendContract("memory", async (seed) => {
+const make: ContractFactory = async (seed) => {
   const backend = new MemoryBackend(
     {
       tables: {
@@ -35,6 +36,9 @@ runBackendContract("memory", async (seed) => {
         statuses: structuredClone(seed.tables.statuses ?? []),
         settings: structuredClone(seed.tables.settings ?? []),
         categories: structuredClone(seed.tables.categories ?? []),
+        ...(seed.tables.details
+          ? { details: structuredClone(seed.tables.details) }
+          : {}),
       },
       rules: [
         ...(seed.userRules ?? []).map((spec) => ({ ours: false, spec })),
@@ -54,7 +58,9 @@ runBackendContract("memory", async (seed) => {
       user: backend.doc.rules.filter((r) => !r.ours).map((r) => String(r.spec)),
     }),
   };
-});
+};
+
+runBackendContract("memory", make);
 
 describe("MemoryBackend", () => {
   it("failNext makes the next call of any method throw once", async () => {

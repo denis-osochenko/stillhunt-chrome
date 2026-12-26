@@ -65,6 +65,28 @@ describe("site pages", () => {
     );
   });
 
+  it("the privacy policy says where the saved details are kept and that job sites do not get them", () => {
+    const t = text(read("privacy.html"));
+    const receives = t.indexOf("Who receives tracker data on LinkedIn pages");
+    expect(
+      t.slice(t.indexOf("What is stored in your browser"), receives),
+    ).toContain(
+      "Stillhunt keeps a copy of your tracker, which includes the details you saved under My details,",
+    );
+    expect(t.slice(receives)).toContain(
+      "The content script does not receive the details you saved under My details.",
+    );
+  });
+
+  it("the homepage and the README mention My details in the same line", () => {
+    const line =
+      "Keep what you paste often in your sheet, and copy it from the popup in one click.";
+    expect(text(read("index.html"))).toContain(line);
+    expect(fs.readFileSync(path.join(root, "README.md"), "utf8")).toContain(
+      line,
+    );
+  });
+
   it("the privacy policy says nothing is sold", () => {
     expect(text(read("privacy.html"))).toContain(
       "Your data is never sold or shared with anyone.",

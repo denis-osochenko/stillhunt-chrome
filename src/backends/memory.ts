@@ -1,4 +1,9 @@
 import { todayLocal } from "@/tracker/dates";
+import {
+  detailsOf,
+  type DetailChange,
+  type RemovedDetail,
+} from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type {
   LabelDef,
@@ -10,11 +15,17 @@ import type {
 import type { SettingKey } from "@/tracker/settings";
 import { TrackerError, type TrackerErrorCode } from "@/errors";
 import { typedCells, withFormulas, withTyped } from "./ops/formula-cells";
+import {
+  applyDetailPlan,
+  planDetailChange,
+  removedBy,
+} from "./ops/details-ops";
 import * as rowOps from "./ops/row-ops";
 import * as ops from "./ops/table-ops";
 import type { TrackerDocument } from "./ops/table-ops";
 import type {
   CellChanges,
+  ChangeLog,
   CellValues,
   LoadResult,
   StatusResult,
@@ -75,6 +86,7 @@ export class MemoryBackend implements TrackerBackend {
       schema,
       rows: withTyped(this.marked(), withFormulas(this.doc, rows)),
       unknownLabels,
+      details: detailsOf(this.doc.tables.details),
     };
   }
 
@@ -171,5 +183,21 @@ export class MemoryBackend implements TrackerBackend {
   async setSetting(key: SettingKey, value: string): Promise<void> {
     this.check();
     this.doc = ops.setSetting(this.doc, key, value);
+  }
+
+  async changeDetails(
+    change: DetailChange,
+    log?: ChangeLog,
+  ): Promise<RemovedDetail | null> {
+    this.check();
+    const table = this.doc.tables.details ?? [];
+    const plan = planDetailChange(table, change, log?.sent);
+    const removed = removedBy(plan);
+    if (plan.kind !== "none") await log?.sending({ removed });
+    this.doc = {
+      ...this.doc,
+      tables: { ...this.doc.tables, details: applyDetailPlan(table, plan) },
+    };
+    return removed;
   }
 }

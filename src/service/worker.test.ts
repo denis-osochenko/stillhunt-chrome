@@ -109,6 +109,7 @@ describe("startWorker", () => {
       "tracker.inspect",
       "tracker.disconnect",
       "tracker.setSetting",
+      "tracker.changeDetails",
       "tracker.setStatusMode",
       "tracker.reconnect",
       "tracker.undoStatus",
@@ -300,6 +301,17 @@ describe("startWorker", () => {
     ).rejects.toMatchObject({ code: "Unknown" });
     expect(service.inspect).toHaveBeenCalledWith({
       fileId: "1AbCdEfGhIjKlMnOp",
+    });
+  });
+
+  it("tracker.changeDetails writes a changeDetails op", async () => {
+    const service = fakeService();
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    const change = { kind: "remove", name: "Phone" } as const;
+    await callRpc("tracker.changeDetails", { change });
+    expect(service.write).toHaveBeenCalledWith({
+      type: "changeDetails",
+      change,
     });
   });
 

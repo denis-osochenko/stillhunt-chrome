@@ -305,6 +305,7 @@
 
 .tabs {
   display: flex;
+  overflow: hidden;
   gap: var(--sh-space-1);
   padding: var(--sh-space-2);
   border-top: 1px solid var(--sheet-line);
@@ -316,6 +317,7 @@
 .tabs span {
   padding: var(--sh-space-1) var(--sh-space-3);
   border-radius: var(--sh-radius-sm);
+  white-space: nowrap;
 }
 
 .tabs .on {

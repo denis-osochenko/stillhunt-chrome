@@ -414,6 +414,75 @@ describe("pending and failed writes", () => {
     expect(snap.pending).toEqual([]);
   });
 
+  it("a queued change of the details is published, and its later refusal recorded", async () => {
+    const g = gated(await seeded());
+    const svc = serviceFor(g.backend);
+    await svc.load();
+    g.on = true;
+    const change = { kind: "remove", name: "Phone" } as const;
+    const out = await svc.write({ type: "changeDetails", change });
+    expect(out.status).toBe("queued");
+    expect((await stored()).pending).toMatchObject([
+      { type: "changeDetails", change, attempts: 1 },
+    ]);
+    g.on = false;
+    vi.spyOn(g.backend, "changeDetails").mockRejectedValueOnce(
+      new TrackerError("RowNotFound", "gone"),
+    );
+    await svc.retry();
+    expect((await stored()).pending).toEqual([]);
+    expect(await storedFailed()).toMatchObject([
+      { type: "changeDetails", company: "Phone", error: { message: "gone" } },
+    ]);
+  });
+
+  it("a change whose answer got lost is not made twice by the retry", async () => {
+    const b = await seeded();
+    const svc = serviceFor(b);
+    await svc.load();
+    const real = b.changeDetails.bind(b);
+    vi.spyOn(b, "changeDetails").mockImplementationOnce(async (c, log) => {
+      await real(c, log);
+      throw new TrackerError("Offline");
+    });
+    const change = { kind: "add", name: "Portfolio", value: "x" } as const;
+    expect((await svc.write({ type: "changeDetails", change })).status).toBe(
+      "queued",
+    );
+    expect((await stored()).pending).toMatchObject([
+      { sent: { removed: null } },
+    ]);
+    await svc.retry();
+    expect(await storedFailed()).toEqual([]);
+    const names = (await stored()).details?.map((d) => d.name);
+    expect(names?.filter((n) => n === "Portfolio")).toHaveLength(1);
+  });
+
+  it("a removal whose worker died before the answer is known to the next worker, with the row it took out", async () => {
+    const b = await seeded();
+    await serviceFor(b).load();
+    const change = { kind: "remove", name: "Phone" } as const;
+    const queue = new WriteQueue({ now: () => 1000 });
+    const e = await queue.push({ type: "changeDetails", change });
+    const removed = await b.changeDetails(change, {
+      sent: null,
+      sending: (sent) => queue.markSent(e.id, sent),
+    });
+    expect(removed).toMatchObject({ name: "Phone", after: "Email" });
+    const published: TrackerSnapshot["pending"][] = [];
+    fakeBrowser.storage.onChanged.addListener((c) => {
+      const next = c["sh:snapshot"]?.newValue as TrackerSnapshot | undefined;
+      if (next) published.push(next.pending);
+    });
+    const svc = serviceFor(b);
+    await svc.retry();
+    expect(await storedFailed()).toEqual([]);
+    expect(published).toContainEqual([
+      expect.objectContaining({ id: e.id, written: true, sent: { removed } }),
+    ]);
+    expect((await stored()).details?.map((d) => d.name)).not.toContain("Phone");
+  });
+
   it("a failure someone waits for is not recorded in failed", async () => {
     const b = await seeded();
     const svc = serviceFor(b);

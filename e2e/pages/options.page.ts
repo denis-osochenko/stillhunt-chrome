@@ -16,6 +16,44 @@ export class OptionsPage extends ExtensionPage {
   section(name: string): Locator {
     return this.page.getByRole("heading", { name });
   }
+  /** Reloads the tracker, sending what waits first. */
+  get refresh(): Locator {
+    return this.page.getByRole("button", { name: "Refresh", exact: true });
+  }
+  /** The My details section. */
+  get details(): Locator {
+    return this.page.getByRole("region", { name: "My details" });
+  }
+  get detailsHeading(): Locator {
+    return this.page.getByRole("heading", { name: "My details" });
+  }
+  /** The name fields, in order; each holds a name. */
+  get detailNames(): Locator {
+    return this.details.getByRole("textbox", { name: "Name", exact: true });
+  }
+  /** The value field of a saved detail; "" is the one of a new row. */
+  detailValue(name: string): Locator {
+    return this.details.getByRole("textbox", {
+      name: name === "" ? "Value" : `${name} value`,
+      exact: true,
+    });
+  }
+  detailButton(name: string): Locator {
+    return this.details.getByRole("button", { name, exact: true });
+  }
+  /** Types into whatever has the focus, as a user who does not touch the mouse. */
+  async typeText(text: string): Promise<void> {
+    await this.page.keyboard.type(text);
+  }
+  async pressKey(key: string): Promise<void> {
+    await this.page.keyboard.press(key);
+  }
+  /** Pixels from the bottom of the fixed bar to the top of the My details heading. */
+  async detailsBelowBar(): Promise<number> {
+    const bar = await this.page.getByRole("banner").boundingBox();
+    const heading = await this.detailsHeading.boundingBox();
+    return (heading?.y ?? 0) - ((bar?.y ?? 0) + (bar?.height ?? 0));
+  }
   /** One of the theme choices of the Appearance section. */
   themeChoice(name: "System" | "Light" | "Dark"): Locator {
     return this.page.getByRole("radio", { name });

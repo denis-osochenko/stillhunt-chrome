@@ -9,6 +9,17 @@ export const CATEGORY_FILL_FIELDS =
 export const VALIDATION_FIELDS =
   "sheets(properties(sheetId),data(rowData(values(dataValidation))))";
 
+export const ROW_DATA_FIELDS =
+  "sheets(data(rowData(values(userEnteredValue,userEnteredFormat,note,dataValidation))))";
+
+export interface RowDataResponse {
+  sheets?: Array<{
+    data?: Array<{
+      rowData?: Array<{ values?: object[] }>;
+    }>;
+  }>;
+}
+
 export interface Metadata {
   properties?: { title?: string };
   sheets?: Array<{ properties: SheetProperties }>;
