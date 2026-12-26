@@ -77,6 +77,17 @@ describe("MyDetailsSection", () => {
     await until(() => expect(status()).toBe("GitHub saved."));
   });
 
+  it("tabbing through a value that has line breaks in the sheet writes nothing", async () => {
+    const world = show([["Address", "1 High St\nLondon"]]);
+    const value = screen.getByLabelText("Address value") as HTMLInputElement;
+    // An input drops line breaks: without the space the words would run together.
+    expect(value.value).toBe("1 High St London");
+    value.focus();
+    await fireEvent.blur(value);
+    expect(world.changes).toEqual([]);
+    expect(status()).toBe("");
+  });
+
   it("shows an error under its row, tied to the field", async () => {
     show();
     const name = must(screen.getAllByRole("textbox", { name: "Name" })[1]);

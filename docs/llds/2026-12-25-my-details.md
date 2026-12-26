@@ -25,6 +25,7 @@ Date: 2026-12-25. What to know before changing the code of this feature. Extends
 - A `Row` keeps its identity through a rename, so the focus stays in its field. `reconcile` matches rows to details by every name the sheet may have for the row (`Hold.names`).
 - `take` ignores a snapshot older than the newest one seen. After each write the controller reads the stored snapshot itself: the worker stores it before it answers, but the change event may arrive later.
 - `sent` holds the texts on their way. Without it, Enter followed by leaving the field would write twice.
+- The fields show a text on one line (`shown`), as an input drops line breaks; `saved` and `sent` keep the breaks made in the sheet. A change is a difference from the text shown, so leaving an untouched field never writes.
 - `commit` gets the reason: `move` (to the row's other field) keeps a new row without a name quiet, `leave` drops a blank one. Going to the buttons under the list counts as `move`, because a row that disappears would move the button away under the pointer; the buttons' own `focusout` drops the row.
 - A refused write shows its reason at the row, and the text stays; leaving the field again retries it. `RowNotFound` goes to the line under the list, as the row is gone.
 - `src/ui/settings/shared/outcome.ts` turns outcomes into text for this section and the ones in `sections/`.

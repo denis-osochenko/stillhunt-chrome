@@ -1,7 +1,8 @@
 <!-- my-details HLD §6: one editable row, its fields, its remove button and its error. -->
 <script lang="ts">
   import { DETAIL_NAME_MAX, DETAIL_VALUE_MAX } from "@/tracker/details";
-  import type { CommitReason, Row } from "./controller.svelte";
+  import type { CommitReason } from "./controller.svelte";
+  import type { Row } from "./detail-row.svelte";
 
   let {
     row,

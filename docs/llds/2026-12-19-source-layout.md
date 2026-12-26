@@ -94,7 +94,7 @@ ui/
   settings/
     Settings.svelte  AboutFooter.svelte
     sections/  AccountSection.svelte  AppearanceSection.svelte  BoardSection.svelte  LabelsSection.svelte  PreferencesSection.svelte  StatusModeSection.svelte  StorageSection.svelte  setting-picker.svelte.ts  chain-count.ts  tracker-stats.ts
-    details/   MyDetailsSection.svelte  DetailFields.svelte  controller.svelte.ts
+    details/   MyDetailsSection.svelte  DetailFields.svelte  controller.svelte.ts  detail-row.svelte.ts
     shared/    outcome.ts
   onboarding/  Onboarding.svelte, its controller (the step machine), google-steps.ts (sign-in, account and Picker steps), progress, the sites step state and status-examples.ts; steps/ holds one component per step
   popup/       the toolbar popup: Popup.svelte, its controller, header, added view, and the My details band with its copy-details.svelte.ts

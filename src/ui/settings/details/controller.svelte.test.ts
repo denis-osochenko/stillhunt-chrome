@@ -185,6 +185,82 @@ describe("saving", () => {
   });
 });
 
+describe("a text with line breaks made in the sheet", () => {
+  const LINES = [
+    ["Home\naddress", "1 High St\nLondon"],
+    ["Email", "a@b.test"],
+  ] as const;
+
+  it("shows on one line, and leaving the untouched row writes nothing", () => {
+    const { world, ctl } = setup(LINES);
+    const r = must(ctl.rows[0]);
+    expect([r.name, r.value]).toEqual(["Home address", "1 High St London"]);
+    ctl.commit(r, "move");
+    ctl.commit(r, "enter");
+    ctl.commit(r, "leave");
+    expect(world.changes).toEqual([]);
+    expect(ctl.message).toBe("");
+  });
+
+  it("a text typed and taken back is not a change", () => {
+    const { world, ctl } = setup(LINES);
+    const r = must(ctl.rows[0]);
+    r.value = "1 High St London!";
+    r.value = "1 High St London";
+    ctl.commit(r, "leave");
+    expect(world.changes).toEqual([]);
+  });
+
+  it("a rename leaves the value's line breaks, also when the row is left again", async () => {
+    const { world, ctl, said } = setup(LINES);
+    const r = must(ctl.rows[0]);
+    r.name = "Address";
+    ctl.commit(r, "enter");
+    ctl.commit(r, "leave");
+    await said("Address saved.");
+    ctl.commit(r, "leave");
+    await Promise.resolve();
+    expect(world.changes).toEqual([
+      { kind: "rename", name: "Home\naddress", to: "Address" },
+    ]);
+    expect(world.rows()[0]).toEqual(["Address", "1 High St\nLondon"]);
+    expect(r.sent).toBeNull();
+  });
+
+  it("a changed value leaves the name's line breaks", async () => {
+    const { world, ctl, said } = setup(LINES);
+    const r = must(ctl.rows[0]);
+    r.value = "2 High St";
+    ctl.commit(r, "leave");
+    await said("saved.");
+    expect(world.rows()[0]).toEqual(["Home\naddress", "2 High St"]);
+    expect(world.changes).toHaveLength(1);
+  });
+
+  it("the row follows the sheet", () => {
+    const { world, ctl } = setup(LINES);
+    world.edit((t) => (t[1] = ["Home\naddress", "3 High St\nLeeds"]));
+    world.load();
+    ctl.take(world.stored());
+    expect(ctl.rows[0]?.value).toBe("3 High St Leeds");
+  });
+
+  it("Undo shows one line again and puts the line breaks back", async () => {
+    const { world, ctl, said } = setup(LINES);
+    ctl.remove(must(ctl.rows[0]));
+    await said("removed.");
+    const back = must(ctl.undo());
+    expect([back.name, back.value]).toEqual([
+      "Home address",
+      "1 High St London",
+    ]);
+    await said("put back.");
+    ctl.commit(back, "leave");
+    expect(world.changes).toHaveLength(2);
+    expect(world.rows()).toEqual(LINES.map((r) => [...r]));
+  });
+});
+
 describe("adding", () => {
   it("writes a new row once it has a name, with its value after it", async () => {
     const { world, ctl, names, said } = setup();

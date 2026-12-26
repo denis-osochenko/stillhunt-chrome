@@ -18,70 +18,7 @@ import {
 import type { Detail } from "@/tracker/types";
 import type { Services } from "@/ui/shared/services";
 import { describeOutcome } from "../shared/outcome";
-
-/** A write under way, or written but not in a load yet: loads leave the row alone. */
-interface Hold {
-  /** Names the sheet may have for this row now. */
-  names: string[];
-  inflight: boolean;
-  queued: boolean;
-  /** `loadedAt` of the newest load when the write began. */
-  since: number;
-}
-
-let nextId = 1;
-
-/** One row of the list: what the sheet has, and what its two fields hold. */
-export class Row {
-  readonly id = nextId++;
-  /** Null for a row that is not in the sheet yet. */
-  saved = $state.raw<Detail | null>(null);
-  name = $state("");
-  value = $state("");
-  error = $state("");
-  /** The field the error is about; null when it is about the write. */
-  wrong = $state<"name" | "value" | null>(null);
-  /** Removed: out of sight, and out of the list once the sheet agrees. */
-  gone = $state(false);
-  /** The texts last sent and not answered: Enter and then leaving the field is one write. */
-  sent: Detail | null = null;
-  hold: Hold | null = null;
-
-  constructor(saved: Detail | null) {
-    this.saved = saved;
-    this.name = saved?.name ?? "";
-    this.value = saved?.value ?? "";
-  }
-
-  get current(): Detail | null {
-    return this.sent ?? this.saved;
-  }
-  /** A new row without a name and a value: nothing to keep. */
-  get blank(): boolean {
-    return (
-      this.current === null &&
-      oneLine(this.name) === "" &&
-      oneLine(this.value) === ""
-    );
-  }
-  get sheetNames(): string[] {
-    return this.hold?.names ?? (this.saved ? [this.saved.name] : []);
-  }
-  fail(error: string, wrong: Row["wrong"] = null): void {
-    this.error = error;
-    this.wrong = error === "" ? null : wrong;
-  }
-  /** Takes over what the sheet has; a field with other text typed in it keeps that text. */
-  refresh(d: Detail): void {
-    const was = this.saved;
-    this.saved = d;
-    if (was === null) return;
-    if (d.name !== was.name && oneLine(this.name) === was.name)
-      this.name = d.name;
-    if (d.value !== was.value && oneLine(this.value) === was.value)
-      this.value = d.value;
-  }
-}
+import { Row, shown, type Hold } from "./detail-row.svelte";
 
 interface Removal {
   row: Row;
@@ -271,8 +208,10 @@ export function createMyDetails(o: {
     }
     row.name = name;
     row.value = value;
-    const renamed = name !== now?.name;
-    const changed = value !== (now?.value ?? "");
+    // Compared as shown: line breaks made in the sheet are not a change made here.
+    const old = now && shown(now);
+    const renamed = name !== old?.name;
+    const changed = value !== (old?.value ?? "");
     const others = visible.flatMap((r) =>
       r !== row && r.current ? [r.current] : [],
     );
@@ -283,7 +222,10 @@ export function createMyDetails(o: {
 
     message = "";
     undoable = null;
-    row.sent = { name, value };
+    row.sent = {
+      name: now && !renamed ? now.name : name,
+      value: now && !changed ? now.value : value,
+    };
     if (now === null) {
       save(row, () => [
         { kind: "add", name, value },
@@ -396,8 +338,7 @@ export function createMyDetails(o: {
     }
     row.saved = detail;
     row.sent = null;
-    row.name = detail.name;
-    row.value = detail.value;
+    row.show(detail);
     row.gone = false;
     row.hold = holdFor(row, []);
     enqueue(async () => {

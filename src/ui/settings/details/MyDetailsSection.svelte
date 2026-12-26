@@ -6,7 +6,8 @@
   import Section from "@/ui/kit/Section.svelte";
   import { canWrite } from "@/ui/shared/can-write";
   import { getServices } from "@/ui/shared/services";
-  import { createMyDetails, type Row } from "./controller.svelte";
+  import { createMyDetails } from "./controller.svelte";
+  import type { Row } from "./detail-row.svelte";
   import DetailFields from "./DetailFields.svelte";
 
   let { snapshot }: { snapshot: TrackerSnapshot } = $props();
