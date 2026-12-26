@@ -239,6 +239,48 @@ test("leaving Settings with a click still saves the field being edited", async (
     .toEqual(["Website", "alex.example"]);
 });
 
+test("leaving Settings while changes wait their turn saves all of them", async ({
+  options,
+  connectGoogle,
+}) => {
+  const google = await connectGoogle(FILLED);
+  await options.open();
+  await expect(options.detailNames).toHaveCount(6);
+  google.setDelay(150);
+  await options.detailValue("Phone").fill("9");
+  await options.detailValue("Phone").press("Enter");
+  await options.detailButton("Add a detail").click();
+  await options.typeText("GitHub");
+  await options.pressKey("Tab");
+  await options.typeText("octo");
+  await options.backToBoard.click();
+  await expect
+    .poll(() => google.details()?.at(-1), { timeout: 10_000 })
+    .toEqual(["GitHub", "octo"]);
+  expect(google.details()?.[3]).toEqual(["Phone", "9"]);
+});
+
+test("a click on Remove saves the field being edited first, and Undo stays", async ({
+  options,
+  connectGoogle,
+}) => {
+  const google = await connectGoogle(FILLED);
+  const start = google.details();
+  await options.open();
+  await options.detailValue("Email").fill("new@example.com");
+  await options.detailButton("Remove Phone").click();
+  await expect(options.details.getByText("Phone removed.")).toBeVisible();
+  const edited = start?.map((r) =>
+    r[0] === "Email" ? ["Email", "new@example.com"] : r,
+  );
+  await expect
+    .poll(() => google.details())
+    .toEqual(edited?.filter((r) => r[0] !== "Phone"));
+  await options.detailButton("Undo").click();
+  await expect(options.detailValue("Phone")).toHaveValue("+48 555 010 199");
+  await expect.poll(() => google.details()).toEqual(edited);
+});
+
 test("a change that cannot reach Google is said so and saved later", async ({
   options,
   connectGoogle,

@@ -36,6 +36,8 @@ Date: 2026-12-25. What to know before changing the code of this feature. Extends
 - **Sheets refuses to delete the last row below a frozen header.** `deleteWrite` appends a row first when the grid is that small.
 - **Older stored copies have no `details`.** `undefined` means "not known yet", `[]` means "none". For the first, the popup shows no band and the Settings section no fields, and both ask once for a load. `freshSnapshot` does not look at the field.
 - **The answer to a change can arrive before the pushed snapshot.** The Settings controller reads the stored copy itself after each answer. `pickBase` takes the copy with the later load; with the same load time, the one that came last.
+- **Changes that wait their turn outlive the section.** When the user goes to the board, the queued tasks still run, but Svelte freezes every `$derived` and runs no effect. Tasks therefore read rows through `readBase`, `readList` and `readEntries`, never through `base`, `list` or `entries`, and `readCopy` itself notices another tracker.
+- **Leaving a field with a click** is handled just after the click, so that nothing moves under the pointer. `DetailsSection.svelte` holds what was left, for all rows, and runs it before a removal: a save sent after the removal would count as the next change and end **Undo**.
 - **A task of the Settings controller can outlive its tracker.** After every `await` it goes through `readCopy(mine)` or compares `tracker`; `SWITCHED` ends it without a message.
 
 ## 4. Testing notes

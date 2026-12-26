@@ -224,6 +224,60 @@ describe("DetailsSection", () => {
     await until(() => expect(names()).toHaveLength(2));
   });
 
+  /** A mouse click as the browser reports it: the field loses focus while the button is down. */
+  async function press(target: HTMLElement, from: HTMLElement) {
+    await fireEvent.pointerDown(target);
+    from.blur();
+    await fireEvent.pointerUp(target);
+    await fireEvent.click(target);
+  }
+
+  it("saves an edited field before a click removes another detail, and keeps Undo", async () => {
+    const { sent } = show();
+    const value = field("Full name value");
+    value.focus();
+    await type(value, "Alexandra");
+    await press(screen.getByRole("button", { name: "Remove GitHub" }), value);
+    await until(() => expect(sent).toHaveLength(2));
+    expect(sent).toEqual([
+      { kind: "setValue", name: "Full name", value: "Alexandra" },
+      { kind: "remove", name: "GitHub" },
+    ]);
+    await screen.findByText("GitHub removed.");
+    await tick();
+    expect(sent).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
+  });
+
+  it("saves an edited field before a click removes that same detail", async () => {
+    const { sent } = show();
+    const value = field("GitHub value");
+    value.focus();
+    await type(value, "octo");
+    await press(screen.getByRole("button", { name: "Remove GitHub" }), value);
+    await until(() =>
+      expect(sent).toEqual([
+        { kind: "setValue", name: "GitHub", value: "octo" },
+        { kind: "remove", name: "GitHub" },
+      ]),
+    );
+    expect(await screen.findByRole("button", { name: "Undo" })).toBeTruthy();
+  });
+
+  it("writes nothing when a click removes the new row being typed", async () => {
+    const { sent } = show();
+    await clickButton("Add a detail");
+    await until(() => expect(document.activeElement).toBe(field("Name", 2)));
+    await type(field("Name", 2), "Portfolio");
+    await press(
+      screen.getByRole("button", { name: "Remove new detail" }),
+      field("Name", 2),
+    );
+    await tick();
+    expect(names()).toEqual(["Full name", "GitHub"]);
+    expect(sent).toEqual([]);
+  });
+
   it("moves focus to Undo after a removal and to the remove button after Undo", async () => {
     show();
     const remove = screen.getByRole("button", { name: "Remove GitHub" });

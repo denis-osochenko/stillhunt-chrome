@@ -7,8 +7,10 @@
     onType: (field: Field, text: string) => void;
     onCommit: (field: Field, how: How) => void;
     onRemove: () => void;
+    /** Runs `act` now, or just after the click when a pointer is down. */
+    afterPress: (act: () => void) => void;
   };
-  let { row, onType, onCommit, onRemove }: Props = $props();
+  let { row, onType, onCommit, onRemove, afterPress }: Props = $props();
 
   const errorId = $derived(`detail-${row.id}-error`);
   const invalid = (field: Field) =>
@@ -17,18 +19,6 @@
     row.error?.field === field ? errorId : undefined;
 
   let item: HTMLElement;
-
-  // A row or an error that appears or goes must not move the button being
-  // clicked: while a pointer is down, leaving waits until just after the click.
-  let pointerDown = false;
-  let waiting: (() => void)[] = [];
-
-  function released(): void {
-    pointerDown = false;
-    const run = waiting;
-    waiting = [];
-    if (run.length > 0) setTimeout(() => run.forEach((f) => f()), 0);
-  }
 
   function leave(e: FocusEvent): void {
     const target = e.target as HTMLElement;
@@ -43,10 +33,9 @@
     // From the remove button, only leaving a new row matters.
     if (!field && (row.saved !== null || !outside)) return;
     const commit = onCommit;
-    const act = () =>
-      commit(field ?? "name", outside ? "leaveRow" : "leaveField");
-    if (pointerDown) waiting.push(act);
-    else act();
+    afterPress(() =>
+      commit(field ?? "name", outside ? "leaveRow" : "leaveField"),
+    );
   }
 
   function keydown(field: Field, e: KeyboardEvent): void {
@@ -55,13 +44,6 @@
     onCommit(field, "enter");
   }
 </script>
-
-<svelte:window
-  onpointerdowncapture={(e) => (pointerDown = e.button === 0)}
-  onpointerupcapture={released}
-  onpointercancelcapture={released}
-  oncontextmenucapture={released}
-/>
 
 <li bind:this={item} data-row={row.id} onfocusout={leave}>
   <input

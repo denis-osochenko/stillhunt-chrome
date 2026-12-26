@@ -21,6 +21,33 @@
   });
   const writable = $derived(canWrite(snapshot));
 
+  // A row or an error that appears or goes must not move the button being
+  // clicked: while a pointer is down, leaving waits until just after the click.
+  let pointerDown = false;
+  let left: (() => void)[] = [];
+
+  function afterPress(act: () => void): void {
+    if (pointerDown) left.push(act);
+    else act();
+  }
+
+  function runLeft(): void {
+    const run = left;
+    left = [];
+    for (const act of run) act();
+  }
+
+  function released(): void {
+    pointerDown = false;
+    if (left.length > 0) setTimeout(runLeft, 0);
+  }
+
+  /** The field left by this click is saved first: sent after the removal, it would end Undo. */
+  function remove(id: number): void {
+    runLeft();
+    details.remove(id);
+  }
+
   async function focusOn(target: FocusTarget): Promise<void> {
     await tick();
     // Not away from a control the user has moved to since.
@@ -35,6 +62,13 @@
     root?.querySelector<HTMLElement>(selector)?.focus();
   }
 </script>
+
+<svelte:window
+  onpointerdowncapture={(e) => (pointerDown = e.button === 0)}
+  onpointerupcapture={released}
+  onpointercancelcapture={released}
+  oncontextmenucapture={released}
+/>
 
 <Section
   title="My details"
@@ -58,7 +92,8 @@
             {row}
             onType={(field, text) => details.type(row.id, field, text)}
             onCommit={(field, how) => details.commit(row.id, field, how)}
-            onRemove={() => details.remove(row.id)}
+            onRemove={() => remove(row.id)}
+            {afterPress}
           />
         {/each}
       </ul>

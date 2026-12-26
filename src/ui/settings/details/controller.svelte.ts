@@ -74,7 +74,16 @@ export function createDetails(o: {
   /** Counts the trackers shown: a task of an earlier one does nothing more. */
   let tracker = 0;
 
-  const base = $derived(pickBase(o.snapshot(), own));
+  /** The section is gone; the changes that wait their turn are still made. */
+  let left = false;
+  $effect(() => () => (left = true));
+
+  // Tasks read through these functions: a $derived keeps its last value once the section is gone.
+  const readBase = () => pickBase(o.snapshot(), own);
+  const readList = () => currentDetails(readBase());
+  const readEntries = () => ids.assign(readList());
+
+  const base = $derived(readBase());
   const known = $derived(base.details !== undefined);
   const list = $derived(currentDetails(base));
   const entries = $derived.by(() => {
@@ -144,10 +153,12 @@ export function createDetails(o: {
       });
   }
 
-  const entry = (id: number) => entries.find((e) => e.id === id);
+  const entry = (id: number) => readEntries().find((e) => e.id === id);
   const isDraft = (id: number) => drafts.includes(id);
   const others = (id: number) =>
-    entries.filter((e) => e.id !== id).map((e) => e.detail);
+    readEntries()
+      .filter((e) => e.id !== id)
+      .map((e) => e.detail);
 
   function type(id: number, field: Field, text: string): void {
     const saved = isDraft(id) ? "" : (entry(id)?.detail[field] ?? "");
@@ -163,6 +174,8 @@ export function createDetails(o: {
   /** Takes the stored copy: it can be newer than what the page was given. `mine`: the tracker the caller works on. */
   async function readCopy(mine: number): Promise<void> {
     const copy = await o.readSnapshot().catch(() => null);
+    // No effect sees the switch any more.
+    if (left && copy && copy.source?.id !== shownId) tracker += 1;
     if (mine !== tracker) throw SWITCHED;
     if (copy) take(copy);
   }
@@ -186,7 +199,8 @@ export function createDetails(o: {
     line.say(describeOutcome(out) ?? text);
     if (out.status === "queued") {
       line.wait(out.id, change, text);
-      follow(base); // its end can be in the copy already
+      // Its end can be in the copy already; once the section is gone, the next visit reports it.
+      if (!left) follow(readBase());
     }
     return out;
   }
@@ -310,7 +324,7 @@ export function createDetails(o: {
       return;
     }
     const { name } = row.detail;
-    const local = removedFrom(list, row.detail);
+    const local = removedFrom(readList(), row.detail);
     const out = await send({ kind: "remove", name }, `${name} removed.`);
     if (out.status === "failed") {
       hidden.delete(id);

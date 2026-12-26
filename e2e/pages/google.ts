@@ -16,6 +16,7 @@ export const GOOGLE_SHEET_NAME = "E2E tracker";
 export class FakeGoogle {
   readonly api: FakeSheetsApi;
   private online = true;
+  private delay = 0;
   private losing: string | undefined;
 
   constructor(
@@ -42,6 +43,7 @@ export class FakeGoogle {
       (url) => API_HOSTS.includes(url.hostname),
       async (route) => {
         if (!this.online) return route.abort("internetdisconnected");
+        if (this.delay > 0) await new Promise((r) => setTimeout(r, this.delay));
         const request = route.request();
         const response = await this.api.fetch(request.url(), {
           method: request.method(),
@@ -85,6 +87,11 @@ export class FakeGoogle {
       access: "read-only",
       checkedAt: Date.now(),
     });
+  }
+
+  /** Every call to Google takes at least this long. */
+  setDelay(ms: number): void {
+    this.delay = ms;
   }
 
   /** While offline every call to Google fails before it is sent. */
