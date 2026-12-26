@@ -19,6 +19,7 @@ export function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
     schema: null,
     rows: [],
     unknownLabels: [],
+    details: [],
     loadedAt: 1,
     stale: false,
     pendingWrites: 0,

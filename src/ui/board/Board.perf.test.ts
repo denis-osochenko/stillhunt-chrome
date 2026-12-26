@@ -49,6 +49,7 @@ const ROWS: TrackerRow[] = Array.from({ length: 2_000 }, (_, i) => ({
 
 function snap(rows: TrackerRow[]): TrackerSnapshot {
   return {
+    details: [],
     backend: "google-sheets",
     source: { name: "My jobs", id: "s1" },
     schema: {

@@ -58,6 +58,7 @@ function snap(
   over: Partial<TrackerSnapshot> = {},
 ): TrackerSnapshot {
   return {
+    details: [],
     backend: "google-sheets",
     source: null,
     schema: seed,

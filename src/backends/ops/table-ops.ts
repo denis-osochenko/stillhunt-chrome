@@ -50,7 +50,8 @@ export interface CellEdit {
 }
 
 export interface TrackerDocument {
-  tables: Required<TrackerTables>;
+  /** `details` is optional: a document without it reads as a missing My details tab (my-details HLD §3). */
+  tables: Required<Omit<TrackerTables, "details">> & { details?: Cell[][] };
   /** Conditional-format rules in order; a string is a user rule's formula or description. */
   rules: { ours: boolean; spec: RuleSpec | string }[];
   /** "rowIndex:columnIndex" of the formula cells, 0-based, header row 0, main tab only (board HLD §8.3). */

@@ -1,3 +1,4 @@
+import type { Detail } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type { SettingKey } from "@/tracker/settings";
 import type {
@@ -41,6 +42,8 @@ export interface LoadResult {
   writeRefused?: true;
   /** The backend-specific id of the main tab (board HLD §11); absent when the backend has none. */
   mainTabId?: number;
+  /** my-details HLD §4: the details in sheet order; predefined names without values for a missing or blank tab. */
+  details: Detail[];
 }
 
 /** What `tracker.inspect` tells the user about a file before it is connected. */
@@ -97,6 +100,22 @@ export interface TrackerBackend {
   addLabels(defs: LabelDef[]): Promise<void>;
   /** Writes one Settings row (add-page HLD §6); SchemaInvalid on a bad value. */
   setSetting(key: SettingKey, value: string): Promise<void>;
+  /**
+   * my-details HLD §5: the detail methods. `name` is the name the caller shows
+   * (matched through `fold`). RowNotFound when no detail has it; Duplicate when a
+   * new name is already used; SchemaInvalid on a bad name or value. A missing or
+   * blank tab is created with the predefined names and the change.
+   */
+  renameDetail(name: string, newName: string): Promise<void>;
+  setDetailValue(name: string, value: string): Promise<void>;
+  addDetail(name: string, value: string): Promise<void>;
+  removeDetail(name: string): Promise<void>;
+  /** Puts a removed detail back after the detail named `after` (null: first row). */
+  restoreDetail(
+    name: string,
+    value: string,
+    after: string | null,
+  ): Promise<void>;
 }
 
 export type WriteOp =
@@ -117,7 +136,17 @@ export type WriteOp =
     }
   | { type: "setStatusMode"; mode: StatusMode }
   | { type: "addLabels"; defs: LabelDef[] }
-  | { type: "setSetting"; key: SettingKey; value: string };
+  | { type: "setSetting"; key: SettingKey; value: string }
+  | { type: "renameDetail"; name: string; newName: string }
+  | { type: "setDetailValue"; name: string; value: string }
+  | { type: "addDetail"; name: string; value: string }
+  | { type: "removeDetail"; name: string }
+  | {
+      type: "restoreDetail";
+      name: string;
+      value: string;
+      after: string | null;
+    };
 
 export function runOp(backend: TrackerBackend, op: WriteOp): Promise<unknown> {
   switch (op.type) {
@@ -135,5 +164,15 @@ export function runOp(backend: TrackerBackend, op: WriteOp): Promise<unknown> {
       return backend.addLabels(op.defs);
     case "setSetting":
       return backend.setSetting(op.key, op.value);
+    case "renameDetail":
+      return backend.renameDetail(op.name, op.newName);
+    case "setDetailValue":
+      return backend.setDetailValue(op.name, op.value);
+    case "addDetail":
+      return backend.addDetail(op.name, op.value);
+    case "removeDetail":
+      return backend.removeDetail(op.name);
+    case "restoreDetail":
+      return backend.restoreDetail(op.name, op.value, op.after);
   }
 }

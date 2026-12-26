@@ -84,7 +84,7 @@ export function sideTabRequests(
     );
   }
   res.requests.push(
-    ...tableDiffRequests(sheet.sheetId, state.doc.tables[tab], after),
+    ...tableDiffRequests(sheet.sheetId, state.doc.tables[tab] ?? [], after),
   );
   if (res.added && tab === "statuses") {
     // ONE_OF_RANGE is rejected while Categories is missing: add it first.

@@ -5,6 +5,11 @@ import {
 } from "@/tracker/categories";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { localDateToSerial } from "@/tracker/dates";
+import {
+  DETAILS_TITLE,
+  detailsTable,
+  predefinedDetails,
+} from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { statusesTable } from "@/tracker/tabs";
 import type { LabelDef } from "@/tracker/types";
@@ -217,6 +222,17 @@ export function createSpreadsheetBody(
             startRow: 0,
             startColumn: 0,
             rowData: withHeaderStyle(rowsOf(settings)),
+          },
+        ],
+      },
+      {
+        // my-details PRD §4: the header and the predefined names, no values.
+        properties: { title: DETAILS_TITLE, gridProperties: FROZEN },
+        data: [
+          {
+            startRow: 0,
+            startColumn: 0,
+            rowData: withHeaderStyle(rowsOf(detailsTable(predefinedDetails()))),
           },
         ],
       },

@@ -69,12 +69,14 @@ export function normTables(t: TrackerTables): {
   statuses: string[][];
   settings: string[][];
   categories: string[][];
+  details: string[][];
 } {
   return {
     main: normTable(t.main),
     statuses: normTable(t.statuses),
     settings: normTable(t.settings),
     categories: normTable(t.categories),
+    details: normTable(t.details),
   };
 }
 

@@ -20,9 +20,14 @@ describe("bundleProblems", () => {
     expect(p).toEqual(['contains forbidden marker "svelte/internal"']);
   });
 
+  it("rejects the My details tab title (my-details PRD §8)", () => {
+    const p = bundleProblems("const t = 'My details';", 50);
+    expect(p).toEqual(['contains forbidden marker "my details"']);
+  });
+
   it("reports every problem", () => {
     expect(
-      bundleProblems("svelte/internal svelte.dev/e/", BUDGET + 1),
-    ).toHaveLength(3);
+      bundleProblems("svelte/internal svelte.dev/e/ My details", BUDGET + 1),
+    ).toHaveLength(4);
   });
 });

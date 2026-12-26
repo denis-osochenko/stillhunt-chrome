@@ -11,6 +11,7 @@ import { createOnboarding } from "./controller.svelte";
 
 function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
   return {
+    details: [],
     backend: "google-sheets",
     source: { name: "Job tracker", id: "sheet123" },
     schema: null,

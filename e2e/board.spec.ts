@@ -54,6 +54,7 @@ const SEED: TrackerSnapshot = {
     row(5, "Initech", "Developer", "Rejected"),
   ],
   unknownLabels: [],
+  details: [],
   readOnly: false,
   loadedAt: Date.now(),
   stale: false,

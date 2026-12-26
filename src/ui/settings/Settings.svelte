@@ -9,6 +9,7 @@
   import AccountSection from "./sections/AccountSection.svelte";
   import { sheetUrl } from "@/ui/shared/sheet-url";
   import AppearanceSection from "./sections/AppearanceSection.svelte";
+  import MyDetailsSection from "./my-details/MyDetailsSection.svelte";
   import BoardSection from "./sections/BoardSection.svelte";
   import PreferencesSection from "./sections/PreferencesSection.svelte";
   import JobSitesSection from "./sections/JobSitesSection.svelte";
@@ -74,6 +75,8 @@
   />
   <!-- board HLD §9.2: Appearance goes right after Tracker. -->
   <AppearanceSection />
+  <!-- my-details PRD §6: My details goes right after Appearance and before Statuses. -->
+  <MyDetailsSection {snapshot} />
   <LabelsSection {snapshot} />
   <StatusModeSection {snapshot} />
   <PreferencesSection {snapshot} />

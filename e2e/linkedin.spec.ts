@@ -52,6 +52,7 @@ async function showTracker(
       extra: {},
     })),
     unknownLabels: [],
+    details: [],
     readOnly: false,
     loadedAt: Date.now(),
     stale: false,

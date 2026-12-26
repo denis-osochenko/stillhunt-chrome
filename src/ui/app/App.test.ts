@@ -30,6 +30,7 @@ const must = <T>(v: T | undefined | null, what: string): T => {
 };
 
 const snap = (): TrackerSnapshot => ({
+  details: [],
   backend: "google-sheets",
   source: { name: "My tracker", id: "sheet1" },
   schema: {

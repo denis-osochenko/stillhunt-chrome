@@ -73,9 +73,26 @@ export const RPC = {
   ),
   /** add-page HLD §4.2: re-checks access (Switch or Reconnect), then reloads. */
   "tracker.reconnect": rpc<undefined, TrackerSnapshot>(PAGE_ONLY),
+  /** my-details HLD §6: the My details writes, each queued like the others. A name is the one the caller shows (matched through `fold`). */
+  "tracker.renameDetail": rpc<{ name: string; newName: string }, WriteOutcome>(
+    PAGE_ONLY,
+  ),
+  "tracker.setDetailValue": rpc<{ name: string; value: string }, WriteOutcome>(
+    PAGE_ONLY,
+  ),
+  "tracker.addDetail": rpc<{ name: string; value: string }, WriteOutcome>(
+    PAGE_ONLY,
+  ),
+  "tracker.removeDetail": rpc<{ name: string }, WriteOutcome>(PAGE_ONLY),
+  /** my-details HLD §6: puts a removed detail back after the one named `after` (null: first). */
+  "tracker.restoreDetail": rpc<
+    { name: string; value: string; after: string | null },
+    WriteOutcome
+  >(PAGE_ONLY),
   /** The options page calls this after an interactive sign-in or sign-out. */
   "auth.changed": rpc<{ signedIn: boolean }, undefined>(PAGE_ONLY),
-  "ui.openOptions": rpc<undefined, undefined>(ANY),
+  /** `section` opens Settings scrolled to that section (my-details HLD §5.4). */
+  "ui.openOptions": rpc<{ section?: "my-details" } | undefined, undefined>(ANY),
   /** The content script's view: company, title, status and date only. */
   "page.load": rpc<{ force: boolean }, PageSnapshot>(ANY),
   "site.health": rpc<{ siteId: string; state: PageHealth }, undefined>(ANY),

@@ -1,11 +1,13 @@
 /** add-page HLD §5: the toolbar popup as a controller; the component only renders it. */
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import type { Detail } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import { canWrite } from "@/ui/shared/can-write";
 import type { Tone } from "@/tracker/tone";
 import { createJobForm } from "@/ui/job-form/controller.svelte";
 import type { DraftAdapter } from "@/ui/job-form/types";
 import { createSiteNudge } from "@/ui/shared/site-nudge.svelte";
+import { createCopyOutcome } from "./copy.svelte";
 import type { PopupServices } from "./services";
 
 export { DUPLICATE_HINT } from "@/ui/job-form/types";
@@ -33,6 +35,10 @@ export const hostOf = (link: string): string => {
   }
 };
 
+/** my-details PRD §5.3: what the band shows; null when it is not shown. */
+export type DetailsBand =
+  { kind: "buttons"; buttons: Detail[]; edit: boolean } | { kind: "add" };
+
 const pageUrl = (url: string | undefined): string =>
   url !== undefined && /^https?:\/\//i.test(url) ? url : "";
 
@@ -45,6 +51,7 @@ export function createPopup(services: PopupServices) {
   let written = $state<AddedRow | null>(null);
   let unsubscribe: (() => void) | undefined;
   const siteNudge = createSiteNudge(services.sites, () => snapshot);
+  const copies = createCopyOutcome();
 
   // The popup's draft is per tab; without a tab there is nothing to keep.
   const draft: DraftAdapter = {
@@ -160,6 +167,7 @@ export function createPopup(services: PopupServices) {
     destroy: () => {
       unsubscribe?.();
       siteNudge.stop();
+      copies.stop();
     },
     /** The site to offer in the form view (PRD §9); null otherwise. */
     get nudge() {
@@ -172,6 +180,28 @@ export function createPopup(services: PopupServices) {
     openSettings: () => open(services.openOptions(false)),
     /** Opens the Board view and closes the popup (board HLD §10). */
     openBoard: () => open(services.openBoard()),
+    /** my-details PRD §5.3: the band's state; the sign-in and read-only states show copies only. */
+    get detailsBand(): DetailsBand | null {
+      if (snapshot === null || snapshot.backend === null) return null;
+      // Copies stored before the field existed carry no details.
+      const buttons = (snapshot.details ?? []).filter((d) => d.value !== "");
+      if (view === "form" || view === "added") {
+        return buttons.length > 0
+          ? { kind: "buttons", buttons, edit: true }
+          : { kind: "add" };
+      }
+      if (view !== "signin" && view !== "readonly") return null;
+      return buttons.length > 0
+        ? { kind: "buttons", buttons, edit: false }
+        : null;
+    },
+    get copyOutcome() {
+      return copies.outcome;
+    },
+    /** Copies one detail's value; the job form is not touched. */
+    copyDetail: (d: Detail) => copies.copy(d),
+    /** Opens Settings at the My details section (my-details PRD §6). */
+    openMyDetails: () => open(rpc("ui.openOptions", { section: "my-details" })),
     openSheet: async () => {
       if (snapshot?.source) await open(services.openSheet(snapshot.source.id));
     },

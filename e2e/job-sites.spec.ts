@@ -25,6 +25,7 @@ const snapshot: TrackerSnapshot = {
     },
   ],
   unknownLabels: [],
+  details: [],
   readOnly: false,
   loadedAt: Date.now(),
   stale: false,

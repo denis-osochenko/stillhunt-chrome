@@ -14,6 +14,8 @@ export interface TrackerTables {
   statuses?: Cell[][];
   settings?: Cell[][];
   categories?: Cell[][];
+  /** my-details tab; absent for trackers created before it (parseTracker ignores it). */
+  details?: Cell[][];
 }
 
 export class SchemaError extends Error {

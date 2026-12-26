@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "@@/test/helpers/must";
-import { openAppPage } from "./app-page";
+import { MY_DETAILS_HASH, openAppPage } from "./app-page";
 
 const getContexts = vi.fn();
 const tabUpdate = vi.fn();
@@ -123,5 +123,45 @@ describe("openAppPage", () => {
     await openAppPage("board");
     expect(tabUpdate).toHaveBeenCalledTimes(1);
     expect(must(tabUpdate.mock.calls[0])[0]).toBe(9);
+  });
+  it("opens the My details hash on Settings when asked for the section", async () => {
+    getContexts.mockResolvedValue([]);
+    await openAppPage("settings", { section: "my-details" });
+    const { url } = must(tabCreate.mock.calls[0])[0] as { url: string };
+    expect(url).toBe(browser.runtime.getURL("/options.html") + "#my-details");
+  });
+  it("focuses an open page on the My details hash", async () => {
+    getContexts.mockResolvedValue([optionsContext(7, 3)]);
+    await openAppPage("settings", { section: "my-details" });
+    expect(tabCreate).not.toHaveBeenCalled();
+    const [tabId, update] = must(tabUpdate.mock.calls[0]) as [
+      number,
+      { active: boolean; url: string },
+    ];
+    expect(tabId).toBe(7);
+    expect(update).toEqual({
+      active: true,
+      url: browser.runtime.getURL("/options.html") + "#my-details",
+    });
+  });
+  it("keeps the open tab's query when it switches to the My details hash", async () => {
+    const base = browser.runtime.getURL("/options.html");
+    getContexts.mockResolvedValue([
+      {
+        contextType: "TAB",
+        documentUrl: base + "?onboarding=1#board",
+        tabId: 7,
+        windowId: 3,
+      },
+    ]);
+    await openAppPage("settings", { section: "my-details" });
+    const [, update] = must(tabUpdate.mock.calls[0]) as [
+      number,
+      { active: boolean; url: string },
+    ];
+    expect(update.url).toBe(base + "?onboarding=1#my-details");
+  });
+  it("names the My details hash without a #", () => {
+    expect(MY_DETAILS_HASH).toBe("my-details");
   });
 });

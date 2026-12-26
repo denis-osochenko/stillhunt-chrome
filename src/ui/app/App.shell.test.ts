@@ -50,6 +50,7 @@ describe("Options shell", () => {
     expect(names).toEqual([
       "Tracker",
       "Appearance",
+      "My details",
       "Statuses",
       "Status history",
       "Adding jobs",

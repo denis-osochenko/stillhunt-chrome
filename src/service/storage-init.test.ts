@@ -20,6 +20,7 @@ const snap: TrackerSnapshot = {
     },
   ],
   unknownLabels: [],
+  details: [],
   loadedAt: 5,
   stale: false,
   pendingWrites: 0,

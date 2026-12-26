@@ -25,6 +25,7 @@ const schema = (over: Partial<TrackerSchema> = {}): TrackerSchema => ({
 });
 
 const snap = (over: Partial<TrackerSnapshot> = {}): TrackerSnapshot => ({
+  details: [],
   backend: "google-sheets",
   source: { name: "My jobs", id: "s1" },
   schema: schema(),

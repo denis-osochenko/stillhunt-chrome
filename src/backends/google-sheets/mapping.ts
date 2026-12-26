@@ -1,5 +1,6 @@
 import { fold } from "@/tracker/keys";
 import { CATEGORIES_TITLE } from "@/tracker/categories";
+import { DETAILS_TITLE } from "@/tracker/details";
 import type { Cell, TrackerTables } from "@/tracker/parse";
 
 export const MAIN_TITLE = "Tracker";
@@ -63,7 +64,7 @@ export function rangeTitle(range: string): string {
 
 /**
  * values:batchGet response → tables. The main tab is always the first range;
- * `Statuses`, `Settings` and `Categories` are recognized by title and left out when absent.
+ * `Statuses`, `Settings`, `Categories` and `My details` are recognized by title and left out when absent.
  */
 export function tablesFromBatchGet(resp: BatchGetResponse): TrackerTables {
   const [main, ...rest] = resp.valueRanges ?? [];
@@ -73,6 +74,7 @@ export function tablesFromBatchGet(resp: BatchGetResponse): TrackerTables {
     if (same(title, STATUSES_TITLE)) tables.statuses = vr.values ?? [];
     else if (same(title, SETTINGS_TITLE)) tables.settings = vr.values ?? [];
     else if (same(title, CATEGORIES_TITLE)) tables.categories = vr.values ?? [];
+    else if (same(title, DETAILS_TITLE)) tables.details = vr.values ?? [];
   }
   return tables;
 }

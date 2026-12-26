@@ -13,6 +13,7 @@ const LABELS = [
 
 export function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
   return {
+    details: [],
     backend: "google-sheets",
     source: { name: "My tracker", id: "sheet1" },
     schema: {

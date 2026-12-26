@@ -40,6 +40,7 @@ const SEED: TrackerSnapshot = {
     },
   ],
   unknownLabels: [],
+  details: [],
   readOnly: false,
   loadedAt: Date.now(),
   stale: false,
@@ -138,4 +139,23 @@ test("an unreachable tracker queues the row instead of adding it", async ({
       { timeout: 10_000 },
     )
     .toBe(1);
+});
+
+test("a detail with a value is copied from the popup with one click", async ({
+  popup,
+  worker,
+}) => {
+  await worker.seedTracker({
+    ...SEED,
+    details: [
+      { name: "LinkedIn", value: "https://linkedin.com/in/alex-morgan" },
+      { name: "Phone", value: "" },
+    ],
+  });
+  await popup.open();
+  const copy = popup.copyButton("LinkedIn");
+  await expect(copy).toBeVisible();
+  await expect(popup.copyButton("Phone")).toHaveCount(0);
+  await copy.click();
+  await expect(popup.copyOutcome("LinkedIn copied")).toBeVisible();
 });

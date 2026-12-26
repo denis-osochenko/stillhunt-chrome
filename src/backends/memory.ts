@@ -1,3 +1,4 @@
+import { parseDetails } from "@/tracker/details";
 import { todayLocal } from "@/tracker/dates";
 import type { NewRow } from "@/tracker/rows";
 import type {
@@ -10,6 +11,7 @@ import type {
 import type { SettingKey } from "@/tracker/settings";
 import { TrackerError, type TrackerErrorCode } from "@/errors";
 import { typedCells, withFormulas, withTyped } from "./ops/formula-cells";
+import * as detailOps from "./ops/details-ops";
 import * as rowOps from "./ops/row-ops";
 import * as ops from "./ops/table-ops";
 import type { TrackerDocument } from "./ops/table-ops";
@@ -75,6 +77,7 @@ export class MemoryBackend implements TrackerBackend {
       schema,
       rows: withTyped(this.marked(), withFormulas(this.doc, rows)),
       unknownLabels,
+      details: parseDetails(this.doc.tables.details ?? []),
     };
   }
 
@@ -171,5 +174,35 @@ export class MemoryBackend implements TrackerBackend {
   async setSetting(key: SettingKey, value: string): Promise<void> {
     this.check();
     this.doc = ops.setSetting(this.doc, key, value);
+  }
+
+  /** my-details HLD §5: the detail ops return the whole document; the change is for the Sheets backend. */
+  async renameDetail(name: string, newName: string): Promise<void> {
+    this.check();
+    this.doc = detailOps.renameDetail(this.doc, name, newName).doc;
+  }
+
+  async setDetailValue(name: string, value: string): Promise<void> {
+    this.check();
+    this.doc = detailOps.setDetailValue(this.doc, name, value).doc;
+  }
+
+  async addDetail(name: string, value: string): Promise<void> {
+    this.check();
+    this.doc = detailOps.addDetail(this.doc, name, value).doc;
+  }
+
+  async removeDetail(name: string): Promise<void> {
+    this.check();
+    this.doc = detailOps.removeDetail(this.doc, name).doc;
+  }
+
+  async restoreDetail(
+    name: string,
+    value: string,
+    after: string | null,
+  ): Promise<void> {
+    this.check();
+    this.doc = detailOps.restoreDetail(this.doc, name, value, after).doc;
   }
 }

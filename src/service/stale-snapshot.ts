@@ -23,6 +23,7 @@ export function staleSnapshot(
       : {}),
     rows: keep ? prev.rows : [],
     unknownLabels: keep ? prev.unknownLabels : [],
+    details: keep ? prev.details : [],
     readOnly,
     loadedAt: keep ? prev.loadedAt : null,
     stale: true,

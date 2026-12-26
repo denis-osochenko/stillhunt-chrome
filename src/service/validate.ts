@@ -2,6 +2,12 @@
 import { MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
 import { BACKEND_TYPES, type BackendType } from "@/backends/types";
+import {
+  DETAIL_NAME_MAX,
+  DETAIL_VALUE_MAX,
+  cleanDetailName,
+  cleanDetailValue,
+} from "@/tracker/details";
 import { FIELD_LIMITS, type NewRow } from "@/tracker/rows";
 import { SETTING_KEYS, type SettingKey } from "@/tracker/settings";
 import type {
@@ -24,6 +30,8 @@ const CELL_MAX = Math.max(...Object.values(FIELD_LIMITS));
 /** The whole prior Status cell (a label chain), not a job field. */
 const STATUS_CELL_MAX = 5000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** Raw text of a detail name or value before cleaning: bounds the input, not the stored text. */
+const DETAIL_RAW_MAX = 2000;
 
 function bad(what: string): never {
   throw new TrackerError("BadRequest", `Invalid ${what}`);
@@ -65,6 +73,34 @@ function bool(v: unknown, what: string): boolean {
 
 function optBool(o: Record<string, unknown>, key: string): boolean | undefined {
   return o[key] === undefined ? undefined : bool(o[key], key);
+}
+
+/**
+ * my-details PRD §3: a name the user types (added or renamed): trimmed, 1 to 40
+ * characters. Checked against the other names by the backend, not here.
+ */
+function typedDetailName(v: unknown, what: string): string {
+  const clean = cleanDetailName(str(v, what, DETAIL_RAW_MAX));
+  if (clean === "" || [...clean].length > DETAIL_NAME_MAX) bad(what);
+  return clean;
+}
+
+/**
+ * A name the caller shows, matched through `fold`: trimmed and not empty. Not
+ * held to the 40-character limit, so a name typed by hand in the sheet still
+ * finds its row.
+ */
+function shownDetailName(v: unknown, what: string): string {
+  const clean = cleanDetailName(str(v, what, DETAIL_RAW_MAX));
+  if (clean === "") bad(what);
+  return clean;
+}
+
+/** my-details PRD §3: a value is cleaned to one line and at most 500 characters; empty is allowed. */
+function detailValue(v: unknown, what: string): string {
+  const clean = cleanDetailValue(str(v, what, DETAIL_RAW_MAX));
+  if ([...clean].length > DETAIL_VALUE_MAX) bad(what);
+  return clean;
 }
 
 function date(v: unknown, what: string): string {
@@ -167,7 +203,6 @@ export const VALIDATORS: Validators = {
   "tracker.refresh": none,
   "tracker.discardPending": none,
   "tracker.disconnect": none,
-  "ui.openOptions": none,
   "tracker.insertRow": newRow,
   "tracker.setStatus": (p) => {
     const o = obj(p, "params");
@@ -242,6 +277,47 @@ export const VALIDATORS: Validators = {
     return { key: key as SettingKey, value: str(o["value"], "value", max) };
   },
   "tracker.reconnect": none,
+  "tracker.renameDetail": (p) => {
+    const o = obj(p, "params");
+    return {
+      name: shownDetailName(o["name"], "name"),
+      newName: typedDetailName(o["newName"], "newName"),
+    };
+  },
+  "tracker.setDetailValue": (p) => {
+    const o = obj(p, "params");
+    return {
+      name: shownDetailName(o["name"], "name"),
+      value: detailValue(o["value"], "value"),
+    };
+  },
+  "tracker.addDetail": (p) => {
+    const o = obj(p, "params");
+    return {
+      name: typedDetailName(o["name"], "name"),
+      value: detailValue(o["value"], "value"),
+    };
+  },
+  "tracker.removeDetail": (p) => ({
+    name: shownDetailName(obj(p, "params")["name"], "name"),
+  }),
+  "tracker.restoreDetail": (p) => {
+    const o = obj(p, "params");
+    const after = o["after"];
+    return {
+      name: shownDetailName(o["name"], "name"),
+      value: detailValue(o["value"], "value"),
+      after: after === null ? null : shownDetailName(after, "after"),
+    };
+  },
+  /** my-details PRD §6: `section` is absent or "my-details". */
+  "ui.openOptions": (p) => {
+    if (p === undefined) return undefined;
+    const section = obj(p, "params")["section"];
+    if (section === undefined) return {};
+    if (section !== "my-details") bad("section");
+    return { section: "my-details" };
+  },
   "tracker.inspect": (p) => ({
     fileId: id(obj(p, "params")["fileId"], "fileId"),
   }),

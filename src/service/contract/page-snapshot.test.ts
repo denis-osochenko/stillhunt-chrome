@@ -29,6 +29,7 @@ function snapshot(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
     schema: null,
     rows: [row],
     unknownLabels: [],
+    details: [],
     loadedAt: 42,
     stale: false,
     pendingWrites: 3,
@@ -240,5 +241,32 @@ describe("page snapshot store", () => {
     off();
     await writeSnapshot(snapshot({ loadedAt: 99 }));
     expect(cb.mock.calls).toEqual([[toPageSnapshot(snapshot())]]);
+  });
+});
+
+describe("toPageSnapshot and My details", () => {
+  const details = [
+    { name: "Full name", value: "Alex Morgan" },
+    { name: "Email", value: "alex.secret@example.com" },
+    { name: "Phone", value: "+48 555 010 199" },
+  ];
+
+  it("carries no detail names or values, even when the stored copy has them", () => {
+    const page = toPageSnapshot(snapshot({ details }));
+    expect(page).not.toHaveProperty("details");
+    const text = JSON.stringify(page);
+    for (const d of details) {
+      expect(text).not.toContain(d.name);
+      expect(text).not.toContain(d.value);
+    }
+  });
+
+  it("the page copy in session storage has no details either", async () => {
+    await writeSnapshot(snapshot({ details }));
+    const stored = (await fakeBrowser.storage.session.get("sh:page"))[
+      "sh:page"
+    ];
+    expect(JSON.stringify(stored)).not.toContain("alex.secret@example.com");
+    expect(stored).not.toHaveProperty("details");
   });
 });

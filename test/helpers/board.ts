@@ -54,6 +54,7 @@ export function snap(
     },
     rows,
     unknownLabels: [],
+    details: [],
     readOnly: false,
     loadedAt: NOW,
     stale: false,

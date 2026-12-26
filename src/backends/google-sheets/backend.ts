@@ -1,5 +1,6 @@
 import { formattingVersion, headerWidth } from "@/tracker/colors";
 import { mapHeader } from "@/tracker/columns";
+import { parseDetails } from "@/tracker/details";
 import { localDateToSerial, todayLocal } from "@/tracker/dates";
 import type { Cell } from "@/tracker/parse";
 import type { SettingKey } from "@/tracker/settings";
@@ -14,6 +15,7 @@ import type {
 } from "@/tracker/types";
 import { TrackerError } from "@/errors";
 import { withFormulas, withTyped } from "../ops/formula-cells";
+import * as detailOps from "../ops/details-ops";
 import * as rowOps from "../ops/row-ops";
 import * as ops from "../ops/table-ops";
 import type {
@@ -25,6 +27,7 @@ import type {
 } from "../types";
 import type { SheetsClient } from "./client";
 import { format, statusValidation } from "./formatting";
+import { detailWrite } from "./details";
 import { moveRowsRequests } from "./move-rows";
 import {
   d2Requests,
@@ -136,6 +139,7 @@ export class SheetsBackend implements TrackerBackend {
       rows: withTyped(doc, withFormulas(doc, parsed.rows)),
       unknownLabels: parsed.unknownLabels,
       mainTabId: state.main.sheetId,
+      details: parseDetails(state.doc.tables.details ?? []),
       ...(refused ? { writeRefused: true as const } : {}),
     };
   }
@@ -392,6 +396,41 @@ export class SheetsBackend implements TrackerBackend {
 
   setSetting(key: SettingKey, value: string): Promise<void> {
     return this.session.retryStale(() => this.setSettingOnce(key, value));
+  }
+
+  /** my-details HLD §5: the five detail writes; each is one fresh read and one batchUpdate. */
+  renameDetail(name: string, newName: string): Promise<void> {
+    return detailWrite(this.session, (doc) =>
+      detailOps.renameDetail(doc, name, newName),
+    );
+  }
+
+  setDetailValue(name: string, value: string): Promise<void> {
+    return detailWrite(this.session, (doc) =>
+      detailOps.setDetailValue(doc, name, value),
+    );
+  }
+
+  addDetail(name: string, value: string): Promise<void> {
+    return detailWrite(this.session, (doc) =>
+      detailOps.addDetail(doc, name, value),
+    );
+  }
+
+  removeDetail(name: string): Promise<void> {
+    return detailWrite(this.session, (doc) =>
+      detailOps.removeDetail(doc, name),
+    );
+  }
+
+  restoreDetail(
+    name: string,
+    value: string,
+    after: string | null,
+  ): Promise<void> {
+    return detailWrite(this.session, (doc) =>
+      detailOps.restoreDetail(doc, name, value, after),
+    );
   }
 
   /** add-page HLD §6: only the Settings cells change; no sort, no formatting. */

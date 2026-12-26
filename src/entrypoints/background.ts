@@ -39,7 +39,8 @@ export default defineBackground(() => {
     tabRemoved: browser.tabs.onRemoved,
     startup: browser.runtime.onStartup,
   });
-  const openOptions = () => openAppPage("settings");
+  const openOptions = (section?: "my-details") =>
+    openAppPage("settings", section === undefined ? {} : { section });
   startWorker({
     invalidate: backends.invalidate,
     service,

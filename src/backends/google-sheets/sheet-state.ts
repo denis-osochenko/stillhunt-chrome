@@ -1,4 +1,5 @@
 import { CATEGORIES_TITLE, rgbToHex } from "@/tracker/categories";
+import { DETAILS_TITLE } from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { TrackerError } from "@/errors";
 import { typedCells } from "../ops/formula-cells";
@@ -22,12 +23,13 @@ import {
   type ValueRange,
 } from "./mapping";
 
-export type SideTab = "statuses" | "settings" | "categories";
+export type SideTab = "statuses" | "settings" | "categories" | "details";
 
 export const SIDE_TITLES: Record<SideTab, string> = {
   statuses: STATUSES_TITLE,
   settings: SETTINGS_TITLE,
   categories: CATEGORIES_TITLE,
+  details: DETAILS_TITLE,
 };
 
 /** A batchUpdate the API refused (Unknown); `retryStale` may run the write once more. */
@@ -96,7 +98,15 @@ export class SheetSession {
     if (settings && settings.sheetId !== main.sheetId) tabs.settings = settings;
     if (categories && categories.sheetId !== main.sheetId)
       tabs.categories = categories;
-    const ranges = [main, tabs.statuses, tabs.settings, tabs.categories]
+    const details = findSheet(sheets, DETAILS_TITLE)?.properties;
+    if (details && details.sheetId !== main.sheetId) tabs.details = details;
+    const ranges = [
+      main,
+      tabs.statuses,
+      tabs.settings,
+      tabs.categories,
+      tabs.details,
+    ]
       .filter((s): s is SheetProperties => s !== undefined)
       .map((s) => quoteTitle(s.title));
     let resp: BatchGetResponse;
@@ -135,6 +145,7 @@ export class SheetSession {
           statuses: t.statuses ?? [],
           settings: t.settings ?? [],
           categories: categoryTable,
+          details: t.details ?? [],
         },
         rules: [],
         ...(formulas ? { formulas } : {}),

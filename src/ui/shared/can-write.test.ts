@@ -3,6 +3,7 @@ import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { canWrite } from "./can-write";
 
 const snap = (over: Partial<TrackerSnapshot>): TrackerSnapshot => ({
+  details: [],
   backend: "google-sheets",
   source: { name: "Mem", id: "m" },
   schema: null,

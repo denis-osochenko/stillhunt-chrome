@@ -81,7 +81,7 @@ describe("createSheetsTracker seeds", () => {
 
 describe("createSheetsTracker", () => {
   it.each(["single", "history"] as const)(
-    "%s: three tabs, header row, Status mode setting",
+    "%s: four tabs, header rows, Status mode setting",
     async (statusMode) => {
       const api = createFakeSheetsApi({ main: [] });
       const { client } = clientFor(api.fetch);
@@ -95,6 +95,7 @@ describe("createSheetsTracker", () => {
         "Statuses",
         "Categories",
         "Settings",
+        "My details",
       ]);
       expect(api.validationAt("Statuses", 1, res.spreadsheetId)).toEqual(
         CATEGORY_RULE,
@@ -105,6 +106,15 @@ describe("createSheetsTracker", () => {
       expect(api.fills("Categories", 1, res.spreadsheetId)).toEqual(FILLS);
       const t = api.tables(res.spreadsheetId);
       expect(normTable(t.main)).toEqual([HEADER]);
+      expect(normTable(t.details)).toEqual([
+        ["Name", "Value"],
+        ["Full name"],
+        ["Email"],
+        ["Phone"],
+        ["LinkedIn"],
+        ["GitHub"],
+        ["Website"],
+      ]);
       expect(normTable(t.statuses)).toEqual(
         normTable(statusesTable([...SEED_LABELS])),
       );

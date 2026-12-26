@@ -7,6 +7,7 @@
     description,
     id,
     aside,
+    head,
     children,
   }: {
     title: string;
@@ -14,6 +15,8 @@
     id?: string;
     /** A control pinned to the section's top-right corner, level with the heading. */
     aside?: Snippet;
+    /** Extra text under the description, e.g. a second paragraph. */
+    head?: Snippet;
     children: Snippet;
   } = $props();
 
@@ -27,10 +30,12 @@
 
 <section class="section" aria-labelledby={headingId}>
   <div class="head">
-    <h2 id={headingId}>{title}</h2>
+    <!-- Focusable by script only (tabindex -1): the page moves focus here to reveal a section. -->
+    <h2 id={headingId} tabindex="-1">{title}</h2>
     {#if description}
       <p>{description}</p>
     {/if}
+    {#if head}{@render head()}{/if}
   </div>
   <div class="body">{@render children()}</div>
   {#if aside}

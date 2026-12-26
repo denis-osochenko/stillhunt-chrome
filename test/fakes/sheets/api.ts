@@ -29,7 +29,7 @@ export interface FakeCall {
 export interface FakeSheetsApi {
   spreadsheetId: string;
   fetch: typeof fetch;
-  /** Stored values (raw, cleared cells are null) of the main, Statuses, Settings and Categories tabs; missing tabs are absent. */
+  /** Stored values (raw, cleared cells are null) of the main, Statuses, Settings, Categories and My details tabs; missing tabs are absent. */
   tables(id?: string): TrackerTables;
   /** Stored background colours (`#RRGGBB` or null) of column `col0` from row 2 down, for the named tab. */
   fills(title: string, col0: number, id?: string): Array<string | null>;
@@ -113,6 +113,8 @@ export function createFakeSheetsApi(
     seeded.sheets.push(newSheet(1003, "Settings", seed.settings));
   if (seed.categories !== undefined)
     seeded.sheets.push(newSheet(1004, "Categories", seed.categories));
+  if (seed.details !== undefined)
+    seeded.sheets.push(newSheet(1005, "My details", seed.details));
   for (const f of [...(opts.userRules ?? []), ...(opts.ourRules ?? [])])
     main.conditionalFormats.push(cfRule(main.sheetId, f));
   if (opts.validation !== undefined) {
@@ -345,6 +347,8 @@ export function createFakeSheetsApi(
       if (se) out.settings = structuredClone(se.values);
       const ca = tab("Categories");
       if (ca) out.categories = structuredClone(ca.values);
+      const de = tab("My details");
+      if (de) out.details = structuredClone(de.values);
       return out;
     },
     fills(title, col0, id) {

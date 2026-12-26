@@ -112,7 +112,7 @@ describe("updateRowCellsRequests", () => {
 });
 
 describe("createSpreadsheetBody", () => {
-  it("builds four sheets", () => {
+  it("builds five sheets, the My details tab last", () => {
     const b = createSpreadsheetBody(
       "Jobs",
       [...P],
@@ -127,6 +127,7 @@ describe("createSpreadsheetBody", () => {
       "Statuses",
       "Categories",
       "Settings",
+      "My details",
     ]);
     expect(b.sheets[0].properties.gridProperties).toEqual({
       frozenRowCount: 1,
@@ -142,6 +143,20 @@ describe("createSpreadsheetBody", () => {
     expect(b.sheets[3].data[0].rowData[1].values[1]).toEqual({
       userEnteredValue: { stringValue: "single" },
     });
+  });
+
+  it("gives My details the header and the predefined names, no values", () => {
+    const b = createSpreadsheetBody("Jobs", [...P], []) as Any;
+    const rows: Any[] = b.sheets[4].data[0].rowData;
+    expect(
+      rows[0].values.map((v: Any) => v.userEnteredValue.stringValue),
+    ).toEqual(["Name", "Value"]);
+    expect(
+      rows.slice(1).map((r: Any) => r.values[0].userEnteredValue.stringValue),
+    ).toEqual(["Full name", "Email", "Phone", "LinkedIn", "GitHub", "Website"]);
+    expect(
+      rows.slice(1).every((r: Any) => Object.keys(r.values[1]).length === 0),
+    ).toBe(true);
   });
 
   it("puts a basic filter over the standard columns on Tracker", () => {
@@ -170,14 +185,14 @@ describe("createSpreadsheetBody", () => {
 });
 
 describe("createSpreadsheetBody Categories tab", () => {
-  it("has 4 sheets, the 3rd titled Categories: names only, default fills, no hex text", () => {
+  it("has 5 sheets, the 3rd titled Categories: names only, default fills, no hex text", () => {
     const body = createSpreadsheetBody("T", [], []) as {
       sheets: Array<{
         properties: { title: string };
         data: Array<{ rowData: Array<{ values: object[] }> }>;
       }>;
     };
-    expect(body.sheets).toHaveLength(4);
+    expect(body.sheets).toHaveLength(5);
     const cats = body.sheets[2];
     expect(cats?.properties.title).toBe("Categories");
     const rows = cats?.data[0]?.rowData ?? [];

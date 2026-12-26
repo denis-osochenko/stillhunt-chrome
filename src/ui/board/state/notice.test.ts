@@ -5,6 +5,7 @@ import { noticeOf } from "./notice";
 
 function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
   return {
+    details: [],
     backend: "google-sheets",
     source: { name: "Jobs", id: "s1" },
     schema: null,

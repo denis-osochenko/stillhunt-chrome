@@ -8,6 +8,7 @@ const snap = (n: number): TrackerSnapshot => ({
   schema: null,
   rows: [],
   unknownLabels: [],
+  details: [],
   loadedAt: n,
   stale: false,
   pendingWrites: 0,

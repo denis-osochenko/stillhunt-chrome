@@ -30,7 +30,8 @@ export interface WorkerDeps {
   >;
   /** Drops the cached backend (account switch). */
   invalidate?: () => void;
-  openOptions: () => Promise<void>;
+  /** Opens Settings; `section` scrolls it to that section (my-details PRD §6). */
+  openOptions: (section?: "my-details") => Promise<void>;
   /** Subscribes to the `online` event. */
   onOnline: (cb: () => void) => void;
   /** Storage setup (idempotent, never throws); resolves false while storage is not restricted: then every tracker call fails and the stored snapshot is dropped. */
@@ -118,6 +119,11 @@ export function startWorker({
     "tracker.setStatusMode": forward("setStatusMode"),
     "tracker.addLabels": forward("addLabels"),
     "tracker.setSetting": forward("setSetting"),
+    "tracker.renameDetail": forward("renameDetail"),
+    "tracker.setDetailValue": forward("setDetailValue"),
+    "tracker.addDetail": forward("addDetail"),
+    "tracker.removeDetail": forward("removeDetail"),
+    "tracker.restoreDetail": forward("restoreDetail"),
   } as const;
   const handlers: RpcHandlers<RpcMap> = {
     "tracker.load": () => reload(30_000),
@@ -173,8 +179,8 @@ export function startWorker({
       invalidate?.();
       await reload(0);
     },
-    "ui.openOptions": async () => {
-      await openOptions();
+    "ui.openOptions": async (params) => {
+      await openOptions(params?.section);
     },
   };
   const gated = Object.fromEntries(

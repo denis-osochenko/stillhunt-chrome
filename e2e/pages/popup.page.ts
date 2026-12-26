@@ -8,6 +8,16 @@ export class PopupPage extends ExtensionPage {
     await super.open("popup.html");
   }
 
+  /** The copy button of one detail (named "Copy" and the detail's name). */
+  copyButton(name: string): Locator {
+    return this.page.getByRole("button", { name: `Copy ${name}` });
+  }
+
+  /** The visible outcome of a copy, in the My details band. */
+  copyOutcome(text: string): Locator {
+    return this.page.getByRole("region").getByText(text);
+  }
+
   get company(): Locator {
     return this.page.getByLabel("Company");
   }

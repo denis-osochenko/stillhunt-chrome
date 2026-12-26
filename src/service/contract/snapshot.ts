@@ -8,6 +8,7 @@ import {
 } from "@/platform/storage";
 import { toPageSnapshot } from "./page-snapshot";
 import type { BackendType } from "@/backends/types";
+import type { Detail } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type { LocalDate, TrackerRow, TrackerSchema } from "@/tracker/types";
 
@@ -59,6 +60,8 @@ export interface TrackerSnapshot {
   schema: TrackerSchema | null;
   rows: TrackerRow[];
   unknownLabels: string[];
+  /** my-details PRD §3: the My details tab, in sheet order; predefined names without values for a missing tab. Copies stored before this field existed read as []. */
+  details: Detail[];
   /** The sheet is view-only: it cannot colour or sort it. Absent in copies stored before this field existed. */
   readOnly: boolean;
   loadedAt: number | null;
@@ -79,7 +82,7 @@ export interface TrackerSnapshot {
 }
 
 /** Stored values are untrusted after an upgrade or a bad write: no rows array reads as null. */
-function valid(v: unknown): v is TrackerSnapshot {
+function valid(v: unknown): v is Omit<TrackerSnapshot, "details"> {
   return (
     typeof v === "object" &&
     v !== null &&
@@ -87,9 +90,16 @@ function valid(v: unknown): v is TrackerSnapshot {
   );
 }
 
+/** A stored copy as the current type: a copy from before `details` reads with none. */
+function withDetails(
+  v: Omit<TrackerSnapshot, "details"> & { details?: Detail[] },
+): TrackerSnapshot {
+  return { ...v, details: Array.isArray(v.details) ? v.details : [] };
+}
+
 export async function readSnapshot(): Promise<TrackerSnapshot | null> {
   const v = await readKey<unknown>("local", STORAGE_KEYS.snapshot);
-  return valid(v) ? v : null;
+  return valid(v) ? withDetails(v) : null;
 }
 
 /**
@@ -117,8 +127,8 @@ export async function writePageSnapshot(s: TrackerSnapshot): Promise<void> {
 }
 
 export function onSnapshot(cb: (s: TrackerSnapshot) => void): () => void {
-  return watchKey<TrackerSnapshot>("local", STORAGE_KEYS.snapshot, (s) => {
-    if (s) cb(s);
+  return watchKey<unknown>("local", STORAGE_KEYS.snapshot, (s) => {
+    if (valid(s)) cb(withDetails(s));
   });
 }
 
@@ -135,6 +145,7 @@ export function emptySnapshot(
     schema: null,
     rows: [],
     unknownLabels: [],
+    details: [],
     readOnly: false,
     loadedAt: null,
     stale: false,

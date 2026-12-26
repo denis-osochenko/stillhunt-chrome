@@ -27,6 +27,7 @@ const row = (status: string[], n: number): TrackerRow => ({
 
 const withMode = (statusMode: "single" | "history", rows: TrackerRow[] = []) =>
   ({
+    details: [],
     backend: "google-sheets",
     source: { name: "My tracker", id: "sheet1" },
     schema: {

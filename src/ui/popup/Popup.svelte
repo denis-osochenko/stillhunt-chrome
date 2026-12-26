@@ -6,6 +6,8 @@
   import AddedView from "./AddedView.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
   import PopupHeader from "./PopupHeader.svelte";
+  import MyDetailsBand from "./MyDetailsBand.svelte";
+  import { copyWords } from "./copy.svelte";
   import type { PopupServices } from "./services";
 
   let { services }: { services: PopupServices } = $props();
@@ -24,10 +26,13 @@
   });
 
   // The one live region: it exists before its text changes, so every outcome is announced once.
+  // A copy from the band (my-details PRD §5.2) is announced through it too.
   const announce = $derived(
-    ctl.status.kind === "duplicate"
-      ? `${ctl.status.text} ${DUPLICATE_HINT}`
-      : ctl.status.text,
+    ctl.copyOutcome !== null
+      ? copyWords(ctl.copyOutcome)
+      : ctl.status.kind === "duplicate"
+        ? `${ctl.status.text} ${DUPLICATE_HINT}`
+        : ctl.status.text,
   );
   const showTracker = $derived(ctl.view === "form" || ctl.view === "added");
 </script>
@@ -81,6 +86,8 @@
       <p class="out">{ctl.status.text}</p>
     </div>
   {/if}
+  <!-- my-details PRD §5: last in the tab order, after the footer; shown in every connected or signed-out state. -->
+  <MyDetailsBand {ctl} />
 </main>
 
 <style>

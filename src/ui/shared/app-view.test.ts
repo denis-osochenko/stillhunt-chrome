@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import { APP_VIEWS } from "@/platform/app-page";
-import { goTo, hashOf, viewOfHash } from "./app-view";
+import { goTo, hashOf, MY_DETAILS_HASH, viewOfHash } from "./app-view";
 
 afterEach(() => {
   location.hash = "";
@@ -45,5 +45,15 @@ describe("goTo", () => {
   it("points the page at the view's hash", () => {
     goTo("settings");
     expect(location.hash).toBe("#settings");
+  });
+});
+
+describe("MY_DETAILS_HASH", () => {
+  it("is the Settings hash that opens the My details section", () => {
+    expect(MY_DETAILS_HASH).toBe("#my-details");
+  });
+
+  it("shows the Settings view, which reveals the section", () => {
+    expect(viewOfHash(MY_DETAILS_HASH)).toBe("settings");
   });
 });

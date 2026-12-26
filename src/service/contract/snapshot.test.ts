@@ -13,6 +13,7 @@ const snap = (n: number): TrackerSnapshot => ({
   schema: null,
   rows: [],
   unknownLabels: [],
+  details: [],
   loadedAt: n,
   stale: false,
   pendingWrites: 0,
@@ -41,6 +42,34 @@ describe("snapshot store", () => {
     off();
     await writeSnapshot(snap(2));
     expect(cb.mock.calls).toEqual([[snap(1)]]);
+  });
+
+  it("a copy stored before details existed reads with no details", async () => {
+    const older: Partial<TrackerSnapshot> = snap(1);
+    delete older.details;
+    await fakeBrowser.storage.local.set({ "sh:snapshot": older });
+    expect(await readSnapshot()).toEqual(snap(1));
+    expect((await readSnapshot())?.details).toEqual([]);
+  });
+
+  it("keeps the stored details and passes them to onSnapshot", async () => {
+    const details = [{ name: "Email", value: "a@example.com" }];
+    const cb = vi.fn();
+    const off = onSnapshot(cb);
+    await writeSnapshot({ ...snap(1), details });
+    off();
+    expect(await readSnapshot()).toEqual({ ...snap(1), details });
+    expect(cb).toHaveBeenCalledWith({ ...snap(1), details });
+  });
+
+  it("onSnapshot gives a stored copy without details an empty list", async () => {
+    const older: Partial<TrackerSnapshot> = snap(1);
+    delete older.details;
+    const cb = vi.fn();
+    const off = onSnapshot(cb);
+    await fakeBrowser.storage.local.set({ "sh:snapshot": older });
+    off();
+    expect(cb).toHaveBeenCalledWith(snap(1));
   });
 
   it("a snapshot without a rows array reads as null", async () => {
