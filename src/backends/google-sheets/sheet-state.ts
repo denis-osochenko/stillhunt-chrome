@@ -1,5 +1,5 @@
 import { CATEGORIES_TITLE, rgbToHex } from "@/tracker/categories";
-import { DETAILS_TITLE } from "@/tracker/details";
+import { DETAILS_TITLE, typedDetailCells } from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { TrackerError } from "@/errors";
 import { typedCells } from "../ops/formula-cells";
@@ -132,6 +132,15 @@ export class SheetSession {
     const typed = opts.typed ? typedCells(t.main) : undefined;
     if (typed && typed.size > 0 && opts.typed !== "marks")
       await this.readShown(main, typed);
+    // my-details PRD §4: a number or date typed by hand in My details is read as the sheet shows it.
+    const detailTyped = typedDetailCells(t.details ?? []);
+    if (detailTyped.size > 0 && tabs.details !== undefined)
+      await this.readShown(tabs.details, detailTyped);
+    for (const [key, shown] of detailTyped) {
+      const [r, c] = key.split(":").map(Number) as [number, number];
+      const row = t.details?.[r];
+      if (row !== undefined) row[c] = shown;
+    }
     const categoryTable = t.categories ?? [];
     if (tabs.categories !== undefined)
       await this.applyCategoryFills(tabs.categories, categoryTable);
@@ -154,14 +163,14 @@ export class SheetSession {
     };
   }
 
-  /** Replaces the raw text of `typed` with what the main tab shows; a failed request keeps the raw text (board HLD §8.3). */
+  /** Replaces the raw text of `typed` with what the tab shows; a failed request keeps the raw text (board HLD §8.3). */
   private async readShown(
-    main: SheetProperties,
+    sheet: SheetProperties,
     typed: Map<string, string>,
   ): Promise<void> {
     try {
       const resp = await this.client.get<ValueRange>(
-        `${this.path}/values/${encodeURIComponent(quoteTitle(main.title))}`,
+        `${this.path}/values/${encodeURIComponent(quoteTitle(sheet.title))}`,
         { valueRenderOption: "FORMATTED_VALUE" },
       );
       const values = resp.values ?? [];

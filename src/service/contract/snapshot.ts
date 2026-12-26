@@ -43,15 +43,31 @@ export type PendingWrite =
       fields: NewRow;
     });
 
+/** The My details writes: a failed one is reported in Settings, not on the board (my-details PRD §6). */
+export const DETAIL_WRITE_TYPES = [
+  "renameDetail",
+  "setDetailValue",
+  "addDetail",
+  "removeDetail",
+  "restoreDetail",
+] as const;
+export type DetailWriteType = (typeof DETAIL_WRITE_TYPES)[number];
+
 /** A write that failed after being queued (board HLD §8.4); newest first, at most 10. */
 export interface FailedWrite {
   id: string;
-  type: PendingWrite["type"];
+  type: PendingWrite["type"] | DetailWriteType;
   key: string;
   company: string;
   error: TrackerErrorInfo;
   at: number;
+  /** A detail write's detail name (the new name for a rename); absent for row writes. */
+  name?: string;
 }
+
+/** True for a failed My details write, which Settings reports and the board leaves alone. */
+export const isDetailFailure = (f: FailedWrite): boolean =>
+  (DETAIL_WRITE_TYPES as readonly string[]).includes(f.type);
 
 /** HLD §5. Stored in storage.local under sh:snapshot; must survive a JSON round trip. */
 export interface TrackerSnapshot {

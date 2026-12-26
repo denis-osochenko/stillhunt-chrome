@@ -50,7 +50,7 @@ export interface CellEdit {
 }
 
 export interface TrackerDocument {
-  /** `details` is optional: a document without it reads as a missing My details tab (my-details HLD §3). */
+  /** `details` is optional: a document without it reads as a missing My details tab (my-details HLD §2). */
   tables: Required<Omit<TrackerTables, "details">> & { details?: Cell[][] };
   /** Conditional-format rules in order; a string is a user rule's formula or description. */
   rules: { ours: boolean; spec: RuleSpec | string }[];

@@ -1,7 +1,10 @@
 /** board HLD §7, §8.1–8.2, §8.4: the board's state, its writes and its freshness. The components only render it. */
 import type { TrackerErrorInfo } from "@/errors";
 import type { WriteOutcome } from "@/service/contract/outcomes";
-import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import {
+  isDetailFailure,
+  type TrackerSnapshot,
+} from "@/service/contract/snapshot";
 import { todayLocal } from "@/tracker/dates";
 import { currentLabel, formatChain, splitStatus } from "@/tracker/status";
 import type {
@@ -161,7 +164,9 @@ export function createBoard(
 
   /** Failed writes nobody was waiting for: each is shown once, then acknowledged (board HLD §8.4). */
   function ackFailed() {
-    const fresh = (snapshot?.failed ?? []).filter((f) => !shown.has(f.id));
+    const fresh = (snapshot?.failed ?? []).filter(
+      (f) => !shown.has(f.id) && !isDetailFailure(f),
+    );
     if (fresh.length === 0) return;
     for (const f of [...fresh].reverse()) {
       shown.add(f.id);

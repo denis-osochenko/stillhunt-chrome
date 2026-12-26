@@ -127,6 +127,19 @@ describe("detail validators", () => {
     ).toEqual({ name: "GitHub", value: "", after: "Email" });
   });
 
+  it("restoreDetail keeps a name and value longer than the typed limits: an undo puts back what the row held", () => {
+    const name = "n".repeat(51);
+    const value = "v".repeat(600);
+    expect(
+      VALIDATORS["tracker.restoreDetail"]({ name, value, after: null }),
+    ).toEqual({ name, value, after: null });
+  });
+
+  it("removeDetail keeps a hand-entered name longer than the typed limit", () => {
+    const name = "n".repeat(51);
+    expect(VALIDATORS["tracker.removeDetail"]({ name })).toEqual({ name });
+  });
+
   it("restoreDetail refuses an after that is neither a string nor null", () => {
     rejects(() =>
       VALIDATORS["tracker.restoreDetail"]({

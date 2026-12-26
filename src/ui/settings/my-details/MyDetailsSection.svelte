@@ -23,7 +23,11 @@
 
   // Only reads the snapshot: nothing is written on open.
   $effect(() => {
-    editor.sync(snapshot.details ?? [], snapshot.pendingWrites);
+    editor.sync(
+      snapshot.details ?? [],
+      snapshot.pendingWrites,
+      snapshot.failed ?? [],
+    );
   });
 
   /** Opened from the popup: the section's heading just below the bar, focused. */
@@ -36,16 +40,25 @@
   }
   onMount(reveal);
 
-  /** The Name or Value field's blur, unless focus only moves within the same row. */
+  /**
+   * A Name or Value field lost focus. Focus that moves to another control of the same
+   * row (Tab from Name to Value, or from Value to Remove) still saves the field; only
+   * leaving the row may drop a new row that is still empty.
+   */
   function leavingRow(e: FocusEvent): boolean {
     const next = e.relatedTarget;
     const row = (e.currentTarget as Element).closest("li");
-    return next instanceof Node && row !== null && row.contains(next);
+    return !(next instanceof Node && row !== null && row.contains(next));
   }
 
   /** Puts the caret in a new row's Name. */
   function focusWhen(node: HTMLInputElement, on: boolean) {
     if (on) node.focus();
+  }
+
+  /** The messages of both fields of a row, one after the other. */
+  function problemOf(r: DetailRow): string {
+    return [r.nameError, r.valueError].filter((t) => t !== "").join(" ");
   }
 
   function valueLabel(r: DetailRow): string {
@@ -91,9 +104,7 @@
               aria-label="Name"
               bind:value={row.name}
               use:focusWhen={row.id === focusId}
-              onblur={(e) => {
-                if (!leavingRow(e)) void editor.commitName(row.id, true);
-              }}
+              onblur={(e) => void editor.commitName(row.id, leavingRow(e))}
               onkeydown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
@@ -107,9 +118,8 @@
               placeholder="Not set"
               bind:value={row.value}
               onblur={(e) => {
-                if (leavingRow(e)) return;
-                // The name goes first; a new row with neither a name nor a value disappears.
-                void editor.commitName(row.id, true);
+                // The name goes first; a new row with neither a name nor a value disappears when left.
+                void editor.commitName(row.id, leavingRow(e));
                 void editor.commitValue(row.id);
               }}
               onkeydown={(e) => {
@@ -133,7 +143,7 @@
               </svg>
               Remove
             </button>
-            <p role="alert" class="problem">{row.error}</p>
+            <p role="alert" class="problem">{problemOf(row)}</p>
           {:else}
             <span class="name-text">{row.saved?.name ?? row.name}</span>
             <span class="value-text" class:empty={row.value === ""}>
@@ -150,7 +160,7 @@
     {/if}
     <div class="line">
       <p role="status">{editor.message}</p>
-      {#if editor.undo !== null}
+      {#if editor.undo !== null && writable}
         <button
           type="button"
           class="link"

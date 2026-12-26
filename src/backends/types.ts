@@ -42,7 +42,7 @@ export interface LoadResult {
   writeRefused?: true;
   /** The backend-specific id of the main tab (board HLD §11); absent when the backend has none. */
   mainTabId?: number;
-  /** my-details HLD §4: the details in sheet order; predefined names without values for a missing or blank tab. */
+  /** my-details HLD §2: the details in sheet order; predefined names without values for a missing or blank tab. */
   details: Detail[];
 }
 
@@ -101,7 +101,7 @@ export interface TrackerBackend {
   /** Writes one Settings row (add-page HLD §6); SchemaInvalid on a bad value. */
   setSetting(key: SettingKey, value: string): Promise<void>;
   /**
-   * my-details HLD §5: the detail methods. `name` is the name the caller shows
+   * my-details HLD §3: the detail methods. `name` is the name the caller shows
    * (matched through `fold`). RowNotFound when no detail has it; Duplicate when a
    * new name is already used; SchemaInvalid on a bad name or value. A missing or
    * blank tab is created with the predefined names and the change.

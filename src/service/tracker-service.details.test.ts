@@ -13,13 +13,20 @@ import { seeded, serviceFor, stored } from "@@/test/helpers/tracker-service";
  */
 async function detailBackend(initial: Detail[] = predefinedDetails()) {
   const mem = await seeded();
-  const state = { details: initial.map((d) => ({ ...d })), online: true };
+  const state = {
+    details: initial.map((d) => ({ ...d })),
+    online: true,
+    /** Writes are answered with Forbidden: the sheet refuses them. */
+    refusing: false,
+  };
   const calls: unknown[][] = [];
   const live = () => {
     if (!state.online) throw new TrackerError("Offline");
   };
   const reach = (...args: unknown[]) => {
     live();
+    if (state.refusing)
+      throw new TrackerError("Forbidden", "Google refused access.");
     calls.push(args);
   };
   const index = (name: string): number =>
@@ -164,6 +171,32 @@ describe("TrackerService: My details", () => {
       name: "Blog",
       value: "https://example.com",
     });
+  });
+
+  it("a queued detail write that Google later refuses is listed as failed, by its name", async () => {
+    const d = await detailBackend();
+    d.state.online = false;
+    const service = serviceFor(d.backend);
+    expect(
+      await service.write({
+        type: "setDetailValue",
+        name: "Phone",
+        value: "NEW",
+      }),
+    ).toMatchObject({ status: "queued" });
+    d.state.online = true;
+    d.state.refusing = true;
+    await service.retry();
+    const snap = await stored();
+    expect(snap?.pendingWrites).toBe(0);
+    expect(snap?.failed).toEqual([
+      expect.objectContaining({
+        type: "setDetailValue",
+        key: "Phone",
+        name: "Phone",
+        error: expect.objectContaining({ code: "Forbidden" }),
+      }),
+    ]);
   });
 
   it("a write for a name the sheet no longer has reports failed", async () => {

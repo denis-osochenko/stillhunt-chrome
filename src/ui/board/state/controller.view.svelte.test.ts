@@ -41,6 +41,28 @@ describe("toasts (board HLD §7: one at a time)", () => {
     at: 1,
   });
 
+  it("a refused My details write is neither shown on the board nor acknowledged there", async () => {
+    const t = setup();
+    await t.ctl.init();
+    t.push(
+      controllerSnap(controllerRows(), {
+        failed: [
+          {
+            id: "d1",
+            type: "setDetailValue",
+            key: "GitHub",
+            company: "",
+            name: "GitHub",
+            error: { code: "Forbidden", message: "nope" },
+            at: 1,
+          },
+        ],
+      }),
+    );
+    expect(t.ctl.toasts).toHaveLength(0);
+    expect(t.calls("tracker.ackFailed")).toEqual([]);
+  });
+
   it("several failed writes from one push are shown in turn, 8 s each", async () => {
     const t = setup();
     await t.ctl.init();

@@ -398,7 +398,7 @@ export class SheetsBackend implements TrackerBackend {
     return this.session.retryStale(() => this.setSettingOnce(key, value));
   }
 
-  /** my-details HLD §5: the five detail writes; each is one fresh read and one batchUpdate. */
+  /** my-details HLD §3: the five detail writes; each is one fresh read and one batchUpdate. */
   renameDetail(name: string, newName: string): Promise<void> {
     return detailWrite(this.session, (doc) =>
       detailOps.renameDetail(doc, name, newName),

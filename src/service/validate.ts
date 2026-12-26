@@ -32,6 +32,8 @@ const STATUS_CELL_MAX = 5000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** Raw text of a detail name or value before cleaning: bounds the input, not the stored text. */
 const DETAIL_RAW_MAX = 2000;
+/** The longest text a Sheets cell holds: what the sheet can show for a name or value it already has. */
+const CELL_TEXT_MAX = 50000;
 
 function bad(what: string): never {
   throw new TrackerError("BadRequest", `Invalid ${what}`);
@@ -91,7 +93,7 @@ function typedDetailName(v: unknown, what: string): string {
  * finds its row.
  */
 function shownDetailName(v: unknown, what: string): string {
-  const clean = cleanDetailName(str(v, what, DETAIL_RAW_MAX));
+  const clean = cleanDetailName(str(v, what, CELL_TEXT_MAX));
   if (clean === "") bad(what);
   return clean;
 }
@@ -101,6 +103,11 @@ function detailValue(v: unknown, what: string): string {
   const clean = cleanDetailValue(str(v, what, DETAIL_RAW_MAX));
   if ([...clean].length > DETAIL_VALUE_MAX) bad(what);
   return clean;
+}
+
+/** An undo's value: whatever the row held, so the limit of a typed value does not apply (my-details PRD §6, M8). */
+function storedDetailValue(v: unknown, what: string): string {
+  return cleanDetailValue(str(v, what, CELL_TEXT_MAX));
 }
 
 function date(v: unknown, what: string): string {
@@ -306,7 +313,7 @@ export const VALIDATORS: Validators = {
     const after = o["after"];
     return {
       name: shownDetailName(o["name"], "name"),
-      value: detailValue(o["value"], "value"),
+      value: storedDetailValue(o["value"], "value"),
       after: after === null ? null : shownDetailName(after, "after"),
     };
   },

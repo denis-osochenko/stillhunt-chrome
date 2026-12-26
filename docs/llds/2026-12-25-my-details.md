@@ -30,9 +30,12 @@ Date: 2026-12-25. What to know before changing the My details code, without read
 
 ## 3. Behaviour to keep in mind
 
-- **Undo** restores the name and value. The removed row's other columns are gone. The UI passes the name of the detail above the removed one as `after`; `null` puts the row first, and an unknown `after` puts it last.
-- **A removed row with a repeated name:** after the first of two same-named rows is removed, the second becomes the counted row, so an Undo can then fail with `Duplicate`.
-- **Failed writes** show in the section's status line. They are not in the board's failed list.
+- **Undo** restores the name and value. The removed row's other columns are gone. The UI passes the name of the nearest detail above the removed one that is not being removed as `after`; `null` puts the row first, and an unknown `after` puts it last. Undo puts the row after the named detail, so a row the list ignores between the two is not put back at its old place.
+- **A removed row with a repeated name:** after the first of two same-named rows is removed, the second becomes the counted row. Undo restores the removed row in its place, above the repeated one, so it counts again and the sheet is as it was. Undo does not check for a repeated name, because it is not a typed change.
+- **Rows in flight:** the worker publishes its snapshot before it answers a write. The Settings section therefore keeps a row whose write is in flight (`DetailRow.pending`) and matches the published list to it through its pending names, so a snapshot that arrives first does not add or drop the row. A row being removed stays on the page until the sheet answers; a snapshot that still lists its detail keeps it, and a removal in flight does not take a row that a written row already matches.
+- **Refused writes** are recorded in `sh:failed` under the detail's name, the name the row had before a rename (`toFailedWrite`). Settings shows each refused write once, oldest first, in its status line and acknowledges them; a row the sheet no longer has is named as gone. The board skips them.
+- **Messages under a row:** a Name the list refuses holds back the Value of the same row, and the Name's message stays under it. A row whose typed text the sheet has dropped says so in the status line. A value typed in a row keeps its text when the sheet changes the name, and the other way round.
+- **Typed cells:** a number or a boolean typed by hand in the Name or Value column is read as the text the tab shows, with one more read of the tab as the main tab does. A failed read keeps the raw text.
 - **Limits:** a name is trimmed and up to 40 characters for a name the user types; a value is one line of up to 500 characters. A name the caller shows (the current name of a row) may be longer if the sheet was edited by hand, so it can still be changed or removed.
 
 ## 4. Tests

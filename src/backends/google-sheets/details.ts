@@ -1,5 +1,5 @@
 /**
- * my-details HLD §5: the writes of the My details tab. Each detail write is one
+ * my-details HLD §3: the writes of the My details tab. Each detail write is one
  * fresh read, the pure op (ops/details-ops.ts) and one batchUpdate.
  */
 import { TrackerError } from "@/errors";

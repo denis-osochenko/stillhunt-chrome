@@ -6,6 +6,7 @@ import { seedTables, setup } from "@@/test/helpers/sheets-backend";
 import { detailsTable, predefinedDetails } from "@/tracker/details";
 import type { Cell, TrackerTables } from "@/tracker/parse";
 import { TrackerError } from "@/errors";
+import { quoteTitle } from "./mapping";
 
 type FakeApi = ReturnType<typeof createFakeSheetsApi>;
 
@@ -54,6 +55,37 @@ describe("My details on Google Sheets: reads", () => {
       api.calls.find((c) => c.path.endsWith("values:batchGet")),
     );
     expect(batch.query.ranges).toContain("'My details'");
+  });
+
+  it("reads a date or boolean typed by hand in My details as the text the tab shows", async () => {
+    const { api, backend } = setup(
+      withDetails([
+        ["Name", "Value"],
+        ["Start", 46387],
+        ["Remote", true],
+        ["Email", "a@x.io"],
+      ]),
+    );
+    api.setTabShown("My details", 1, 1, "12/31/2026");
+    api.setTabShown("My details", 2, 1, "TRUE");
+    const { details } = await backend.load();
+    expect(details).toEqual([
+      { name: "Start", value: "12/31/2026" },
+      { name: "Remote", value: "TRUE" },
+      { name: "Email", value: "a@x.io" },
+    ]);
+  });
+
+  it("a failed read of the shown text keeps the raw value and still loads", async () => {
+    const { api, backend } = setup(
+      withDetails([
+        ["Name", "Value"],
+        ["Start", 46387],
+      ]),
+    );
+    api.failOn(`/values/${encodeURIComponent(quoteTitle("My details"))}`, 403);
+    const { details } = await backend.load();
+    expect(details).toEqual([{ name: "Start", value: "46387" }]);
   });
 
   it("load on a missing tab gives the predefined names and writes nothing", async () => {

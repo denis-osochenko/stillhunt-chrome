@@ -275,6 +275,60 @@ describe("My details section", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it("Tab from Value to Remove still saves the value, and Tab from Name to Value saves the name", async () => {
+    const rpc = setup();
+    const value = valueOf("Phone");
+    await fireEvent.input(value, { target: { value: "NEW" } });
+    const remove = screen.getByRole("button", { name: "Remove Phone" });
+    await fireEvent.blur(value, { relatedTarget: remove });
+    await waitFor(() =>
+      expect(rpc).toHaveBeenCalledWith("tracker.setDetailValue", {
+        name: "Phone",
+        value: "NEW",
+      }),
+    );
+  });
+
+  it("Tab from Name to Value saves a renamed detail", async () => {
+    const rpc = setup();
+    const name = nameOf("Phone");
+    await fireEvent.input(name, { target: { value: "Mobile" } });
+    await fireEvent.blur(name, { relatedTarget: valueOf("Phone") });
+    await waitFor(() =>
+      expect(rpc).toHaveBeenCalledWith("tracker.renameDetail", {
+        name: "Phone",
+        newName: "Mobile",
+      }),
+    );
+  });
+
+  it("a new row with no name is kept while focus moves from its Name to its Value", async () => {
+    setup();
+    const addButton = screen.getByRole("button", { name: "Add a detail" });
+    await fireEvent.click(addButton);
+    const name = nameInputs().at(-1) as HTMLInputElement;
+    await fireEvent.blur(name, { relatedTarget: newValueField() });
+    expect(newValueField()).toBeTruthy();
+  });
+
+  it("does not offer Undo once the tracker is read-only", async () => {
+    const rpc = vi.fn(async (method: string) =>
+      method === "tracker.refresh" ? { details: DETAILS } : done,
+    );
+    const view = renderSection(MyDetailsSection, {
+      snapshot: settingsSnap({ details: DETAILS }),
+      rpc,
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Remove Phone" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy(),
+    );
+    await view.rerender({
+      snapshot: settingsSnap({ details: DETAILS, readOnly: true }),
+    } as never);
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
   it("opened at #my-details: the heading is focused and scrolled to", async () => {
     const scroll = vi.fn();
     const before = Element.prototype.scrollIntoView;

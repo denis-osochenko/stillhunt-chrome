@@ -413,11 +413,14 @@ describe("restoreDetail", () => {
     expect(change).toMatchObject({ kind: "insert", rowIndex: 6 });
   });
 
-  it("refuses a name already used with Duplicate", async () => {
-    await rejects(
-      () => restoreDetail(docWith(EDITED), "Email", "", "Phone"),
-      "Duplicate",
-    );
+  it("puts back a name the tab already holds: an undo is not a typed change", () => {
+    const { change } = restoreDetail(docWith(EDITED), "Phone", "", "Full name");
+    expect(change).toEqual({
+      kind: "insert",
+      rowIndex: 2,
+      name: "Phone",
+      value: "",
+    });
   });
 
   it("refuses an empty name with SchemaInvalid", async () => {
@@ -442,12 +445,30 @@ describe("restoreDetail", () => {
     );
   });
 
-  it("refuses an undo while a repeated row of the same name would now count", async () => {
-    // Removing Email makes the ignored "email" row the counted one, so the undo is a Duplicate.
+  it("undoes a removal of the counted row above a repeated one: the row counts again", () => {
+    // Removing Email makes the repeated "email" row the counted one; the undo puts Email above it.
     const removed = removeDetail(docWith(EDITED), "Email");
-    await rejects(
-      () => restoreDetail(removed.doc, "Email", "a@x.io", "Full name"),
-      "Duplicate",
+    const restored = restoreDetail(removed.doc, "Email", "a@x.io", "Full name");
+    expect(shown(stored(restored.doc))).toEqual(
+      shown([
+        HEADER,
+        ["Full name", "Alex", "", "keep A"],
+        ["Email", "a@x.io"],
+        ["", "no name here", "keep B"],
+        ["email", "dup", "keep D"],
+        ["Phone", "+48 1", "", "", "keep E"],
+      ]),
     );
+  });
+
+  it("puts back a hand-entered name and value longer than the typed limits", () => {
+    const longName = "n".repeat(51);
+    const longValue = "v".repeat(600);
+    const removed = removeDetail(
+      docWith([HEADER, [longName, longValue]]),
+      longName,
+    );
+    const restored = restoreDetail(removed.doc, longName, longValue, null);
+    expect(stored(restored.doc)?.[1]).toEqual([longName, longValue]);
   });
 });

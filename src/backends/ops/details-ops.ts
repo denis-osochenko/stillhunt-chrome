@@ -217,6 +217,11 @@ export function removeDetail(doc: TrackerDocument, name: string): DetailResult {
  * my-details PRD §6: puts a removed detail back right after the detail named
  * `after` (null: directly below the header). When no row has that name, the
  * detail goes after the last used row.
+ *
+ * An undo, not a typed change: the name and value are what the row held when it
+ * was removed, so they are not checked for length or for a repeat. A repeat is
+ * the removed row's own position again: the restored row sits above the repeated
+ * one, so it counts again, as it did before the removal.
  */
 export function restoreDetail(
   doc: TrackerDocument,
@@ -225,8 +230,10 @@ export function restoreDetail(
   after: string | null,
 ): DetailResult {
   const w = working(doc);
-  const clean = checkName(name, namesExcept(w.table, -1));
-  const v = checkValue(value);
+  const clean = cleanDetailName(name);
+  if (clean === "")
+    throw new TrackerError("SchemaInvalid", "A detail needs a name.");
+  const v = cleanDetailValue(value);
   let at: number;
   if (after === null) at = 1;
   else {

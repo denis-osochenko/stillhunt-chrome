@@ -2,20 +2,23 @@ import { describe, expect, it } from "vitest";
 import type { Detail } from "@/tracker/details";
 import {
   GIVE_NAME,
+  newRow,
   namesOthers,
   nameProblem,
   resyncRows,
   restoreIndex,
   valueProblem,
   type DetailRow,
+  valueChanged,
 } from "./my-details-rows";
+import { fold } from "@/tracker/keys";
 
 const row = (
   id: number,
   name: string,
   value: string,
   saved: Detail | null = { name, value },
-): DetailRow => ({ id, name, value, saved, error: "" });
+): DetailRow => newRow(id, name, value, saved);
 
 describe("nameProblem", () => {
   it("refuses an empty name with the PRD wording", () => {
@@ -130,5 +133,118 @@ describe("resyncRows", () => {
       nextId,
     );
     expect(out.map((r) => r.id)).toEqual([1, 7]);
+  });
+});
+
+describe("resyncRows while a write is in flight", () => {
+  const ids = () => {
+    let n = 100;
+    return () => n++;
+  };
+
+  it("a renamed row keeps its id and text when the snapshot already shows the new name", () => {
+    // The worker publishes the renamed list before it answers the rename.
+    const flight: DetailRow = {
+      ...row(1, "Mobile", "2", { name: "Phone", value: "1" }),
+      pending: ["Phone", "Mobile"],
+    };
+    const out = resyncRows([flight], [{ name: "Mobile", value: "1" }], ids());
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ id: 1, name: "Mobile", value: "2" });
+  });
+
+  it("a new detail whose add is in flight is not shown twice", () => {
+    const flight: DetailRow = {
+      ...row(2, "Portfolio", "", null),
+      pending: ["Portfolio"],
+    };
+    const out = resyncRows(
+      [row(1, "Phone", "1"), flight],
+      [
+        { name: "Phone", value: "1" },
+        { name: "Portfolio", value: "" },
+      ],
+      ids(),
+    );
+    expect(out.map((r) => r.id)).toEqual([1, 2]);
+    expect(out.filter((r) => fold(r.name) === "portfolio")).toHaveLength(1);
+  });
+
+  it("a row in flight that the snapshot does not show yet keeps its place", () => {
+    const flight: DetailRow = { ...row(2, "Email", ""), pending: ["Email"] };
+    const out = resyncRows(
+      [row(1, "Full name", "A"), flight, row(3, "Phone", "1")],
+      [
+        { name: "Full name", value: "A" },
+        { name: "Phone", value: "1" },
+      ],
+      ids(),
+    );
+    expect(out.map((r) => r.id)).toEqual([1, 2, 3]);
+  });
+
+  it("a row that is only in flight for a value keeps the sheet's name in its place", () => {
+    const flight: DetailRow = {
+      ...row(1, "Phone", "NEW", { name: "Phone", value: "1" }),
+      pending: ["Phone"],
+    };
+    const out = resyncRows([flight], [{ name: "Phone", value: "1" }], ids());
+    expect(out).toHaveLength(1);
+    expect(out[0]).toBe(flight);
+  });
+});
+
+describe("valueChanged", () => {
+  it("is false for a multi-line value whose text did not change", () => {
+    const r = row(1, "Addr", "l1\nl2", { name: "Addr", value: "l1\nl2" });
+    expect(valueChanged(r)).toBe(false);
+    const cleaned = row(2, "Addr", "l1 l2", { name: "Addr", value: "l1\nl2" });
+    expect(valueChanged(cleaned)).toBe(false);
+  });
+});
+
+describe("resyncRows: the sheet's value for a row whose name is being edited", () => {
+  it("takes the sheet's newer value when only the name was typed", () => {
+    const edited: DetailRow = { ...row(1, "Phone", "1"), name: "Mobile" };
+    const out = resyncRows([edited], [{ name: "Phone", value: "2" }], () => 99);
+    expect(out[0]).toMatchObject({
+      id: 1,
+      name: "Mobile",
+      value: "2",
+      saved: { name: "Phone", value: "2" },
+    });
+  });
+
+  it("keeps the typed value when only the value was typed, and takes the sheet's name", () => {
+    const edited: DetailRow = { ...row(1, "Phone", "1"), value: "typed" };
+    const out = resyncRows([edited], [{ name: "Phone", value: "2" }], () => 99);
+    expect(out[0]).toMatchObject({ id: 1, name: "Phone", value: "typed" });
+  });
+});
+
+describe("resyncRows while a removal is in flight", () => {
+  const removing = (id: number, name: string, value: string): DetailRow => ({
+    ...row(id, name, value),
+    pending: [name],
+    removing: true,
+  });
+
+  it("does not let a removal in flight take a same-named row the snapshot still shows", () => {
+    const out = resyncRows(
+      [removing(1, "Phone", "1"), row(2, "Phone", "2")],
+      [{ name: "Phone", value: "2" }],
+      () => 99,
+    );
+    expect(out.map((r) => r.id)).toEqual([1, 2]);
+    expect(out[1]).toMatchObject({ id: 2, value: "2" });
+  });
+
+  it("keeps the row being removed while the sheet still shows its detail", () => {
+    const out = resyncRows(
+      [removing(1, "Phone", "1")],
+      [{ name: "Phone", value: "1" }],
+      () => 99,
+    );
+    expect(out.map((r) => r.id)).toEqual([1]);
   });
 });

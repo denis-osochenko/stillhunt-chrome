@@ -81,6 +81,14 @@ export interface FakeSheetsApi {
   setFormula(row0: number, col0: number, formula: string, id?: string): void;
   /** Sets the text a main-sheet cell shows in the FORMATTED_VALUE render (zero-based); its stored value stays raw. */
   setShown(row0: number, col0: number, shown: string, id?: string): void;
+  /** Sets the text a cell of the named tab shows in the FORMATTED_VALUE render (zero-based). */
+  setTabShown(
+    title: string,
+    row0: number,
+    col0: number,
+    shown: string,
+    id?: string,
+  ): void;
   calls: FakeCall[];
 }
 
@@ -440,6 +448,11 @@ export function createFakeSheetsApi(
     },
     setShown(row0, col0, shown, id) {
       mainOf(get(id)).shown[`${row0}:${col0}`] = shown;
+    },
+    setTabShown(title, row0, col0, shown, id) {
+      const s = get(id).sheets.find((x) => x.title === title);
+      if (!s) throw new Error(`fake Sheets API: no sheet ${title}`);
+      s.shown[`${row0}:${col0}`] = shown;
     },
     sheetId(title, id) {
       const s = get(id).sheets.find((x) => x.title === title);

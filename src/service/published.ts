@@ -8,6 +8,14 @@ import type {
   PendingWrite,
   TrackerSnapshot,
 } from "./contract/snapshot";
+import type { WriteOp } from "@/backends/types";
+
+const isDetailOp = (op: WriteOp): op is Extract<WriteOp, { name: string }> =>
+  op.type === "renameDetail" ||
+  op.type === "setDetailValue" ||
+  op.type === "addDetail" ||
+  op.type === "removeDetail" ||
+  op.type === "restoreDetail";
 
 /** board HLD §8.4: at most this many failed writes are kept. */
 export const FAILED_CAP = 10;
@@ -120,13 +128,27 @@ export function publishedQueue(
   };
 }
 
-/** A failed write for `entry`; null for ops that are not row writes. */
+/** A failed write for `entry`; null for ops that are neither row nor detail writes. */
 export function toFailedWrite(
   entry: QueueEntry,
   error: TrackerErrorInfo,
   snap: TrackerSnapshot | null,
   at: number,
 ): FailedWrite | null {
+  const op = entry.op;
+  if (isDetailOp(op)) {
+    // Keyed by the detail's name as the sheet had it (a rename's old name): Settings shows it; the board never does.
+    const name = op.name;
+    return {
+      id: entry.id,
+      type: op.type,
+      key: name,
+      company: "",
+      error,
+      at,
+      name,
+    };
+  }
   const p = toPendingWrite(entry, snap);
   if (p === null) return null;
   const company =

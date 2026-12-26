@@ -15,6 +15,7 @@ import {
   parseDetails,
   PREDEFINED_DETAIL_NAMES,
   predefinedDetails,
+  typedDetailCells,
   validateDetailName,
 } from "./details";
 
@@ -277,5 +278,26 @@ describe("isValidDetailValue", () => {
 
   it("accepts an empty value", () => {
     expect(isValidDetailValue("")).toBe(true);
+  });
+});
+
+describe("typedDetailCells", () => {
+  it("finds the Name and Value cells below the header that hold a number or a boolean", () => {
+    const table: Cell[][] = [
+      HEADER,
+      ["Start", 46387],
+      ["Remote", true, "kept"],
+      [7, "Text"],
+      ["Email", "a@x.io"],
+    ];
+    expect([...typedDetailCells(table)]).toEqual([
+      ["1:1", "46387"],
+      ["2:1", "true"],
+      ["3:0", "7"],
+    ]);
+  });
+
+  it("is empty when no Name or Value cell is typed", () => {
+    expect(typedDetailCells([HEADER, ["Phone", "+48 1"]]).size).toBe(0);
   });
 });

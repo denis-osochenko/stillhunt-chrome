@@ -8,6 +8,21 @@ export class OptionsPage extends ExtensionPage {
     await super.open("options.html#settings");
   }
 
+  /** Opens Settings scrolled to the My details section, as the popup's Edit does. */
+  async openMyDetails(): Promise<void> {
+    await super.open("options.html#my-details");
+  }
+
+  /** The live message of the page that contains this text. */
+  statusWith(text: string): Locator {
+    return this.page.getByRole("status").filter({ hasText: text });
+  }
+
+  /** The Value field of a saved detail, by its name. */
+  detailValue(name: string): Locator {
+    return this.page.getByRole("textbox", { name: `${name} value` });
+  }
+
   /** Goes from the Settings view back to the board. */
   get backToBoard(): Locator {
     return this.page.getByRole("button", { name: "← Board" });

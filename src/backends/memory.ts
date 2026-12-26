@@ -176,7 +176,7 @@ export class MemoryBackend implements TrackerBackend {
     this.doc = ops.setSetting(this.doc, key, value);
   }
 
-  /** my-details HLD §5: the detail ops return the whole document; the change is for the Sheets backend. */
+  /** my-details HLD §3: the detail ops return the whole document; the change is for the Sheets backend. */
   async renameDetail(name: string, newName: string): Promise<void> {
     this.check();
     this.doc = detailOps.renameDetail(this.doc, name, newName).doc;

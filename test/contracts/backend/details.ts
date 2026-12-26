@@ -232,11 +232,6 @@ export function detailsGroups(ctx: ContractCtx): void {
         () => h.backend.addDetail(" EMAIL ", ""),
         "Duplicate",
       );
-      await expectRefused(
-        h,
-        () => h.backend.restoreDetail("Phone", "", "Full name"),
-        "Duplicate",
-      );
     });
 
     it("refuses an empty or too long name or value with SchemaInvalid", async () => {

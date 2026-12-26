@@ -1,9 +1,9 @@
 import { fold } from "./keys";
 import type { Cell } from "./parse";
 
-/** my-details HLD §3: the tab holding the user's details, next to the other side tabs. */
+/** my-details HLD §2: the tab holding the user's details, next to the other side tabs. */
 export const DETAILS_TITLE = "My details";
-/** my-details HLD §3: the header row of the My details tab. */
+/** my-details HLD §2: the header row of the My details tab. */
 export const DETAILS_HEADER: readonly [string, string] = ["Name", "Value"];
 
 /** my-details PRD §3: the predefined names, in the order they are listed. */
@@ -74,6 +74,26 @@ export function detailRows(
 export function parseDetails(table: readonly Cell[][]): Detail[] {
   if (isBlankDetailsTable(table)) return predefinedDetails();
   return detailRows(table).map(({ name, value }) => ({ name, value }));
+}
+
+/**
+ * "row:col" of the Name and Value cells a user typed as a number or a boolean (a
+ * date or a formatted number included). Their stored value is not the text the
+ * sheet shows, so the tab is read again as displayed (my-details PRD §4).
+ */
+export function typedDetailCells(
+  table: readonly Cell[][],
+): Map<string, string> {
+  const found = new Map<string, string>();
+  table.forEach((cells, r) => {
+    if (r === 0) return;
+    for (const c of [0, 1]) {
+      const v = cells[c];
+      if (typeof v === "number" || typeof v === "boolean")
+        found.set(`${r}:${c}`, String(v));
+    }
+  });
+  return found;
 }
 
 /** The whole tab for `details`: the header row, then one row per detail in order. */

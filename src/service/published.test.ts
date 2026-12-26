@@ -161,6 +161,35 @@ describe("toFailedWrite", () => {
   });
 });
 
+describe("toFailedWrite for My details", () => {
+  const error = { code: "Forbidden" as const, message: "m" };
+  it("records a refused detail write under the name Settings shows", () => {
+    const op = { type: "setDetailValue" as const, name: "GitHub", value: "x" };
+    expect(toFailedWrite(entry(op), error, null, 7)).toEqual({
+      id: "e1",
+      type: "setDetailValue",
+      key: "GitHub",
+      company: "",
+      error,
+      at: 7,
+      name: "GitHub",
+    });
+  });
+
+  it("names a refused rename by the name the sheet had, which is the row's name", () => {
+    const op = {
+      type: "renameDetail" as const,
+      name: "Phone",
+      newName: "Mobile",
+    };
+    expect(toFailedWrite(entry(op), error, null, 7)).toMatchObject({
+      type: "renameDetail",
+      key: "Phone",
+      name: "Phone",
+    });
+  });
+});
+
 describe("failedStore", () => {
   beforeEach(() => fakeBrowser.reset());
   const w = (id: string): FailedWrite => ({
