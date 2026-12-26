@@ -6,6 +6,7 @@ import {
   FAILED_CAP,
   failedStore,
   isFailedWrite,
+  publishedQueue,
   toFailedWrite,
   toPendingWrite,
 } from "./published";
@@ -137,6 +138,44 @@ describe("toPendingWrite", () => {
         5,
       ),
     ).toBeNull();
+  });
+});
+
+describe("publishedQueue: My details", () => {
+  const change = { kind: "value", name: "Phone", value: "1" } as const;
+  const detail = (id: string): QueueEntry => ({
+    ...entry({ type: "detail", change }),
+    id,
+  });
+  const mine = {
+    ...snap,
+    backend: "google-sheets",
+    source: { name: "A", id: "a" },
+  } as TrackerSnapshot;
+
+  it("lists queued changes apart from the row writes", () => {
+    const out = publishedQueue(mine, [detail("q")], [], undefined, null);
+    expect(out.pendingDetails).toEqual([{ id: "q", change }]);
+    expect(out.pending).toEqual([]);
+    expect(out.pendingWrites).toBe(1);
+  });
+
+  it("leaves the key out when there are none", () => {
+    expect(publishedQueue(mine, [], [], undefined, null)).not.toHaveProperty(
+      "pendingDetails",
+    );
+  });
+
+  it("keeps written changes until a load succeeds, for the same tracker", () => {
+    const first = publishedQueue(mine, [], [detail("w")], undefined, null);
+    expect(first.pendingDetails).toEqual([{ id: "w", change, written: true }]);
+    const prev = { ...mine, ...first };
+    const next = publishedQueue(mine, [detail("q")], [], undefined, prev);
+    expect(next.pendingDetails?.map((d) => d.id)).toEqual(["w", "q"]);
+    const other = { ...mine, source: { name: "B", id: "b" } };
+    expect(
+      publishedQueue(other, [], [], undefined, prev).pendingDetails,
+    ).toBeUndefined();
   });
 });
 

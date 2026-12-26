@@ -4,6 +4,7 @@
  * sibling files; the shared set-up and tolerant helpers in harness.ts.
  */
 import { describe } from "vitest";
+import { detailsGroups } from "./details";
 import { createCtx, type ContractFactory } from "./harness";
 import { headerEditsGroups } from "./header-edits";
 import { insertRowGroups } from "./insert-row";
@@ -23,5 +24,6 @@ export function runBackendContract(name: string, make: ContractFactory): void {
     headerEditsGroups(ctx);
     schemaGroups(ctx);
     settingsGroups(ctx);
+    detailsGroups(ctx);
   });
 }

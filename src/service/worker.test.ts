@@ -316,6 +316,14 @@ describe("startWorker", () => {
     expect(service.reconnect).toHaveBeenCalledTimes(1);
   });
 
+  it("tracker.changeDetail writes a detail op", async () => {
+    const service = fakeService();
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    const change = { kind: "remove", name: "Phone" } as const;
+    await callRpc("tracker.changeDetail", { change });
+    expect(service.write).toHaveBeenCalledWith({ type: "detail", change });
+  });
+
   it("maps each write RPC to its WriteOp", async () => {
     const service = fakeService();
     startWorker({ service, openOptions: async () => {}, onOnline: () => {} });

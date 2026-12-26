@@ -16,6 +16,7 @@
   import StatusModeSection from "./sections/StatusModeSection.svelte";
   import StorageSection from "./sections/StorageSection.svelte";
   import AboutFooter from "./AboutFooter.svelte";
+  import DetailsSection from "./details/DetailsSection.svelte";
 
   type Props = {
     snapshot: TrackerSnapshot;
@@ -23,8 +24,18 @@
     layoutChanged: { site: string; on: string }[];
     onSwitch: () => void;
     onDisconnected: (s: TrackerSnapshot) => void;
+    /** The page was asked to show My details. */
+    detailsRequested?: boolean;
+    onDetailsShown?: () => void;
   };
-  let { snapshot, layoutChanged, onSwitch, onDisconnected }: Props = $props();
+  let {
+    snapshot,
+    layoutChanged,
+    onSwitch,
+    onDisconnected,
+    detailsRequested = false,
+    onDetailsShown,
+  }: Props = $props();
   const { about } = getServices();
 
   // Reconnect, Refresh, Discard or Sign in is running in the Tracker section.
@@ -74,6 +85,14 @@
   />
   <!-- board HLD §9.2: Appearance goes right after Tracker. -->
   <AppearanceSection />
+  <!-- Another tracker is another list, so the section starts over with it. -->
+  {#key snapshot.source?.id}
+    <DetailsSection
+      {snapshot}
+      focusRequested={detailsRequested}
+      onFocused={onDetailsShown}
+    />
+  {/key}
   <LabelsSection {snapshot} />
   <StatusModeSection {snapshot} />
   <PreferencesSection {snapshot} />

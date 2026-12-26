@@ -1,3 +1,4 @@
+import type { Detail, DetailChange, RemovedDetail } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type { SettingKey } from "@/tracker/settings";
 import type {
@@ -41,6 +42,8 @@ export interface LoadResult {
   writeRefused?: true;
   /** The backend-specific id of the main tab (board HLD §11); absent when the backend has none. */
   mainTabId?: number;
+  /** My details in row order; null while the tracker has no (or a blank) My details tab. */
+  details?: Detail[] | null;
 }
 
 /** What `tracker.inspect` tells the user about a file before it is connected. */
@@ -97,6 +100,12 @@ export interface TrackerBackend {
   addLabels(defs: LabelDef[]): Promise<void>;
   /** Writes one Settings row (add-page HLD §6); SchemaInvalid on a bad value. */
   setSetting(key: SettingKey, value: string): Promise<void>;
+  /**
+   * One change to My details, applied to the row that has the name now; a
+   * missing tab is created with the predefined names first. A removal returns
+   * what it took out, every other change null.
+   */
+  changeDetail(change: DetailChange): Promise<RemovedDetail | null>;
 }
 
 export type WriteOp =
@@ -117,7 +126,8 @@ export type WriteOp =
     }
   | { type: "setStatusMode"; mode: StatusMode }
   | { type: "addLabels"; defs: LabelDef[] }
-  | { type: "setSetting"; key: SettingKey; value: string };
+  | { type: "setSetting"; key: SettingKey; value: string }
+  | { type: "detail"; change: DetailChange };
 
 export function runOp(backend: TrackerBackend, op: WriteOp): Promise<unknown> {
   switch (op.type) {
@@ -135,5 +145,7 @@ export function runOp(backend: TrackerBackend, op: WriteOp): Promise<unknown> {
       return backend.addLabels(op.defs);
     case "setSetting":
       return backend.setSetting(op.key, op.value);
+    case "detail":
+      return backend.changeDetail(op.change);
   }
 }

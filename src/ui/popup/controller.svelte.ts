@@ -6,6 +6,7 @@ import type { Tone } from "@/tracker/tone";
 import { createJobForm } from "@/ui/job-form/controller.svelte";
 import type { DraftAdapter } from "@/ui/job-form/types";
 import { createSiteNudge } from "@/ui/shared/site-nudge.svelte";
+import { bandModel } from "./details-band.svelte";
 import type { PopupServices } from "./services";
 
 export { DUPLICATE_HINT } from "@/ui/job-form/types";
@@ -86,6 +87,8 @@ export function createPopup(services: PopupServices) {
               ? "readonly"
               : "form",
   );
+
+  const band = $derived(ready ? bandModel(snapshot) : null);
 
   async function init(): Promise<void> {
     siteNudge.start();
@@ -170,6 +173,11 @@ export function createPopup(services: PopupServices) {
     setUp: () => open(services.openOptions(true)),
     signIn: () => open(services.openOptions(false)),
     openSettings: () => open(services.openOptions(false)),
+    /** The My details band (PRD §5); null when there is none. */
+    get band() {
+      return band;
+    },
+    openDetails: () => open(services.openDetails()),
     /** Opens the Board view and closes the popup (board HLD §10). */
     openBoard: () => open(services.openBoard()),
     openSheet: async () => {

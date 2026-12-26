@@ -61,6 +61,19 @@ describe("openAppPage", () => {
     const { url } = must(tabCreate.mock.calls[0])[0] as { url: string };
     expect(url).toBe(browser.runtime.getURL("/options.html") + "#settings");
   });
+  it.each([
+    ["a new tab", []],
+    ["the open one", [true]],
+  ])("asks for a settings section in %s", async (_what, open) => {
+    getContexts.mockResolvedValue(open.map(() => optionsContext(7, 3)));
+    await openAppPage("settings", { section: "my-details" });
+    const call = open.length
+      ? (must(tabUpdate.mock.calls[0])[1] as { url: string })
+      : (must(tabCreate.mock.calls[0])[0] as { url: string });
+    expect(call.url).toBe(
+      browser.runtime.getURL("/options.html") + "#settings/my-details",
+    );
+  });
   it("adds ?onboarding=1 when asked", async () => {
     getContexts.mockResolvedValue([]);
     await openAppPage("settings", { onboarding: true });

@@ -2,6 +2,11 @@
 import { MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
 import { BACKEND_TYPES, type BackendType } from "@/backends/types";
+import {
+  DETAIL_LIMITS,
+  type Detail,
+  type DetailChange,
+} from "@/tracker/details";
 import { FIELD_LIMITS, type NewRow } from "@/tracker/rows";
 import { SETTING_KEYS, type SettingKey } from "@/tracker/settings";
 import type {
@@ -160,6 +165,98 @@ function labelDefs(v: unknown): LabelDef[] {
   });
 }
 
+/** What the sheet may already hold: names and values typed there are not held to the form's limits. */
+const SHEET_CELL_MAX = 50_000;
+/** A removed row's cells, as JSON. */
+const ROW_JSON_MAX = 500_000;
+const CELL_KEYS = new Set([
+  "userEnteredValue",
+  "userEnteredFormat",
+  "note",
+  "dataValidation",
+]);
+
+/** A name or value the user typed: one line, trimmed, within its limit. */
+function typed(v: unknown, what: string, max: number): string {
+  if (typeof v !== "string" || /[\r\n]/.test(v)) bad(what);
+  return str(v.trim(), what, max);
+}
+
+function index(v: unknown, what: string): number {
+  if (typeof v !== "number" || !Number.isInteger(v) || v < 0) bad(what);
+  return v;
+}
+
+/** The row's name in the sheet. */
+function sheetName(v: unknown): string {
+  return str(v, "name", SHEET_CELL_MAX, 1);
+}
+
+function newName(v: unknown): string {
+  const name = typed(v, "name", DETAIL_LIMITS.name);
+  return name === "" ? bad("name") : name;
+}
+
+/** The cells of a removed row, written back as they were. */
+function rowCells(v: unknown): object[] {
+  if (!Array.isArray(v) || v.length > 200) bad("cells");
+  if (JSON.stringify(v).length > ROW_JSON_MAX) bad("cells");
+  return v.map((c) => {
+    const o = obj(c, "cells");
+    if (!Object.keys(o).every((k) => CELL_KEYS.has(k))) bad("cells");
+    return o;
+  });
+}
+
+function detail(v: unknown, name: (v: unknown) => string, max: number): Detail {
+  const o = obj(v, "detail");
+  return { name: name(o["name"]), value: typed(o["value"], "value", max) };
+}
+
+function detailChange(v: unknown): DetailChange {
+  const o = obj(v, "change");
+  switch (o["kind"]) {
+    case "rename":
+      return {
+        kind: "rename",
+        name: sheetName(o["name"]),
+        to: newName(o["to"]),
+      };
+    case "value":
+      return {
+        kind: "value",
+        name: sheetName(o["name"]),
+        value: typed(o["value"], "value", DETAIL_LIMITS.value),
+      };
+    case "add":
+      return {
+        kind: "add",
+        detail: detail(o["detail"], newName, DETAIL_LIMITS.value),
+      };
+    case "remove":
+      return { kind: "remove", name: sheetName(o["name"]) };
+    case "restore": {
+      const restored = obj(o["detail"], "detail");
+      return {
+        kind: "restore",
+        // As it was in the sheet, so not held to the form's limits.
+        detail: {
+          name: sheetName(restored["name"]),
+          value: str(restored["value"], "value", SHEET_CELL_MAX),
+        },
+        after: str(o["after"], "after", SHEET_CELL_MAX),
+        position: index(o["position"], "position"),
+        ...(o["index"] !== undefined
+          ? { index: index(o["index"], "index") }
+          : {}),
+        ...(o["cells"] !== undefined ? { cells: rowCells(o["cells"]) } : {}),
+      };
+    }
+    default:
+      return bad("kind");
+  }
+}
+
 type Validators = { [K in keyof RpcMap]: (p: unknown) => RpcMap[K]["params"] };
 
 export const VALIDATORS: Validators = {
@@ -241,6 +338,9 @@ export const VALIDATORS: Validators = {
     const max = key === "boardColumns" ? 1000 : 100;
     return { key: key as SettingKey, value: str(o["value"], "value", max) };
   },
+  "tracker.changeDetail": (p) => ({
+    change: detailChange(obj(p, "params")["change"]),
+  }),
   "tracker.reconnect": none,
   "tracker.inspect": (p) => ({
     fileId: id(obj(p, "params")["fileId"], "fileId"),

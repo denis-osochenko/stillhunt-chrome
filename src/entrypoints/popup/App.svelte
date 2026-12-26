@@ -3,7 +3,7 @@
   import { callRpc } from "@/service/contract/tracker-rpc";
   import { dropDraft, readDraft, writeDraft } from "@/service/contract/drafts";
   import { onSnapshot, readSnapshot } from "@/service/contract/snapshot";
-  import { openAppPage } from "@/platform/app-page";
+  import { DETAILS_SECTION, openAppPage } from "@/platform/app-page";
   import Popup from "@/ui/popup/Popup.svelte";
   import type { PopupServices } from "@/ui/popup/services";
   import { browserSiteServices } from "@/ui/shared/site-access";
@@ -27,6 +27,8 @@
     openSheet: async (sheetId) => {
       await browser.tabs.create({ url: sheetUrlOf(sheetId) });
     },
+    openDetails: () => openAppPage("settings", { section: DETAILS_SECTION }),
+    copy: (text) => navigator.clipboard.writeText(text),
     close: () => window.close(),
   };
 </script>

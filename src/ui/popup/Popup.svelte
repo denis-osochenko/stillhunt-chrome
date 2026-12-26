@@ -2,6 +2,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { createPopup } from "./controller.svelte";
+  import { createCopier, outcomeText } from "./details-band.svelte";
+  import DetailsBand from "./DetailsBand.svelte";
   import { DUPLICATE_HINT } from "@/ui/job-form/types";
   import AddedView from "./AddedView.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
@@ -12,6 +14,8 @@
   // The services never change during the popup's life.
   // svelte-ignore state_referenced_locally
   const ctl = createPopup(services);
+  // svelte-ignore state_referenced_locally
+  const copier = createCopier(services.copy);
 
   onMount(() => {
     const onHide = () => ctl.flush();
@@ -20,15 +24,21 @@
     return () => {
       window.removeEventListener("pagehide", onHide);
       ctl.destroy();
+      copier.destroy();
     };
   });
 
-  // The one live region: it exists before its text changes, so every outcome is announced once.
-  const announce = $derived(
+  const jobStatus = $derived(
     ctl.status.kind === "duplicate"
       ? `${ctl.status.text} ${DUPLICATE_HINT}`
       : ctl.status.text,
   );
+  // The one live region: it exists before its text changes, so every outcome is announced once.
+  // It says whichever changed last, the job's status or a copy's outcome.
+  let announce = $derived(jobStatus);
+  $effect(() => {
+    announce = outcomeText(copier.outcome);
+  });
   const showTracker = $derived(ctl.view === "form" || ctl.view === "added");
 </script>
 
@@ -80,6 +90,14 @@
       {/if}
       <p class="out">{ctl.status.text}</p>
     </div>
+  {/if}
+  {#if ctl.band}
+    <DetailsBand
+      model={ctl.band}
+      outcome={copier.outcome}
+      oncopy={copier.copy}
+      onedit={() => void ctl.openDetails()}
+    />
   {/if}
 </main>
 

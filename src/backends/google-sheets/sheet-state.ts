@@ -1,4 +1,5 @@
 import { CATEGORIES_TITLE, rgbToHex } from "@/tracker/categories";
+import { DETAILS_TITLE } from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { TrackerError } from "@/errors";
 import { typedCells } from "../ops/formula-cells";
@@ -22,12 +23,13 @@ import {
   type ValueRange,
 } from "./mapping";
 
-export type SideTab = "statuses" | "settings" | "categories";
+export type SideTab = "statuses" | "settings" | "categories" | "details";
 
 export const SIDE_TITLES: Record<SideTab, string> = {
   statuses: STATUSES_TITLE,
   settings: SETTINGS_TITLE,
   categories: CATEGORIES_TITLE,
+  details: DETAILS_TITLE,
 };
 
 /** A batchUpdate the API refused (Unknown); `retryStale` may run the write once more. */
@@ -49,6 +51,11 @@ export interface State {
 
 export const text = (c: Cell | undefined): string => String(c ?? "").trim();
 
+const hasNonText = (table: Cell[][]): boolean =>
+  table.some((r) =>
+    r.some((c) => typeof c === "number" || typeof c === "boolean"),
+  );
+
 /** The spreadsheet's API path, client and metadata cache: reads and writes go through here. */
 export class SheetSession {
   private meta: Metadata | undefined;
@@ -62,7 +69,7 @@ export class SheetSession {
     return `spreadsheets/${encodeURIComponent(this.spreadsheetId)}`;
   }
 
-  private async metadata(fresh: boolean): Promise<Metadata> {
+  async metadata(fresh: boolean): Promise<Metadata> {
     if (fresh || this.meta === undefined) {
       this.meta = await this.client.get<Metadata>(this.path, {
         fields: META_FIELDS,
@@ -77,10 +84,15 @@ export class SheetSession {
    * A failed formula read leaves the set empty, except with "strict" (writes): then the error fails the read, so no write can overwrite a formula.
    * With `typed`, user-column cells holding a number or boolean fill `doc.typed` with the text the sheet shows, read once more (FORMATTED_VALUE) only when such cells exist; a failed read falls back to the raw text (board HLD §8.3).
    * With `typed: "marks"`, `doc.typed` marks those cells with their raw text and the shown text is not read: a write needs only the marks.
+   * With `details`, a My details tab missing from cached metadata is looked for again, and a tab holding numbers or booleans is re-read as the sheet shows it.
    */
   async read(
     freshMeta = false,
-    opts: { formulas?: boolean | "strict"; typed?: boolean | "marks" } = {},
+    opts: {
+      formulas?: boolean | "strict";
+      typed?: boolean | "marks";
+      details?: boolean;
+    } = {},
   ): Promise<State> {
     const cached = !freshMeta && this.meta !== undefined;
     const meta = await this.metadata(freshMeta);
@@ -96,7 +108,18 @@ export class SheetSession {
     if (settings && settings.sheetId !== main.sheetId) tabs.settings = settings;
     if (categories && categories.sheetId !== main.sheetId)
       tabs.categories = categories;
-    const ranges = [main, tabs.statuses, tabs.settings, tabs.categories]
+    const details = findSheet(sheets, DETAILS_TITLE)?.properties;
+    if (details && details.sheetId !== main.sheetId) tabs.details = details;
+    // Someone else's first change, or the user's own hand, may have added the tab.
+    if (opts.details && cached && details === undefined)
+      return this.read(true, opts);
+    const ranges = [
+      main,
+      tabs.statuses,
+      tabs.settings,
+      tabs.categories,
+      tabs.details,
+    ]
       .filter((s): s is SheetProperties => s !== undefined)
       .map((s) => quoteTitle(s.title));
     let resp: BatchGetResponse;
@@ -123,6 +146,9 @@ export class SheetSession {
     if (typed && typed.size > 0 && opts.typed !== "marks")
       await this.readShown(main, typed);
     const categoryTable = t.categories ?? [];
+    let detailsTable = t.details;
+    if (opts.details && tabs.details && hasNonText(detailsTable ?? []))
+      detailsTable = await this.shownRows(tabs.details, detailsTable ?? []);
     if (tabs.categories !== undefined)
       await this.applyCategoryFills(tabs.categories, categoryTable);
     return {
@@ -135,12 +161,30 @@ export class SheetSession {
           statuses: t.statuses ?? [],
           settings: t.settings ?? [],
           categories: categoryTable,
+          ...(detailsTable ? { details: detailsTable } : {}),
         },
         rules: [],
         ...(formulas ? { formulas } : {}),
         ...(typed && typed.size > 0 ? { typed } : {}),
       },
     };
+  }
+
+  /** A tab's rows as the sheet shows them (a typed date or number keeps its look); `raw` when the request fails. */
+  private async shownRows(
+    tab: SheetProperties,
+    raw: Cell[][],
+  ): Promise<Cell[][]> {
+    try {
+      const resp = await this.client.get<ValueRange>(
+        `${this.path}/values/${encodeURIComponent(quoteTitle(tab.title))}`,
+        { valueRenderOption: "FORMATTED_VALUE" },
+      );
+      return resp.values ?? [];
+    } catch (e) {
+      console.warn("Could not read the sheet's displayed values", e);
+      return raw;
+    }
   }
 
   /** Replaces the raw text of `typed` with what the main tab shows; a failed request keeps the raw text (board HLD §8.3). */

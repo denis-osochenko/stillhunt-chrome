@@ -1,4 +1,9 @@
 import { todayLocal } from "@/tracker/dates";
+import {
+  parseDetails,
+  type DetailChange,
+  type RemovedDetail,
+} from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type {
   LabelDef,
@@ -9,6 +14,7 @@ import type {
 } from "@/tracker/types";
 import type { SettingKey } from "@/tracker/settings";
 import { TrackerError, type TrackerErrorCode } from "@/errors";
+import { applyDetailEdit, detailsBase, planDetail } from "./ops/details-ops";
 import { typedCells, withFormulas, withTyped } from "./ops/formula-cells";
 import * as rowOps from "./ops/row-ops";
 import * as ops from "./ops/table-ops";
@@ -75,6 +81,7 @@ export class MemoryBackend implements TrackerBackend {
       schema,
       rows: withTyped(this.marked(), withFormulas(this.doc, rows)),
       unknownLabels,
+      details: parseDetails(this.doc.tables.details),
     };
   }
 
@@ -171,5 +178,31 @@ export class MemoryBackend implements TrackerBackend {
   async setSetting(key: SettingKey, value: string): Promise<void> {
     this.check();
     this.doc = ops.setSetting(this.doc, key, value);
+  }
+
+  async changeDetail(change: DetailChange): Promise<RemovedDetail | null> {
+    this.check();
+    const { table } = detailsBase(this.doc.tables.details);
+    const edit = planDetail(table, change);
+    let removed: RemovedDetail | null = null;
+    if (edit.type === "delete")
+      removed = {
+        index: edit.row,
+        after: edit.row > 1 ? String(table[edit.row - 1]?.[0] ?? "") : "",
+        cells: (table[edit.row] ?? []).map((value) => ({ value })),
+      };
+    let next = applyDetailEdit(table, edit);
+    // Undo puts the whole row back, extra columns included.
+    if (change.kind === "restore" && change.cells && edit.type === "insert")
+      next = next.map((row, i) =>
+        i === edit.row
+          ? (change.cells as { value: string }[]).map((c) => c.value)
+          : row,
+      );
+    this.doc = {
+      ...this.doc,
+      tables: { ...this.doc.tables, details: next },
+    };
+    return removed;
   }
 }

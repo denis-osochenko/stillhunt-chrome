@@ -1,7 +1,12 @@
 import type { TrackerTables } from "@/tracker/parse";
 import { must } from "../../helpers/must";
 import { applyRequest } from "./apply-request";
-import type { FakeSheetsOptions, FakeSpreadsheet, Json } from "./model";
+import type {
+  FakeSheet,
+  FakeSheetsOptions,
+  FakeSpreadsheet,
+  Json,
+} from "./model";
 import {
   ApiError,
   batchGet,
@@ -29,7 +34,7 @@ export interface FakeCall {
 export interface FakeSheetsApi {
   spreadsheetId: string;
   fetch: typeof fetch;
-  /** Stored values (raw, cleared cells are null) of the main, Statuses, Settings and Categories tabs; missing tabs are absent. */
+  /** Stored values (raw, cleared cells are null) of the main, Statuses, Settings, Categories and My details tabs; missing tabs are absent. */
   tables(id?: string): TrackerTables;
   /** Stored background colours (`#RRGGBB` or null) of column `col0` from row 2 down, for the named tab. */
   fills(title: string, col0: number, id?: string): Array<string | null>;
@@ -78,9 +83,21 @@ export interface FakeSheetsApi {
   ): void;
   sheetId(title: string, id?: string): number;
   /** Marks a main-sheet cell as a formula (zero-based); its stored value stays the computed one. */
-  setFormula(row0: number, col0: number, formula: string, id?: string): void;
+  setFormula(
+    row0: number,
+    col0: number,
+    formula: string,
+    id?: string,
+    title?: string,
+  ): void;
   /** Sets the text a main-sheet cell shows in the FORMATTED_VALUE render (zero-based); its stored value stays raw. */
-  setShown(row0: number, col0: number, shown: string, id?: string): void;
+  setShown(
+    row0: number,
+    col0: number,
+    shown: string,
+    id?: string,
+    title?: string,
+  ): void;
   calls: FakeCall[];
 }
 
@@ -113,6 +130,8 @@ export function createFakeSheetsApi(
     seeded.sheets.push(newSheet(1003, "Settings", seed.settings));
   if (seed.categories !== undefined)
     seeded.sheets.push(newSheet(1004, "Categories", seed.categories));
+  if (seed.details !== undefined)
+    seeded.sheets.push(newSheet(1005, "My details", seed.details));
   for (const f of [...(opts.userRules ?? []), ...(opts.ourRules ?? [])])
     main.conditionalFormats.push(cfRule(main.sheetId, f));
   if (opts.validation !== undefined) {
@@ -134,6 +153,15 @@ export function createFakeSheetsApi(
     if (!ss) throw new ApiError(404, "Requested entity was not found.");
     return ss;
   };
+
+  /** The sheet titled `title`, or the main sheet. */
+  function titled(title?: string, id?: string): FakeSheet {
+    const ss = get(id);
+    if (title === undefined) return mainOf(ss);
+    const found = ss.sheets.find((s) => s.title === title);
+    if (!found) throw new Error(`fake Sheets API: no sheet ${title}`);
+    return found;
+  }
 
   function create(body: Json): Json {
     const id = `fake-sheet-${++created}`;
@@ -345,6 +373,8 @@ export function createFakeSheetsApi(
       if (se) out.settings = structuredClone(se.values);
       const ca = tab("Categories");
       if (ca) out.categories = structuredClone(ca.values);
+      const de = tab("My details");
+      if (de) out.details = structuredClone(de.values);
       return out;
     },
     fills(title, col0, id) {
@@ -431,11 +461,11 @@ export function createFakeSheetsApi(
       while (sheet.formats.length <= row0) sheet.formats.push([]);
       (sheet.formats[row0] as Array<object | undefined>)[col0] = format;
     },
-    setFormula(row0, col0, formula, id) {
-      mainOf(get(id)).formulas[`${row0}:${col0}`] = formula;
+    setFormula(row0, col0, formula, id, title) {
+      titled(title, id).formulas[`${row0}:${col0}`] = formula;
     },
-    setShown(row0, col0, shown, id) {
-      mainOf(get(id)).shown[`${row0}:${col0}`] = shown;
+    setShown(row0, col0, shown, id, title) {
+      titled(title, id).shown[`${row0}:${col0}`] = shown;
     },
     sheetId(title, id) {
       const s = get(id).sheets.find((x) => x.title === title);

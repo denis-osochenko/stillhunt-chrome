@@ -15,3 +15,9 @@ export function goTo(view: AppView): void {
 /** Which view a hash addresses; a hash the table does not name is the default view. */
 export const viewOfHash = (hash: string): AppView =>
   APP_VIEWS.find((v) => hash === hashOf(v.id))?.id ?? DEFAULT_VIEW;
+
+/** The settings section a hash asks for; null when it names none. */
+export const sectionOfHash = (hash: string): string | null => {
+  const prefix = `${hashOf("settings")}/`;
+  return hash.startsWith(prefix) ? hash.slice(prefix.length) || null : null;
+};

@@ -43,6 +43,7 @@ describe("VALIDATORS", () => {
         "tracker.inspect",
         "tracker.disconnect",
         "tracker.setSetting",
+        "tracker.changeDetail",
         "tracker.reconnect",
         "tracker.undoStatus",
         "tracker.cancelPending",
@@ -409,5 +410,71 @@ describe("VALIDATORS", () => {
     rejects("site.health", { siteId: "linkedin", state: "broken" });
     rejects("site.health", { siteId: "", state: "ok" });
     rejects("site.health", { siteId: "nowhere", state: "ok" });
+  });
+});
+
+describe("tracker.changeDetail", () => {
+  const validate = (change: unknown) =>
+    VALIDATORS["tracker.changeDetail"]({ change }).change;
+  const restore = {
+    kind: "restore",
+    detail: { name: "n".repeat(60), value: "v".repeat(600) },
+    after: "",
+    position: 0,
+  };
+
+  it("trims what the user typed", () => {
+    expect(
+      validate({
+        kind: "add",
+        detail: { name: " Phone ", value: " +48 " },
+        extra: 1,
+      }),
+    ).toEqual({ kind: "add", detail: { name: "Phone", value: "+48" } });
+    expect(validate({ kind: "rename", name: "A", to: " B " })).toEqual({
+      kind: "rename",
+      name: "A",
+      to: "B",
+    });
+    expect(validate({ kind: "value", name: "A", value: "  " })).toEqual({
+      kind: "value",
+      name: "A",
+      value: "",
+    });
+  });
+
+  it("addresses and restores rows the sheet already holds, past the form's limits", () => {
+    const long = "n".repeat(60);
+    expect(validate({ kind: "remove", name: long })).toEqual({
+      kind: "remove",
+      name: long,
+    });
+    expect(validate(restore)).toEqual(restore);
+    const full = {
+      ...restore,
+      index: 2,
+      cells: [{ userEnteredValue: { stringValue: "a" }, note: "n" }, {}],
+    };
+    expect(validate(full)).toEqual(full);
+  });
+
+  it.each([
+    ["no change", undefined],
+    ["an unknown kind", { kind: "clear" }],
+    ["a blank new name", { kind: "rename", name: "A", to: " " }],
+    ["a long new name", { kind: "rename", name: "A", to: "n".repeat(41) }],
+    ["no addressed name", { kind: "remove", name: "" }],
+    ["a long value", { kind: "value", name: "A", value: "v".repeat(501) }],
+    ["a second line", { kind: "value", name: "A", value: "a\nb" }],
+    ["a number", { kind: "value", name: "A", value: 1 }],
+    ["an add without a detail", { kind: "add" }],
+    ["a negative position", { ...restore, position: -1 }],
+    ["a fractional index", { ...restore, index: 1.5 }],
+    ["cells that are no list", { ...restore, cells: {} }],
+    ["too many cells", { ...restore, cells: Array(201).fill({}) }],
+    ["an unknown cell key", { ...restore, cells: [{ pivotTable: {} }] }],
+    ["huge cells", { ...restore, cells: [{ note: "x".repeat(500_001) }] }],
+  ])("rejects %s", (_what, change) => {
+    rejects("tracker.changeDetail", { change });
   });
 });

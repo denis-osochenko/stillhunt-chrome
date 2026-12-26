@@ -2,7 +2,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { PRODUCT_NAME } from "@/config";
-  import { APP_VIEWS, type AppView } from "@/platform/app-page";
+  import {
+    APP_VIEWS,
+    DETAILS_SECTION,
+    type AppView,
+  } from "@/platform/app-page";
   import { siteById } from "@/sites/catalog";
   import type { SiteHealth } from "@/service/contract/site-health";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
@@ -11,7 +15,7 @@
   import BrandBar from "@/ui/kit/BrandBar.svelte";
   import Onboarding from "@/ui/onboarding/Onboarding.svelte";
   import Settings from "@/ui/settings/Settings.svelte";
-  import { goTo, hashOf } from "@/ui/shared/app-view";
+  import { goTo, hashOf, sectionOfHash } from "@/ui/shared/app-view";
   import { setServices, type Services } from "@/ui/shared/services";
   import { titleFor, unconfigured, viewFor } from "./router";
 
@@ -59,6 +63,29 @@
   let switching = $state(false);
   let loadError = $state("");
   let hash = $state(location.hash);
+  // My details PRD §6: the popup asks for the section through the address.
+  let detailsRequested = $state(false);
+
+  /** Takes the request off the address, so the same one can be made again. */
+  function readHash() {
+    if (sectionOfHash(location.hash) === DETAILS_SECTION) {
+      detailsRequested = true;
+      history.replaceState(history.state, "", hashOf("settings"));
+    }
+    hash = location.hash;
+  }
+  readHash();
+
+  // An open set-up page with a tracker (its done step, or Switch) gives way to the section.
+  $effect(() => {
+    if (!detailsRequested || unconfigured(snapshot) || snapshot === null)
+      return;
+    if (switching) switching = false;
+    if (onboarding === true) {
+      onboarding = false;
+      onOnboardingFinished?.();
+    }
+  });
 
   /** One markup branch per view-table row: a new APP_VIEWS entry fails typecheck here until the markup grows a branch for it. */
   const RENDERED: Record<AppView, true> = { board: true, settings: true };
@@ -165,7 +192,7 @@
   }
 </script>
 
-<svelte:window onhashchange={() => (hash = location.hash)} />
+<svelte:window onhashchange={readHash} />
 
 {#if boardFirstLoad || (snapshot && view === "board" && onboarding !== null)}
   <!-- One branch, so the board keeps its state when the first load ends. -->
@@ -196,6 +223,8 @@
     {layoutChanged}
     onSwitch={() => (switching = true)}
     onDisconnected={disconnected}
+    {detailsRequested}
+    onDetailsShown={() => (detailsRequested = false)}
   />
 {/if}
 

@@ -5,12 +5,18 @@
   let {
     title,
     description,
+    note,
+    focusable = false,
     id,
     aside,
     children,
   }: {
     title: string;
     description?: string;
+    /** A second paragraph under the description. */
+    note?: string;
+    /** The heading takes focus by script, stopping below the fixed header. */
+    focusable?: boolean;
     id?: string;
     /** A control pinned to the section's top-right corner, level with the heading. */
     aside?: Snippet;
@@ -27,9 +33,18 @@
 
 <section class="section" aria-labelledby={headingId}>
   <div class="head">
-    <h2 id={headingId}>{title}</h2>
+    <h2
+      id={headingId}
+      {...focusable ? { tabindex: -1 } : {}}
+      class:anchor={focusable}
+    >
+      {title}
+    </h2>
     {#if description}
       <p>{description}</p>
+    {/if}
+    {#if note}
+      <p>{note}</p>
     {/if}
   </div>
   <div class="body">{@render children()}</div>
@@ -66,6 +81,9 @@
     font-size: var(--sh-text-lg);
     font-weight: var(--sh-weight-bold);
     color: var(--sh-heading);
+  }
+  h2.anchor {
+    scroll-margin-top: calc(var(--sh-header-h) + var(--sh-space-4));
   }
   p {
     margin: var(--sh-space-2) 0 0;

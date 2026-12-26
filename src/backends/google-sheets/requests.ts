@@ -6,6 +6,7 @@ import {
 import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { localDateToSerial } from "@/tracker/dates";
 import type { Cell } from "@/tracker/parse";
+import { DETAILS_TITLE, detailsTable } from "@/tracker/details";
 import { statusesTable } from "@/tracker/tabs";
 import type { LabelDef } from "@/tracker/types";
 import { STATUSES_TITLE } from "./mapping";
@@ -108,6 +109,101 @@ export function writeRowsRequest(
   };
 }
 
+/** Plain text whatever it looks like: a leading + or 0 stays, "=" starts no formula, and the cell keeps text typed into it by hand. */
+function textData(value: string): Json {
+  return {
+    ...cellData(value, false),
+    userEnteredFormat: { numberFormat: { type: "TEXT" } },
+  };
+}
+
+export function textCellRequest(
+  sheetId: number,
+  rowIndex: number,
+  columnIndex: number,
+  value: string,
+): object {
+  return {
+    updateCells: {
+      start: { sheetId, rowIndex, columnIndex },
+      rows: [{ values: [textData(value)] }],
+      fields: "userEnteredValue,userEnteredFormat.numberFormat",
+    },
+  };
+}
+
+const rowsRange = (sheetId: number, start: number): Json => ({
+  sheetId,
+  dimension: "ROWS",
+  startIndex: start,
+  endIndex: start + 1,
+});
+
+/**
+ * A new row at `rowIndex` holding `texts`, or `cells` as they were entered
+ * (Undo). Past the end of the grid the grid grows instead of shifting rows.
+ */
+export function insertDetailRequests(
+  sheetId: number,
+  rowIndex: number,
+  rowCount: number,
+  texts: string[],
+  cells?: object[],
+): object[] {
+  const room =
+    rowIndex < rowCount
+      ? {
+          insertDimension: {
+            range: rowsRange(sheetId, rowIndex),
+            inheritFromBefore: rowIndex > 1, // never the header's style
+          },
+        }
+      : {
+          appendDimension: {
+            sheetId,
+            dimension: "ROWS",
+            length: rowIndex - rowCount + 1,
+          },
+        };
+  if (cells === undefined || cells.length === 0)
+    return [
+      room,
+      ...texts.map((t, col) => textCellRequest(sheetId, rowIndex, col, t)),
+    ];
+  const width = Math.max(cells.length, texts.length);
+  const values = Array.from({ length: width }, (_, col) => {
+    const cell = (cells[col] ?? {}) as Json;
+    const value = texts[col];
+    return cell.userEnteredValue === undefined && value
+      ? { ...cell, ...textData(value) }
+      : cell;
+  });
+  return [
+    room,
+    {
+      updateCells: {
+        start: { sheetId, rowIndex, columnIndex: 0 },
+        rows: [{ values }],
+        fields: "userEnteredValue,userEnteredFormat,note,dataValidation",
+      },
+    },
+  ];
+}
+
+/** Removes one row. The grid keeps a row below the frozen header, which the API insists on. */
+export function deleteRowRequests(
+  sheetId: number,
+  rowIndex: number,
+  rowCount: number,
+): object[] {
+  return [
+    ...(rowIndex + 1 >= rowCount
+      ? [{ appendDimension: { sheetId, dimension: "ROWS", length: 1 } }]
+      : []),
+    { deleteDimension: { range: rowsRange(sheetId, rowIndex) } },
+  ];
+}
+
 export function toRgb(hex: string): {
   red: number;
   green: number;
@@ -146,6 +242,15 @@ function categoryRows(): Json[] {
 
 const rowsOf = (table: Cell[][]): Json[] =>
   table.map((r) => ({ values: r.map((c) => cellData(c, false)) }));
+
+/** A new tracker's My details tab: the values are text cells. */
+const detailsRows = (): Json[] =>
+  detailsTable().map(([name, value], i) => ({
+    values: [
+      cellData(name ?? "", false),
+      i === 0 ? cellData(value ?? "", false) : textData(value ?? ""),
+    ],
+  }));
 
 /** Row 1 gets the header style; the other rows are left as given. */
 const withHeaderStyle = (rows: Json[]): Json[] =>
@@ -217,6 +322,16 @@ export function createSpreadsheetBody(
             startRow: 0,
             startColumn: 0,
             rowData: withHeaderStyle(rowsOf(settings)),
+          },
+        ],
+      },
+      {
+        properties: { title: DETAILS_TITLE, gridProperties: FROZEN },
+        data: [
+          {
+            startRow: 0,
+            startColumn: 0,
+            rowData: withHeaderStyle(detailsRows()),
           },
         ],
       },

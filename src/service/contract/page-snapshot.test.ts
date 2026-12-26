@@ -65,6 +65,21 @@ describe("toPageSnapshot freshMinutes", () => {
 });
 
 describe("toPageSnapshot", () => {
+  it("never gives a content script the saved details", () => {
+    const out = toPageSnapshot(
+      snapshot({
+        details: [{ name: "Phone", value: "+48 555 010 199" }],
+        pendingDetails: [
+          {
+            id: "1",
+            change: { kind: "value", name: "Email", value: "a@b.example" },
+          },
+        ],
+      }),
+    );
+    expect(JSON.stringify(out)).not.toMatch(/555 010|a@b\.example|Phone/);
+  });
+
   it("keeps only company, title, status, addedOn", () => {
     const out = toPageSnapshot(snapshot());
     expect(out).toEqual({

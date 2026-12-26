@@ -270,6 +270,7 @@ export function getSpreadsheet(
   const withFormats = fields.includes("conditionalFormats");
   const withValidation = fields.includes("dataValidation");
   const withEffective = fields.includes("effectiveFormat.backgroundColor");
+  const withEntered = fields.includes("userEnteredValue");
   const picked =
     ranges.length > 0
       ? ranges.map((range) => ({ sheet: sheetByTitle(ss, range), range }))
@@ -297,7 +298,7 @@ export function getSpreadsheet(
       };
       if (withFormats && sheet.conditionalFormats.length > 0)
         out.conditionalFormats = structuredClone(sheet.conditionalFormats);
-      if (withValidation && range !== undefined) {
+      if (withValidation && !withEntered && range !== undefined) {
         const m = /^([A-Z]+)(\d+)$/.exec(parseRange(range).a1 ?? "");
         if (!m) return unsupported(`validation range ${range}`);
         const col = letterIndex(m[1] as string);
@@ -310,6 +311,23 @@ export function getSpreadsheet(
             rowData: [
               {
                 values: [rule ? { dataValidation: structuredClone(rule) } : {}],
+              },
+            ],
+          },
+        ];
+      }
+      if (withEntered && range !== undefined) {
+        const m = /^(\d+):(\d+)$/.exec(parseRange(range).a1 ?? "");
+        if (!m || m[1] !== m[2]) return unsupported(`row range ${range}`);
+        const row0 = Number(m[1]) - 1;
+        out.data = [
+          {
+            startRow: row0,
+            rowData: [
+              {
+                values: (sheet.values[row0] ?? []).map((c, col) =>
+                  enteredCell(sheet, row0, col, c),
+                ),
               },
             ],
           },
@@ -345,6 +363,31 @@ export function getSpreadsheet(
       }
       return out;
     }),
+  };
+}
+
+/** One cell as `userEnteredValue` / `userEnteredFormat.numberFormat` report it. */
+function enteredCell(
+  sheet: FakeSheet,
+  row0: number,
+  col: number,
+  value: Cell,
+): Json {
+  const formula = sheet.formulas[`${row0}:${col}`];
+  const format = sheet.formats[row0]?.[col];
+  const entered =
+    formula !== undefined
+      ? { formulaValue: formula }
+      : typeof value === "number"
+        ? { numberValue: value }
+        : typeof value === "boolean"
+          ? { boolValue: value }
+          : value === null || value === ""
+            ? undefined
+            : { stringValue: value };
+  return {
+    ...(entered ? { userEnteredValue: entered } : {}),
+    ...(format ? { userEnteredFormat: { numberFormat: format } } : {}),
   };
 }
 

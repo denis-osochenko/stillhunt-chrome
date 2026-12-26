@@ -8,6 +8,7 @@ import {
 } from "@/platform/storage";
 import { toPageSnapshot } from "./page-snapshot";
 import type { BackendType } from "@/backends/types";
+import type { Detail, DetailChange } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type { LocalDate, TrackerRow, TrackerSchema } from "@/tracker/types";
 
@@ -42,6 +43,14 @@ export type PendingWrite =
       fields: NewRow;
     });
 
+/** A My details change queued or written since the last successful load; `details` shows it only through `shownDetails`. */
+export interface PendingDetail {
+  id: string;
+  change: DetailChange;
+  /** As on `PendingWrite`. */
+  written?: true;
+}
+
 /** A write that failed after being queued (board HLD §8.4); newest first, at most 10. */
 export interface FailedWrite {
   id: string;
@@ -74,6 +83,10 @@ export interface TrackerSnapshot {
   pending?: PendingWrite[];
   /** Writes that failed after being queued, newest first, at most 10 (board HLD §8.4). */
   failed?: FailedWrite[];
+  /** My details as last read from the sheet; null when it has no `My details` tab. Absent when no load has read them. */
+  details?: Detail[] | null;
+  /** The My details changes `details` does not have yet, in order. Absent when there are none. */
+  pendingDetails?: PendingDetail[];
   /** The Sheets sheetId of the main tab (board HLD §11); absent for the memory backend. */
   mainTabId?: number;
 }

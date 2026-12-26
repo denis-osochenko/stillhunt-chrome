@@ -43,6 +43,7 @@ function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
     },
     rows: [],
     unknownLabels: [],
+    details: [],
     readOnly: false,
     loadedAt: 1,
     stale: false,
@@ -68,6 +69,8 @@ function mountPopup(
     openOptions: vi.fn(async () => {}),
     openBoard: vi.fn(async () => {}),
     openSheet: vi.fn(async () => {}),
+    openDetails: vi.fn(async () => {}),
+    copy: vi.fn(async () => {}),
     close: vi.fn(),
     ...over,
   };
@@ -739,5 +742,54 @@ describe("Popup site nudge", () => {
     mountPopup({ ...onSnap(), readOnly: true });
     await until(() => expect(screen.getByText(/view-only/)).toBeTruthy());
     expect(screen.queryByText(/LinkedIn is on in your tracker/)).toBeNull();
+  });
+});
+
+describe("Popup: My details", () => {
+  const saved = snap({ details: [{ name: "Phone", value: "0048" }] });
+  const button = (name: string) => screen.getByRole("button", { name });
+
+  it("copies on a click and announces it in the one live region", async () => {
+    const s = mountPopup(saved);
+    await screen.findByRole("button", { name: "Copy Phone" });
+    const company = await screen.findByLabelText(/^Company/);
+    await until(() => expect(document.activeElement).toBe(company));
+    await fireEvent.click(button("Copy Phone"));
+    expect(s.copy).toHaveBeenCalledWith("0048");
+    await until(() => expect(live().textContent).toBe("Phone copied"));
+    expect(s.close).not.toHaveBeenCalled();
+    expect(s.drafts.write).not.toHaveBeenCalled();
+    // Two seconds later the outcome goes and Edit is back.
+    await screen.findByRole("button", { name: "Edit" }, { timeout: 3000 });
+    expect(live().textContent).toBe("");
+  });
+
+  it("opens the settings section from Edit and closes", async () => {
+    const s = mountPopup(saved);
+    await screen.findByRole("button", { name: "Edit" });
+    await fireEvent.click(button("Edit"));
+    await until(() => expect(s.close).toHaveBeenCalled());
+    expect(s.openDetails).toHaveBeenCalled();
+  });
+
+  it.each([
+    ["signed out", { error: { code: "AuthExpired", message: "x" } as const }],
+    ["view-only", { readOnly: true }],
+  ])("keeps the buttons without Edit when %s", async (_what, over) => {
+    mountPopup({ ...saved, ...over });
+    await screen.findByRole("button", { name: "Copy Phone" });
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  });
+
+  it("has no band without a tracker", async () => {
+    mountPopup({ ...saved, backend: null });
+    await inMain().findByText("No tracker is set up yet.");
+    expect(screen.queryByRole("heading", { name: "My details" })).toBeNull();
+  });
+
+  it("invites to add from a stored copy without details, asking the worker nothing", async () => {
+    const s = mountPopup(snap({ details: undefined }));
+    await screen.findByRole("button", { name: "Add" });
+    expect(s.rpc).not.toHaveBeenCalled();
   });
 });

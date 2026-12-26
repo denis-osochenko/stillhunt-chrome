@@ -80,6 +80,28 @@ export class ExtensionWorker {
    * NotConfigured snapshot, written last, would replace the seed.
    */
   async seedTracker(snapshot: TrackerSnapshot): Promise<void> {
+    await this.startupSettled();
+    await this.set("local", "sh:snapshot", snapshot);
+    await this.connect(E2E_SHEET_ID);
+  }
+
+  /** Points the extension at a sheet with no stored copy: the next page loads it. */
+  async connectTracker(sheetId: string): Promise<void> {
+    await this.startupSettled();
+    await this.connect(sheetId);
+    await this.set("local", "sh:snapshot", null);
+  }
+
+  private async connect(sheetId: string): Promise<void> {
+    await this.set("sync", "sh:backend", {
+      type: "google-sheets",
+      sheetId,
+      sheetName: E2E_SHEET_NAME,
+    });
+  }
+
+  /** The two startup writers a seed must not race have finished. */
+  private async startupSettled(): Promise<void> {
     await expect.poll(() => this.storageGet("local", "sh:version")).toBe(1);
     await expect
       .poll(
@@ -90,11 +112,5 @@ export class ExtensionWorker {
           )?.error?.code,
       )
       .toBe("NotConfigured");
-    await this.set("local", "sh:snapshot", snapshot);
-    await this.set("sync", "sh:backend", {
-      type: "google-sheets",
-      sheetId: E2E_SHEET_ID,
-      sheetName: E2E_SHEET_NAME,
-    });
   }
 }

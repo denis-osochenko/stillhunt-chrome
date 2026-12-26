@@ -1,6 +1,7 @@
 /** The tracker's RPC map: one shared request/response type map for every context. */
 import type { CellChanges, CellValues, TrackerPreview } from "@/backends/types";
 import { createRpc, type Caller } from "@/platform/rpc";
+import type { DetailChange } from "@/tracker/details";
 import type { PageSnapshot } from "@/tracker/page-view";
 import type { NewRow } from "@/tracker/rows";
 import type { SettingKey } from "@/tracker/settings";
@@ -69,6 +70,10 @@ export const RPC = {
   "tracker.discardPending": rpc<undefined, undefined>(PAGE_ONLY),
   /** add-page HLD §6: writes one Settings row. */
   "tracker.setSetting": rpc<{ key: SettingKey; value: string }, WriteOutcome>(
+    PAGE_ONLY,
+  ),
+  /** One change to My details; `done` carries the removed row for Undo. */
+  "tracker.changeDetail": rpc<{ change: DetailChange }, WriteOutcome>(
     PAGE_ONLY,
   ),
   /** add-page HLD §4.2: re-checks access (Switch or Reconnect), then reloads. */

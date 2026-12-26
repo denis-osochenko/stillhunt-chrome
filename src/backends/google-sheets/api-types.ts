@@ -6,6 +6,8 @@ export const FORMAT_FIELDS =
   "properties(locale),sheets(properties(sheetId,title),conditionalFormats)";
 export const CATEGORY_FILL_FIELDS =
   "sheets(data(rowData(values(effectiveFormat.backgroundColor))))";
+export const ROW_DATA_FIELDS =
+  "sheets(data(rowData(values(userEnteredValue,userEnteredFormat,note,dataValidation))))";
 export const VALIDATION_FIELDS =
   "sheets(properties(sheetId),data(rowData(values(dataValidation))))";
 
@@ -49,6 +51,12 @@ export interface ValidationResponse {
     data?: Array<{
       rowData?: Array<{ values?: Array<{ dataValidation?: object }> }>;
     }>;
+  }>;
+}
+
+export interface RowDataResponse {
+  sheets?: Array<{
+    data?: Array<{ rowData?: Array<{ values?: object[] }> }>;
   }>;
 }
 

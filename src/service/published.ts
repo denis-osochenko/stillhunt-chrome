@@ -5,6 +5,7 @@ import { parseStatus } from "@/tracker/status";
 import type { QueueEntry } from "./queue";
 import type {
   FailedWrite,
+  PendingDetail,
   PendingWrite,
   TrackerSnapshot,
 } from "./contract/snapshot";
@@ -83,6 +84,10 @@ function toWritten(e: QueueEntry, snap: TrackerSnapshot): PendingWrite[] {
   return [written];
 }
 
+function toPendingDetail(e: QueueEntry): PendingDetail[] {
+  return e.op.type === "detail" ? [{ id: e.id, change: e.op.change }] : [];
+}
+
 /**
  * The queue part of a snapshot. Written entries (`done` of this call, and those
  * `prev` already lists as `written` when it is for the same tracker) stay in
@@ -95,7 +100,10 @@ export function publishedQueue(
   done: readonly QueueEntry[],
   current: string | undefined,
   prev: TrackerSnapshot | null,
-): Pick<TrackerSnapshot, "pendingWrites" | "waitingWrites" | "pending"> {
+): Pick<
+  TrackerSnapshot,
+  "pendingWrites" | "waitingWrites" | "pending" | "pendingDetails"
+> {
   const mine = (e: QueueEntry): boolean =>
     e.target === undefined || current === undefined || e.target === current;
   const sameTracker =
@@ -108,6 +116,16 @@ export function publishedQueue(
   for (const e of done.filter(mine))
     for (const w of toWritten(e, snap)) written.set(w.id, w);
   const ids = new Set(queued.map((e) => e.id));
+  const writtenDetails = new Map<string, PendingDetail>();
+  if (sameTracker)
+    for (const d of prev.pendingDetails ?? [])
+      if (d.written) writtenDetails.set(d.id, d);
+  for (const d of done.filter(mine).flatMap(toPendingDetail))
+    writtenDetails.set(d.id, { ...d, written: true });
+  const pendingDetails = [
+    ...[...writtenDetails.values()].filter((d) => !ids.has(d.id)),
+    ...queued.filter(mine).flatMap(toPendingDetail),
+  ];
   const pending = [
     ...[...written.values()].filter((w) => !ids.has(w.id)),
     ...queued.filter(mine).flatMap((e) => toPendingWrite(e, snap) ?? []),
@@ -117,6 +135,7 @@ export function publishedQueue(
     waitingWrites: queued.filter((e) => e.attempts > 0 || e.held === true)
       .length,
     pending,
+    ...(pendingDetails.length > 0 ? { pendingDetails } : {}),
   };
 }
 
