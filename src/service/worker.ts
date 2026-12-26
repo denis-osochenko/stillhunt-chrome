@@ -118,6 +118,7 @@ export function startWorker({
     "tracker.setStatusMode": forward("setStatusMode"),
     "tracker.addLabels": forward("addLabels"),
     "tracker.setSetting": forward("setSetting"),
+    "tracker.editDetails": forward("editDetails"),
   } as const;
   const handlers: RpcHandlers<RpcMap> = {
     "tracker.load": () => reload(30_000),

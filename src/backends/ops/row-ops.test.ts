@@ -32,6 +32,7 @@ function makeDoc(
       statuses: statusesTable(SEED_LABELS),
       settings: settingsTable({ statusMode: mode }),
       categories: categoriesTable([]),
+      details: [],
     },
     rules: [],
     ...(formulas ? { formulas: new Set(formulas) } : {}),

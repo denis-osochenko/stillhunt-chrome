@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import { APP_VIEWS } from "@/platform/app-page";
-import { goTo, hashOf, viewOfHash } from "./app-view";
+import { goTo, hashOf, sectionOfHash, viewOfHash } from "./app-view";
 
 afterEach(() => {
   location.hash = "";
@@ -32,6 +32,24 @@ describe("viewOfHash", () => {
 
   it("falls back to settings for any unknown hash", () => {
     expect(viewOfHash("#anything")).toBe("settings");
+  });
+});
+
+describe("sectionOfHash", () => {
+  it("names the section of a settings address that has one", () => {
+    expect(sectionOfHash("#settings/my-details")).toBe("my-details");
+    expect(viewOfHash("#settings/my-details")).toBe("settings");
+  });
+
+  it("is null for a whole view and for an unknown section", () => {
+    for (const hash of [
+      "",
+      "#settings",
+      "#board",
+      "#settings/x",
+      "#my-details",
+    ])
+      expect(sectionOfHash(hash)).toBeNull();
   });
 });
 

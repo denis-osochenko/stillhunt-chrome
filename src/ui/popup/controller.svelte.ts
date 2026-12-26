@@ -1,11 +1,13 @@
 /** add-page HLD §5: the toolbar popup as a controller; the component only renders it. */
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import type { Detail } from "@/tracker/types";
 import type { NewRow } from "@/tracker/rows";
 import { canWrite } from "@/ui/shared/can-write";
 import type { Tone } from "@/tracker/tone";
 import { createJobForm } from "@/ui/job-form/controller.svelte";
 import type { DraftAdapter } from "@/ui/job-form/types";
 import { createSiteNudge } from "@/ui/shared/site-nudge.svelte";
+import { createCopier } from "./copy-details.svelte";
 import type { PopupServices } from "./services";
 
 export { DUPLICATE_HINT } from "@/ui/job-form/types";
@@ -21,6 +23,13 @@ export interface AddedRow {
   tone: Tone | null;
   /** Host of the link, "" without one. */
   host: string;
+}
+
+/** The band below the footer (my-details HLD §5): the details with a value, and the way to Settings. */
+export interface DetailsBandState {
+  details: Detail[];
+  /** What the button to Settings says; null where Settings has nothing to change. */
+  action: "Edit" | "Add" | null;
 }
 
 /** Host of a link typed with or without a scheme ("localhost:3000/x" has none); "" when it is no address. */
@@ -86,6 +95,20 @@ export function createPopup(services: PopupServices) {
               ? "readonly"
               : "form",
   );
+
+  const copier = createCopier(services.copy);
+  const band = $derived.by<DetailsBandState | null>(() => {
+    if (view === "loading" || snapshot === null || snapshot.backend === null)
+      return null;
+    const details = (snapshot.schema?.details ?? []).filter(
+      (d) => d.value !== "",
+    );
+    const editable =
+      snapshot.error?.code !== "AuthExpired" && canWrite(snapshot);
+    if (details.length > 0)
+      return { details, action: editable ? "Edit" : null };
+    return editable ? { details, action: "Add" } : null;
+  });
 
   async function init(): Promise<void> {
     siteNudge.start();
@@ -160,7 +183,14 @@ export function createPopup(services: PopupServices) {
     destroy: () => {
       unsubscribe?.();
       siteNudge.stop();
+      copier.destroy();
     },
+    /** The My details band; null where the popup does not show it. */
+    get band() {
+      return band;
+    },
+    copier,
+    openDetails: () => open(services.openDetails()),
     /** The site to offer in the form view (PRD §9); null otherwise. */
     get nudge() {
       return view === "form" ? siteNudge.value : null;

@@ -24,6 +24,8 @@
     // board HLD §5.3: the app page, focused or opened, on the asked view.
     openOptions: (onboarding) => openAppPage("settings", { onboarding }),
     openBoard: () => openAppPage("board"),
+    openDetails: () => openAppPage("settings", { section: "my-details" }),
+    copy: (text) => navigator.clipboard.writeText(text),
     openSheet: async (sheetId) => {
       await browser.tabs.create({ url: sheetUrlOf(sheetId) });
     },

@@ -27,6 +27,13 @@ describe("staleSnapshot", () => {
     expect(out.loadedAt).toBe(5);
   });
 
+  it("keeps the details of the last read, so they can be copied offline or signed out", () => {
+    const details = [{ name: "Email", value: "a@b.test" }];
+    const prev = { ...snap(5), schema: { details } } as TrackerSnapshot;
+    const out = staleSnapshot(handle("m"), prev, false, err, counts);
+    expect(out.schema?.details).toEqual(details);
+  });
+
   it("drops it for another tracker", () => {
     const prev = { ...snap(5), mainTabId: 7 };
     const out = staleSnapshot(handle("other"), prev, false, err, counts);

@@ -1,3 +1,4 @@
+import type { DetailChange, RemovedDetail } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type { SettingKey } from "@/tracker/settings";
 import type {
@@ -97,6 +98,8 @@ export interface TrackerBackend {
   addLabels(defs: LabelDef[]): Promise<void>;
   /** Writes one Settings row (add-page HLD §6); SchemaInvalid on a bad value. */
   setSetting(key: SettingKey, value: string): Promise<void>;
+  /** my-details HLD §4: one change to the My details tab, on the row that has the name now. A removal returns what Undo needs. */
+  editDetails(change: DetailChange): Promise<RemovedDetail | null>;
 }
 
 export type WriteOp =
@@ -117,7 +120,8 @@ export type WriteOp =
     }
   | { type: "setStatusMode"; mode: StatusMode }
   | { type: "addLabels"; defs: LabelDef[] }
-  | { type: "setSetting"; key: SettingKey; value: string };
+  | { type: "setSetting"; key: SettingKey; value: string }
+  | { type: "editDetails"; change: DetailChange };
 
 export function runOp(backend: TrackerBackend, op: WriteOp): Promise<unknown> {
   switch (op.type) {
@@ -135,5 +139,7 @@ export function runOp(backend: TrackerBackend, op: WriteOp): Promise<unknown> {
       return backend.addLabels(op.defs);
     case "setSetting":
       return backend.setSetting(op.key, op.value);
+    case "editDetails":
+      return backend.editDetails(op.change);
   }
 }

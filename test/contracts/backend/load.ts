@@ -23,6 +23,7 @@ export function loadGroups(ctx: ContractCtx): void {
         statuses: tables.statuses ?? [],
         settings: tables.settings ?? [],
         categories: tables.categories ?? [],
+        details: tables.details ?? [],
       },
       rules: [],
     });

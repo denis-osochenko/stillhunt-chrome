@@ -50,6 +50,7 @@ function makeDoc(): TrackerDocument {
       statuses: statusesTable(SEED_LABELS),
       settings: settingsTable({ statusMode: "single" }),
       categories: categoriesTable(D),
+      details: [],
     },
     rules: [
       { ours: false, spec: "user A" },
@@ -121,7 +122,13 @@ describe("table ops do not mutate their input", () => {
   }
   it("ops on empty tables", () => {
     const empty = deepFreeze<TrackerDocument>({
-      tables: { main: [], statuses: [], settings: [], categories: [] },
+      tables: {
+        main: [],
+        statuses: [],
+        settings: [],
+        categories: [],
+        details: [],
+      },
       rules: [],
     });
     const doc = ensureSchema(empty);
@@ -498,7 +505,13 @@ describe("sortDocument", () => {
 
 describe("optional Title and setSetting (add-page HLD §6)", () => {
   const empty = (): TrackerDocument => ({
-    tables: { main: [], statuses: [], settings: [], categories: [] },
+    tables: {
+      main: [],
+      statuses: [],
+      settings: [],
+      categories: [],
+      details: [],
+    },
     rules: [],
   });
   const seeded = (): TrackerDocument => ensureSchema(empty());

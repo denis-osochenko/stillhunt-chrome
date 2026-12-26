@@ -59,6 +59,19 @@ function setCell(sheet: FakeSheet, r: number, c: number, v: Cell): void {
   row[c] = v;
 }
 
+/** Formula and shown texts of the rows from `start` on follow a row insert (`n` > 0) or delete (`n` < 0). */
+function shiftTexts(sheet: FakeSheet, start: number, n: number): void {
+  for (const texts of [sheet.formulas, sheet.shown]) {
+    const moved = Object.entries(texts).flatMap(([key, v]) => {
+      const [r, c] = key.split(":").map(Number) as [number, number];
+      if (r < start) return [[key, v]];
+      return n < 0 && r < start - n ? [] : [[`${r + n}:${c}`, v]];
+    });
+    for (const key of Object.keys(texts)) Reflect.deleteProperty(texts, key);
+    Object.assign(texts, Object.fromEntries(moved));
+  }
+}
+
 const UPDATE_FIELDS = new Set([
   "userEnteredValue",
   "userEnteredFormat.numberFormat",
@@ -78,8 +91,14 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
       const sheet = sheetById(ss, range.sheetId);
       const start = range.startIndex as number;
       const n = (range.endIndex as number) - start;
-      if (start > sheet.rowCount || n <= 0)
+      if (
+        n <= 0 ||
+        start > sheet.rowCount ||
+        (start === sheet.rowCount && r.inheritFromBefore !== true) ||
+        (start === 0 && r.inheritFromBefore === true)
+      )
         throw new ApiError(400, "insertDimension out of range");
+      shiftTexts(sheet, start, n);
       if (start <= sheet.values.length) {
         // New rows inherit formats from the row after (or before, with inheritFromBefore).
         const from = r.inheritFromBefore === true ? start - 1 : start;
@@ -92,6 +111,23 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
         );
       }
       sheet.rowCount += n;
+      return {};
+    }
+    case "deleteDimension": {
+      const range = r.range as Json;
+      if (range.dimension !== "ROWS")
+        return unsupported(`deleteDimension ${String(range.dimension)}`);
+      const sheet = sheetById(ss, range.sheetId);
+      const start = range.startIndex as number;
+      const n = (range.endIndex as number) - start;
+      if (n <= 0 || start + n > sheet.rowCount)
+        throw new ApiError(400, "deleteDimension out of range");
+      if (sheet.rowCount - n <= sheet.frozenRows)
+        throw new ApiError(400, "You can't delete all non-frozen rows.");
+      for (const grid of [sheet.values, sheet.formats, sheet.fills])
+        grid.splice(start, n);
+      shiftTexts(sheet, start, -n);
+      sheet.rowCount -= n;
       return {};
     }
     case "moveDimension": {
@@ -148,7 +184,15 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
               400,
               `Range (${sheet.title}!${letters(ci)}${ri + 1}) exceeds grid limits.`,
             );
-          if (withValue) setCell(sheet, ri, ci, cellFromData(v));
+          if (withValue) {
+            setCell(sheet, ri, ci, cellFromData(v));
+            const entered = v.userEnteredValue as Json | undefined;
+            const key = `${ri}:${ci}`;
+            Reflect.deleteProperty(sheet.shown, key);
+            if (typeof entered?.formulaValue === "string")
+              sheet.formulas[key] = entered.formulaValue;
+            else Reflect.deleteProperty(sheet.formulas, key);
+          }
           if (withFill)
             setFill(
               sheet,
@@ -201,6 +245,20 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
     case "repeatCell": {
       const range = r.range as Json;
       const sheet = sheetById(ss, range.sheetId);
+      if (r.fields === "userEnteredFormat.numberFormat") {
+        // A whole-column format: kept per column, all the backend writes.
+        if (range.endRowIndex !== undefined || range.startRowIndex !== 1)
+          return unsupported(`repeatCell ${JSON.stringify(r)}`);
+        const format = ((r.cell as Json).userEnteredFormat as Json)
+          .numberFormat as object;
+        for (
+          let c = range.startColumnIndex as number;
+          c < (range.endColumnIndex as number);
+          c++
+        )
+          sheet.columnFormats[c] = format;
+        return {};
+      }
       if (
         range.startRowIndex !== 0 ||
         range.endRowIndex !== 1 ||

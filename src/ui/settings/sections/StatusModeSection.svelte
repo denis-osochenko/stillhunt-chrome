@@ -6,7 +6,7 @@
   import { getServices } from "@/ui/shared/services";
   import Section from "@/ui/kit/Section.svelte";
   import { countChains } from "./chain-count";
-  import { describeOutcome } from "./outcome";
+  import { describeOutcome } from "../shared/outcome";
 
   // What the Status cell of one job looks like in each mode (add-page HLD §9).
   const EXAMPLES: Record<StatusMode, string> = {

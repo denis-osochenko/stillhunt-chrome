@@ -81,7 +81,7 @@ describe("createSheetsTracker seeds", () => {
 
 describe("createSheetsTracker", () => {
   it.each(["single", "history"] as const)(
-    "%s: three tabs, header row, Status mode setting",
+    "%s: five tabs, header row, Status mode setting",
     async (statusMode) => {
       const api = createFakeSheetsApi({ main: [] });
       const { client } = clientFor(api.fetch);
@@ -95,6 +95,7 @@ describe("createSheetsTracker", () => {
         "Statuses",
         "Categories",
         "Settings",
+        "My details",
       ]);
       expect(api.validationAt("Statuses", 1, res.spreadsheetId)).toEqual(
         CATEGORY_RULE,
@@ -126,6 +127,31 @@ describe("createSheetsTracker", () => {
       expect((await backend.load()).schema.statusMode).toBe(statusMode);
     },
   );
+
+  it("the My details tab has the predefined names, no values, a header like the others and text columns", async () => {
+    const api = createFakeSheetsApi({ main: [] });
+    const { client } = clientFor(api.fetch);
+    const { spreadsheetId: id } = await createSheetsTracker(client, {
+      title: "J",
+      statusMode: "single",
+    });
+    expect(normTable(api.tables(id).details)).toEqual([
+      ["Name", "Value"],
+      ["Full name"],
+      ["Email"],
+      ["Phone"],
+      ["LinkedIn"],
+      ["GitHub"],
+      ["Website"],
+    ]);
+    const header = api.headerStyle("My details", id);
+    expect(header.frozenRows).toBe(1);
+    expect(header.cells).toEqual(api.headerStyle("Statuses", id).cells);
+    expect(api.sheet("My details", id).columnFormats).toEqual({
+      0: { type: "TEXT" },
+      1: { type: "TEXT" },
+    });
+  });
 
   it("fake rejects a basic filter on another sheet's id", async () => {
     const api = createFakeSheetsApi({ main: [] });

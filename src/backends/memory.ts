@@ -1,4 +1,5 @@
 import { todayLocal } from "@/tracker/dates";
+import type { DetailChange, RemovedDetail } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type {
   LabelDef,
@@ -9,6 +10,7 @@ import type {
 } from "@/tracker/types";
 import type { SettingKey } from "@/tracker/settings";
 import { TrackerError, type TrackerErrorCode } from "@/errors";
+import { editDetails } from "./ops/details-ops";
 import { typedCells, withFormulas, withTyped } from "./ops/formula-cells";
 import * as rowOps from "./ops/row-ops";
 import * as ops from "./ops/table-ops";
@@ -22,7 +24,7 @@ import type {
 } from "./types";
 
 const emptyDocument = (): TrackerDocument => ({
-  tables: { main: [], statuses: [], settings: [], categories: [] },
+  tables: { main: [], statuses: [], settings: [], categories: [], details: [] },
   rules: [],
 });
 
@@ -171,5 +173,13 @@ export class MemoryBackend implements TrackerBackend {
   async setSetting(key: SettingKey, value: string): Promise<void> {
     this.check();
     this.doc = ops.setSetting(this.doc, key, value);
+  }
+
+  async editDetails(change: DetailChange): Promise<RemovedDetail | null> {
+    this.check();
+    const { tables } = this.doc;
+    const { table, removed } = editDetails(tables.details, change);
+    this.doc = { ...this.doc, tables: { ...tables, details: table } };
+    return removed ?? null;
   }
 }
