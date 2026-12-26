@@ -23,7 +23,7 @@ const EXTENSION_DIR = path.resolve(
   process.env.EXTENSION_DIR ?? ".output/chrome-mv3",
 );
 
-interface Fixtures {
+export interface Fixtures {
   context: BrowserContext;
   serviceWorker: Worker;
   extensionId: string;

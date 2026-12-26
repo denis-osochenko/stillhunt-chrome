@@ -423,6 +423,14 @@ describe("tracker.changeDetail", () => {
     position: 0,
   };
 
+  it("passes on the tracker the page showed, and no empty one", () => {
+    const change = { kind: "remove", name: "a" };
+    expect(
+      VALIDATORS["tracker.changeDetail"]({ change, tracker: "m1" }),
+    ).toEqual({ change, tracker: "m1" });
+    rejects("tracker.changeDetail", { change, tracker: "" });
+  });
+
   it("trims what the user typed", () => {
     expect(
       validate({
@@ -456,6 +464,18 @@ describe("tracker.changeDetail", () => {
       cells: [{ userEnteredValue: { stringValue: "a" }, note: "n" }, {}],
     };
     expect(validate(full)).toEqual(full);
+    const queuedUndo = {
+      ...restore,
+      twins: 1,
+      removal: "0f8fad5b-d9cb-469f-a165-70867728950e",
+    };
+    expect(validate(queuedUndo)).toEqual(queuedUndo);
+    const ref = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const linked = { kind: "remove", name: "a", value: "1", needs: ref };
+    expect(validate(linked)).toEqual(linked);
+    const add = { kind: "add", detail: { name: "a", value: "" }, ref };
+    // `retried` is the worker's word, not a page's.
+    expect(validate({ ...add, retried: true })).toEqual(add);
   });
 
   it.each([
@@ -470,6 +490,10 @@ describe("tracker.changeDetail", () => {
     ["an add without a detail", { kind: "add" }],
     ["a negative position", { ...restore, position: -1 }],
     ["a fractional index", { ...restore, index: 1.5 }],
+    ["negative twins", { ...restore, twins: -1 }],
+    ["a ref that is no id", { kind: "remove", name: "a", ref: "r1" }],
+    ["a needs that is no id", { kind: "remove", name: "a", needs: 1 }],
+    ["a removal that is no queue id", { ...restore, removal: "q1" }],
     ["cells that are no list", { ...restore, cells: {} }],
     ["too many cells", { ...restore, cells: Array(201).fill({}) }],
     ["an unknown cell key", { ...restore, cells: [{ pivotTable: {} }] }],

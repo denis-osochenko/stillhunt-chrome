@@ -6,8 +6,10 @@ import {
   nameError,
   parseDetails,
   sameName,
+  takenNameError,
   type Detail,
   type DetailChange,
+  type RemovedDetail,
 } from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { TrackerError } from "@/errors";
@@ -61,8 +63,70 @@ function placeOf(
   return after === "" ? 1 : Math.max(1, table.length);
 }
 
+/** What Undo needs to know about the row about to be removed, besides its cells. */
+export function removalOf(
+  table: Cell[][],
+  row: number,
+): Omit<RemovedDetail, "cells"> {
+  const name = text(table[row]?.[0]);
+  const twins = table.filter(
+    (r, n) => n > 0 && n !== row && sameName(text(r[0]), name),
+  ).length;
+  return {
+    index: row,
+    after: row > 1 ? text(table[row - 1]?.[0]) : "",
+    ...(twins > 0 ? { twins } : {}),
+  };
+}
+
+/** A restore of a name given to another row since: none when the row is already back (a retried write), else Duplicate. */
+function restoreClash(
+  table: Cell[][],
+  { detail, twins }: Extract<DetailChange, { kind: "restore" }>,
+): DetailEdit | null {
+  const named = table.filter(
+    (r, n) => n > 0 && sameName(text(r[0]), detail.name),
+  );
+  if (named.length <= (twins ?? 0)) return null;
+  const back = named.some(
+    (r) =>
+      text(r[0]) === detail.name.trim() && text(r[1]) === detail.value.trim(),
+  );
+  if (back) return { type: "none" };
+  throw new TrackerError("Duplicate", takenNameError(text(named[0]?.[0])));
+}
+
+/** An earlier try of `change` lost its reply: whether the tab shows that it was applied. */
+function applied(table: Cell[][], change: DetailChange): boolean {
+  const rows = table.slice(1);
+  const has = (name: string, value?: string) =>
+    rows.some(
+      (r) =>
+        text(r[0]) === name.trim() &&
+        (value === undefined || text(r[1]) === value.trim()),
+    );
+  const gone = (name: string) => !rows.some((r) => sameName(text(r[0]), name));
+  switch (change.kind) {
+    case "add":
+      return has(change.detail.name, change.detail.value);
+    case "rename":
+      return gone(change.name) && has(change.to);
+    case "remove": {
+      // Another row of that name, with another value, is not the one removed.
+      const row = rows.find((r) => sameName(text(r[0]), change.name));
+      return (
+        row === undefined ||
+        (change.value !== undefined && text(row[1]) !== change.value.trim())
+      );
+    }
+    default:
+      return false; // a value or a restore repeats safely as it is
+  }
+}
+
 /** Plans `change` on `table`; throws (RowNotFound, Duplicate, SchemaInvalid) and changes nothing when it cannot be done. */
 export function planDetail(table: Cell[][], change: DetailChange): DetailEdit {
+  if (change.retried && applied(table, change)) return { type: "none" };
   switch (change.kind) {
     case "rename": {
       const row = rowOf(table, change.name);
@@ -89,11 +153,13 @@ export function planDetail(table: Cell[][], change: DetailChange): DetailEdit {
     case "remove":
       return { type: "delete", row: rowOf(table, change.name) };
     case "restore":
-      return {
-        type: "insert",
-        row: placeOf(table, change),
-        cells: [change.detail.name, change.detail.value],
-      };
+      return (
+        restoreClash(table, change) ?? {
+          type: "insert",
+          row: placeOf(table, change),
+          cells: [change.detail.name, change.detail.value],
+        }
+      );
   }
 }
 

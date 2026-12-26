@@ -22,7 +22,7 @@ A tracker has a fifth tab, `My details`: a frozen header `Name | Value`, then on
 
 Reading: a row without a name is ignored, the first of two equal names wins (equal ignoring case and extra spaces), names and values are trimmed, and columns beyond `Value` are never touched. A missing or completely blank tab reads as `null`; a header-only tab reads as an empty list.
 
-A new tracker is created with the tab and the predefined names. A tracker without the tab gets it with the user's first change, never on a read: the tab, its header, the predefined names and the change are one `batchUpdate`.
+A new tracker is created with the tab and the predefined names. A tracker without the tab gets it with the user's first change, never on a read: the tab, its header, the predefined names and the change are one `batchUpdate`. A blank tab is filled the same way, after its grid has been grown to fit.
 
 ## 3. Writes
 
@@ -30,13 +30,23 @@ One RPC, `tracker.changeDetail` (pages only), carries one change: rename, value,
 
 A change addresses its row by name, not by row number: the backend reads the tab afresh and finds the row. A name that is gone writes nothing and answers `RowNotFound`; a new name that is taken answers `Duplicate`.
 
-A removal answers with the removed row (its cells with formulas, formats and notes, its place, and the name above it). Undo sends them back and the row returns where it was. Undo of a removal that is still queued cancels the queue entry instead.
+A change that gives a row its name (add, rename, restore) carries an id (`ref`). A change addressed to a name that is not confirmed yet cites it (`needs`). When the first is refused, the service refuses every change that cites it with the same reason, however late it arrives: the name may belong to another row. The refused ids are kept in `sh:refused` (storage.local, newest 50).
+
+The RPC also names the tracker the page showed. If another one is connected by then, the change answers `Conflict` and nothing is written.
+
+A write request that gets no reply may have been applied. The queue entry is marked `unconfirmed`, is run again with `retried` set, and can no longer be cancelled. A retried add that finds its row, a retried rename that finds only the new name, and a retried removal that finds no row with that name and value write nothing and answer success. Such a removal has no removed row to answer, so its Undo restores the name and value only.
+
+A removal answers with the removed row (its cells with formulas, formats and notes, its place, and the name above it). A computed cell that nobody typed in, such as a spilled array result, is kept without a value, so the formula fills it again. Undo sends them back and the row returns where it was. Undo of a removal that is still queued cancels the queue entry instead. If that entry has run meanwhile, the restore names it (`removal`) and the service fills in the row it kept; if the removal was refused, its reason answers the Undo.
+
+A restore whose name is in the tab again writes nothing: a row with the same value answers success, so a repeated restore adds no second row, and any other value answers `Duplicate`. Rows that already shared the removed name (`twins`) do not count.
 
 ## 4. Snapshot
 
 `TrackerSnapshot.details` is the list as last read (`null` = no tab; absent = never read). `pendingDetails` lists the changes that are queued, or written but not yet reloaded. Pages show `shownDetails(details, pendingDetails)`, so a change is visible while offline. Applying a change that the list already shows does nothing.
 
-Content scripts never receive either field: the page view is built from the rows only.
+`settledDetails` tells how each change that no caller was waiting for ended: its queue entry id and, if it was refused, why. The worker keeps the newest 20 in `sh:settled` (storage.local) and clears them, with `sh:refused`, along with the failed writes when the tracker changes. The row of the latest queued removal is stored there for Undo and is not part of the snapshot.
+
+Content scripts never receive any of these fields: the page view is built from the rows only.
 
 ## 5. Popup
 

@@ -75,6 +75,12 @@ describe("toPageSnapshot", () => {
             change: { kind: "value", name: "Email", value: "a@b.example" },
           },
         ],
+        settledDetails: [
+          {
+            id: "2",
+            error: { code: "RowNotFound", message: "“Phone” is gone." },
+          },
+        ],
       }),
     );
     expect(JSON.stringify(out)).not.toMatch(/555 010|a@b\.example|Phone/);

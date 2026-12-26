@@ -193,7 +193,96 @@ describe("Sheets My details: writing", () => {
     const e = await rejection(
       backend.changeDetail({ kind: "remove", name: "Phone" }),
     );
-    expect(e.code).toBeDefined();
+    expect(e.code).toBe("Forbidden");
     expect(stored(api)).toEqual(normTable(TABLE));
+  });
+
+  /** A backend whose requests `answer` may replace with its own reply. */
+  const through = (
+    api: Api,
+    answer: (url: string, real: () => Promise<Response>) => Promise<Response>,
+  ) =>
+    new SheetsBackend(
+      clientFor((input, init) =>
+        answer(String(input instanceof Request ? input.url : input), () =>
+          api.fetch(input, init),
+        ),
+      ).client,
+      api.spreadsheetId,
+      { formatOnLoad: false },
+    );
+  const unavailable = () => new Response("{}", { status: 503 });
+
+  it("says of a lost write reply, and only of that, that it may be written", async () => {
+    const { api } = seeded(TABLE);
+    const lostReply = through(api, async (url, real) => {
+      const reply = await real();
+      return url.endsWith(":batchUpdate") ? unavailable() : reply;
+    });
+    const written = await rejection(
+      lostReply.changeDetail({ kind: "remove", name: "Phone" }),
+    );
+    expect(written).toMatchObject({ code: "Offline", maybeWritten: true });
+    expect(stored(api)).toHaveLength(TABLE.length - 1);
+    const noRead = through(api, async () => unavailable());
+    const unread = await rejection(
+      noRead.changeDetail({ kind: "remove", name: "GitHub" }),
+    );
+    expect(unread.code).toBe("Offline");
+    expect(unread).not.toHaveProperty("maybeWritten");
+  });
+
+  it("fills a blank tab whose rows were deleted by hand", async () => {
+    const { api, backend } = seeded([["", ""]]);
+    await api.fetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${api.spreadsheetId}:batchUpdate`,
+      {
+        method: "POST",
+        headers: { Authorization: "Bearer tok" },
+        body: JSON.stringify({
+          requests: [
+            {
+              deleteDimension: {
+                range: {
+                  sheetId: api.sheetId(TITLE),
+                  dimension: "ROWS",
+                  startIndex: 1,
+                  endIndex: 1000,
+                },
+              },
+            },
+          ],
+        }),
+      },
+    );
+    await backend.changeDetail({ kind: "value", name: "Phone", value: "1" });
+    expect(stored(api)).toHaveLength(PREDEFINED_DETAILS.length + 1);
+    expect((await backend.load()).details).toContainEqual({
+      name: "Phone",
+      value: "1",
+    });
+  });
+
+  it("gives a spilled formula result back to its formula, not as a constant", async () => {
+    const { api } = seeded(TABLE);
+    let asked = "";
+    // The fake computes nothing: its row read is answered as Google reports a spilled cell.
+    const backend = through(api, async (url, real) => {
+      const reply = await real();
+      if (!url.includes("userEnteredValue")) return reply;
+      asked = decodeURIComponent(url);
+      const body = (await reply.json()) as {
+        sheets: { data: { rowData: { values: object[] }[] }[] }[];
+      };
+      const values = must(body.sheets[0]?.data[0]?.rowData[0]).values;
+      values[2] = { effectiveValue: { numberValue: 1 } };
+      return Response.json(body);
+    });
+    const removed = await backend.changeDetail({
+      kind: "remove",
+      name: "GitHub",
+    });
+    expect(asked).toContain("effectiveValue");
+    expect(removed?.cells[2]).toEqual({});
   });
 });

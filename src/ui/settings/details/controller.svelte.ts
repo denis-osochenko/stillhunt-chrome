@@ -5,7 +5,6 @@ import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { callRpc } from "@/service/contract/tracker-rpc";
 import {
   applyDetailChange,
-  goneError,
   missingNameError,
   nameError,
   sameName,
@@ -15,27 +14,18 @@ import {
   type RemovedDetail,
 } from "@/tracker/details";
 import { describeOutcome } from "../shared/outcome";
-import { blankRow, reconcile, type Row } from "./rows";
+import { dependents, link, type Later, type Sent } from "./links";
+import {
+  blankRow,
+  keepTyped,
+  reclaim,
+  reconcile,
+  revert,
+  type Row,
+} from "./rows";
+import { createWaiting } from "./waiting";
 
 export type Field = "name" | "value";
-
-/**
- * A change sent from this page that the snapshot may not show yet. It is laid
- * over the list, in order, until a snapshot arrives after its answer.
- */
-interface Sent {
-  change: DetailChange;
-  /** Answered: the next snapshot speaks for it. */
-  answered: boolean;
-}
-
-/** A change answered `queued`, until the snapshot says how it ended. */
-interface Waiting {
-  id: string;
-  change: DetailChange;
-  /** The snapshot has listed it. */
-  seen: boolean;
-}
 
 interface Undo {
   detail: Detail;
@@ -60,7 +50,12 @@ export function createDetails(
   let note = $state("");
   let undo = $state<Undo | null>(null);
   let sent: Sent[] = [];
-  let waiting: Waiting[] = [];
+  /** The tracker this section shows: nothing typed here goes to another. */
+  const tracker = snapshot().source?.id;
+  // Changes still queued when the section opens are reported too.
+  const waiting = createWaiting(snapshot);
+  /** Why changes were refused, since the user's last change. */
+  let refusals: string[] = [];
   let ids = 0;
   /** Counts the changes: only the latest one reports a success. */
   let latest = 0;
@@ -81,115 +76,135 @@ export function createDetails(
     rows = reconcile(rows, list, () => ++ids);
   }
 
-  const reflected = (change: DetailChange, list: Detail[]): boolean =>
-    JSON.stringify(applyDetailChange(list, change)) === JSON.stringify(list);
+  /** A success line, kept behind what was refused meanwhile. */
+  const say = (text: string) => {
+    message = [...refusals, text].join(" ");
+  };
 
-  /** A queued change that left the queue: saved, or its row was gone by then. */
+  /** A refusal stays in the line until the user's next change. */
+  function refuse(why: string): void {
+    if (!refusals.includes(why)) refusals.push(why);
+    message = refusals.join(" ");
+  }
+
+  function report(change: DetailChange, error?: TrackerErrorInfo): void {
+    if (error) {
+      refuse(failure({ status: "failed", error }));
+      if (undo?.entry.change === change) undo = null;
+      if (error.code !== "RowNotFound")
+        keepTyped(rows, change, error, () => ++ids);
+    } else if (change.kind === "rename") say(`${change.to} saved.`);
+    else if (change.kind === "value") say(`${change.name} saved.`);
+    else if (change.kind === "add") say(`${change.detail.name} saved.`);
+    else if (change.kind === "restore") say(`${change.detail.name} restored.`);
+  }
+
+  /** Shows the list again, with the queued changes the snapshot now tells the end of. */
   function settleWaiting(): void {
-    const pending = snapshot().pendingDetails ?? [];
-    const list = fromSnapshot();
-    const has = (name: string) => list.some((d) => sameName(d.name, name));
-    waiting = waiting.filter((w) => {
-      if (pending.some((p) => p.id === w.id && !p.written)) {
-        w.seen = true;
-        return true;
-      }
-      if (!w.seen) return true;
-      const c = w.change;
-      note = "";
-      if (c.kind === "value" && !has(c.name)) message = goneError(c.name);
-      else if (c.kind === "rename" && !has(c.name) && !has(c.to))
-        message = goneError(c.name);
-      else if (c.kind !== "remove" && reflected(c, list))
-        message = `${c.kind === "rename" ? c.to : c.kind === "value" ? c.name : c.detail.name} saved.`;
-      return false;
-    });
+    const { ended, idle } = waiting.settle();
+    for (const { change, error } of [...ended]) {
+      if (error)
+        ended.push(...drop(change).entries.map((e) => ({ ...e, error })));
+    }
+    // Latest first: a row renamed twice goes back twice.
+    for (const { change, error } of [...ended].reverse())
+      if (error) revert(rows, change, error.code !== "RowNotFound");
+    refresh();
+    for (const { change, error } of ended) report(change, error);
+    if (idle) note = "";
   }
 
   function forget(entry: Sent): void {
     sent = sent.filter((s) => s !== entry);
   }
 
+  /** The changes sent after a refused one that cite it: they are refused too. */
+  function drop(root: DetailChange) {
+    const fallen = dependents(root, sent);
+    for (const entry of fallen.entries) {
+      entry.covered = true;
+      forget(entry);
+    }
+    return fallen;
+  }
+
   /** Sends one change, shown at once; the caller puts a refused one back. */
   function send(entry: Sent): Promise<WriteOutcome> {
     if (!sent.includes(entry)) sent.push(entry);
     refresh();
-    return rpc("tracker.changeDetail", { change: entry.change })
+    return rpc("tracker.changeDetail", {
+      change: entry.change,
+      ...(tracker !== undefined ? { tracker } : {}),
+    })
       .catch((e: unknown): WriteOutcome => ({
         status: "failed",
         error: toErrorInfo(e),
       }))
       .then((outcome) => {
-        if (outcome.status === "failed") forget(entry);
-        else {
-          entry.answered = true;
-          if (outcome.status === "queued") {
-            const id = outcome.id;
-            const pending = snapshot().pendingDetails ?? [];
-            waiting.push({
-              id,
-              change: entry.change,
-              seen: pending.some((p) => p.id === id),
-            });
+        if (outcome.status === "failed") {
+          forget(entry);
+          entry.later = drop(entry.change).later;
+          // Refused before the page heard of the one it cites: told after that.
+          if (!entry.covered && waiting.holds(entry.change.needs)) {
+            entry.covered = true;
+            waiting.add("", entry.change);
           }
+        } else {
+          entry.answered = true;
+          if (outcome.status === "queued" && !entry.covered)
+            waiting.add(outcome.id, entry.change);
         }
         return outcome;
       });
   }
 
   const sending = (change: DetailChange): Sent => ({
-    change,
+    change: link(change, snapshot().pendingDetails, sent),
     answered: false,
   });
 
-  const failure = (o: WriteOutcome & { status: "failed" }): string =>
-    VERBATIM.has(o.error.code) ? o.error.message : (describeOutcome(o) ?? "");
+  function failure(o: WriteOutcome & { status: "failed" }): string {
+    return VERBATIM.has(o.error.code)
+      ? o.error.message
+      : (describeOutcome(o) ?? "");
+  }
 
   /** One typed change: says "saved", or why not, and puts the typed text back. */
   async function save(
     change: DetailChange,
     name: string,
     rowId: number,
-    putBack: (row: Row) => void,
+    putBack: (row: Row, later: Later) => void,
   ): Promise<void> {
     const mine = ++latest;
+    refusals = [];
     undo = null;
     message = "";
     note = "";
     const row = byId(rowId);
-    const outcome = await send(sending(change));
+    const entry = sending(change);
+    const outcome = await send(entry);
+    if (entry.covered) return refresh();
     if (outcome.status === "failed") {
+      const later = entry.later ?? {};
       // A gone row has nowhere to keep the text: the current list shows instead.
-      if (outcome.error.code !== "RowNotFound" && row) {
-        putBack(row);
-        reclaim(row);
-        if (outcome.error.code === "Duplicate") {
+      if (outcome.error.code === "RowNotFound") {
+        if (change.kind === "rename" && row) row.saved = change.name;
+      } else if (row && !(change.kind === "add" && later.removed)) {
+        putBack(row, later);
+        rows = reclaim(rows, row);
+        if (outcome.error.code === "Duplicate" && later.name === undefined) {
           row.error = outcome.error.message;
           refresh();
           return;
         }
       }
-      message = failure(outcome);
+      refuse(failure(outcome));
     } else if (mine === latest) {
-      if (outcome.status === "done") message = `${name} saved.`;
+      if (outcome.status === "done") say(`${name} saved.`);
       else note = describeOutcome(outcome) ?? "";
     }
     refresh();
-  }
-
-  /** Keeps a refused row as the one that holds its name. */
-  function reclaim(row: Row): void {
-    const clash = rows.find(
-      (r) =>
-        r.id !== row.id &&
-        row.saved !== null &&
-        r.saved !== null &&
-        sameName(r.saved, row.saved),
-    );
-    if (clash) {
-      rows = rows.filter((r) => r.id !== row.id);
-      rows[rows.findIndex((r) => r.id === clash.id)] = row;
-    } else if (!rows.some((r) => r.id === row.id)) rows.push(row);
   }
 
   const byId = (id: number) => rows.find((r) => r.id === id);
@@ -208,11 +223,13 @@ export function createDetails(
     row.saved = name;
     row.savedValue = value;
     row.nameDraft = row.valueDraft = null;
-    void save({ kind: "add", detail: { name, value } }, name, row.id, (r) => {
+    const add: DetailChange = { kind: "add", detail: { name, value } };
+    // `later`: saved while the add was on its way, so newer than what it carried.
+    void save(add, name, row.id, (r, later) => {
       r.saved = null;
       r.savedValue = "";
-      r.nameDraft = typed.name;
-      r.valueDraft = typed.value;
+      r.nameDraft ??= later.name ?? typed.name;
+      r.valueDraft ??= later.value ?? typed.value;
     });
   }
 
@@ -228,8 +245,9 @@ export function createDetails(
     row.savedValue = value;
     const name = row.saved;
     void save({ kind: "value", name, value }, name, row.id, (r) => {
+      if (r.savedValue !== value) return; // a later save speaks for the field
       r.savedValue = before;
-      r.valueDraft = typed;
+      r.valueDraft ??= typed;
     });
   }
 
@@ -249,9 +267,11 @@ export function createDetails(
     if (error !== null) return;
     row.saved = to;
     row.nameDraft = null;
-    void save({ kind: "rename", name: from, to }, to, row.id, (r) => {
+    void save({ kind: "rename", name: from, to }, to, row.id, (r, later) => {
+      if (r.saved === null || !sameName(r.saved, later.name ?? to)) return; // renamed again
       r.saved = from;
-      r.nameDraft = typed;
+      r.nameDraft ??= later.name ?? typed;
+      r.valueDraft ??= later.value ?? null;
     });
     commitValue(row);
   }
@@ -269,7 +289,9 @@ export function createDetails(
     if (row.saved === null) return;
     const name = row.saved;
     const mine = ++latest;
-    const entry = sending({ kind: "remove", name });
+    refusals = [];
+    const value = row.savedValue;
+    const entry = sending({ kind: "remove", name, value });
     const outcome = send(entry);
     const removal: Undo = {
       detail: { name, value: row.savedValue },
@@ -284,8 +306,8 @@ export function createDetails(
     void outcome.then((o) => {
       if (o.status === "failed") {
         if (undo?.entry === entry) undo = null;
-        message = failure(o);
-      } else if (o.status === "queued" && mine === latest)
+        refuse(failure(o));
+      } else if (o.status === "queued" && mine === latest && !entry.covered)
         note = describeOutcome(o) ?? "";
       refresh();
     });
@@ -296,6 +318,7 @@ export function createDetails(
     if (!u) return;
     undo = null;
     const mine = ++latest;
+    refusals = [];
     message = note = "";
     const { detail, position } = u;
     // Shown back at once; what the removal answers says how to write it.
@@ -318,12 +341,21 @@ export function createDetails(
         id: removal.id,
       }).catch(() => "notFound" as const);
       if (cancelled === "cancelled") {
-        waiting = waiting.filter((w) => w.id !== removal.id);
+        waiting.drop(removal.id);
         forget(u.entry);
         forget(entry);
-        if (mine === latest) message = said;
+        if (mine === latest) say(said);
         return refresh();
       }
+      // It ran meanwhile: the worker holds the row it took out.
+      entry.change = {
+        ref: entry.change.ref,
+        kind: "restore",
+        detail,
+        position,
+        after: u.after,
+        removal: removal.id,
+      };
     }
     const removed =
       removal.status === "done"
@@ -331,17 +363,19 @@ export function createDetails(
         : null;
     if (removed)
       entry.change = {
+        ref: entry.change.ref,
         kind: "restore",
         detail,
         position,
         after: removed.after,
         index: removed.index,
         cells: removed.cells,
+        ...(removed.twins ? { twins: removed.twins } : {}),
       };
     const outcome = await send(entry);
-    if (outcome.status === "failed") message = failure(outcome);
+    if (outcome.status === "failed") refuse(failure(outcome));
     else if (mine === latest) {
-      if (outcome.status === "done") message = said;
+      if (outcome.status === "done") say(said);
       else note = describeOutcome(outcome) ?? "";
     }
     refresh();
@@ -368,7 +402,6 @@ export function createDetails(
     snapshotChanged(): void {
       sent = sent.filter((s) => !s.answered);
       settleWaiting();
-      refresh();
     },
     type(id: number, field: Field, text: string): void {
       const row = byId(id);

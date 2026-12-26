@@ -48,7 +48,15 @@
   async function add() {
     const id = ctl.add();
     await tick();
-    list?.querySelector<HTMLInputElement>(`[data-row="${id}"] input`)?.focus();
+    rowElement(id)?.querySelector("input")?.focus();
+  }
+
+  const rowElement = (id: number) =>
+    list?.querySelector<HTMLElement>(`[data-row="${id}"]`);
+
+  /** Focus left the row; a click held meanwhile may have put it back (Add). */
+  function leave(id: number) {
+    if (!rowElement(id)?.contains(document.activeElement)) ctl.leave(id);
   }
 
   async function remove(id: number) {
@@ -105,7 +113,7 @@
         oncommit={(field, enter) =>
           whenReleased(() => ctl.commit(row.id, field, enter))}
         onremove={() => void remove(row.id)}
-        onleave={() => whenReleased(() => ctl.leave(row.id))}
+        onleave={() => whenReleased(() => leave(row.id))}
       />
     {/each}
   </div>

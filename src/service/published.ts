@@ -3,10 +3,12 @@ import { STORAGE_KEYS, readKey, removeKey, writeKey } from "@/platform/storage";
 import { rowKey } from "@/tracker/keys";
 import { parseStatus } from "@/tracker/status";
 import type { QueueEntry } from "./queue";
+import type { RemovedDetail } from "@/tracker/details";
 import type {
   FailedWrite,
   PendingDetail,
   PendingWrite,
+  SettledDetail,
   TrackerSnapshot,
 } from "./contract/snapshot";
 
@@ -187,7 +189,67 @@ export const failedStore = {
     if (kept.length !== list.length)
       await writeKey("local", STORAGE_KEYS.failed, kept);
   },
-  clear(): Promise<void> {
-    return removeKey("local", STORAGE_KEYS.failed);
+  /** Also forgets how My details changes ended: both belong to the queue's tracker. */
+  async clear(): Promise<void> {
+    await removeKey("local", STORAGE_KEYS.failed);
+    await removeKey("local", STORAGE_KEYS.settled);
+    await removeKey("local", STORAGE_KEYS.refused);
+  },
+};
+
+/** At most this many ended My details changes are kept. */
+export const SETTLED_CAP = 20;
+
+/** A stored end of a change; `removed` is the row a removal took out, for a later Undo. */
+export type SettledRecord = SettledDetail & { removed?: RemovedDetail };
+
+/** A record without its removed row: all that a page is told, and all an older removal keeps. */
+export const toSettled = ({ id, error }: SettledRecord): SettledDetail => ({
+  id,
+  ...(error ? { error } : {}),
+});
+
+/** `sh:settled` in storage.local: newest first, capped; one removed row, the latest, is kept. */
+export const settledStore = {
+  async read(): Promise<SettledRecord[]> {
+    const v = await readKey<unknown>("local", STORAGE_KEYS.settled);
+    return Array.isArray(v)
+      ? v.filter(
+          (r): r is SettledRecord =>
+            typeof (r as { id?: unknown } | null)?.id === "string",
+        )
+      : [];
+  },
+  async append(record: SettledRecord): Promise<void> {
+    let older = await settledStore.read();
+    if (record.removed) older = older.map(toSettled);
+    const list = [record, ...older].slice(0, SETTLED_CAP);
+    await writeKey("local", STORAGE_KEYS.settled, list);
+  },
+};
+
+/** At most this many refused naming changes are remembered. */
+export const REFUSED_CAP = 50;
+
+export interface RefusedChange {
+  /** The `ref` of the refused change. */
+  ref: string;
+  error: TrackerErrorInfo;
+}
+
+/** `sh:refused` in storage.local, newest first: what a change that cites one of these is refused with. */
+export const refusedStore = {
+  async read(): Promise<RefusedChange[]> {
+    const v = await readKey<unknown>("local", STORAGE_KEYS.refused);
+    return Array.isArray(v)
+      ? v.filter(
+          (r): r is RefusedChange =>
+            typeof (r as { ref?: unknown } | null)?.ref === "string",
+        )
+      : [];
+  },
+  async append(record: RefusedChange): Promise<void> {
+    const list = [record, ...(await refusedStore.read())];
+    await writeKey("local", STORAGE_KEYS.refused, list.slice(0, REFUSED_CAP));
   },
 };

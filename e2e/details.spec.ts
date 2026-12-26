@@ -4,7 +4,7 @@ import { SEED_LABELS } from "../src/tracker/labels";
 import { settingsTable, statusesTable } from "../src/tracker/tabs";
 import type { Cell, TrackerTables } from "../src/tracker/parse";
 import { must } from "../test/helpers/must";
-import { expect, test } from "./fixtures";
+import { expect, test, type Fixtures } from "./fixtures";
 import { connectFakeGoogle } from "./pages/fake-google";
 
 const HEADER = ["Name", "Value"];
@@ -113,6 +113,14 @@ test("Settings saves field by field, creating the tab on the first change", asyn
   await region.getByRole("button", { name: "Add a detail" }).click();
   await expect(names).toHaveCount(7);
   await expect(names.last()).toBeFocused();
+  // A press as long as a person's: the empty row stays, with the cursor in it.
+  for (let i = 0; i < 2; i++) {
+    await region
+      .getByRole("button", { name: "Add a detail" })
+      .click({ delay: 90 });
+    await expect(names.last()).toBeFocused();
+    await expect(names).toHaveCount(7);
+  }
   await names.last().fill("Portfolio");
   await region.getByRole("textbox", { name: "Value", exact: true }).click();
   await expect(region.getByText("Portfolio saved.")).toBeVisible();
@@ -162,4 +170,164 @@ test("an offline change waits, then reaches the sheet", async ({
   await page.reload();
   await expect.poll(() => fake.api.tables().details?.[2]?.[1]).toBe("123");
   await expect(phone).toHaveValue("123");
+});
+
+/** Settings open on a tracker whose Google can be taken away. */
+async function openSettings(
+  { context, serviceWorker, worker, options }: Fixtures,
+  details: Cell[][],
+) {
+  const fake = await connectFakeGoogle(
+    context,
+    serviceWorker,
+    worker,
+    tables(details),
+  );
+  await options.open();
+  const page = must(context.pages().at(-1));
+  const region = page.getByRole("region", { name: "My details" });
+  await expect(
+    region.getByRole("textbox", { name: "Phone value" }),
+  ).toHaveValue("1");
+  const refresh = () => page.getByRole("button", { name: "Refresh" }).click();
+  return { ...fake, region, refresh };
+}
+
+const SMALL: Cell[][] = [
+  ["Name", "Value", "Mine"],
+  ["Phone", "1", "work"],
+  ["GitHub", "g", "note"],
+];
+
+test("a queued change that is refused is reported in the section", async ({
+  context,
+  serviceWorker,
+  worker,
+  options,
+}) => {
+  const { api, state, region, refresh } = await openSettings(
+    { context, serviceWorker, worker, options } as Fixtures,
+    SMALL,
+  );
+  state.offline = true;
+  const value = region.getByRole("textbox", { name: "GitHub value" });
+  await value.fill("new");
+  await value.press("Enter");
+  await expect(region.getByText(/will be saved when/)).toBeVisible();
+  // Someone removes the row in the sheet before Google is back.
+  await api.fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${api.spreadsheetId}:batchUpdate`,
+    {
+      method: "POST",
+      headers: { Authorization: "Bearer e2e" },
+      body: JSON.stringify({
+        requests: [
+          {
+            deleteDimension: {
+              range: {
+                sheetId: api.sheetId("My details"),
+                dimension: "ROWS",
+                startIndex: 2,
+                endIndex: 3,
+              },
+            },
+          },
+        ],
+      }),
+    },
+  );
+  state.offline = false;
+  await refresh();
+  await expect(
+    region.getByText("“GitHub” is no longer in your sheet."),
+  ).toBeVisible();
+  await expect(value).toHaveCount(0);
+});
+
+test("Undo of a removal written later brings the whole row back", async ({
+  context,
+  serviceWorker,
+  worker,
+  options,
+}) => {
+  const { api, state, region, refresh } = await openSettings(
+    { context, serviceWorker, worker, options } as Fixtures,
+    SMALL,
+  );
+  state.offline = true;
+  await region.getByRole("button", { name: "Remove Phone" }).click();
+  await expect(region.getByText(/will be saved when/)).toBeVisible();
+  state.offline = false;
+  await refresh();
+  await expect.poll(() => api.tables().details?.length).toBe(2);
+  await region.getByRole("button", { name: "Undo" }).click();
+  await expect(region.getByText("Phone restored.")).toBeVisible();
+  expect(api.tables().details).toEqual(SMALL);
+});
+
+test("a refused new name never writes into the row that has it", async ({
+  context,
+  serviceWorker,
+  worker,
+  options,
+}) => {
+  const { api, state, region, refresh } = await openSettings(
+    { context, serviceWorker, worker, options } as Fixtures,
+    SMALL,
+  );
+  state.offline = true;
+  await region.getByRole("button", { name: "Add a detail" }).click();
+  const name = region.getByRole("textbox", { name: "Name" }).last();
+  await name.fill("Portfolio");
+  await name.press("Tab");
+  const value = region.getByRole("textbox", { name: "Portfolio value" });
+  await value.fill("mine");
+  await value.press("Enter");
+  // The value waits behind the add's own offline tries.
+  await expect(region.getByText(/will be saved when/)).toBeVisible({
+    timeout: 20_000,
+  });
+  // Someone adds a row of that name in the sheet before Google is back.
+  const theirs = ["Portfolio", "THEIRS"];
+  await api.fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${api.spreadsheetId}:batchUpdate`,
+    {
+      method: "POST",
+      headers: { Authorization: "Bearer e2e" },
+      body: JSON.stringify({
+        requests: [
+          {
+            updateCells: {
+              start: {
+                sheetId: api.sheetId("My details"),
+                rowIndex: SMALL.length,
+                columnIndex: 0,
+              },
+              rows: [
+                {
+                  values: theirs.map((stringValue) => ({
+                    userEnteredValue: { stringValue },
+                  })),
+                },
+              ],
+              fields: "userEnteredValue",
+            },
+          },
+        ],
+      }),
+    },
+  );
+  state.offline = false;
+  await refresh();
+  await expect(
+    region.getByText("“Portfolio” is already in the list.").first(),
+  ).toBeVisible();
+  // The typed text stays in a row of its own, beside theirs.
+  await expect(
+    region.getByRole("textbox", { name: "Portfolio value" }),
+  ).toHaveValue("THEIRS");
+  await expect(
+    region.getByRole("textbox", { name: "Value", exact: true }),
+  ).toHaveValue("mine");
+  expect(api.tables().details).toEqual([...SMALL, theirs]);
 });

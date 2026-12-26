@@ -14,7 +14,12 @@ import type {
 } from "@/tracker/types";
 import type { SettingKey } from "@/tracker/settings";
 import { TrackerError, type TrackerErrorCode } from "@/errors";
-import { applyDetailEdit, detailsBase, planDetail } from "./ops/details-ops";
+import {
+  applyDetailEdit,
+  detailsBase,
+  planDetail,
+  removalOf,
+} from "./ops/details-ops";
 import { typedCells, withFormulas, withTyped } from "./ops/formula-cells";
 import * as rowOps from "./ops/row-ops";
 import * as ops from "./ops/table-ops";
@@ -187,8 +192,7 @@ export class MemoryBackend implements TrackerBackend {
     let removed: RemovedDetail | null = null;
     if (edit.type === "delete")
       removed = {
-        index: edit.row,
-        after: edit.row > 1 ? String(table[edit.row - 1]?.[0] ?? "") : "",
+        ...removalOf(table, edit.row),
         cells: (table[edit.row] ?? []).map((value) => ({ value })),
       };
     let next = applyDetailEdit(table, edit);

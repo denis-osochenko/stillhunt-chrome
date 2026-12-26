@@ -51,6 +51,12 @@ export interface PendingDetail {
   written?: true;
 }
 
+/** How a queued My details change nobody waited for ended: saved, or refused with `error`. */
+export interface SettledDetail {
+  id: string;
+  error?: TrackerErrorInfo;
+}
+
 /** A write that failed after being queued (board HLD §8.4); newest first, at most 10. */
 export interface FailedWrite {
   id: string;
@@ -87,6 +93,8 @@ export interface TrackerSnapshot {
   details?: Detail[] | null;
   /** The My details changes `details` does not have yet, in order. Absent when there are none. */
   pendingDetails?: PendingDetail[];
+  /** The latest queued My details changes to end, newest first. Absent when there are none. */
+  settledDetails?: SettledDetail[];
   /** The Sheets sheetId of the main tab (board HLD §11); absent for the memory backend. */
   mainTabId?: number;
 }

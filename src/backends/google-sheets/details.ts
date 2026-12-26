@@ -4,8 +4,14 @@ import {
   type DetailChange,
   type RemovedDetail,
 } from "@/tracker/details";
+import { markMaybeWritten } from "@/errors";
 import type { Cell } from "@/tracker/parse";
-import { applyDetailEdit, detailsBase, planDetail } from "../ops/details-ops";
+import {
+  applyDetailEdit,
+  detailsBase,
+  planDetail,
+  removalOf,
+} from "../ops/details-ops";
 import type { DetailEdit } from "../ops/details-ops";
 import type { RowDataResponse } from "./api-types";
 import { ROW_DATA_FIELDS } from "./api-types";
@@ -22,7 +28,7 @@ import {
   textCellRequest,
 } from "./requests";
 import { sideTabRequests } from "./side-tabs";
-import { text, type SheetSession, type State } from "./sheet-state";
+import type { SheetSession, State } from "./sheet-state";
 
 export async function changeDetail(
   session: SheetSession,
@@ -44,14 +50,15 @@ export async function changeDetail(
     case "none":
       return null;
     case "cell":
-      await session.batchUpdate([
+      await write(session, [
         ...widen(tab, edit.col + 1),
         textCellRequest(tab.sheetId, edit.row, edit.col, edit.text),
       ]);
       return null;
     case "insert": {
       const cells = change.kind === "restore" ? change.cells : undefined;
-      await session.batchUpdate(
+      await write(
+        session,
         [
           ...widen(tab, Math.max(edit.cells.length, cells?.length ?? 0)),
           ...insertDetailRequests(
@@ -72,7 +79,8 @@ export async function changeDetail(
         edit,
         await readCells(session, tab, edit.row),
       );
-      await session.batchUpdate(
+      await write(
+        session,
         deleteRowRequests(
           tab.sheetId,
           edit.row,
@@ -82,6 +90,18 @@ export async function changeDetail(
       );
       return removed;
     }
+  }
+}
+
+async function write(
+  session: SheetSession,
+  requests: object[],
+  grew?: boolean,
+): Promise<void> {
+  try {
+    await session.batchUpdate(requests, grew);
+  } catch (e) {
+    throw markMaybeWritten(e);
   }
 }
 
@@ -104,12 +124,16 @@ async function readCells(
 ): Promise<object[]> {
   const resp = await session.client.get<RowDataResponse>(session.path, {
     ranges: `${quoteTitle(tab.title)}!${row + 1}:${row + 1}`,
-    fields: ROW_DATA_FIELDS,
+    // With the computed value, so a spilled formula result is told from a typed one.
+    fields: ROW_DATA_FIELDS.replace(
+      "userEnteredValue",
+      "userEnteredValue,effectiveValue",
+    ),
   });
   return resp.sheets?.[0]?.data?.[0]?.rowData?.[0]?.values ?? [];
 }
 
-/** A column the API did not describe keeps its text. */
+/** A column the API did not describe keeps its text; a computed cell gets none back. */
 function removedRow(
   table: Cell[][],
   edit: Extract<DetailEdit, { type: "delete" }>,
@@ -118,28 +142,38 @@ function removedRow(
   const shown = table[edit.row] ?? [];
   const width = Math.max(shown.length, entered.length);
   return {
-    index: edit.row,
-    after: edit.row > 1 ? text(table[edit.row - 1]?.[0]) : "",
+    ...removalOf(table, edit.row),
     cells: Array.from({ length: width }, (_, i) => {
-      const cell = (entered[i] ?? {}) as { userEnteredValue?: object };
       const value = String(shown[i] ?? "");
-      return cell.userEnteredValue !== undefined || value === ""
-        ? cell
-        : { ...cell, userEnteredValue: { stringValue: value } };
+      if (entered[i] === undefined)
+        return value === "" ? {} : { userEnteredValue: { stringValue: value } };
+      const cell = { ...(entered[i] as { effectiveValue?: object }) };
+      delete cell.effectiveValue;
+      return cell;
     }),
   };
 }
 
-/** A tab whose columns were trimmed by hand grows before it is written past them. */
-function widen(tab: SheetProperties, width: number): object[] {
-  const have = tab.gridProperties?.columnCount ?? width;
-  return width > have
+const widen = (tab: SheetProperties, width: number): object[] =>
+  grow(tab, "COLUMNS", tab.gridProperties?.columnCount, width);
+
+const deepen = (tab: SheetProperties, rows: number): object[] =>
+  grow(tab, "ROWS", tab.gridProperties?.rowCount, rows);
+
+/** A tab whose grid was trimmed by hand grows before it is written past them. */
+function grow(
+  tab: SheetProperties,
+  dimension: "COLUMNS" | "ROWS",
+  have: number | undefined,
+  need: number,
+): object[] {
+  return have !== undefined && need > have
     ? [
         {
           appendDimension: {
             sheetId: tab.sheetId,
-            dimension: "COLUMNS",
-            length: width - have,
+            dimension,
+            length: need - have,
           },
         },
       ]
@@ -165,9 +199,10 @@ async function createTab(
   };
   const side = sideTabRequests(state, "details", table);
   const sheetId = (blank ?? side.tabs.details)?.sheetId as number;
-  await session.batchUpdate(
+  await write(
+    session,
     [
-      ...(blank ? widen(blank, 2) : []),
+      ...(blank ? [...widen(blank, 2), ...deepen(blank, table.length)] : []),
       ...side.requests,
       ...table
         .slice(1)

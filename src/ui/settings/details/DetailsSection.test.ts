@@ -36,7 +36,10 @@ const texts = (role: string) =>
     .map((e) => e.textContent?.trim())
     .filter(Boolean);
 const changed = (rpc: ReturnType<typeof setup>["rpc"], change: object) =>
-  expect(rpc).toHaveBeenLastCalledWith("tracker.changeDetail", { change });
+  expect(rpc).toHaveBeenLastCalledWith("tracker.changeDetail", {
+    change,
+    tracker: "sheet1",
+  });
 
 async function type(input: HTMLInputElement, value: string) {
   input.focus();
@@ -92,6 +95,22 @@ describe("DetailsSection", () => {
     await until(() => expect(names()).toHaveLength(2));
   });
 
+  // A press takes focus from the row; the click comes before the held work runs.
+  it("keeps the empty row when Add is pressed again, with the cursor in it", async () => {
+    setup();
+    await fireEvent.click(button("Add a detail"));
+    await until(() => expect(document.activeElement).toBe(names()[2]));
+    const add = button("Add a detail");
+    await fireEvent.pointerDown(add);
+    add.focus();
+    await new Promise((r) => setTimeout(r));
+    add.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+    add.click();
+    await new Promise((r) => setTimeout(r));
+    expect(names()).toHaveLength(3);
+    expect(document.activeElement).toBe(names()[2]);
+  });
+
   it("shows a name error under the row", async () => {
     const { rpc } = setup();
     const input = must(names()[1]);
@@ -105,7 +124,7 @@ describe("DetailsSection", () => {
   it("removes with Undo, moving focus to it", async () => {
     const { rpc } = setup();
     await fireEvent.click(button("Remove GitHub"));
-    changed(rpc, { kind: "remove", name: "GitHub" });
+    changed(rpc, { kind: "remove", name: "GitHub", value: "" });
     expect(texts("status")).toEqual(["GitHub removed."]);
     await until(() => expect(document.activeElement).toBe(button("Undo")));
     await fireEvent.click(button("Undo"));
@@ -137,6 +156,19 @@ describe("DetailsSection", () => {
   it("saves what is typed when it goes away", async () => {
     const { rpc, view } = setup();
     await type(field("GitHub value"), "g");
+    view.unmount();
+    changed(rpc, { kind: "value", name: "GitHub", value: "g" });
+  });
+
+  it("sends what is typed for the tracker it was typed in, not the one since chosen", async () => {
+    const { rpc, view } = setup();
+    await type(field("GitHub value"), "g");
+    await view.rerender({
+      snapshot: settingsSnap({
+        details: DETAILS,
+        source: { name: "Other", id: "other" },
+      }),
+    } as never);
     view.unmount();
     changed(rpc, { kind: "value", name: "GitHub", value: "g" });
   });

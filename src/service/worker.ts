@@ -118,9 +118,10 @@ export function startWorker({
     "tracker.setStatusMode": forward("setStatusMode"),
     "tracker.addLabels": forward("addLabels"),
     "tracker.setSetting": forward("setSetting"),
-    "tracker.changeDetail": forward("detail"),
   } as const;
   const handlers: RpcHandlers<RpcMap> = {
+    "tracker.changeDetail": ({ change, tracker }) =>
+      service.write({ type: "detail", change }, tracker),
     "tracker.load": () => reload(30_000),
     "tracker.refresh": () => reload(0),
     "page.load": async ({ force }, { caller }) => {

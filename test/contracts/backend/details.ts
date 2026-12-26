@@ -124,6 +124,113 @@ export function detailsGroups({ setup }: ContractCtx): void {
       },
     );
 
+    const restorePhone = {
+      kind: "restore",
+      detail: { name: "Phone", value: "1" },
+      after: "",
+      position: 0,
+    } as const;
+
+    it("writes a restore once, however often it is sent", async () => {
+      const h = await seeded([HEADER, ["Phone", "1"], ["GitHub", "g"]]);
+      const removed = await h.backend.changeDetail({
+        kind: "remove",
+        name: "Phone",
+      });
+      const restore = { ...restorePhone, ...removed };
+      await h.backend.changeDetail(restore);
+      await h.backend.changeDetail(restore);
+      expect(await rows(h)).toEqual([HEADER, ["Phone", "1"], ["GitHub", "g"]]);
+    });
+
+    it("refuses to restore a name given to another row meanwhile", async () => {
+      const table = [HEADER, ["phone", "2"]];
+      const h = await seeded(table);
+      await expectTrackerError(
+        h.backend.changeDetail(restorePhone),
+        "Duplicate",
+      );
+      expect(await rows(h)).toEqual(table);
+    });
+
+    it("restores over a repeat that was there, but not over a new one", async () => {
+      const h = await seeded([HEADER, ["Phone", "1"], ["phone", "old"]]);
+      const removed = await h.backend.changeDetail({
+        kind: "remove",
+        name: "Phone",
+      });
+      expect(removed?.twins).toBe(1);
+      await h.backend.changeDetail({
+        kind: "add",
+        detail: { name: "Fax", value: "" },
+      });
+      await h.backend.changeDetail({ ...restorePhone, ...removed });
+      expect((await rows(h))[1]).toEqual(["Phone", "1"]);
+    });
+
+    it("refuses to restore beside a repeat that is new", async () => {
+      const table = [HEADER, ["phone", "old"], ["PHONE", "new"]];
+      const h = await seeded(table);
+      await expectTrackerError(
+        h.backend.changeDetail({ ...restorePhone, twins: 1 }),
+        "Duplicate",
+      );
+      expect(await rows(h)).toEqual(table);
+    });
+
+    const before = [HEADER, ["Phone", "1"]];
+    it.each([
+      ["add", { kind: "add", detail: { name: "Fax", value: "2" } }],
+      ["rename", { kind: "rename", name: "Phone", to: "Mobile" }],
+      ["removal", { kind: "remove", name: "Phone", value: "1" }],
+    ] as const)(
+      "takes a repeated %s whose first reply was lost for done",
+      async (_what, change) => {
+        const h = await seeded(before);
+        await h.backend.changeDetail(change);
+        const after = await rows(h);
+        await h.backend.changeDetail({ ...change, retried: true });
+        expect(await rows(h)).toEqual(after);
+      },
+    );
+
+    it.each([
+      ["add", { kind: "add", detail: { name: "Fax", value: "2" } }],
+      ["rename", { kind: "rename", name: "Phone", to: "Mobile" }],
+      ["removal", { kind: "remove", name: "Phone", value: "1" }],
+    ] as const)(
+      "writes a repeated %s whose first try never arrived",
+      async (_what, change) => {
+        const [first, second] = [await seeded(before), await seeded(before)];
+        await first.backend.changeDetail(change);
+        await second.backend.changeDetail({ ...change, retried: true });
+        expect(await rows(second)).toEqual(await rows(first));
+      },
+    );
+
+    it("leaves a namesake alone when a removal is repeated", async () => {
+      const h = await seeded([HEADER, ["phone", "old"]]);
+      await h.backend.changeDetail({
+        kind: "remove",
+        name: "Phone",
+        value: "1",
+        retried: true,
+      });
+      expect(await rows(h)).toEqual([HEADER, ["phone", "old"]]);
+    });
+
+    it("refuses a repeated add when the name has another value", async () => {
+      const h = await seeded(before);
+      await expectTrackerError(
+        h.backend.changeDetail({
+          kind: "add",
+          detail: { name: "Phone", value: "other" },
+          retried: true,
+        }),
+        "Duplicate",
+      );
+    });
+
     it("restores below the same row when the rows moved meanwhile", async () => {
       const h = await seeded([HEADER, ["B", "2"], ["C", "3"]]);
       await h.backend.changeDetail({

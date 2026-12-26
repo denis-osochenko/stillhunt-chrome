@@ -7,6 +7,10 @@ import {
   failedStore,
   isFailedWrite,
   publishedQueue,
+  REFUSED_CAP,
+  refusedStore,
+  SETTLED_CAP,
+  settledStore,
   toFailedWrite,
   toPendingWrite,
 } from "./published";
@@ -258,5 +262,46 @@ describe("failedStore", () => {
     expect((await failedStore.read()).map((f) => f.id)).toEqual(["b"]);
     await failedStore.clear();
     expect(await failedStore.read()).toEqual([]);
+  });
+});
+
+describe("settledStore", () => {
+  beforeEach(() => fakeBrowser.reset());
+  const removed = { index: 1, after: "", cells: [{ note: "n" }] };
+
+  it("keeps the removed row of the latest removal only, and at most the cap", async () => {
+    await settledStore.append({ id: "a", removed });
+    expect(await settledStore.read()).toEqual([{ id: "a", removed }]);
+    for (let i = 0; i < SETTLED_CAP; i++)
+      await settledStore.append({ id: `n${i}` });
+    const list = await settledStore.read();
+    expect(list).toHaveLength(SETTLED_CAP);
+    expect(list.map((r) => r.id)).not.toContain("a");
+    await settledStore.append({ id: "b", removed });
+    await settledStore.append({ id: "c" });
+    expect((await settledStore.read())[1]).toEqual({ id: "b", removed });
+    await settledStore.append({ id: "d", removed });
+    expect((await settledStore.read())[2]).toEqual({ id: "b" });
+  });
+
+  it("is forgotten with the failed writes", async () => {
+    await settledStore.append({ id: "a" });
+    await failedStore.clear();
+    expect(await settledStore.read()).toEqual([]);
+  });
+});
+
+describe("refusedStore", () => {
+  beforeEach(() => fakeBrowser.reset());
+  const error = { code: "Duplicate", message: "Taken." } as const;
+
+  it("keeps the newest, at most the cap, and is forgotten with the failed writes", async () => {
+    for (let i = 0; i <= REFUSED_CAP; i++)
+      await refusedStore.append({ ref: `r${i}`, error });
+    const list = await refusedStore.read();
+    expect(list).toHaveLength(REFUSED_CAP);
+    expect(list[0]).toEqual({ ref: `r${REFUSED_CAP}`, error });
+    await failedStore.clear();
+    expect(await refusedStore.read()).toEqual([]);
   });
 });

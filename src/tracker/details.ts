@@ -30,14 +30,33 @@ export interface RemovedDetail {
   /** Name cell of the row above it ("" when blank or the header). */
   after: string;
   cells: object[];
+  /** Other rows of the same name that stayed behind (ignored until now). */
+  twins?: number;
+}
+
+/** How changes to one row depend on each other, and what the worker knows of an earlier try. */
+export interface ChangeLink {
+  /** On a change that gives a row its name: what later changes of that row cite. */
+  ref?: string;
+  /** The `ref` of the unconfirmed change that gave the addressed row its name; refused with it. */
+  needs?: string;
+  /** Set by the worker: an earlier try lost its reply, so the storage may have this change. */
+  retried?: boolean;
 }
 
 /** One change to the details. A row is addressed by its name. */
-export type DetailChange =
+export type DetailChange = ChangeLink & DetailAction;
+
+type DetailAction =
   | { kind: "rename"; name: string; to: string }
   | { kind: "value"; name: string; value: string }
   | { kind: "add"; detail: Detail }
-  | { kind: "remove"; name: string }
+  | {
+      kind: "remove";
+      name: string;
+      /** The value the removed row showed. */
+      value?: string;
+    }
   | {
       kind: "restore";
       detail: Detail;
@@ -47,11 +66,24 @@ export type DetailChange =
       cells?: object[];
       /** Its place in the list, for showing the change before the next read. */
       position: number;
+      twins?: number;
+      /** The queued removal being undone: the worker fills in the row it took out. */
+      removal?: string;
     };
 
 const text = (c: Cell | undefined): string => String(c ?? "").trim();
 
 export const sameName = (a: string, b: string): boolean => fold(a) === fold(b);
+
+/** The name a change gives a row; null when it gives none. */
+export function givenName(c: DetailChange): string | null {
+  if (c.kind === "rename") return c.to;
+  return c.kind === "add" || c.kind === "restore" ? c.detail.name : null;
+}
+
+/** The name a change finds its row by; null for one that brings a row. */
+export const addressedName = (c: DetailChange): string | null =>
+  c.kind === "add" || c.kind === "restore" ? null : c.name;
 
 export const isBlankTab = (table: Cell[][] | undefined): boolean =>
   (table ?? []).every((row) => row.every((c) => text(c) === ""));

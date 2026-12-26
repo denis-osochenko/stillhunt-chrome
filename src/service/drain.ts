@@ -1,5 +1,6 @@
 import {
   RETRYABLE,
+  isMaybeWritten,
   isUnsent,
   toErrorInfo,
   type TrackerErrorInfo,
@@ -14,6 +15,7 @@ import {
   SWITCHED,
   type WriteOutcome,
 } from "./contract/outcomes";
+import { prepareEntry, rememberRefusal } from "./detail-entry";
 import type { QueueEntry, WriteQueue } from "./queue";
 import type { TrackerSnapshot } from "./contract/snapshot";
 import type { ServiceStores } from "./stores";
@@ -35,6 +37,8 @@ export interface DrainContext {
   ): Promise<TrackerSnapshot>;
   /** board HLD §8.4: settles `failed`; records it in `sh:failed` when no caller waits for the entry. */
   fail(entry: QueueEntry, error: TrackerErrorInfo): Promise<void>;
+  /** Keeps what a written entry nobody waits for answered, for the page that sent it. */
+  keep(entry: QueueEntry, result: unknown): Promise<void>;
   /**
    * board HLD §8.4: stores the snapshot with the current `pending` and `failed`.
    * `done` (written in this drain, rows not yet reloaded) is listed first.
@@ -59,6 +63,7 @@ async function discard(
   how: "remove" | "drop",
   done: readonly QueueEntry[],
 ): Promise<void> {
+  await rememberRefusal(ctx.stores, e, error);
   if (how === "drop") await ctx.queue.drop(e.id);
   else await ctx.queue.remove(e.id);
   await ctx.fail(e, error);
@@ -112,12 +117,18 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       held = true;
       continue;
     }
+    const { op, refused } = await prepareEntry(ctx.stores, e);
+    if (refused) {
+      await discard(ctx, e, refused, "remove", written);
+      continue;
+    }
     try {
-      const result = await runOp(handle.backend, e.op);
+      const result = await runOp(handle.backend, op);
       await ctx.queue.remove(e.id);
       // Stored at once: a worker that dies from here on leaves the mark for the
       // next instance. Only the gap between the remove and this publish is open.
       written.push(e);
+      await ctx.keep(e, result).catch(console.warn);
       await ctx.publishNow(written).catch(console.warn); // not the write's failure
       // HLD §6.1: new labels need colour rules; a failure here is not the write's.
       if (e.op.type === "addLabels") await formatQuietly(handle);
@@ -143,7 +154,7 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
         ctx.deps.now() - e.createdAt > MAX_ENTRY_AGE_MS;
       if (retryable && !exhausted) {
         if (isUnsent(err)) await ctx.queue.hold(e.id);
-        else await ctx.queue.bump(e.id);
+        else await ctx.queue.bump(e.id, isMaybeWritten(err));
         blocked = error;
         ctx.settle(e.id, { status: "queued", error, id: e.id });
         await ctx.publishNow(written);

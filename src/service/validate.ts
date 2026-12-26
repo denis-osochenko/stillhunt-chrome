@@ -215,6 +215,13 @@ function detail(v: unknown, name: (v: unknown) => string, max: number): Detail {
 
 function detailChange(v: unknown): DetailChange {
   const o = obj(v, "change");
+  const link = (key: "ref" | "needs") =>
+    o[key] === undefined ? {} : { [key]: queueId(o[key], key) };
+  // `retried` is the worker's own and never taken from a page.
+  return { ...detailAction(o), ...link("ref"), ...link("needs") };
+}
+
+function detailAction(o: Record<string, unknown>): DetailChange {
   switch (o["kind"]) {
     case "rename":
       return {
@@ -234,7 +241,13 @@ function detailChange(v: unknown): DetailChange {
         detail: detail(o["detail"], newName, DETAIL_LIMITS.value),
       };
     case "remove":
-      return { kind: "remove", name: sheetName(o["name"]) };
+      return {
+        kind: "remove",
+        name: sheetName(o["name"]),
+        ...(o["value"] !== undefined
+          ? { value: str(o["value"], "value", SHEET_CELL_MAX) }
+          : {}),
+      };
     case "restore": {
       const restored = obj(o["detail"], "detail");
       return {
@@ -250,6 +263,12 @@ function detailChange(v: unknown): DetailChange {
           ? { index: index(o["index"], "index") }
           : {}),
         ...(o["cells"] !== undefined ? { cells: rowCells(o["cells"]) } : {}),
+        ...(o["twins"] !== undefined
+          ? { twins: index(o["twins"], "twins") }
+          : {}),
+        ...(o["removal"] !== undefined
+          ? { removal: queueId(o["removal"], "removal") }
+          : {}),
       };
     }
     default:
@@ -340,6 +359,9 @@ export const VALIDATORS: Validators = {
   },
   "tracker.changeDetail": (p) => ({
     change: detailChange(obj(p, "params")["change"]),
+    ...(obj(p, "params")["tracker"] !== undefined
+      ? { tracker: str(obj(p, "params")["tracker"], "tracker", 200, 1) }
+      : {}),
   }),
   "tracker.reconnect": none,
   "tracker.inspect": (p) => ({

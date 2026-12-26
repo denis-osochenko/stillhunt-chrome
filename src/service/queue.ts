@@ -10,6 +10,8 @@ export interface QueueEntry {
   target?: string;
   /** board HLD §8.4: the write is not being written: its try sent no request (signed out; `attempts` stayed put) or it waits behind a failed entry. A later `bump` never clears it. Absent: not held. */
   held?: true;
+  /** A try lost the reply to its write: the storage may have it already. */
+  unconfirmed?: true;
 }
 
 function isEntry(v: unknown): v is QueueEntry {
@@ -20,6 +22,7 @@ function isEntry(v: unknown): v is QueueEntry {
     createdAt?: unknown;
     attempts?: unknown;
     held?: unknown;
+    unconfirmed?: unknown;
   };
   return (
     typeof e.id === "string" &&
@@ -28,6 +31,7 @@ function isEntry(v: unknown): v is QueueEntry {
     Number.isInteger(e.attempts) &&
     e.attempts >= 0 &&
     (e.held === undefined || e.held === true) &&
+    (e.unconfirmed === undefined || e.unconfirmed === true) &&
     typeof e.op === "object" &&
     e.op !== null &&
     typeof (e.op as { type?: unknown }).type === "string"
@@ -111,10 +115,16 @@ export class WriteQueue {
     await run;
   }
 
-  bump(id: string): Promise<void> {
+  bump(id: string, unconfirmed = false): Promise<void> {
     return this.update((entries) => ({
       entries: entries.map((e) =>
-        e.id === id ? { ...e, attempts: e.attempts + 1 } : e,
+        e.id === id
+          ? {
+              ...e,
+              attempts: e.attempts + 1,
+              ...(unconfirmed ? { unconfirmed: true as const } : {}),
+            }
+          : e,
       ),
       value: undefined,
     }));

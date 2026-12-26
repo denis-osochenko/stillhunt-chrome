@@ -105,9 +105,11 @@ describe("My details: saving", () => {
     enter(s, id, "value", "2");
     expect(s.row("Mobile").id).toBe(id);
     await says(s, "Mobile saved.");
+    // The value cites the rename it was sent behind: refused with it.
+    const ref = must(s.changes[0]?.ref);
     expect(s.changes).toEqual([
-      { kind: "rename", name: "Phone", to: "Mobile" },
-      { kind: "value", name: "Mobile", value: "2" },
+      { kind: "rename", name: "Phone", to: "Mobile", ref },
+      { kind: "value", name: "Mobile", value: "2", needs: ref },
     ]);
   });
 
@@ -163,10 +165,24 @@ describe("My details: saving", () => {
 });
 
 describe("My details: waiting writes", () => {
-  const pending = (change: DetailChange) => ({
-    pendingDetails: [{ id: "q1", change }],
-  });
   const change = { kind: "value", name: "Phone", value: "9" } as const;
+  const pending = (c: DetailChange = change) => ({
+    pendingDetails: [{ id: "q1", change: c }],
+  });
+  const gone = "“Phone” is no longer in your sheet.";
+  const refused = (code: "RowNotFound" | "Duplicate", message: string) => ({
+    pendingDetails: undefined,
+    settledDetails: [{ id: "q1", error: { code, message } }],
+  });
+
+  /** Sends one change that is answered `queued` and published as waiting. */
+  async function send(s: Setup, c: DetailChange, act: () => void) {
+    act();
+    await until(() => expect(s.ctl.note).not.toBe(""));
+    s.push(pending(c));
+  }
+  const valueWaits = async (s: Setup) =>
+    send(s, change, () => enter(s, s.row("Phone").id, "value", "9"));
 
   it("says a change will be saved later, then that it was", async () => {
     const s = setup(SHEET, queued);
@@ -176,24 +192,189 @@ describe("My details: waiting writes", () => {
         /^Not saved yet .*saved when the tracker is reachable again\.$/,
       ),
     );
-    s.push(pending(change));
+    s.push(pending());
     expect(s.row("Phone").savedValue).toBe("9");
+    // Written; the reload has not happened yet.
     s.push({
-      pendingDetails: undefined,
-      details: [{ name: "Phone", value: "9" }, must(SHEET[1])],
+      pendingDetails: [{ id: "q1", change, written: true }],
+      settledDetails: [{ id: "q1" }],
     });
     expect([s.ctl.message, s.ctl.note]).toEqual(["Phone saved.", ""]);
   });
 
-  it("says so when the name is gone by the time the change is written", async () => {
+  // The drain publishes the entry gone over the old list, and reloads afterwards.
+  it("says a name is gone, from before the list is reloaded", async () => {
     const s = setup(SHEET, queued);
-    enter(s, s.row("Phone").id, "value", "9");
-    await until(() => expect(s.ctl.note).not.toBe(""));
-    s.push(pending(change));
-    s.push({ pendingDetails: undefined, details: [must(SHEET[1])] });
-    expect(s.ctl.message).toBe("“Phone” is no longer in your sheet.");
+    await valueWaits(s);
+    s.push(refused("RowNotFound", gone));
+    expect([s.ctl.message, s.ctl.note]).toEqual([gone, ""]);
+    s.push({ details: [must(SHEET[1])] });
+    expect(s.ctl.message).toBe(gone);
     expect(s.names()).toEqual(["GitHub"]);
   });
+
+  it("says why Google refused it", async () => {
+    const s = setup(SHEET, queued);
+    await valueWaits(s);
+    s.push({
+      pendingDetails: undefined,
+      settledDetails: [
+        { id: "q1", error: { code: "Forbidden", message: "View only." } },
+      ],
+    });
+    expect(s.ctl.message).toMatch(/^Could not save: /);
+    expect(s.row("Phone").valueDraft).toBe("9");
+  });
+
+  it("says nothing was saved for a taken name, and keeps a new row's text", async () => {
+    const add = {
+      kind: "add",
+      detail: { name: "Fax", value: "MINE" },
+    } as const;
+    const taken = "“Fax” is already in the list.";
+    const s = setup(SHEET, queued);
+    await send(s, add, () => {
+      const id = s.ctl.add();
+      s.ctl.type(id, "value", "MINE");
+      enter(s, id, "name", "Fax");
+    });
+    // The list already has the other Fax when the refusal arrives.
+    s.push({
+      ...refused("Duplicate", taken),
+      details: [...SHEET, { name: "Fax", value: "THEIRS" }],
+    });
+    expect(s.ctl.message).toBe(taken);
+    expect(s.row("Fax").savedValue).toBe("THEIRS");
+    expect(s.row(null)).toMatchObject({
+      nameDraft: "Fax",
+      valueDraft: "MINE",
+      error: taken,
+    });
+  });
+
+  it("says a rename onto a taken name was refused, keeping the text", async () => {
+    const rename = { kind: "rename", name: "Phone", to: "Fax" } as const;
+    const taken = "“Fax” is already in the list.";
+    const s = setup(SHEET, queued);
+    await send(s, rename, () => enter(s, s.row("Phone").id, "name", "Fax"));
+    s.push({
+      ...refused("Duplicate", taken),
+      details: [...SHEET, { name: "Fax", value: "f" }],
+    });
+    expect(s.ctl.message).toBe(taken);
+    expect(s.row("Phone")).toMatchObject({ nameDraft: "Fax", error: taken });
+  });
+
+  it("keeps the refusal when the change that retried it succeeds", async () => {
+    let finish: (o: WriteOutcome) => void = () => {};
+    const later = new Promise<WriteOutcome>((r) => (finish = r));
+    const s = setup(SHEET, queued, later);
+    await valueWaits(s);
+    enter(s, s.row("GitHub").id, "value", "x");
+    s.push(refused("RowNotFound", gone));
+    finish(done());
+    await says(s, `${gone} GitHub saved.`);
+  });
+
+  it("reports a change that was already waiting when the section opened", () => {
+    const s = setup(SHEET);
+    let snapshot = settingsSnap({ details: SHEET, ...pending() });
+    const ctl = createDetails(s.rpc as never, () => snapshot);
+    snapshot = settingsSnap({
+      details: SHEET,
+      ...refused("RowNotFound", gone),
+    });
+    ctl.snapshotChanged();
+    expect(ctl.message).toBe(gone);
+  });
+
+  it("says nothing for a change discarded from the queue", async () => {
+    const s = setup(SHEET, queued);
+    await valueWaits(s);
+    s.push({ pendingDetails: undefined });
+    expect([s.ctl.message, s.ctl.note]).toEqual(["", ""]);
+  });
+
+  it("asks for the removed row when Undo comes after the queued removal ran", async () => {
+    const s = setup(SHEET, queued);
+    s.cancel.mockResolvedValue("notFound" as never);
+    s.ctl.remove(s.row("Phone").id);
+    await until(() => expect(s.ctl.note).not.toBe(""));
+    await s.ctl.undo();
+    expect(s.changes[1]).toMatchObject({
+      kind: "restore",
+      detail: SHEET[0],
+      removal: "q1",
+    });
+  });
+
+  it("withdraws Undo when the queued removal is refused", async () => {
+    const s = setup(SHEET, queued);
+    const removal = { kind: "remove", name: "Phone" } as const;
+    await send(s, removal, () => s.ctl.remove(s.row("Phone").id));
+    s.push(refused("RowNotFound", gone));
+    expect([s.ctl.message, s.ctl.canUndo]).toEqual([gone, false]);
+  });
+});
+
+describe("My details: typing while a save that fails is on its way", () => {
+  const forbidden = failed("Forbidden", "No.");
+
+  function held() {
+    let fail = () => {};
+    const answer = new Promise<WriteOutcome>(
+      (r) => (fail = () => r(forbidden)),
+    );
+    return { answer, fail: () => fail() };
+  }
+  const reported = (s: Setup) =>
+    until(() => expect(s.ctl.message).toMatch(/^Could not save: /));
+
+  it("keeps a new row's value typed meanwhile", async () => {
+    const { answer, fail } = held();
+    const s = setup(SHEET, answer);
+    const id = s.ctl.add();
+    enter(s, id, "name", "Fax");
+    s.ctl.type(id, "value", "typed while saving");
+    fail();
+    await reported(s);
+    expect(s.row(null)).toMatchObject({
+      nameDraft: "Fax",
+      valueDraft: "typed while saving",
+    });
+  });
+
+  it("keeps a new row's value left, and so sent, meanwhile", async () => {
+    const { answer, fail } = held();
+    // The worker answers in order, each reply in its own task: the add first.
+    const next = answer.then(
+      () =>
+        new Promise<WriteOutcome>((r) =>
+          setTimeout(() => r(failed("RowNotFound", "“Fax” is gone."))),
+        ),
+    );
+    const s = setup(SHEET, answer, next);
+    const id = s.ctl.add();
+    enter(s, id, "name", "Fax");
+    enter(s, id, "value", "left while saving");
+    fail();
+    await reported(s);
+    expect(s.row(null).valueDraft).toBe("left while saving");
+  });
+
+  it.each(["value", "name"] as const)(
+    "keeps a %s typed over the one being saved",
+    async (field) => {
+      const { answer, fail } = held();
+      const s = setup(SHEET, answer);
+      const { id } = s.row("Phone");
+      enter(s, id, field, "first");
+      s.ctl.type(id, field, "second");
+      fail();
+      await reported(s);
+      expect(s.row("Phone")[`${field}Draft`]).toBe("second");
+    },
+  );
 });
 
 describe("My details: adding", () => {
@@ -206,7 +387,11 @@ describe("My details: adding", () => {
     enter(s, id, "name", " Portfolio ");
     await says(s, "Portfolio saved.");
     expect(s.changes).toEqual([
-      { kind: "add", detail: { name: "Portfolio", value: "v" } },
+      {
+        kind: "add",
+        detail: { name: "Portfolio", value: "v" },
+        ref: expect.any(String),
+      },
     ]);
     expect(s.names()).toEqual(["Phone", "GitHub", "Portfolio"]);
   });
@@ -265,6 +450,7 @@ describe("My details: remove and Undo", () => {
       detail: SHEET[0],
       position: 0,
       ...removed,
+      ref: expect.any(String),
     });
     expect(s.row("Phone").savedValue).toBe("1");
   });
@@ -335,5 +521,24 @@ describe("My details: leaving the page", () => {
     s.ctl.type(s.ctl.add(), "name", "Fax");
     s.ctl.flush();
     expect(s.changes.map((c) => c.kind)).toEqual(["add", "value"]);
+  });
+});
+
+describe("My details: a refusal and a later success", () => {
+  const gone = "“GitHub” is no longer in your sheet.";
+
+  it("keeps the refused save's reason beside the next one's success", async () => {
+    const s = setup(SHEET, failed("RowNotFound", gone));
+    enter(s, s.row("GitHub").id, "value", "x");
+    enter(s, s.row("Phone").id, "value", "2");
+    await says(s, `${gone} Phone saved.`);
+  });
+
+  it("keeps a refused removal's reason beside the next save's success", async () => {
+    const phone = "“Phone” is no longer in your sheet.";
+    const s = setup(SHEET, failed("RowNotFound", phone));
+    s.ctl.remove(s.row("Phone").id);
+    enter(s, s.row("GitHub").id, "value", "x");
+    await says(s, `${phone} GitHub saved.`);
   });
 });

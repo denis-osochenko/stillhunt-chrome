@@ -321,7 +321,15 @@ describe("startWorker", () => {
     startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
     const change = { kind: "remove", name: "Phone" } as const;
     await callRpc("tracker.changeDetail", { change });
-    expect(service.write).toHaveBeenCalledWith({ type: "detail", change });
+    expect(service.write).toHaveBeenCalledWith(
+      { type: "detail", change },
+      undefined,
+    );
+    await callRpc("tracker.changeDetail", { change, tracker: "sheet1" });
+    expect(service.write).toHaveBeenLastCalledWith(
+      { type: "detail", change },
+      "sheet1",
+    );
   });
 
   it("maps each write RPC to its WriteOp", async () => {

@@ -46,6 +46,8 @@ function memoryStores() {
       ack: async () => {},
       clear: failedClear,
     },
+    settled: { read: async () => [], append: async () => {} },
+    refused: { read: async () => [], append: async () => {} },
   };
   return { stores, failedClear, state: () => ({ config, access, snapshot }) };
 }

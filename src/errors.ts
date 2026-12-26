@@ -54,6 +54,8 @@ export class TrackerError extends Error {
   declare readonly status?: number;
   /** True when it was raised before any request was sent (no token, offline); the queue does not count such a try. */
   declare readonly unsent?: boolean;
+  /** True when the reply to a write was lost: the storage may have applied it. */
+  declare maybeWritten?: boolean;
 
   constructor(
     code: TrackerErrorCode,
@@ -83,6 +85,21 @@ export function unsentError(
 export function isUnsent(e: unknown): boolean {
   return (
     typeof e === "object" && e !== null && (e as TrackerError).unsent === true
+  );
+}
+
+/** For the error of a write request (never of a read): a lost reply leaves open whether it was applied. */
+export function markMaybeWritten(e: unknown): unknown {
+  if (e instanceof TrackerError && e.code === "Offline" && !e.unsent)
+    e.maybeWritten = true;
+  return e;
+}
+
+export function isMaybeWritten(e: unknown): boolean {
+  return (
+    typeof e === "object" &&
+    e !== null &&
+    (e as TrackerError).maybeWritten === true
   );
 }
 

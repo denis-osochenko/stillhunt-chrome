@@ -73,9 +73,10 @@ export const RPC = {
     PAGE_ONLY,
   ),
   /** One change to My details; `done` carries the removed row for Undo. */
-  "tracker.changeDetail": rpc<{ change: DetailChange }, WriteOutcome>(
-    PAGE_ONLY,
-  ),
+  "tracker.changeDetail": rpc<
+    { change: DetailChange; tracker?: string },
+    WriteOutcome
+  >(PAGE_ONLY),
   /** add-page HLD §4.2: re-checks access (Switch or Reconnect), then reloads. */
   "tracker.reconnect": rpc<undefined, TrackerSnapshot>(PAGE_ONLY),
   /** The options page calls this after an interactive sign-in or sign-out. */

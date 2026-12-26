@@ -1,4 +1,5 @@
 import { toErrorInfo, type TrackerErrorInfo } from "@/errors";
+import type { RemovedDetail } from "@/tracker/details";
 import {
   DEFAULT_BACKEND,
   type TrackerPreview,
@@ -20,10 +21,12 @@ import {
   type CreateResult,
   type OpenParams,
   type WriteOutcome,
+  SWITCHED,
 } from "./contract/outcomes";
 import { runDrain, type DrainContext } from "./drain";
 import { WriteQueue, type QueueEntry } from "./queue";
-import { publishedQueue, toFailedWrite } from "./published";
+import { publishedQueue, toFailedWrite, toSettled } from "./published";
+import { withRemovedRow } from "./detail-entry";
 import { chromeStores, type ServiceStores } from "./stores";
 import type { BackendHandle, TrackerServiceDeps } from "./types";
 import { emptySnapshot, type TrackerSnapshot } from "./contract/snapshot";
@@ -144,12 +147,17 @@ export class TrackerService {
     return this.connection.reconnect();
   }
 
-  async write(op: WriteOp): Promise<WriteOutcome> {
-    if ((await this.handle()) === null)
-      return { status: "failed", error: NOT_CONFIGURED };
+  /** `tracker`: the source id the sending page showed; another one by now refuses the write. */
+  async write(requested: WriteOp, tracker?: string): Promise<WriteOutcome> {
+    const handle = await this.handle();
+    if (handle === null) return { status: "failed", error: NOT_CONFIGURED };
+    if (tracker !== undefined && tracker !== handle.source?.id)
+      return { status: "failed", error: SWITCHED };
     // add-page HLD §4.3: nothing is queued for a view-only tracker.
     if ((await this.access()) === "read-only")
       return { status: "failed", error: READ_ONLY_ERROR };
+    const { op, refused } = await withRemovedRow(this.stores, requested);
+    if (refused) return { status: "failed", error: refused };
     // Stamped with the tracker it was made for, so a switch cannot redirect it.
     const target = configKey(await this.stores.config.read());
     const entry = await this.queue.push(op, target); // persisted before any attempt
@@ -183,11 +191,21 @@ export class TrackerService {
     }
   }
 
+  /** My details: how a queued change ended, for the page that no longer waits. */
+  private async keep(
+    entry: QueueEntry,
+    end: { removed?: RemovedDetail; error?: TrackerErrorInfo },
+  ): Promise<void> {
+    if (entry.op.type !== "detail" || this.waiters.has(entry.id)) return;
+    await this.stores.settled.append({ id: entry.id, ...end });
+  }
+
   /** board HLD §8.4: removes a waiting entry; `notFound` once it ran or was dropped. */
   cancelPending(params: { id: string }): Promise<"cancelled" | "notFound"> {
     return this.serial(async () => {
-      const there = (await this.queue.load()).some((e) => e.id === params.id);
-      if (!there) return "notFound";
+      const entry = (await this.queue.load()).find((e) => e.id === params.id);
+      // One that may have reached the sheet cannot be taken back by dropping it.
+      if (!entry || entry.unconfirmed) return "notFound";
       await this.queue.remove(params.id);
       await this.publishNow();
       return "cancelled";
@@ -209,6 +227,7 @@ export class TrackerService {
   ): Promise<void> {
     this.settle(entry.id, { status: "failed", error });
     if (this.waiters.has(entry.id)) return;
+    await this.keep(entry, { error });
     const w = toFailedWrite(
       entry,
       error,
@@ -236,6 +255,12 @@ export class TrackerService {
       settle: (id, outcome) => this.settle(id, outcome),
       loadNow: (handle, done) => this.loadNow(handle, done),
       fail: (entry, error) => this.fail(entry, error),
+      keep: (entry, result) => {
+        const removed = result as RemovedDetail | null;
+        const taken =
+          entry.op.type === "detail" && entry.op.change.kind === "remove";
+        return this.keep(entry, taken && removed ? { removed } : {});
+      },
       publishNow: (done) => this.publishNow(done),
     };
   }
@@ -250,9 +275,12 @@ export class TrackerService {
     const published = publishedQueue(snap, queued, done, current, prev);
     const rest = { ...snap };
     delete rest.pendingDetails; // absent when there are none
+    delete rest.settledDetails;
+    const settled = (await this.stores.settled.read()).map(toSettled);
     return {
       ...rest,
       ...published,
+      ...(settled.length > 0 ? { settledDetails: settled } : {}),
       failed: await this.stores.failed.read(),
     };
   }
