@@ -16,6 +16,7 @@ function doc(formulas?: string[]): TrackerDocument {
       statuses: statusesTable(SEED_LABELS),
       settings: settingsTable({ statusMode: "single" }),
       categories: categoriesTable([]),
+      details: [],
     },
     rules: [],
     ...(formulas ? { formulas: new Set(formulas) } : {}),

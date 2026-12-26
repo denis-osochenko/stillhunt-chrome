@@ -41,7 +41,7 @@ describe("Options shell", () => {
     );
   });
 
-  it("shows exactly the sections Tracker, Appearance, Statuses, Status history, Adding jobs, Job sites, Board, Account, in order", async () => {
+  it("shows exactly the sections Tracker, Appearance, My details, Statuses, Status history, Adding jobs, Job sites, Board, Account, in order", async () => {
     page(settingsSnap());
     await screen.findByRole("heading", { name: "Tracker" });
     const names = screen
@@ -50,6 +50,7 @@ describe("Options shell", () => {
     expect(names).toEqual([
       "Tracker",
       "Appearance",
+      "My details",
       "Statuses",
       "Status history",
       "Adding jobs",

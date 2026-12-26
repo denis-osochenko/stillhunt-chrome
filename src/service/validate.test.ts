@@ -20,6 +20,57 @@ function rejects(method: keyof RpcMap, params: unknown): void {
   }
 }
 
+describe("tracker.editDetails", () => {
+  const validate = VALIDATORS["tracker.editDetails"];
+  const refused = (change: unknown) =>
+    rejects("tracker.editDetails", { change });
+  const removed = {
+    name: "GitHub",
+    value: "gh",
+    index: 2,
+    previous: { name: "Email", index: 1 },
+    others: 0,
+    cells: ["GitHub", "gh", 3, true, null],
+    formulas: { "2": "=LEN(B3)" },
+  };
+
+  it("passes each kind of change, with unknown keys left out", () => {
+    for (const change of [
+      { kind: "add", name: "x".repeat(40), value: "x".repeat(500) },
+      { kind: "rename", name: "y".repeat(300), to: "Blog" },
+      { kind: "setValue", name: "Email", value: "" },
+      { kind: "remove", name: "Email" },
+      { kind: "restore", removed },
+      { kind: "restore", removed: { ...removed, previous: null } },
+    ])
+      expect(validate({ change: { ...change, more: 1 } })).toEqual({ change });
+  });
+
+  it("refuses anything else", () => {
+    refused(undefined);
+    refused({ kind: "clear" });
+    refused({ kind: "add", name: "", value: "" });
+    refused({ kind: "add", name: "x".repeat(41), value: "" });
+    refused({ kind: "add", name: "A", value: "x".repeat(501) });
+    refused({ kind: "add", name: "A" });
+    refused({ kind: "rename", name: "A", to: "x".repeat(41) });
+    refused({ kind: "setValue", name: "A", value: 5 });
+    refused({ kind: "remove" });
+    for (const wrong of [
+      { index: 0 },
+      { index: 1.5 },
+      { others: -1 },
+      { previous: undefined },
+      { previous: { name: "A" } },
+      { cells: [{}] },
+      { cells: Array(201).fill("") },
+      { formulas: { x: "=1" } },
+      { formulas: { "1": 5 } },
+    ])
+      refused({ kind: "restore", removed: { ...removed, ...wrong } });
+  });
+});
+
 describe("VALIDATORS", () => {
   it("covers every RPC method", () => {
     expect(Object.keys(VALIDATORS).sort()).toEqual(
@@ -47,6 +98,7 @@ describe("VALIDATORS", () => {
         "tracker.undoStatus",
         "tracker.cancelPending",
         "tracker.ackFailed",
+        "tracker.editDetails",
       ].sort(),
     );
   });

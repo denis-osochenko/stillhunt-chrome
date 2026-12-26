@@ -5,13 +5,19 @@
   let {
     title,
     description,
+    note,
     id,
+    linked = false,
     aside,
     children,
   }: {
     title: string;
     description?: string;
+    /** A second paragraph under the description. */
+    note?: string;
     id?: string;
+    /** An address leads here (my-details HLD §5): the heading takes focus and stops below the fixed header. */
+    linked?: boolean;
     /** A control pinned to the section's top-right corner, level with the heading. */
     aside?: Snippet;
     children: Snippet;
@@ -27,9 +33,14 @@
 
 <section class="section" aria-labelledby={headingId}>
   <div class="head">
-    <h2 id={headingId}>{title}</h2>
+    <h2 id={headingId} class:linked {...linked ? { tabindex: -1 } : {}}>
+      {title}
+    </h2>
     {#if description}
       <p>{description}</p>
+    {/if}
+    {#if note}
+      <p>{note}</p>
     {/if}
   </div>
   <div class="body">{@render children()}</div>
@@ -66,6 +77,9 @@
     font-size: var(--sh-text-lg);
     font-weight: var(--sh-weight-bold);
     color: var(--sh-heading);
+  }
+  .linked {
+    scroll-margin-top: calc(var(--sh-header-h) + var(--sh-space-4));
   }
   p {
     margin: var(--sh-space-2) 0 0;

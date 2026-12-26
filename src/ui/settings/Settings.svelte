@@ -1,11 +1,12 @@
 <!-- The Settings view body (board HLD §5.1); the page shell in src/ui/app/App.svelte owns loading and routing. -->
 <script lang="ts">
+  import { tick } from "svelte";
   import { PRODUCT_NAME } from "@/config";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import AppHeader from "@/ui/app/AppHeader.svelte";
   import Notice from "@/ui/kit/Notice.svelte";
   import { getServices } from "@/ui/shared/services";
-  import { goTo } from "@/ui/shared/app-view";
+  import { goTo, type SettingsSection } from "@/ui/shared/app-view";
   import AccountSection from "./sections/AccountSection.svelte";
   import { sheetUrl } from "@/ui/shared/sheet-url";
   import AppearanceSection from "./sections/AppearanceSection.svelte";
@@ -15,22 +16,45 @@
   import LabelsSection from "./sections/LabelsSection.svelte";
   import StatusModeSection from "./sections/StatusModeSection.svelte";
   import StorageSection from "./sections/StorageSection.svelte";
+  import MyDetailsSection from "./details/MyDetailsSection.svelte";
   import AboutFooter from "./AboutFooter.svelte";
 
   type Props = {
     snapshot: TrackerSnapshot;
     /** Sites with a recent "layout changed" health report: name and formatted date. */
     layoutChanged: { site: string; on: string }[];
+    /** The section the address asks for; null for the top of the page. */
+    section?: SettingsSection | null;
+    /** The section is on screen and has the focus. */
+    onSectionShown?: () => void;
     onSwitch: () => void;
     onDisconnected: (s: TrackerSnapshot) => void;
   };
-  let { snapshot, layoutChanged, onSwitch, onDisconnected }: Props = $props();
+  let {
+    snapshot,
+    layoutChanged,
+    section = null,
+    onSectionShown,
+    onSwitch,
+    onDisconnected,
+  }: Props = $props();
   const { about } = getServices();
 
   // Reconnect, Refresh, Discard or Sign in is running in the Tracker section.
   let trackerWorking = $state(false);
   const sheet = $derived(sheetUrl(snapshot));
   const toBoard = () => goTo("board");
+
+  $effect(() => {
+    if (section === null) return;
+    const id = `section-${section}`;
+    void tick().then(() => {
+      const heading = document.getElementById(id);
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: "start" });
+      onSectionShown?.();
+    });
+  });
 </script>
 
 <!-- The bar stays on screen while the settings scroll under it. -->
@@ -74,6 +98,7 @@
   />
   <!-- board HLD §9.2: Appearance goes right after Tracker. -->
   <AppearanceSection />
+  <MyDetailsSection {snapshot} />
   <LabelsSection {snapshot} />
   <StatusModeSection {snapshot} />
   <PreferencesSection {snapshot} />

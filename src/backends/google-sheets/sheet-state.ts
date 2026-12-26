@@ -1,4 +1,5 @@
 import { CATEGORIES_TITLE, rgbToHex } from "@/tracker/categories";
+import { detailColumns, DETAILS_TITLE } from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { TrackerError } from "@/errors";
 import { typedCells } from "../ops/formula-cells";
@@ -22,12 +23,13 @@ import {
   type ValueRange,
 } from "./mapping";
 
-export type SideTab = "statuses" | "settings" | "categories";
+export type SideTab = "statuses" | "settings" | "categories" | "details";
 
 export const SIDE_TITLES: Record<SideTab, string> = {
   statuses: STATUSES_TITLE,
   settings: SETTINGS_TITLE,
   categories: CATEGORIES_TITLE,
+  details: DETAILS_TITLE,
 };
 
 /** A batchUpdate the API refused (Unknown); `retryStale` may run the write once more. */
@@ -37,7 +39,7 @@ class WriteRejected extends TrackerError {
   }
 }
 
-/** One fresh read of the spreadsheet: tab ids plus the three tables. */
+/** One fresh read of the spreadsheet: tab ids plus the tables. */
 export interface State {
   main: SheetProperties;
   tabs: Partial<Record<SideTab, SheetProperties>>;
@@ -96,7 +98,15 @@ export class SheetSession {
     if (settings && settings.sheetId !== main.sheetId) tabs.settings = settings;
     if (categories && categories.sheetId !== main.sheetId)
       tabs.categories = categories;
-    const ranges = [main, tabs.statuses, tabs.settings, tabs.categories]
+    const details = findSheet(sheets, DETAILS_TITLE)?.properties;
+    if (details && details.sheetId !== main.sheetId) tabs.details = details;
+    const ranges = [
+      main,
+      tabs.statuses,
+      tabs.settings,
+      tabs.categories,
+      tabs.details,
+    ]
       .filter((s): s is SheetProperties => s !== undefined)
       .map((s) => quoteTitle(s.title));
     let resp: BatchGetResponse;
@@ -125,6 +135,9 @@ export class SheetSession {
     const categoryTable = t.categories ?? [];
     if (tabs.categories !== undefined)
       await this.applyCategoryFills(tabs.categories, categoryTable);
+    const detailTable = t.details ?? [];
+    if (tabs.details !== undefined)
+      await this.showDetails(tabs.details, detailTable);
     return {
       main,
       tabs,
@@ -135,6 +148,7 @@ export class SheetSession {
           statuses: t.statuses ?? [],
           settings: t.settings ?? [],
           categories: categoryTable,
+          details: detailTable,
         },
         rules: [],
         ...(formulas ? { formulas } : {}),
@@ -143,14 +157,33 @@ export class SheetSession {
     };
   }
 
-  /** Replaces the raw text of `typed` with what the main tab shows; a failed request keeps the raw text (board HLD §8.3). */
+  /** A detail typed in the sheet as a number, date or boolean reads as the text the sheet shows (my-details HLD §3). */
+  private async showDetails(tab: SheetProperties, table: Cell[][]) {
+    const cols = Object.values(detailColumns(table[0]));
+    const typed = new Map<string, string>();
+    table.forEach((row, r) => {
+      for (const c of cols) {
+        const cell = row[c];
+        if (typeof cell === "number" || typeof cell === "boolean")
+          typed.set(`${r}:${c}`, String(cell));
+      }
+    });
+    if (typed.size === 0) return;
+    await this.readShown(tab, typed);
+    for (const [key, shown] of typed) {
+      const [r, c] = key.split(":").map(Number);
+      (table[r as number] as Cell[])[c as number] = shown;
+    }
+  }
+
+  /** Replaces the raw text of `typed` with what the tab shows; a failed request keeps the raw text (board HLD §8.3). */
   private async readShown(
-    main: SheetProperties,
+    tab: SheetProperties,
     typed: Map<string, string>,
   ): Promise<void> {
     try {
       const resp = await this.client.get<ValueRange>(
-        `${this.path}/values/${encodeURIComponent(quoteTitle(main.title))}`,
+        `${this.path}/values/${encodeURIComponent(quoteTitle(tab.title))}`,
         { valueRenderOption: "FORMATTED_VALUE" },
       );
       const values = resp.values ?? [];

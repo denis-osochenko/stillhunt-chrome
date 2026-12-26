@@ -9,6 +9,11 @@ export interface LabelDef {
   label: string;
   category: string; // a CategoryDef name; "" = none
 }
+/** One row of the My details tab (my-details HLD §3). */
+export interface Detail {
+  name: string;
+  value: string; // "" = not filled in
+}
 export type StandardColumn =
   | "Company"
   | "Title"
@@ -38,6 +43,8 @@ export interface TrackerSchema {
     staleDays?: string;
     linkedinPages?: string;
   };
+  /** The My details tab in row order; absent while the tab is missing or blank (my-details HLD §3). */
+  details?: Detail[];
 }
 export interface TrackerRow {
   ref: RowRef;

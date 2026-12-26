@@ -145,6 +145,22 @@ export function headerStyleRequests(sheetId: number, width: number): object[] {
   ];
 }
 
+/** Columns A and B of the My details tab as plain text, so a "+" or "0" the user types in the sheet survives (my-details HLD §4). */
+export function detailsTextFormatRequest(sheetId: number): object {
+  return {
+    repeatCell: {
+      range: {
+        sheetId,
+        startRowIndex: FIRST_DATA_ROW - 1,
+        startColumnIndex: 0,
+        endColumnIndex: 2,
+      },
+      cell: { userEnteredFormat: { numberFormat: { type: "TEXT" } } },
+      fields: "userEnteredFormat.numberFormat",
+    },
+  };
+}
+
 /**
  * First row of the source range of our dropdown on `sourceTitle`
  * (`dropdownSource(sourceTitle, n)`), or null when the rule is not ours. Sheets

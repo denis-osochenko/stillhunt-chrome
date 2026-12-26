@@ -4,6 +4,7 @@
   import { createPopup } from "./controller.svelte";
   import { DUPLICATE_HINT } from "@/ui/job-form/types";
   import AddedView from "./AddedView.svelte";
+  import DetailsBand from "./DetailsBand.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
   import PopupHeader from "./PopupHeader.svelte";
   import type { PopupServices } from "./services";
@@ -32,7 +33,10 @@
   const showTracker = $derived(ctl.view === "form" || ctl.view === "added");
 </script>
 
-<div role="status" class="sr-only">{announce}</div>
+<!-- Two sources, one region: aria-atomic keeps a copy from repeating the form's last outcome. -->
+<div role="status" aria-atomic="false" class="sr-only">
+  <span>{announce}</span><span>{ctl.copier.message}</span>
+</div>
 
 <main>
   <PopupHeader
@@ -80,6 +84,14 @@
       {/if}
       <p class="out">{ctl.status.text}</p>
     </div>
+  {/if}
+
+  {#if ctl.band}
+    <DetailsBand
+      band={ctl.band}
+      copier={ctl.copier}
+      onopensettings={() => void ctl.openDetails()}
+    />
   {/if}
 </main>
 

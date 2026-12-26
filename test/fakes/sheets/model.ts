@@ -36,6 +36,8 @@ export interface FakeSheet {
   formulas: Record<string, string>;
   /** Text the sheet shows by "row0:col0" (a date or number format); the FORMATTED_VALUE render uses it, else the value as text. */
   shown: Record<string, string>;
+  /** Number format set on a whole column from row 2 down. */
+  columnFormats: Record<number, object>;
 }
 
 export interface FakeSpreadsheet {
@@ -177,6 +179,7 @@ export function newSheet(
     frozenRows: 0,
     formulas: {},
     shown: {},
+    columnFormats: {},
   };
 }
 
@@ -220,7 +223,7 @@ function sheetByTitle(ss: FakeSpreadsheet, range: string): FakeSheet {
 export function cellFromData(v: Json): Cell {
   const uev = v.userEnteredValue as Json | undefined;
   if (uev === undefined) return null;
-  if ("formulaValue" in uev) return unsupported("formulaValue");
+  if ("formulaValue" in uev) return null; // never computed; applyRequest keeps the formula text
   if ("stringValue" in uev) return uev.stringValue as string;
   if ("numberValue" in uev) return uev.numberValue as number;
   if ("boolValue" in uev) return uev.boolValue as boolean;

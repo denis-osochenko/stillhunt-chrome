@@ -79,6 +79,27 @@ describe("site pages", () => {
     expect(t).not.toContain("LinkedIn job cards receive");
   });
 
+  it("the privacy policy says where the saved details are kept and who does not get them", () => {
+    const [before, after] = text(read("privacy.html")).split(
+      "Who receives tracker data on LinkedIn pages",
+    );
+    expect(before?.split("What is stored in your browser")[1]).toContain(
+      "The copy of your tracker includes the details you saved under My details",
+    );
+    expect(after).toContain(
+      "The content script does not receive the details you saved under My details.",
+    );
+  });
+
+  it.each(["site/index.html", "README.md"])(
+    "%s mentions My details in one line",
+    (file) => {
+      expect(text(fs.readFileSync(path.join(root, file), "utf8"))).toContain(
+        "Keep what you paste often in your sheet, and copy it from the popup in one click.",
+      );
+    },
+  );
+
   it("the privacy policy says the content script also receives the category colours", () => {
     expect(text(read("privacy.html"))).toContain(
       "The content script also receives the colours of your status categories",

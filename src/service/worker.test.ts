@@ -13,6 +13,7 @@ import {
 import { rowKey } from "@/tracker/keys";
 import { callRpc } from "./contract/tracker-rpc";
 import type { TrackerSnapshot } from "./contract/snapshot";
+import { readSnapshot } from "./contract/snapshot";
 import type { WriteOutcome } from "./contract/outcomes";
 import { TrackerService } from "./tracker-service";
 import { fixedFactory } from "@@/test/helpers/fixed-factory";
@@ -114,6 +115,7 @@ describe("startWorker", () => {
       "tracker.undoStatus",
       "tracker.cancelPending",
       "tracker.ackFailed",
+      "tracker.editDetails",
       "auth.changed",
     ])
       expect(await sendAs(CONTENT_SENDER, { rpc, params: {} })).toMatchObject({
@@ -337,6 +339,8 @@ describe("startWorker", () => {
     await callRpc("tracker.addLabels", {
       defs: [{ label: "Phone", category: "In progress" }],
     });
+    const change = { kind: "remove", name: "Email" } as const;
+    await callRpc("tracker.editDetails", { change });
     expect(service.write.mock.calls).toEqual([
       [{ type: "insertRow", fields: { company: "Acme", title: "Engineer" } }],
       [{ type: "setStatus", ref, label: "Applied", expected: ["Saved"] }],
@@ -348,6 +352,7 @@ describe("startWorker", () => {
           defs: [{ label: "Phone", category: "In progress" }],
         },
       ],
+      [{ type: "editDetails", change }],
     ]);
   });
 
@@ -413,6 +418,37 @@ describe("startWorker", () => {
     expect(out).toEqual({ status: "done", result: ref });
     const loaded = await callRpc("tracker.load", undefined);
     expect(loaded.rows.map((r) => r.company)).toEqual(["Acme"]);
+  });
+
+  it("end to end: a changed detail is in the stored snapshot, and never in the job-site page's copy", async () => {
+    const backend = new MemoryBackend(undefined, { today: () => "2026-11-19" });
+    await backend.ensureSchema();
+    const service = new TrackerService({
+      backends: fixedFactory({
+        backend,
+        kind: "google-sheets",
+        config: { type: "google-sheets", id: "m1" },
+        source: null,
+      }),
+      now: () => 5,
+    });
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    const change = { kind: "add", name: "Blog", value: "secret-blog" } as const;
+    expect(await callRpc("tracker.editDetails", { change })).toEqual({
+      status: "done",
+      result: null,
+    });
+    const stored = await readSnapshot();
+    expect(stored?.schema?.details?.at(-1)).toEqual({
+      name: "Blog",
+      value: "secret-blog",
+    });
+    const page = await sendAs(CONTENT_SENDER, {
+      rpc: "page.load",
+      params: { force: false },
+    });
+    expect(page).toMatchObject({ ok: true });
+    expect(JSON.stringify(page)).not.toMatch(/secret-blog|details/);
   });
 
   it("tracker.create, tracker.open and tracker.discardPending reach the service", async () => {

@@ -2,6 +2,13 @@
 import { MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
 import { BACKEND_TYPES, type BackendType } from "@/backends/types";
+import {
+  DETAIL_NAME_MAX,
+  DETAIL_VALUE_MAX,
+  type DetailChange,
+  type RemovedDetail,
+} from "@/tracker/details";
+import type { Cell } from "@/tracker/parse";
 import { FIELD_LIMITS, type NewRow } from "@/tracker/rows";
 import { SETTING_KEYS, type SettingKey } from "@/tracker/settings";
 import type {
@@ -23,6 +30,10 @@ const QUEUE_ID =
 const CELL_MAX = Math.max(...Object.values(FIELD_LIMITS));
 /** The whole prior Status cell (a label chain), not a job field. */
 const STATUS_CELL_MAX = 5000;
+/** The most a Google Sheets cell holds: names and rows made by hand have no smaller limit. */
+const SHEET_CELL_MAX = 50_000;
+/** Columns of a removed row that Undo can carry. */
+const ROW_CELLS_MAX = 200;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function bad(what: string): never {
@@ -160,6 +171,74 @@ function labelDefs(v: unknown): LabelDef[] {
   });
 }
 
+function index(v: unknown, what: string, min = 0): number {
+  if (typeof v !== "number" || !Number.isInteger(v) || v < min) bad(what);
+  return v;
+}
+
+function cell(v: unknown, what: string): Cell {
+  if (v === null || typeof v === "boolean" || Number.isFinite(v))
+    return v as Cell;
+  return str(v, what, SHEET_CELL_MAX);
+}
+
+/** The row an Undo puts back: as the sheet had it, so only the sheet's own limits apply. */
+function removedDetail(v: unknown): RemovedDetail {
+  const what = "removed";
+  const o = obj(v, what);
+  const rowCells = o["cells"];
+  if (!Array.isArray(rowCells) || rowCells.length > ROW_CELLS_MAX) bad(what);
+  const previous = o["previous"] === null ? null : obj(o["previous"], what);
+  const out: RemovedDetail = {
+    name: str(o["name"], what, SHEET_CELL_MAX, 1),
+    value: str(o["value"], what, SHEET_CELL_MAX),
+    index: index(o["index"], what, 1),
+    previous: previous && {
+      name: str(previous["name"], what, SHEET_CELL_MAX, 1),
+      index: index(previous["index"], what, 1),
+    },
+    others: index(o["others"], what),
+    cells: rowCells.map((c) => cell(c, what)),
+  };
+  if (o["formulas"] !== undefined) {
+    const entries = Object.entries(obj(o["formulas"], what));
+    if (entries.some(([k]) => !/^\d{1,3}$/.test(k))) bad(what);
+    out.formulas = Object.fromEntries(
+      entries.map(([k, f]) => [k, str(f, what, SHEET_CELL_MAX, 1)]),
+    );
+  }
+  return out;
+}
+
+/** New texts keep the extension's limits; the name of an existing row may be longer. */
+function detailChange(v: unknown): DetailChange {
+  const o = obj(v, "change");
+  const name = () => str(o["name"], "name", SHEET_CELL_MAX, 1);
+  const value = () => str(o["value"], "value", DETAIL_VALUE_MAX);
+  switch (o["kind"]) {
+    case "add":
+      return {
+        kind: "add",
+        name: str(o["name"], "name", DETAIL_NAME_MAX, 1),
+        value: value(),
+      };
+    case "rename":
+      return {
+        kind: "rename",
+        name: name(),
+        to: str(o["to"], "to", DETAIL_NAME_MAX, 1),
+      };
+    case "setValue":
+      return { kind: "setValue", name: name(), value: value() };
+    case "remove":
+      return { kind: "remove", name: name() };
+    case "restore":
+      return { kind: "restore", removed: removedDetail(o["removed"]) };
+    default:
+      return bad("change");
+  }
+}
+
 type Validators = { [K in keyof RpcMap]: (p: unknown) => RpcMap[K]["params"] };
 
 export const VALIDATORS: Validators = {
@@ -241,6 +320,9 @@ export const VALIDATORS: Validators = {
     const max = key === "boardColumns" ? 1000 : 100;
     return { key: key as SettingKey, value: str(o["value"], "value", max) };
   },
+  "tracker.editDetails": (p) => ({
+    change: detailChange(obj(p, "params")["change"]),
+  }),
   "tracker.reconnect": none,
   "tracker.inspect": (p) => ({
     fileId: id(obj(p, "params")["fileId"], "fileId"),

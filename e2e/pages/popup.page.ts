@@ -43,6 +43,54 @@ export class PopupPage extends ExtensionPage {
   get addAnotherButton(): Locator {
     return this.page.getByRole("button", { name: "Add another" });
   }
+  /** The band below the footer (my-details PRD §5). */
+  get details(): Locator {
+    return this.page.getByRole("region", { name: "My details" });
+  }
+  copyButton(name: string): Locator {
+    return this.details.getByRole("button", { name: `Copy ${name}` });
+  }
+  get editDetailsButton(): Locator {
+    return this.details.getByRole("button", { name: "Edit" });
+  }
+  /** What the popup announces: the last outcome of the form or of a copy. */
+  get outcome(): Locator {
+    return this.page.getByRole("status");
+  }
+  /** Replaces the system clipboard, which a test cannot read, and returns what was written to it. */
+  async watchClipboard(): Promise<() => Promise<string[]>> {
+    await this.page.evaluate(() => {
+      const w = window as unknown as { copied: string[] };
+      w.copied = [];
+      navigator.clipboard.writeText = async (t: string) => {
+        w.copied.push(t);
+      };
+    });
+    return () =>
+      this.page.evaluate(
+        () => (window as unknown as { copied: string[] }).copied,
+      );
+  }
+  /** Heights of the popup, of the band's scrolling button area, and whether footer and band are in view. */
+  async bandLayout(): Promise<{
+    popup: number;
+    buttons: number;
+    firstButton: number;
+    inView: boolean;
+  }> {
+    return this.page.evaluate(() => {
+      const box = (s: string) =>
+        document.querySelector(s)?.getBoundingClientRect() ?? new DOMRect();
+      const band = box("main > section");
+      const footer = box(".pp-footer");
+      return {
+        popup: box("main").height,
+        buttons: box("main > section .buttons").height,
+        firstButton: box("main > section .buttons button").height,
+        inView: footer.bottom <= band.top + 1 && band.bottom <= 600,
+      };
+    });
+  }
   /** The setup view's message, shown when no tracker is connected. */
   get setupMessage(): Locator {
     return this.page.getByText("No tracker is set up yet.");

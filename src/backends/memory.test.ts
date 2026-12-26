@@ -22,6 +22,7 @@ function twoRows(): TrackerDocument {
       statuses: statusesTable(SEED_LABELS),
       settings: settingsTable({ statusMode: "single" }),
       categories: categoriesTable(SEED_CATEGORIES),
+      details: [],
     },
     rules: [],
   };
@@ -35,6 +36,7 @@ runBackendContract("memory", async (seed) => {
         statuses: structuredClone(seed.tables.statuses ?? []),
         settings: structuredClone(seed.tables.settings ?? []),
         categories: structuredClone(seed.tables.categories ?? []),
+        details: structuredClone(seed.tables.details ?? []),
       },
       rules: [
         ...(seed.userRules ?? []).map((spec) => ({ ours: false, spec })),

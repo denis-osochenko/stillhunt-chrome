@@ -1,5 +1,6 @@
 import { SEED_LABELS } from "@/tracker/labels";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
+import { DETAILS_TITLE } from "@/tracker/details";
 import { SEED_SETTINGS } from "@/tracker/settings";
 import { settingsTable } from "@/tracker/tabs";
 import type { StatusMode } from "@/tracker/types";
@@ -8,6 +9,7 @@ import type { CreateResponse } from "./api-types";
 import { findSheet, pickMainSheet, STATUSES_TITLE } from "./mapping";
 import {
   categoryValidationRequest,
+  detailsTextFormatRequest,
   statusValidationRequest,
 } from "./format-requests";
 import { createSpreadsheetBody } from "./requests";
@@ -28,9 +30,10 @@ export async function moveToFolder(
 }
 
 /**
- * spreadsheets.create with Tracker, Statuses, Categories and Settings. A
- * batchUpdate follows with the Category dropdown on Statuses and, in single
- * mode, the Status dropdown (D2); history mode gets no Status dropdown.
+ * spreadsheets.create with Tracker, Statuses, Categories, Settings and My
+ * details. One batchUpdate each follows for the Category dropdown on Statuses,
+ * the text format of My details and, in single mode, the Status dropdown (D2);
+ * history mode gets no Status dropdown.
  */
 export async function createSheetsTracker(
   client: SheetsClient,
@@ -50,6 +53,9 @@ export async function createSheetsTracker(
   const batches: object[][] = [];
   if (statuses !== undefined)
     batches.push([categoryValidationRequest(statuses.sheetId)]);
+  const details = findSheet(sheets, DETAILS_TITLE)?.properties;
+  if (details !== undefined)
+    batches.push([detailsTextFormatRequest(details.sheetId)]);
   if (opts.statusMode === "single" && main !== undefined)
     batches.push([
       statusValidationRequest(
@@ -59,7 +65,7 @@ export async function createSheetsTracker(
       ),
     ]);
   // Best effort, one batch each: the spreadsheet exists now, so a failure here
-  // must neither lose its id nor drop the other dropdown. ensureFormatting adds
+  // must neither lose its id nor drop the others. ensureFormatting adds
   // the Status dropdown later.
   for (const requests of batches) {
     try {
@@ -68,7 +74,7 @@ export async function createSheetsTracker(
         { requests },
       );
     } catch (e) {
-      console.warn("Could not add the dropdowns to the new tracker", e);
+      console.warn("Could not finish formatting the new tracker", e);
     }
   }
   return {

@@ -1,6 +1,6 @@
 <!-- The options page as one app: set-up, Board and Settings views (board HLD §5.1). -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { PRODUCT_NAME } from "@/config";
   import { APP_VIEWS, type AppView } from "@/platform/app-page";
   import { siteById } from "@/sites/catalog";
@@ -11,7 +11,7 @@
   import BrandBar from "@/ui/kit/BrandBar.svelte";
   import Onboarding from "@/ui/onboarding/Onboarding.svelte";
   import Settings from "@/ui/settings/Settings.svelte";
-  import { goTo, hashOf } from "@/ui/shared/app-view";
+  import { goTo, hashOf, sectionOfHash } from "@/ui/shared/app-view";
   import { setServices, type Services } from "@/ui/shared/services";
   import { titleFor, unconfigured, viewFor } from "./router";
 
@@ -156,10 +156,30 @@
     onboarding = true;
   }
 
-  function finished() {
+  function leaveSetUp() {
     switching = false;
     onboarding = false;
     onOnboardingFinished?.();
+  }
+
+  // my-details HLD §5: the popup's Edit, on a page that still shows set-up of a connected tracker.
+  const section = $derived(sectionOfHash(hash));
+  $effect(() => {
+    if (section === null || onboarding === null || unconfigured(snapshot))
+      return;
+    untrack(() => {
+      if (view === "setup") leaveSetUp();
+    });
+  });
+
+  /** Back to the plain address, so that the next Edit changes it again. */
+  function sectionShown() {
+    history.replaceState(history.state, "", hashOf("settings"));
+    hash = location.hash;
+  }
+
+  function finished() {
+    leaveSetUp();
     goTo("board");
     hash = location.hash;
   }
@@ -194,6 +214,8 @@
   <Settings
     {snapshot}
     {layoutChanged}
+    {section}
+    onSectionShown={sectionShown}
     onSwitch={() => (switching = true)}
     onDisconnected={disconnected}
   />

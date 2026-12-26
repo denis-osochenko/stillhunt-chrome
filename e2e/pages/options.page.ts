@@ -16,6 +16,20 @@ export class OptionsPage extends ExtensionPage {
   section(name: string): Locator {
     return this.page.getByRole("heading", { name });
   }
+  /** Whether the section's heading has the focus and lies in the page's upper part, below the fixed header. */
+  async sectionInFocus(name: string): Promise<boolean> {
+    return this.section(name).evaluate((h) => {
+      const bar =
+        document.querySelector(".sticky-bar")?.getBoundingClientRect().bottom ??
+        0;
+      const top = h.getBoundingClientRect().top;
+      return document.activeElement === h && top >= bar && top < bar + 80;
+    });
+  }
+  /** The value field of a detail in the My details section. */
+  detailValue(name: string): Locator {
+    return this.page.getByLabel(`${name} value`);
+  }
   /** One of the theme choices of the Appearance section. */
   themeChoice(name: "System" | "Light" | "Dark"): Locator {
     return this.page.getByRole("radio", { name });

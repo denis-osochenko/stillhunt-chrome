@@ -11,7 +11,7 @@
   import StatusSelect from "@/ui/kit/StatusSelect.svelte";
   import { toneStyle } from "@/ui/kit/tone-style";
   import { getServices } from "@/ui/shared/services";
-  import { describeOutcome } from "./outcome";
+  import { describeOutcome } from "../shared/outcome";
 
   type Props = { snapshot: TrackerSnapshot };
   let { snapshot }: Props = $props();

@@ -34,6 +34,24 @@ describe("Section", () => {
     );
   });
 
+  it("a linked section's heading can take focus; the note is a second paragraph", () => {
+    render(Section, {
+      props: {
+        title: "Links",
+        linked: true,
+        description: "One.",
+        note: "Two.",
+        children: snippet("<span></span>"),
+      },
+    });
+    const heading = screen.getByRole("heading", { name: "Links" });
+    heading.focus();
+    expect(document.activeElement).toBe(heading);
+    expect(screen.getByText("One.").nextElementSibling?.textContent).toBe(
+      "Two.",
+    );
+  });
+
   it("shows the description only when given", () => {
     render(Section, {
       props: { title: "Privacy", children: snippet("<span></span>") },
