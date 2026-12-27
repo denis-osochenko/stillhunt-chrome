@@ -405,7 +405,12 @@ export class SheetsBackend implements TrackerBackend {
     await this.session.batchUpdate(side.requests, side.added);
   }
 
-  changeDetail(change: DetailChange): Promise<RemovedDetail | null> {
-    return this.session.retryStale(() => changeDetail(this.session, change));
+  changeDetail(
+    change: DetailChange,
+    sending?: (retry: DetailChange) => Promise<void>,
+  ): Promise<RemovedDetail | null> {
+    return this.session.retryStale(() =>
+      changeDetail(this.session, change, sending),
+    );
   }
 }

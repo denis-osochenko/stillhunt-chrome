@@ -22,13 +22,14 @@ import { nextSheetId } from "./side-tabs";
 export async function changeDetail(
   session: SheetSession,
   change: DetailChange,
+  sending?: (retry: DetailChange) => Promise<void>,
 ): Promise<RemovedDetail | null> {
   const state = await session.read(true);
-  const { edit, removed } = changeDetails(
+  const { edit, removed, retry } = changeDetails(
     state.doc.tables.details ?? [],
     change,
   );
-  if (edit === null) return null;
+  if (edit === null) return removed ?? null;
   const out =
     removed && edit.kind === "delete" && state.tabs.details
       ? {
@@ -42,6 +43,12 @@ export async function changeDetail(
         }
       : removed;
   const { requests, structural } = editRequests(state, edit);
+  if (retry)
+    await sending?.(
+      retry.kind === "remove" && retry.tried && out
+        ? { ...retry, tried: { ...retry.tried, detail: out } }
+        : retry,
+    );
   await session.batchUpdate(requests, structural);
   return out ?? null;
 }

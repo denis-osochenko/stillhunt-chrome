@@ -13,7 +13,7 @@
   type Props = { snapshot: TrackerSnapshot };
   let { snapshot }: Props = $props();
   const { rpc } = getServices();
-  const writable = $derived(canWrite(snapshot));
+  const writable = $derived(snapshot.schema !== null && canWrite(snapshot));
 
   let addButton = $state<HTMLButtonElement>();
   let undoButton = $state<HTMLButtonElement>();
@@ -43,12 +43,22 @@
   // Leaving a field may show an error or drop an empty row. While the mouse button is down that would
   // move the control under the pointer and lose the click, so it waits for the click.
   let pressed = false;
-  let waiting: Array<() => void> = [];
-  function released() {
-    pressed = false;
+  let waiting: Array<{ row: number; leave: () => void }> = [];
+  function runWaiting() {
     const due = waiting;
     waiting = [];
-    for (const fn of due) fn();
+    for (const { leave } of due) leave();
+  }
+  function released() {
+    pressed = false;
+    runWaiting();
+  }
+
+  function remove(id: number) {
+    // The text goes with its row. Another row's edit comes first: after the removal it would end Undo.
+    waiting = waiting.filter((w) => w.row !== id);
+    runWaiting();
+    editor.remove(id);
   }
 
   function onfocusout(e: FocusEvent, id: number) {
@@ -56,7 +66,8 @@
     // The window losing focus is not leaving the row.
     const leave = (to: EventTarget | null) =>
       editor.leave(id, document.hasFocus() && !row.contains(to as Node | null));
-    if (pressed) waiting.push(() => leave(document.activeElement));
+    if (pressed)
+      waiting.push({ row: id, leave: () => leave(document.activeElement) });
     else leave(e.relatedTarget);
   }
 
@@ -95,27 +106,11 @@
             {row}
             ontype={(field, text) => editor.type(row.id, field, text)}
             onenter={() => editor.commit(row.id)}
-            onremove={() => editor.remove(row.id)}
+            onremove={() => remove(row.id)}
           />
         </li>
       {/each}
     </ul>
-    <div class="foot">
-      <button type="button" bind:this={addButton} onclick={editor.add}>
-        Add a detail
-      </button>
-      <p role="status">{editor.message}</p>
-      {#if editor.canUndo}
-        <button
-          type="button"
-          class="link"
-          bind:this={undoButton}
-          onclick={editor.undo}
-        >
-          Undo
-        </button>
-      {/if}
-    </div>
   {:else}
     {@const details = shownDetails(snapshot)}
     <div class="heads" class:none={details.length === 0} aria-hidden="true">
@@ -131,6 +126,25 @@
       {/each}
     </ul>
   {/if}
+  <!-- Also on a read-only tracker: a refused change may be what found out that it is one. -->
+  <div class="foot" class:bare={!writable && editor.message === ""}>
+    {#if writable}
+      <button type="button" bind:this={addButton} onclick={editor.add}>
+        Add a detail
+      </button>
+    {/if}
+    <p role="status">{editor.message}</p>
+    {#if writable && editor.canUndo}
+      <button
+        type="button"
+        class="link"
+        bind:this={undoButton}
+        onclick={editor.undo}
+      >
+        Undo
+      </button>
+    {/if}
+  </div>
 </Section>
 
 <style>
@@ -166,6 +180,9 @@
     align-items: center;
     gap: var(--sh-space-3);
     margin-top: var(--sh-space-4);
+  }
+  .foot.bare {
+    margin-top: 0;
   }
   p {
     margin: 0;

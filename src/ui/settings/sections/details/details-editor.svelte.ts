@@ -16,6 +16,13 @@ import { fold } from "@/tracker/keys";
 import { shownDetails } from "@/ui/shared/details";
 import { describeError } from "@/ui/shared/error-text";
 import { describeOutcome } from "../outcome";
+import {
+  givesName,
+  heldBack,
+  type Draft,
+  type Op,
+  type Removal,
+} from "./detail-ops";
 import { createRowIds } from "./row-ids";
 
 export type Field = "name" | "value";
@@ -30,33 +37,6 @@ export interface EditorRow {
   value: string;
   nameError: string;
   valueError: string;
-}
-
-/** Text of a row that is not sent: `of` is the listed name, null for a new row. */
-interface Draft {
-  row: number;
-  of: string | null;
-  name?: string;
-  value?: string;
-  nameError?: string;
-  valueError?: string;
-}
-
-/** A change sent, or about to be, that the snapshot may not show yet. */
-interface Op {
-  row: number;
-  change: DetailChange;
-  /** The snapshot when the answer came: the next one shows the change, so this one ends. */
-  settledOn?: TrackerSnapshot;
-}
-
-/** A removal the user can still take back. */
-interface Removal {
-  row: number;
-  detail: RemovedDetail;
-  /** Its queue entry when it waits. */
-  waiting?: string;
-  failed?: boolean;
 }
 
 export interface EditorDeps {
@@ -77,7 +57,7 @@ export function createDetailsEditor({ rpc, snapshot, focus }: EditorDeps) {
   let drafts = $state.raw<readonly Draft[]>([]);
   let message = $state("");
   let removal = $state.raw<Removal | null>(null);
-  let chain: Promise<unknown> = Promise.resolve(); // one change at a time, in order
+  let chain: Promise<unknown> = Promise.resolve(); // answers are taken in the order of the changes
 
   const ids = createRowIds();
   const draftOf = (id: number) => drafts.find((d) => d.row === id);
@@ -143,29 +123,20 @@ export function createDetailsEditor({ rpc, snapshot, focus }: EditorDeps) {
     ops = ops.filter((o) => o !== op);
   };
 
-  function settle(op: Op): void {
-    const settled = { ...op, settledOn: snapshot() };
+  function settle(op: Op, waiting?: string): void {
+    const settled: Op = {
+      ...op,
+      settledOn: snapshot(),
+      ...(waiting !== undefined ? { waiting } : {}),
+    };
     ops = ops.map((o) => (o === op ? settled : o));
   }
 
   /** Puts what a failed change held back into the row's fields; newer text stays. */
   function giveBack(op: Op, error: { name?: string; value?: string }): void {
     const now = draftOf(op.row);
-    const c = op.change;
-    const text: Pick<Draft, "name" | "value"> =
-      c.kind === "add"
-        ? { name: c.name, value: c.value }
-        : c.kind === "rename"
-          ? { name: c.to }
-          : c.kind === "setValue"
-            ? { value: c.value }
-            : {};
-    const of =
-      c.kind === "add"
-        ? null
-        : c.kind === "rename" || c.kind === "setValue"
-          ? c.name
-          : (now?.of ?? null);
+    const { text, listedAs } = heldBack(op.change);
+    const of = listedAs === undefined ? (now?.of ?? null) : listedAs;
     setDraft({
       ...text,
       ...now,
@@ -178,11 +149,13 @@ export function createDetailsEditor({ rpc, snapshot, focus }: EditorDeps) {
 
   function failed(op: Op, code: string | undefined, text: string): void {
     const { change, row } = op;
-    // Later changes of the row were made to the name or the row this one failed to give it.
-    const later =
-      change.kind === "add" || change.kind === "rename"
-        ? ops.filter((o) => o !== op && o.row === row && !o.settledOn)
-        : [];
+    const after = ops.filter((o) => o !== op && o.row === row && !o.settledOn);
+    // Later changes of the row were made to the name or the row this one failed to give it: refused too.
+    const later = givesName(change) ? after : [];
+    // A newer value, or the row's removal, has taken this one's place.
+    const replaced =
+      change.kind === "setValue" &&
+      after.some((o) => ["setValue", "remove"].includes(o.change.kind));
     if (change.kind === "add") ids.forget(change.name, row);
     if (change.kind === "rename") {
       ids.forget(change.to, row);
@@ -197,20 +170,21 @@ export function createDetailsEditor({ rpc, snapshot, focus }: EditorDeps) {
     } else {
       const refused = code === "Duplicate" || code === "SchemaInvalid";
       for (const o of [...later].reverse()) giveBack(o, {});
-      giveBack(
-        op,
-        !refused
-          ? {}
-          : change.kind === "setValue"
-            ? { value: text }
-            : { name: text },
-      );
+      if (!replaced)
+        giveBack(
+          op,
+          !refused
+            ? {}
+            : change.kind === "setValue"
+              ? { value: text }
+              : { name: text },
+        );
       if (!refused) message = text;
     }
     ops = ops.filter((o) => o !== op && !later.includes(o));
   }
 
-  /** Sends one change; `saved` runs when it was written or waits to be. */
+  /** Takes the answer to one change; `saved` runs when it was written or waits to be. */
   async function run(
     op: Op,
     saved: (out: Exclude<WriteOutcome, { status: "failed" }>) => void,
@@ -218,7 +192,7 @@ export function createDetailsEditor({ rpc, snapshot, focus }: EditorDeps) {
     if (!ops.includes(op)) return; // given back when an earlier change of the row failed
     let out: WriteOutcome;
     try {
-      out = await rpc("tracker.changeDetail", { change: op.change });
+      out = await op.answer;
     } catch (e) {
       failed(op, undefined, describeError(e).message);
       return;
@@ -236,17 +210,41 @@ export function createDetailsEditor({ rpc, snapshot, focus }: EditorDeps) {
       );
       return;
     }
-    settle(op);
+    settle(op, out.status === "queued" ? out.id : undefined);
     saved(out);
   }
 
-  /** The next change ends Undo and the line about the last one. */
-  function start(row: number, change: DetailChange): Op {
+  const waits = (op: Op): boolean =>
+    op.waiting !== undefined &&
+    snapshot().pendingDetails?.some((p) => p.id === op.waiting) === true;
+
+  /** The change that gives the row its name, while it may still be refused. */
+  const naming = (row: number): string | undefined =>
+    ops.findLast(
+      (o) => o.row === row && givesName(o.change) && (!o.settledOn || waits(o)),
+    )?.ref;
+
+  /**
+   * Sends a change at once: the worker keeps it even when the page is closed now.
+   * It ends Undo and the line about the last change.
+   */
+  function start(
+    row: number,
+    change: DetailChange,
+    needs: string | undefined = naming(row),
+  ): Op {
     message = "";
     removal = null;
-    const op: Op = { row, change };
+    const ref = crypto.randomUUID();
+    const answer = rpc("tracker.changeDetail", {
+      change,
+      ref,
+      ...(needs !== undefined ? { needs } : {}),
+    });
+    answer.catch(() => undefined); // `run` reports it, after the answers before it
+    const op: Op = { row, change, ref, answer };
     const now = snapshot();
-    ops = [...ops.filter((o) => (o.settledOn ?? now) === now), op];
+    ops = [...ops.filter((o) => (o.settledOn ?? now) === now || waits(o)), op];
     return op;
   }
 
@@ -360,7 +358,7 @@ export function createDetailsEditor({ rpc, snapshot, focus }: EditorDeps) {
     const { name, value } = listed;
     const detail = { name, value, after: list[i - 1]?.name ?? null };
     const op = start(id, { kind: "remove", name });
-    const mine: Removal = { row: id, detail };
+    const mine: Removal = { row: id, detail, ref: op.ref };
     removal = mine;
     message = `${name} removed.`;
     focus("undo");
@@ -369,7 +367,6 @@ export function createDetailsEditor({ rpc, snapshot, focus }: EditorDeps) {
       await run(op, (out) => {
         mine.failed = false;
         if (out.status === "queued") {
-          mine.waiting = out.id;
           if (removal === mine) message = describeOutcome(out) ?? "";
         } else if (out.result !== null)
           mine.detail = out.result as RemovedDetail;
@@ -380,46 +377,21 @@ export function createDetailsEditor({ rpc, snapshot, focus }: EditorDeps) {
     });
   }
 
-  /** Puts the last removed detail back: takes the waiting removal out of the queue, or restores its row. */
+  /** Puts the last removed detail back. The worker knows the whole row, and what to do when the removal still waits. */
   function undo(): void {
     const mine = removal;
     if (mine === null) return;
-    const { name } = mine.detail;
-    const shown = start(mine.row, { kind: "restore", detail: mine.detail });
-    focus({ row: mine.row, field: "name" });
-    const restored = (): void => {
-      if (removal === null) message = `${name} restored.`;
-    };
+    const { detail, row } = mine;
+    const op = start(row, { kind: "restore", detail }, mine.ref);
+    focus({ row, field: "name" });
     enqueue(async () => {
-      // The removal has its answer by now.
-      if (mine.failed) {
-        dropOp(shown);
-        return;
-      }
-      if (mine.waiting !== undefined) {
-        try {
-          const out = await rpc("tracker.cancelPending", { id: mine.waiting });
-          if (out === "cancelled") {
-            settle(shown);
-            restored();
-            return;
-          }
-        } catch (e) {
-          failed(shown, undefined, describeError(e).message);
-          return;
-        }
-      }
-      // Written meanwhile, or at once: the row goes back.
-      const op: Op = {
-        row: mine.row,
-        change: { kind: "restore", detail: mine.detail },
-      };
-      ops = ops.map((o) => (o === shown ? op : o));
-      await run(op, (out) => {
-        const waits = describeOutcome(out);
-        if (waits === null) restored();
-        else message = waits;
-      });
+      // The removal has its answer by now; refused, it has said why.
+      if (mine.failed) dropOp(op);
+      else
+        await run(op, (out) => {
+          if (removal === null)
+            message = describeOutcome(out) ?? `${detail.name} restored.`;
+        });
     });
   }
 

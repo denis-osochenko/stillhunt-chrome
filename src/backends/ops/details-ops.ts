@@ -36,6 +36,8 @@ export interface DetailsResult {
   edit: DetailsEdit | null;
   /** What a removal took out, for Undo. */
   removed?: RemovedDetail;
+  /** The change to use when this one was sent and no answer came (removals and restores). */
+  retry?: DetailChange;
 }
 
 const invalid = (message: string | null): void => {
@@ -49,6 +51,14 @@ export function changeDetails(
 ): DetailsResult {
   const blank = isBlankTable(table);
   const base = blank ? seedDetailsTable() : table;
+  if (alreadyWritten(base, change))
+    return {
+      table,
+      edit: null,
+      ...(change.kind === "remove" && change.tried
+        ? { removed: change.tried.detail }
+        : {}),
+    };
   const edit = editFor(base, change);
   if (edit === null) return { table, edit };
   const next = applyDetailsEdit(base, edit);
@@ -58,7 +68,48 @@ export function changeDetails(
     table: next,
     edit: blank ? { kind: "create", table: next } : edit,
     ...(removed ? { removed } : {}),
+    ...retryOf(base, change, removed),
   };
+}
+
+/** Rows with the name, the ignored repeats included. */
+function rowsNamed(table: Cell[][], name: string): number {
+  const col = detailColumns(table).name;
+  return table.filter((row, i) => i > 0 && fold(row[col]) === fold(name))
+    .length;
+}
+
+/**
+ * An earlier try of the change was written, though its answer was lost. The
+ * name alone does not tell: a tab edited by hand may repeat it.
+ */
+function alreadyWritten(table: Cell[][], change: DetailChange): boolean {
+  if (change.kind === "remove")
+    return (
+      change.tried !== undefined &&
+      rowsNamed(table, change.name) < change.tried.rows
+    );
+  return (
+    change.kind === "restore" &&
+    change.rows !== undefined &&
+    rowsNamed(table, change.detail.name) >= change.rows
+  );
+}
+
+function retryOf(
+  table: Cell[][],
+  change: DetailChange,
+  removed: RemovedDetail | undefined,
+): { retry?: DetailChange } {
+  if (change.kind === "remove" && removed) {
+    const rows = rowsNamed(table, change.name);
+    return { retry: { ...change, tried: { detail: removed, rows } } };
+  }
+  if (change.kind === "restore") {
+    const rows = change.rows ?? rowsNamed(table, change.detail.name) + 1;
+    return { retry: { ...change, rows } };
+  }
+  return {};
 }
 
 function editFor(table: Cell[][], change: DetailChange): DetailsEdit | null {

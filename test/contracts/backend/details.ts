@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PREDEFINED_DETAILS } from "@/tracker/details";
+import { PREDEFINED_DETAILS, type DetailChange } from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { baseTables, type ContractCtx, normTable } from "./harness";
 
@@ -93,6 +93,32 @@ export function detailsGroups(ctx: ContractCtx): void {
       expect(removed).toMatchObject({ name: "GitHub", value: "g" });
       await b.changeDetail({ kind: "restore", detail: removed });
       expect(await tab(h)).toEqual(normTable(want));
+    });
+
+    it("says before sending a removal or a restore how to try it again, and that try writes nothing twice", async () => {
+      const h = await withTab(handEdited());
+      const whole = await tab(h);
+      const retries: DetailChange[] = [];
+      /** The tab when each retry was handed over. */
+      const before: unknown[] = [];
+      const send = (change: DetailChange) =>
+        h.backend.changeDetail(change, async (retry) => {
+          before.push(await tab(h));
+          retries.push(retry);
+        });
+      // The name is repeated further down.
+      const detail = await send({ kind: "remove", name: "Phone" });
+      if (detail === null) throw new Error("nothing removed");
+      const without = await tab(h);
+      expect(await send(retries[0] as DetailChange)).toEqual(detail);
+      expect(await tab(h)).toEqual(without);
+      await send({ kind: "restore", detail });
+      expect(await tab(h)).toEqual(whole);
+      expect(await send(retries[1] as DetailChange)).toBeNull();
+      expect(await tab(h)).toEqual(whole);
+      expect(before).toEqual([whole, without]);
+      await send({ kind: "setValue", name: "Phone", value: "1" });
+      expect(retries).toHaveLength(2);
     });
 
     it("stores values as text", async () => {

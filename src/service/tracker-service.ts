@@ -21,6 +21,7 @@ import {
   type OpenParams,
   type WriteOutcome,
 } from "./contract/outcomes";
+import { DetailLinks } from "./detail-links";
 import { runDrain, type DrainContext } from "./drain";
 import { WriteQueue, type QueueEntry } from "./queue";
 import { publishedQueue, toFailedWrite } from "./published";
@@ -37,8 +38,11 @@ export class TrackerService {
   private readonly deps: TrackerServiceDeps;
   private readonly stores: ServiceStores;
   private readonly queue: WriteQueue;
+  private readonly links = new DetailLinks();
   private readonly connection: TrackerConnection;
   private chain: Promise<unknown> = Promise.resolve();
+  /** Writes enter the queue one at a time, in the order they were asked for. */
+  private intake: Promise<unknown> = Promise.resolve();
   private inflight:
     // the load running or queued; later callers share it
     { promise: Promise<TrackerSnapshot>; maxAgeMs: number } | undefined;
@@ -144,16 +148,26 @@ export class TrackerService {
     return this.connection.reconnect();
   }
 
-  async write(op: WriteOp): Promise<WriteOutcome> {
-    if ((await this.handle()) === null)
-      return { status: "failed", error: NOT_CONFIGURED };
+  /** Checks a write and persists it, before any attempt; the reason when it is not queued. */
+  private async enqueue(op: WriteOp): Promise<QueueEntry | TrackerErrorInfo> {
+    if ((await this.handle()) === null) return NOT_CONFIGURED;
     // add-page HLD §4.3: nothing is queued for a view-only tracker.
-    if ((await this.access()) === "read-only")
-      return { status: "failed", error: READ_ONLY_ERROR };
+    if ((await this.access()) === "read-only") return READ_ONLY_ERROR;
     // Stamped with the tracker it was made for, so a switch cannot redirect it.
     const target = configKey(await this.stores.config.read());
-    const entry = await this.queue.push(op, target); // persisted before any attempt
+    // Nothing may come between this check and the push: a refusal ends what is queued by then.
+    const refusal = this.links.refusal(op);
+    if (refusal) return refusal;
+    const entry = await this.queue.push(op, target);
     this.waiters.add(entry.id);
+    return entry;
+  }
+
+  async write(op: WriteOp): Promise<WriteOutcome> {
+    const accepted = this.intake.then(() => this.enqueue(op));
+    this.intake = accepted.catch(() => undefined);
+    const entry = await accepted;
+    if (!("id" in entry)) return { status: "failed", error: entry };
     try {
       return await this.serial(async () => {
         // A disconnect may have run between the check above and the push.
@@ -231,6 +245,7 @@ export class TrackerService {
       deps: this.deps,
       stores: this.stores,
       queue: this.queue,
+      links: this.links,
       handle: () => this.handle(),
       access: () => this.access(),
       settle: (id, outcome) => this.settle(id, outcome),

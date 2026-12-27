@@ -114,6 +114,31 @@ describe("VALIDATORS", () => {
       expect(check(change)).toStrictEqual({ change });
     });
 
+    it("keeps the links between changes, only when given and only as ids", () => {
+      const change = { kind: "remove", name: "A" };
+      const ref = "3f2b8c1e-5d4a-4b6f-9c7d-1a2b3c4d5e6f";
+      const needs = "0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e";
+      const links = VALIDATORS["tracker.changeDetail"];
+      expect(links({ change, ref })).toStrictEqual({ change, ref });
+      expect(links({ change, ref, needs })).toStrictEqual({
+        change,
+        ref,
+        needs,
+      });
+      rejects("tracker.changeDetail", { change, ref: "a" });
+      rejects("tracker.changeDetail", { change, ref, needs: null });
+    });
+
+    it("drops what only the worker sets", () => {
+      const detail = { name: "A", value: "", after: null };
+      expect(
+        check({ kind: "remove", name: "A", tried: { detail, rows: 1 } }),
+      ).toStrictEqual({ change: { kind: "remove", name: "A" } });
+      expect(check({ kind: "restore", detail, rows: 1 })).toStrictEqual({
+        change: { kind: "restore", detail },
+      });
+    });
+
     it("drops unknown fields", () => {
       expect(check({ kind: "remove", name: "A", value: "x" })).toStrictEqual({
         change: { kind: "remove", name: "A" },

@@ -127,6 +127,51 @@ test("an error under one row does not swallow the click on another", async ({
   await expect.poll(() => google.details()?.length).toBe(TAB.length - 1);
 });
 
+test("the bin clicked straight from an edited field saves the edit and offers Undo", async ({
+  google,
+  options,
+}) => {
+  const { details } = options;
+  const expected = TAB.map((row) => [...row]);
+  expected[3] = ["Phone", "1"];
+  await details.value("Phone").fill("1");
+  await details.remove("Website").click();
+  await expect.poll(() => google.details()?.length).toBe(TAB.length - 1);
+  await expect(details.said).toHaveText("Website removed.");
+  await expect(details.undo).toBeFocused();
+  await details.undo.click();
+  await expect(details.said).toHaveText("Website restored.");
+  expect(google.details()).toEqual(expected);
+});
+
+test("edits made just before the page is closed all reach the sheet", async ({
+  google,
+  options,
+  appTabs,
+}) => {
+  const { details } = options;
+  const expected = TAB.map((row) => [...row]);
+  await details.value("Phone").fill("1");
+  await options.leaveField();
+  await details.value("Website").fill("w");
+  await options.leaveField();
+  await details.name(0).fill("Legal name");
+  await options.leaveField();
+  await appTabs.closeAll();
+  expected[3] = ["Phone", "1"];
+  await expect
+    .poll(() => google.details()?.map((r) => r.slice(0, 2)))
+    .toEqual(
+      expected.map((r) =>
+        r[0] === "Website"
+          ? ["Website", "w"]
+          : r === expected[1]
+            ? ["Legal name", ...r.slice(1, 2)]
+            : r.slice(0, 2),
+      ),
+    );
+});
+
 test("a detail that is gone from the sheet is reported and the list is current", async ({
   google,
   options,

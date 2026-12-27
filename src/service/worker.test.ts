@@ -313,6 +313,15 @@ describe("startWorker", () => {
       type: "changeDetail",
       change,
     });
+    const ref = crypto.randomUUID();
+    const needs = crypto.randomUUID();
+    await callRpc("tracker.changeDetail", { change, ref, needs });
+    expect(service.write).toHaveBeenLastCalledWith({
+      type: "changeDetail",
+      change,
+      ref,
+      needs,
+    });
   });
 
   it("tracker.setSetting writes a setSetting op and tracker.reconnect reaches the service", async () => {

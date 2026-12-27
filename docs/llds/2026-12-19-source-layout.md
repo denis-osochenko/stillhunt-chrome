@@ -67,7 +67,7 @@ src/
     google-sheets/  client, api-types, requests, format-requests, mapping, move-rows, sheet-state, side-tabs, details, formatting, sorting, inspect, provision, access, backend, provider
   service/
     contract/       tracker-rpc  snapshot  page-snapshot  page-services  outcomes  site-health  sites  drafts
-    (root)          tracker-service  connection  stores  stale-snapshot  drain  queue  published  access  validate  worker  backend-factory  backend-config  storage-init  draft-cleanup  types
+    (root)          tracker-service  connection  stores  stale-snapshot  drain  detail-links  queue  published  access  validate  worker  backend-factory  backend-config  storage-init  draft-cleanup  types
   content/          site-independent page logic of the content script: start-site, classify, time, decorate, observe, page, ui
   ui/               the pages' views, in the tree below
 ```
@@ -94,7 +94,7 @@ ui/
   settings/
     Settings.svelte  AboutFooter.svelte
     sections/  AccountSection.svelte  AppearanceSection.svelte  BoardSection.svelte  LabelsSection.svelte  PreferencesSection.svelte  StatusModeSection.svelte  StorageSection.svelte  setting-picker.svelte.ts  outcome.ts  chain-count.ts  tracker-stats.ts
-      details/ DetailsSection.svelte  DetailRow.svelte  details-editor.svelte.ts  row-ids.ts
+      details/ DetailsSection.svelte  DetailRow.svelte  details-editor.svelte.ts  detail-ops.ts  row-ids.ts
   onboarding/  Onboarding.svelte, its controller (the step machine), google-steps.ts (sign-in, account and Picker steps), progress, the sites step state and status-examples.ts; steps/ holds one component per step
   popup/       the toolbar popup: Popup.svelte, its controller, header, added view and the My details band
   job-form/    JobForm.svelte and the form logic the popup and the board's add dialog share

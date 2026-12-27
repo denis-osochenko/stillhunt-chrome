@@ -76,6 +76,14 @@ export class WriteQueue {
     }));
   }
 
+  /** Stores another form of a waiting write. */
+  replace(id: string, op: WriteOp): Promise<void> {
+    return this.update((entries) => ({
+      entries: entries.map((e) => (e.id === id ? { ...e, op } : e)),
+      value: undefined,
+    }));
+  }
+
   /** Drops every entry (D9: the user chose to discard pending writes) and forgets the dropped count. */
   async clear(): Promise<void> {
     await this.update(() => ({ entries: [], value: undefined }));

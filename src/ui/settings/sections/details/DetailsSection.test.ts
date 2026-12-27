@@ -23,8 +23,11 @@ const TAB: Cell[][] = [
   ["Website", "", ""],
 ];
 
-/** The section over the real service and a memory tracker; `fail` makes every change fail with a code. */
-async function mount(details: Cell[][] | undefined = structuredClone(TAB)) {
+/** The section over the real service and a memory tracker; `fail` makes every change, or the first few, fail with a code. */
+async function mount(
+  details: Cell[][] | undefined = structuredClone(TAB),
+  opts: { canEdit?: boolean } = {},
+) {
   const memory: MemoryBackend = await seeded();
   const tab = (rows: Cell[][]) => {
     memory.doc = {
@@ -34,28 +37,34 @@ async function mount(details: Cell[][] | undefined = structuredClone(TAB)) {
   };
   if (details) tab(details);
   let fail: TrackerErrorCode | null = null;
+  let times = 0;
   let gate: Promise<void> | null = null;
+  let tries = 0;
   const backend = new Proxy(memory as TrackerBackend, {
     get(target, prop) {
       const v = Reflect.get(target, prop) as unknown;
       if (typeof v !== "function") return v;
       return async (...args: unknown[]) => {
         if (prop === "changeDetail") {
+          tries++;
           await gate;
-          if (fail !== null) throw new TrackerError(fail);
+          if (fail !== null && times-- > 0) throw new TrackerError(fail);
         }
         return (v as (...a: unknown[]) => unknown).apply(target, args);
       };
     },
   });
-  const service = serviceFor(backend);
+  // Access is stored for the connected tracker.
+  await fakeBrowser.storage.sync.set({
+    "sh:backend": { type: "google-sheets", sheetId: "m1", sheetName: "Mem" },
+  });
+  const service = serviceFor(backend, undefined, opts);
   const changes: DetailChange[] = [];
   const rpc = vi.fn(async (method: string, params: unknown) => {
-    if (method === "tracker.cancelPending")
-      return service.cancelPending(params as { id: string });
-    const { change } = params as { change: DetailChange };
-    changes.push(change);
-    return service.write({ type: "changeDetail", change });
+    expect(method).toBe("tracker.changeDetail");
+    const write = params as { change: DetailChange };
+    changes.push(write.change);
+    return service.write({ type: "changeDetail", ...write });
   });
   const view = renderSection(DetailsSection as never, {
     snapshot: await service.load(),
@@ -70,8 +79,13 @@ async function mount(details: Cell[][] | undefined = structuredClone(TAB)) {
     changes,
     tab,
     stop,
+    /** Until the backend has been asked for a change. */
+    started: () => until(() => expect(tries).toBeGreaterThan(0)),
     stored: () => memory.doc.tables.details ?? [],
-    failWith: (code: TrackerErrorCode | null) => (fail = code),
+    failWith: (code: TrackerErrorCode | null, first = Infinity) => {
+      fail = code;
+      times = first;
+    },
     hold: () => {
       let release!: () => void;
       gate = new Promise((r) => (release = r));
@@ -221,6 +235,33 @@ describe("DetailsSection", () => {
       m.stop();
     });
 
+    it("every change reaches the worker when its field is left, while the first is still being written", async () => {
+      const m = await mount();
+      const release = m.hold();
+      await edit(field("Phone value"), "1");
+      await edit(field("Website value"), "w");
+      await edit(nameField("GitHub"), "Code");
+      await edit(field("Code value"), "c");
+      expect(m.changes).toEqual([
+        { kind: "setValue", name: "Phone", value: "1" },
+        { kind: "setValue", name: "Website", value: "w" },
+        { kind: "rename", name: "GitHub", to: "Code" },
+        { kind: "setValue", name: "Code", value: "c" },
+      ]);
+      // The page is closed before the first answer.
+      m.stop();
+      m.unmount();
+      release();
+      await until(() =>
+        expect(m.stored()).toEqual([
+          ["Name", "Value", "Note"],
+          ["Phone", "1", "kept"],
+          ["Code", "c", ""],
+          ["Website", "w", ""],
+        ]),
+      );
+    });
+
     it("what is still in a field when the section goes away is saved", async () => {
       const m = await mount();
       await fireEvent.input(field("Phone value"), { target: { value: "9" } });
@@ -312,6 +353,65 @@ describe("DetailsSection", () => {
       field("Phone value").blur();
       await said("Phone saved.");
       expect(m.stored()[1]?.[1]).toBe("1");
+      m.stop();
+    });
+
+    it("a change refused because the sheet became view-only is reported next to the plain text", async () => {
+      const m = await mount(undefined, { canEdit: false });
+      expect(line()).toBe("");
+      m.failWith("Forbidden");
+      await edit(field("Phone value"), "1");
+      await said("Could not save: This spreadsheet is view-only.");
+      await until(() =>
+        expect(screen.queryAllByRole("textbox")).toHaveLength(0),
+      );
+      expect(line()).toBe("Could not save: This spreadsheet is view-only.");
+      expect(screen.queryAllByRole("button")).toHaveLength(0);
+      expect(
+        screen.getAllByRole("listitem").map((i) => i.textContent?.trim()),
+      ).toContainEqual(expect.stringMatching(/^Phone\s*\+48$/));
+      m.stop();
+    });
+
+    it("a value typed over one that then fails stays, and is the one saved", async () => {
+      const m = await mount();
+      m.failWith("Forbidden");
+      const release = m.hold();
+      await edit(field("Phone value"), "1");
+      await edit(field("Phone value"), "2");
+      release();
+      await until(() => expect(line()).toMatch(/^Could not save/));
+      await until(() => expect(field("Phone value").value).toBe("2"));
+      m.failWith(null);
+      field("Phone value").focus();
+      field("Phone value").blur();
+      await said("Phone saved.");
+      expect(m.stored()[1]?.[1]).toBe("2");
+      m.stop();
+    });
+
+    it("a refused new name takes back the value sent after it, and no other row gets it", async () => {
+      const m = await mount();
+      m.tab([...structuredClone(TAB), ["Code", "theirs", ""]]);
+      const release = m.hold();
+      await edit(nameField("GitHub"), "Code");
+      await edit(field("Code value"), "mine");
+      release();
+      await until(() =>
+        expect(alerts()).toEqual(["“Code” is already in the list."]),
+      );
+      await m.service.load();
+      expect(m.stored()).toEqual([...TAB, ["Code", "theirs", ""]]);
+      // Fixed, the row sends both again.
+      const mine = must(
+        screen
+          .getAllByLabelText<HTMLInputElement>("Name")
+          .find((i) => i.getAttribute("aria-invalid") === "true"),
+      );
+      await edit(mine, "Repo");
+      await said("Repo saved.");
+      await until(() => expect(m.stored()[2]).toEqual(["Repo", "mine", ""]));
+      expect(m.stored().at(-1)).toEqual(["Code", "theirs", ""]);
       m.stop();
     });
 
@@ -410,7 +510,8 @@ describe("DetailsSection", () => {
       expect(names()).toEqual(["Phone", "GitHub", "Website", "Fax", "FAX"]);
       expect(field("Fax value").value).toBe("old");
       expect(field("Value").value).toBe("typed meanwhile");
-      expect(m.changes).toHaveLength(1);
+      await m.service.load();
+      expect(m.stored()).toEqual([...TAB, ["Fax", "old", ""]]);
       m.stop();
     });
   });
@@ -445,6 +546,106 @@ describe("DetailsSection", () => {
       await said("GitHub restored.");
       expect(m.changes.map((c) => c.kind)).toEqual(["remove", "restore"]);
       expect(m.stored()).toEqual(TAB);
+      m.stop();
+    });
+
+    it("Undo pressed before the answer, and a value after it, survive closing the page", async () => {
+      const m = await mount();
+      const release = m.hold();
+      await fireEvent.click(button("Remove Phone"));
+      await m.started();
+      await fireEvent.click(button("Undo"));
+      await edit(field("Phone value"), "1");
+      expect(m.changes.map((c) => c.kind)).toEqual([
+        "remove",
+        "restore",
+        "setValue",
+      ]);
+      m.stop();
+      m.unmount();
+      release();
+      // The row comes back whole: the note is in a column the page never sees.
+      await until(() => expect(m.stored()[1]).toEqual(["Phone", "1", "kept"]));
+      expect(m.stored()).toHaveLength(4);
+    });
+
+    it("Undo of a removal that is then refused leaves the row and says why", async () => {
+      const m = await mount();
+      m.failWith("Forbidden");
+      const release = m.hold();
+      await fireEvent.click(button("Remove GitHub"));
+      await m.started();
+      await fireEvent.click(button("Undo"));
+      release();
+      await until(() => expect(line()).toMatch(/^Could not save/));
+      m.failWith(null);
+      await m.service.load();
+      expect(names()).toEqual(["Phone", "GitHub", "Website"]);
+      expect(line()).toMatch(/^Could not save/);
+      expect(m.stored()).toEqual(TAB);
+      m.stop();
+    });
+
+    it("the bin of another row, clicked straight from an edited field, saves the edit and keeps Undo", async () => {
+      const m = await mount();
+      const value = field("Phone value");
+      const bin = button("Remove GitHub");
+      value.focus();
+      await fireEvent.input(value, { target: { value: "1" } });
+      await fireEvent.pointerDown(bin);
+      bin.focus();
+      await fireEvent.pointerUp(bin);
+      await fireEvent.click(bin);
+      await until(() => expect(m.stored()).toHaveLength(3));
+      // The button is up, and everything that waited for the click has run.
+      await new Promise((r) => setTimeout(r));
+      await m.service.load();
+      expect(m.changes).toEqual([
+        { kind: "setValue", name: "Phone", value: "1" },
+        { kind: "remove", name: "GitHub" },
+      ]);
+      expect(line()).toBe("GitHub removed.");
+      expect(document.activeElement).toBe(button("Undo"));
+      await fireEvent.click(button("Undo"));
+      await said("GitHub restored.");
+      expect(m.stored()).toEqual([
+        ["Name", "Value", "Note"],
+        ["Phone", "1", "kept"],
+        ["GitHub", "g", ""],
+        ["Website", "", ""],
+      ]);
+      m.stop();
+    });
+
+    it("a value that fails after its row was removed does not end Undo", async () => {
+      const m = await mount();
+      const release = m.hold();
+      m.failWith("Forbidden", 1);
+      await edit(field("Phone value"), "1");
+      await m.started();
+      await fireEvent.click(button("Remove Phone"));
+      release();
+      await until(() => expect(line()).toMatch(/^Could not save/));
+      await until(() => expect(m.stored()).toHaveLength(3));
+      expect(names()).toEqual(["GitHub", "Website"]);
+      expect(button("Undo")).toBeTruthy();
+      m.stop();
+    });
+
+    it("the bin of the edited row itself drops the text and keeps Undo", async () => {
+      const m = await mount();
+      const value = field("GitHub value");
+      const bin = button("Remove GitHub");
+      value.focus();
+      await fireEvent.input(value, { target: { value: "x" } });
+      await fireEvent.pointerDown(bin);
+      bin.focus();
+      await fireEvent.pointerUp(bin);
+      await fireEvent.click(bin);
+      await until(() => expect(m.stored()).toHaveLength(3));
+      await new Promise((r) => setTimeout(r));
+      expect(m.changes).toEqual([{ kind: "remove", name: "GitHub" }]);
+      expect(button("Undo")).toBeTruthy();
       m.stop();
     });
 
@@ -564,6 +765,7 @@ describe("DetailsSection", () => {
         screen.getByText("Your details show here once the tracker has loaded."),
       ).toBeTruthy();
       expect(screen.queryByLabelText("Name")).toBeNull();
+      expect(screen.queryAllByRole("button")).toHaveLength(0);
     });
   });
 });

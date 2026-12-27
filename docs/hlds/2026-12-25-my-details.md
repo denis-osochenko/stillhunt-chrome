@@ -74,6 +74,9 @@ The popup only reads: it shows the stored snapshot, so copying works offline and
 ## 5. Service and snapshot
 
 - `tracker.changeDetail` is a page-only RPC. It goes through the ordinary write queue, with its retries, its answer (`done`, `queued`, `failed`) and its read-only refusal. A removal's `done` result is its `RemovedDetail`.
+- Settings sends every change at once, so it is in the persisted queue before the page can be closed. A change may carry a `ref`, and `needs`: the `ref` of the change it builds on (a value typed after a rename needs the rename, Undo needs the removal). When a change is refused, the ones that need it are refused with the same error and never touch another row that has the name. The exception is a change that was tried before and then ends in `Duplicate` or `RowNotFound`: the earlier try may have been written without an answer, so the ones that need it still run.
+- A `restore` that needs a removal gets the removed row from the worker, so Undo brings back the extra columns even when it is pressed before the answer. When that removal is still queued and was never sent, neither of the two is written.
+- **A write whose answer is lost.** Google may have done it, and it stays queued and runs again. Adding, renaming or setting a value a second time cannot do harm; taking out or inserting a row can, because a tab edited by hand may repeat the name. So just before a removal or a restore is sent, the queue entry gets the form to use next (`sending` of `changeDetail`): the row in question and how many rows have the name. The next try compares that count with the tab and writes only what is missing. An Undo that meets a removal sent without an answer takes this over from it: it puts the row back only when the removal took it out.
 - `TrackerSnapshot.pendingDetails` lists the detail changes the loaded details do not show yet: the queued ones, and those written since the last successful load. It works like `pending` (board HLD §8.4) and is separate from it, because those are job rows and drive the board.
 - `shownDetails(snapshot)` applies `pendingDetails` to the loaded list. The popup and Settings both use it, so a detail saved offline can be copied at once.
 - `sh:page` is built field by field and has no details. The content script has no other source.
@@ -84,13 +87,13 @@ The band belongs to the popup, not to the shared add form: the board's Add job d
 
 ## 7. Settings
 
-**The section.** `createDetailsEditor` keeps three things apart: the shown list, the text in the fields that is not sent yet (drafts), and the changes on their way (operations). A row has an id of its own that survives a rename, so the field in use keeps its focus. Changes are sent one after another, because a later one may address the name an earlier one gives.
+**The section.** `createDetailsEditor` keeps three things apart: the shown list, the text in the fields that is not sent yet (drafts), and the changes on their way (operations). A row has an id of its own that survives a rename, so the field in use keeps its focus. A change is sent as soon as its field is left, without waiting for the answers before it, so closing Settings loses nothing. Answers are taken in the order of the changes. A change of a row whose new name has no final answer says which change it needs (§5). A read-only tracker shows the details as text, and the line under the list stays: the refusal that found out about it is reported there.
 
-**Removing is optimistic.** The row goes and Undo shows at once. Undo waits for the removal's answer, then restores the row, or takes the removal out of the queue when it is still waiting.
+**Removing is optimistic.** The row goes and Undo shows at once. Undo is sent at once too and needs the removal: the worker restores the row, or drops both when the removal still waits and was never sent (§5). Undo lasts until the next change. An edit that was left by clicking the bin of another row is sent before that removal, so it does not end its Undo.
 
 **The address.** `#settings/my-details` opens Settings at the section. Once Settings has scrolled to the heading and focused it, the address goes back to `#settings`: asking again is then a change the open page notices. A set-up view that is open over a working tracker gives way to the section.
 
 ## 8. Limits
 
-- A removal that was queued and then written has nobody to take its answer. Undo pressed after that restores the name and the value, not the row's extra columns.
+- The worker keeps removed rows and refusals in memory. When the browser stops it after a removal is written and before its Undo, and the page has not had the removal's answer or was told that it waits, Undo restores the name and the value, not the row's extra columns.
 - A queued change that fails later (its row is gone, the name was taken) is dropped: the list goes back to what the sheet says, without a message.

@@ -102,8 +102,22 @@ export interface TrackerBackend {
    * One change of the My details tab (my-details HLD §4), addressed by name:
    * RowNotFound when no row has it. A missing or blank tab is created with the
    * change. Resolves with what a removal took out, null for the other changes.
+   * `sending` runs before a removal or a restore is sent, with the change to
+   * use when no answer comes: that one writes nothing if this one was written.
    */
-  changeDetail(change: DetailChange): Promise<RemovedDetail | null>;
+  changeDetail(
+    change: DetailChange,
+    sending?: (retry: DetailChange) => Promise<void>,
+  ): Promise<RemovedDetail | null>;
+}
+
+/** A detail change on its way (my-details HLD §5). */
+export interface DetailWrite {
+  change: DetailChange;
+  /** Names this change, for the ones that need it. */
+  ref?: string;
+  /** The `ref` of the change this one builds on: it is not written when that one is refused. */
+  needs?: string;
 }
 
 export type WriteOp =
@@ -125,9 +139,14 @@ export type WriteOp =
   | { type: "setStatusMode"; mode: StatusMode }
   | { type: "addLabels"; defs: LabelDef[] }
   | { type: "setSetting"; key: SettingKey; value: string }
-  | { type: "changeDetail"; change: DetailChange };
+  | ({ type: "changeDetail" } & DetailWrite);
 
-export function runOp(backend: TrackerBackend, op: WriteOp): Promise<unknown> {
+/** `sending`: see `changeDetail`; it gets the op to run when no answer comes. */
+export function runOp(
+  backend: TrackerBackend,
+  op: WriteOp,
+  sending?: (retry: WriteOp) => Promise<void>,
+): Promise<unknown> {
   switch (op.type) {
     case "insertRow":
       return backend.insertRow(op.fields);
@@ -144,6 +163,8 @@ export function runOp(backend: TrackerBackend, op: WriteOp): Promise<unknown> {
     case "setSetting":
       return backend.setSetting(op.key, op.value);
     case "changeDetail":
-      return backend.changeDetail(op.change);
+      return backend.changeDetail(op.change, async (change) =>
+        sending?.({ ...op, change }),
+      );
   }
 }

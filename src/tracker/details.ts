@@ -41,8 +41,18 @@ export type DetailChange =
   | { kind: "add"; name: string; value: string }
   | { kind: "rename"; name: string; to: string }
   | { kind: "setValue"; name: string; value: string }
-  | { kind: "remove"; name: string }
-  | { kind: "restore"; detail: RemovedDetail };
+  | {
+      kind: "remove";
+      name: string;
+      /** Set once it was sent: the row it takes out, and how many rows had the name before. */
+      tried?: { detail: RemovedDetail; rows: number };
+    }
+  | {
+      kind: "restore";
+      detail: RemovedDetail;
+      /** Set once it was sent: how many rows have the name when the detail is back. */
+      rows?: number;
+    };
 
 const text = (c: Cell | undefined): string => String(c ?? "").trim();
 const sameName = (a: unknown, b: unknown): boolean => fold(a) === fold(b);

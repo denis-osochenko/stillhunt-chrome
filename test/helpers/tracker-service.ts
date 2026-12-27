@@ -26,6 +26,7 @@ export async function seeded(): Promise<MemoryBackend> {
 export function serviceFor(
   backend: TrackerBackend | null,
   now = () => 1000,
+  opts: { canEdit?: boolean } = {},
 ): TrackerService {
   return new TrackerService({
     backends: fixedFactory(
@@ -37,6 +38,7 @@ export function serviceFor(
             source: { name: "Mem", id: "m1" },
           }
         : null,
+      opts,
     ),
     now,
   });

@@ -63,6 +63,18 @@ describe("WriteQueue", () => {
     expect(must((await stored())?.[0]).attempts).toBe(2);
   });
 
+  it("replace stores another op for that entry and keeps the rest of it", async () => {
+    const q = new WriteQueue({ now: () => 5 });
+    const a = await q.push({ type: "setStatusMode", mode: "single" }, "t");
+    const b = await q.push({ type: "setStatusMode", mode: "single" });
+    await q.bump(a.id);
+    await q.replace(a.id, { type: "setStatusMode", mode: "history" });
+    expect(await q.load()).toEqual([
+      { ...a, attempts: 1, op: { type: "setStatusMode", mode: "history" } },
+      b,
+    ]);
+  });
+
   it("hold marks the entry held and leaves attempts alone", async () => {
     const q = new WriteQueue({ now: () => 1 });
     const a = await q.push({ type: "setStatusMode", mode: "history" });

@@ -175,12 +175,16 @@ export class MemoryBackend implements TrackerBackend {
     this.doc = ops.setSetting(this.doc, key, value);
   }
 
-  async changeDetail(change: DetailChange): Promise<RemovedDetail | null> {
+  async changeDetail(
+    change: DetailChange,
+    sending?: (retry: DetailChange) => Promise<void>,
+  ): Promise<RemovedDetail | null> {
     this.check();
-    const { table, edit, removed } = changeDetails(
+    const { table, edit, removed, retry } = changeDetails(
       this.doc.tables.details ?? [],
       change,
     );
+    if (retry) await sending?.(retry);
     if (edit !== null)
       this.doc = {
         ...this.doc,

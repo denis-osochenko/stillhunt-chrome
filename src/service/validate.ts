@@ -56,7 +56,7 @@ function id(v: unknown, what: string): string {
   return v;
 }
 
-/** The queue's entry id: a `crypto.randomUUID()` (board HLD §11). */
+/** The queue's entry id (board HLD §11) or a page's name for a detail change: a `crypto.randomUUID()`. */
 function queueId(v: unknown, what: string): string {
   if (typeof v !== "string" || !QUEUE_ID.test(v)) bad(what);
   return v;
@@ -298,9 +298,15 @@ export const VALIDATORS: Validators = {
     const max = key === "boardColumns" ? 1000 : 100;
     return { key: key as SettingKey, value: str(o["value"], "value", max) };
   },
-  "tracker.changeDetail": (p) => ({
-    change: detailChange(obj(p, "params")["change"]),
-  }),
+  "tracker.changeDetail": (p) => {
+    const o = obj(p, "params");
+    const out: RpcMap["tracker.changeDetail"]["params"] = {
+      change: detailChange(o["change"]),
+    };
+    for (const key of ["ref", "needs"] as const)
+      if (o[key] !== undefined) out[key] = queueId(o[key], key);
+    return out;
+  },
   "tracker.reconnect": none,
   "tracker.inspect": (p) => ({
     fileId: id(obj(p, "params")["fileId"], "fileId"),

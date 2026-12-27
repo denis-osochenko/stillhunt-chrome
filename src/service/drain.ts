@@ -14,6 +14,12 @@ import {
   SWITCHED,
   type WriteOutcome,
 } from "./contract/outcomes";
+import {
+  needsEntry,
+  undoOf,
+  undoOfSent,
+  type DetailLinks,
+} from "./detail-links";
 import type { QueueEntry, WriteQueue } from "./queue";
 import type { TrackerSnapshot } from "./contract/snapshot";
 import type { ServiceStores } from "./stores";
@@ -22,6 +28,7 @@ import type { BackendHandle, TrackerServiceDeps } from "./types";
 /** What `runDrain` needs from the service. */
 export interface DrainContext {
   queue: WriteQueue;
+  links: DetailLinks;
   deps: TrackerServiceDeps;
   /** The resolved storage seam (`deps.stores` may be unset); use this one. */
   stores: ServiceStores;
@@ -51,7 +58,10 @@ export async function formatQuietly(handle: BackendHandle): Promise<void> {
   }
 }
 
-/** Ends an entry that will not be retried: `remove` (refused, switched) or `drop` (counted at the cap). */
+/**
+ * Ends an entry that will not be retried: `remove` (refused, switched) or `drop` (counted at the cap).
+ * The queued changes that need it end with it.
+ */
 async function discard(
   ctx: DrainContext,
   e: QueueEntry,
@@ -62,6 +72,9 @@ async function discard(
   if (how === "drop") await ctx.queue.drop(e.id);
   else await ctx.queue.remove(e.id);
   await ctx.fail(e, error);
+  if (ctx.links.refuse(e, error))
+    for (const next of await ctx.queue.load())
+      if (needsEntry(next, e)) await discard(ctx, next, error, how, done);
   await ctx.publishNow(done);
 }
 
@@ -91,7 +104,10 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
   const written: QueueEntry[] = [];
   let held = false;
   let readOnly = (await ctx.access()) === "read-only";
+  const undone = new Set<string>();
   for (const e of entries) {
+    // Ended already, with the change it needs or with the removal it takes back.
+    if (ctx.links.refusal(e.op) || undone.has(e.id)) continue;
     // Conflict (not NotConfigured): a tracker exists, this edit was meant for another.
     if (
       e.target !== undefined &&
@@ -105,6 +121,23 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       await discard(ctx, e, READ_ONLY_ERROR, "remove", written);
       continue;
     }
+    const undo = undoOf(e, entries);
+    if (undo) {
+      const back = undoOfSent(e.op, undo.op);
+      if (back) {
+        // Stored before the removal goes: it is what knows the row. Runs on its turn below.
+        undo.op = back;
+        await ctx.queue.replace(undo.id, back);
+      } else {
+        undone.add(undo.id);
+        await ctx.queue.remove(undo.id);
+        ctx.settle(undo.id, { status: "done", result: null });
+      }
+      await ctx.queue.remove(e.id);
+      ctx.settle(e.id, { status: "done", result: null });
+      await ctx.publishNow(written);
+      continue;
+    }
     if (blocked) {
       // Waits behind the failed entry: not being written, so "waiting", not "saving".
       await ctx.queue.hold(e.id);
@@ -113,7 +146,12 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       continue;
     }
     try {
-      const result = await runOp(handle.backend, e.op);
+      const result = await runOp(
+        handle.backend,
+        ctx.links.complete(e.op),
+        (retry) => ctx.queue.replace(e.id, retry),
+      );
+      ctx.links.done(e.op, result);
       await ctx.queue.remove(e.id);
       // Stored at once: a worker that dies from here on leaves the mark for the
       // next instance. Only the gap between the remove and this publish is open.

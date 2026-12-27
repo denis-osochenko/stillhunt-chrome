@@ -121,6 +121,53 @@ describe("changeDetails", () => {
       expect(back.table).toEqual(TABLE);
     });
 
+    describe("sent again because no answer came", () => {
+      const retryOf = (table: Cell[][], change: DetailChange) => {
+        const first = changeDetails(table, change);
+        return { ...first, again: first.retry as DetailChange };
+      };
+
+      // "A" is repeated below, so its name is in the tab before and after.
+      it.each(["A", "B"])("a removal of %s that was written", (name) => {
+        const first = retryOf(TABLE, { kind: "remove", name });
+        const second = changeDetails(first.table, first.again);
+        expect(second).toEqual({
+          table: first.table,
+          edit: null,
+          removed: first.removed,
+        });
+      });
+
+      it.each(["A", "B"])("a restore of %s that was written", (name) => {
+        const gone = changeDetails(TABLE, { kind: "remove", name });
+        const first = retryOf(gone.table, {
+          kind: "restore",
+          detail: gone.removed as NonNullable<typeof gone.removed>,
+        });
+        expect(first.table).toEqual(TABLE);
+        const second = changeDetails(first.table, first.again);
+        expect(second).toEqual({ table: TABLE, edit: null });
+      });
+
+      it("neither was written: the second try does it", () => {
+        const removal = retryOf(TABLE, { kind: "remove", name: "A" });
+        expect(changeDetails(TABLE, removal.again).edit).toEqual(removal.edit);
+        const restore = retryOf(removal.table, {
+          kind: "restore",
+          detail: removal.removed as NonNullable<typeof removal.removed>,
+        });
+        const second = changeDetails(removal.table, restore.again);
+        expect(second.table).toEqual(TABLE);
+        expect(second.retry).toEqual(restore.again);
+      });
+
+      it("the other kinds of change need no second form", () => {
+        expect(
+          changeDetails(TABLE, { kind: "add", name: "C", value: "" }),
+        ).not.toHaveProperty("retry");
+      });
+    });
+
     it("follows the detail it was under when rows moved meanwhile", () => {
       const moved: Cell[][] = [["Name", "Value"], ["C"], ["D"], ["A"], ["E"]];
       const { edit } = changeDetails(moved, {
