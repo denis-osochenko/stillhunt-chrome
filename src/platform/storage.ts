@@ -17,6 +17,7 @@ export const STORAGE_KEYS = {
   board: storageKey("board"), // storage.local: the board view state (board HLD §9.3)
   boardDraft: storageKey("board-draft"), // storage.local: the add dialog's draft (board HLD §9.3)
   failed: storageKey("failed"), // storage.local: FailedWrite[], newest first (board HLD §8.4)
+  detailNotes: storageKey("detail-notes"), // storage.local: removed rows for Undo, refused changes (my-details HLD §4.7)
   sites: storageKey("sites"), // storage.local: per-site opt-in state, SitesRecord by site id
   siteOn: storageKey("siteOn"), // storage.session: whether each site's grant and script are live
 } as const;

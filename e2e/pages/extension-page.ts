@@ -133,4 +133,16 @@ export class ExtensionPage {
       }),
     );
   }
+
+  /** Asks the worker to read the sheet again, as an open app page does. */
+  async askForFreshCopy(): Promise<void> {
+    await this.page.evaluate(async () => {
+      const { runtime } = (
+        globalThis as unknown as {
+          chrome: { runtime: { sendMessage(m: object): Promise<unknown> } };
+        }
+      ).chrome;
+      await runtime.sendMessage({ rpc: "tracker.refresh" });
+    });
+  }
 }

@@ -14,6 +14,7 @@
  */
 
 import type { Cell } from "@/tracker/parse";
+import { COMPUTED, exactCell } from "./rows";
 
 export type Json = Record<string, unknown>;
 
@@ -36,6 +37,10 @@ export interface FakeSheet {
   formulas: Record<string, string>;
   /** Text the sheet shows by "row0:col0" (a date or number format); the FORMATTED_VALUE render uses it, else the value as text. */
   shown: Record<string, string>;
+  /** Other CellData fields (note, validation, text runs) by "row0:col0", as sent. */
+  kept: Record<string, Json>;
+  /** Number format set on whole columns, rows 2 and below. */
+  columnFormats: object[];
 }
 
 export interface FakeSpreadsheet {
@@ -177,6 +182,8 @@ export function newSheet(
     frozenRows: 0,
     formulas: {},
     shown: {},
+    kept: {},
+    columnFormats: [],
   };
 }
 
@@ -220,7 +227,7 @@ function sheetByTitle(ss: FakeSpreadsheet, range: string): FakeSheet {
 export function cellFromData(v: Json): Cell {
   const uev = v.userEnteredValue as Json | undefined;
   if (uev === undefined) return null;
-  if ("formulaValue" in uev) return unsupported("formulaValue");
+  if ("formulaValue" in uev) return COMPUTED;
   if ("stringValue" in uev) return uev.stringValue as string;
   if ("numberValue" in uev) return uev.numberValue as number;
   if ("boolValue" in uev) return uev.boolValue as boolean;
@@ -268,7 +275,9 @@ export function getSpreadsheet(
   const ranges = query.ranges ?? [];
   const withGrid = fields.includes("gridProperties");
   const withFormats = fields.includes("conditionalFormats");
-  const withValidation = fields.includes("dataValidation");
+  const withValidation =
+    fields.includes("dataValidation") && !fields.includes("userEnteredValue");
+  const withExact = fields.includes("userEnteredValue");
   const withEffective = fields.includes("effectiveFormat.backgroundColor");
   const picked =
     ranges.length > 0
@@ -310,6 +319,28 @@ export function getSpreadsheet(
             rowData: [
               {
                 values: [rule ? { dataValidation: structuredClone(rule) } : {}],
+              },
+            ],
+          },
+        ];
+      }
+      if (withExact && range !== undefined) {
+        const m = /^(\d+):(\d+)$/.exec(parseRange(range).a1 ?? "");
+        if (!m || m[1] !== m[2]) return unsupported(`exact range ${range}`);
+        const row0 = Number(m[1]) - 1;
+        const width = Math.max(
+          sheet.values[row0]?.length ?? 0,
+          sheet.formats[row0]?.length ?? 0,
+          sheet.fills[row0]?.length ?? 0,
+        );
+        out.data = [
+          {
+            startRow: row0,
+            rowData: [
+              {
+                values: Array.from({ length: width }, (_, c) =>
+                  exactCell(sheet, row0, c),
+                ),
               },
             ],
           },

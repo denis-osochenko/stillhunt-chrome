@@ -17,6 +17,7 @@ function memoryStores() {
   let access: { target: string; access: Access } | null = null;
   let snapshot: TrackerSnapshot | null = null;
   const failedClear = vi.fn(async () => {});
+  const notesClear = vi.fn(async () => {});
   const stores: ServiceStores = {
     config: {
       read: async () => config,
@@ -46,8 +47,20 @@ function memoryStores() {
       ack: async () => {},
       clear: failedClear,
     },
+    detailNotes: {
+      all: async () => [],
+      read: async () => undefined,
+      write: async () => {},
+      keep: async () => {},
+      clear: notesClear,
+    },
   };
-  return { stores, failedClear, state: () => ({ config, access, snapshot }) };
+  return {
+    stores,
+    failedClear,
+    notesClear,
+    state: () => ({ config, access, snapshot }),
+  };
 }
 
 function fakeQueue(length = 0) {

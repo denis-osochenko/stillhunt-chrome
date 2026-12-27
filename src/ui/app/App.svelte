@@ -11,7 +11,7 @@
   import BrandBar from "@/ui/kit/BrandBar.svelte";
   import Onboarding from "@/ui/onboarding/Onboarding.svelte";
   import Settings from "@/ui/settings/Settings.svelte";
-  import { goTo, hashOf } from "@/ui/shared/app-view";
+  import { goTo, hashOf, sectionOfHash } from "@/ui/shared/app-view";
   import { setServices, type Services } from "@/ui/shared/services";
   import { titleFor, unconfigured, viewFor } from "./router";
 
@@ -59,6 +59,8 @@
   let switching = $state(false);
   let loadError = $state("");
   let hash = $state(location.hash);
+  /** The Settings section asked for and not shown yet (my-details HLD §4.11). */
+  const section = $derived(sectionOfHash(hash));
 
   /** One markup branch per view-table row: a new APP_VIEWS entry fails typecheck here until the markup grows a branch for it. */
   const RENDERED: Record<AppView, true> = { board: true, settings: true };
@@ -156,6 +158,21 @@
     onboarding = true;
   }
 
+  // Asked for a section while set-up is still on the page: with a tracker connected, Settings wins.
+  $effect(() => {
+    if (section === null || unconfigured(snapshot)) return;
+    if (onboarding !== true && !switching) return;
+    switching = false;
+    onboarding = false;
+    onOnboardingFinished?.();
+  });
+
+  /** Back to the plain address: a reload opens at the top, and the same link works again. */
+  function sectionShown() {
+    history.replaceState(history.state, "", hashOf("settings"));
+    hash = location.hash;
+  }
+
   function finished() {
     switching = false;
     onboarding = false;
@@ -194,6 +211,8 @@
   <Settings
     {snapshot}
     {layoutChanged}
+    {section}
+    onSectionShown={sectionShown}
     onSwitch={() => (switching = true)}
     onDisconnected={disconnected}
   />

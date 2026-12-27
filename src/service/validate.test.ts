@@ -44,9 +44,11 @@ describe("VALIDATORS", () => {
         "tracker.disconnect",
         "tracker.setSetting",
         "tracker.reconnect",
+        "tracker.changeDetails",
         "tracker.undoStatus",
         "tracker.cancelPending",
         "tracker.ackFailed",
+        "tracker.unattend",
       ].sort(),
     );
   });
@@ -86,6 +88,58 @@ describe("VALIDATORS", () => {
     rejects("tracker.setSetting", { key: "toString", value: "a" });
     rejects("tracker.setSetting", { key: "freshHours", value: 5 });
     rejects("tracker.setSetting", null);
+  });
+
+  describe("tracker.changeDetails", () => {
+    const change = (c: unknown) =>
+      VALIDATORS["tracker.changeDetails"]({ change: c }).change;
+    const ID = "123e4567-e89b-42d3-a456-426614174000";
+    const restore = {
+      kind: "restore",
+      name: "GitHub",
+      value: "gh",
+      after: "Email",
+    };
+    it("passes each kind on without unknown fields", () => {
+      for (const c of [
+        { kind: "add", name: "Site", value: "" },
+        { kind: "rename", name: "n".repeat(300), to: "Git" },
+        { kind: "setValue", name: "Phone", value: "+48" },
+        { kind: "remove", name: "Phone" },
+        restore,
+        { ...restore, after: null, id: ID, follows: ID },
+        { kind: "remove", name: "Phone", id: ID },
+      ])
+        expect(change({ ...c, junk: 1 })).toEqual(c);
+    });
+
+    it.each([
+      null,
+      { kind: "drop", name: "a" },
+      { kind: "add", name: "", value: "" },
+      { kind: "add", name: "n".repeat(41), value: "" },
+      { kind: "add", name: "a", value: "v".repeat(501) },
+      { kind: "rename", name: "a", to: "" },
+      { kind: "rename", name: "a", to: "n".repeat(41) },
+      { kind: "setValue", name: "a", value: 5 },
+      { kind: "remove" },
+      { kind: "restore" },
+      { ...restore, after: 1 },
+      { kind: "remove", name: "a", id: "x" },
+      { kind: "remove", name: "a", follows: 5 },
+    ])("rejects %#", (c) => {
+      rejects("tracker.changeDetails", { change: c });
+    });
+  });
+
+  it("tracker.unattend takes change ids", () => {
+    const id = "123e4567-e89b-42d3-a456-426614174000";
+    expect(VALIDATORS["tracker.unattend"]({ ids: [id] })).toEqual({
+      ids: [id],
+    });
+    rejects("tracker.unattend", { ids: ["x"] });
+    rejects("tracker.unattend", { ids: Array(1001).fill(id) });
+    rejects("tracker.unattend", {});
   });
 
   it("tracker.reconnect takes no params", () => {

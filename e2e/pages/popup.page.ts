@@ -34,6 +34,54 @@ export class PopupPage extends ExtensionPage {
   get openBoardButton(): Locator {
     return this.page.getByRole("button", { name: "Open board" });
   }
+  /** The names on the copy buttons of the My details band, in order. */
+  async copyButtonNames(): Promise<string[]> {
+    return this.page.getByRole("button", { name: /^Copy / }).allInnerTexts();
+  }
+  copyButton(name: string): Locator {
+    return this.page.getByRole("button", { name: `Copy ${name}`, exact: true });
+  }
+  /** What screen readers are told; the outcome of a copy is part of it. */
+  get announced(): Locator {
+    return this.page.getByRole("status");
+  }
+  get editDetails(): Locator {
+    return this.page.getByRole("button", { name: "Edit", exact: true });
+  }
+  get addDetails(): Locator {
+    return this.page.getByRole("button", { name: "Add", exact: true });
+  }
+  get detailsHeading(): Locator {
+    return this.page.getByRole("heading", { name: "My details" });
+  }
+  get signInButton(): Locator {
+    return this.page.getByRole("button", { name: "Sign in" });
+  }
+  /** Opens the popup once more: the last one closed itself. */
+  async again(): Promise<PopupPage> {
+    const page = await this.page.context().newPage();
+    const popup = new PopupPage(page, this.extensionId);
+    await popup.open();
+    return popup;
+  }
+  /** Replaces the clipboard before the page opens: it records what is written, or refuses. */
+  async stubClipboard(answer: "take" | "refuse" = "take"): Promise<void> {
+    await this.page.addInitScript((mode) => {
+      const written: string[] = [];
+      Object.assign(globalThis, { written });
+      navigator.clipboard.writeText = (text) => {
+        if (mode === "refuse") return Promise.reject(new Error("refused"));
+        written.push(text);
+        return Promise.resolve();
+      };
+    }, answer);
+  }
+  /** The texts written to the stubbed clipboard. */
+  async copied(): Promise<string[]> {
+    return this.page.evaluate(
+      () => (globalThis as unknown as { written: string[] }).written,
+    );
+  }
   /** The confirmation view's heading after a queued add. */
   get queuedConfirmation(): Locator {
     return this.page.getByRole("heading", {

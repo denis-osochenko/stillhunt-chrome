@@ -9,6 +9,7 @@ import {
   type Worker,
 } from "@playwright/test";
 import { ExtensionWorker } from "./pages/extension-worker";
+import { FakeGoogle } from "./google";
 import { AppTabs } from "./pages/app-tabs";
 import { BoardPage } from "./pages/board.page";
 import { LinkedInJobsPage, SEARCH_URL } from "./pages/linkedin-jobs.page";
@@ -29,6 +30,8 @@ interface Fixtures {
   extensionId: string;
   /** Storage reads and background actions, through the service worker. */
   worker: ExtensionWorker;
+  /** Connects the extension to a stand-in for Google; `details` are the rows of the My details tab, none: no tab. */
+  google: (details?: string[][]) => Promise<FakeGoogle>;
   /** A page for the stubbed LinkedIn results URL (not opened yet), console errors collected. */
   linkedin: LinkedInJobsPage;
   /** The onboarding view, on a fresh page (not opened yet). */
@@ -92,6 +95,13 @@ export const test = base.extend<Fixtures>({
   },
   worker: async ({ serviceWorker }, use) => {
     await use(new ExtensionWorker(serviceWorker));
+  },
+  google: async ({ context, worker }, use) => {
+    await use(async (details) => {
+      const google = new FakeGoogle(worker, details);
+      await google.connect(context);
+      return google;
+    });
   },
   linkedin: async ({ context }, use) => {
     const page = await context.newPage();

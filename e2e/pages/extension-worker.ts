@@ -80,6 +80,58 @@ export class ExtensionWorker {
    * NotConfigured snapshot, written last, would replace the seed.
    */
   async seedTracker(snapshot: TrackerSnapshot): Promise<void> {
+    await this.startupDone();
+    await this.set("local", "sh:snapshot", snapshot);
+    await this.connect(E2E_SHEET_ID, E2E_SHEET_NAME);
+  }
+
+  /** Connects a tracker the worker has not read yet, so the first page to open reads it. */
+  async connectTracker(sheetId: string, sheetName: string): Promise<void> {
+    await this.startupDone();
+    await this.connect(sheetId, sheetName);
+    await this.remove("local", "sh:snapshot");
+  }
+
+  /** Answers every silent sign-in with `token`; null: the sign-in has lapsed. */
+  async stubToken(token: string | null): Promise<void> {
+    await this.worker.evaluate((answer: string | null) => {
+      const { identity } = (
+        globalThis as unknown as {
+          chrome: { identity: { getAuthToken: () => Promise<object> } };
+        }
+      ).chrome;
+      identity.getAuthToken = () =>
+        answer === null
+          ? Promise.reject(new Error("OAuth2 not granted or revoked."))
+          : Promise.resolve({ token: answer });
+    }, token);
+  }
+
+  private async remove(area: Area, key: string): Promise<void> {
+    await this.worker.evaluate(
+      async (args: { area: Area; key: string }) => {
+        const storage = (
+          globalThis as unknown as {
+            chrome: {
+              storage: Record<Area, { remove(k: string): Promise<void> }>;
+            };
+          }
+        ).chrome.storage;
+        await storage[args.area].remove(args.key);
+      },
+      { area, key },
+    );
+  }
+
+  private async connect(sheetId: string, sheetName: string): Promise<void> {
+    await this.set("sync", "sh:backend", {
+      type: "google-sheets",
+      sheetId,
+      sheetName,
+    });
+  }
+
+  private async startupDone(): Promise<void> {
     await expect.poll(() => this.storageGet("local", "sh:version")).toBe(1);
     await expect
       .poll(
@@ -90,11 +142,5 @@ export class ExtensionWorker {
           )?.error?.code,
       )
       .toBe("NotConfigured");
-    await this.set("local", "sh:snapshot", snapshot);
-    await this.set("sync", "sh:backend", {
-      type: "google-sheets",
-      sheetId: E2E_SHEET_ID,
-      sheetName: E2E_SHEET_NAME,
-    });
   }
 }

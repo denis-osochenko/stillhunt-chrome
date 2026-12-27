@@ -1,3 +1,9 @@
+import type {
+  Detail,
+  DetailChange,
+  RemovedDetail,
+  RenamedDetail,
+} from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type { SettingKey } from "@/tracker/settings";
 import type {
@@ -37,6 +43,8 @@ export interface LoadResult {
   schema: TrackerSchema;
   rows: TrackerRow[];
   unknownLabels: string[];
+  /** The My details tab in sheet order; the predefined names when it is missing or blank. */
+  details: Detail[];
   /** Formatting or sort got Forbidden: the service checks whether the sheet is view-only (add-page HLD §4.2). */
   writeRefused?: true;
   /** The backend-specific id of the main tab (board HLD §11); absent when the backend has none. */
@@ -97,6 +105,25 @@ export interface TrackerBackend {
   addLabels(defs: LabelDef[]): Promise<void>;
   /** Writes one Settings row (add-page HLD §6); SchemaInvalid on a bad value. */
   setSetting(key: SettingKey, value: string): Promise<void>;
+  /**
+   * my-details HLD §4.1: one change, applied to the row that has the name now. Creates the tab when it is missing or blank.
+   * Duplicate / RowNotFound / SchemaInvalid write nothing.
+   */
+  changeDetails(change: DetailChange, copy?: DetailCopy): Promise<void>;
+}
+
+/** The row a removal or a rename is about to change (my-details HLD §4.2, §4.7). */
+export interface KeptDetail {
+  removed?: RemovedDetail;
+  renamed?: RenamedDetail;
+}
+
+/** Keeps that row outside the backend. */
+export interface DetailCopy {
+  /** What an earlier try of the change kept; for a restore, what the removal kept. */
+  kept?: KeptDetail;
+  /** Called before the row is written; the write waits for it. */
+  keep(row: KeptDetail): Promise<void>;
 }
 
 export type WriteOp =
@@ -117,9 +144,14 @@ export type WriteOp =
     }
   | { type: "setStatusMode"; mode: StatusMode }
   | { type: "addLabels"; defs: LabelDef[] }
-  | { type: "setSetting"; key: SettingKey; value: string };
+  | { type: "setSetting"; key: SettingKey; value: string }
+  | { type: "changeDetails"; change: DetailChange };
 
-export function runOp(backend: TrackerBackend, op: WriteOp): Promise<unknown> {
+/** Every op but `changeDetails`, which needs the service's notes (`runDetailChange`). */
+export function runOp(
+  backend: TrackerBackend,
+  op: Exclude<WriteOp, { type: "changeDetails" }>,
+): Promise<unknown> {
   switch (op.type) {
     case "insertRow":
       return backend.insertRow(op.fields);

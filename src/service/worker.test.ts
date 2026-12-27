@@ -45,6 +45,7 @@ function fakeService() {
     reconnect: vi.fn(async () => snap),
     cancelPending: vi.fn(async () => "cancelled" as const),
     ackFailed: vi.fn(async () => {}),
+    unattend: vi.fn(),
   };
 }
 
@@ -109,11 +110,13 @@ describe("startWorker", () => {
       "tracker.inspect",
       "tracker.disconnect",
       "tracker.setSetting",
+      "tracker.changeDetails",
       "tracker.setStatusMode",
       "tracker.reconnect",
       "tracker.undoStatus",
       "tracker.cancelPending",
       "tracker.ackFailed",
+      "tracker.unattend",
       "auth.changed",
     ])
       expect(await sendAs(CONTENT_SENDER, { rpc, params: {} })).toMatchObject({
@@ -312,6 +315,12 @@ describe("startWorker", () => {
       key: "freshHours",
       value: "24",
     });
+    const change = { kind: "remove", name: "Phone" } as const;
+    await callRpc("tracker.changeDetails", { change });
+    expect(service.write).toHaveBeenLastCalledWith({
+      type: "changeDetails",
+      change,
+    });
     expect(await callRpc("tracker.reconnect", undefined)).toEqual(snap);
     expect(service.reconnect).toHaveBeenCalledTimes(1);
   });
@@ -366,7 +375,7 @@ describe("startWorker", () => {
     ]);
   });
 
-  it("tracker.cancelPending and tracker.ackFailed route to the service", async () => {
+  it("tracker.cancelPending, tracker.ackFailed and tracker.unattend route to the service", async () => {
     const service = fakeService();
     startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
     const id = "123e4567-e89b-42d3-a456-426614174000";
@@ -374,6 +383,8 @@ describe("startWorker", () => {
     expect(service.cancelPending).toHaveBeenCalledWith({ id });
     expect(await callRpc("tracker.ackFailed", { ids: [id] })).toBeUndefined();
     expect(service.ackFailed).toHaveBeenCalledWith({ ids: [id] });
+    expect(await callRpc("tracker.unattend", { ids: [id] })).toBeUndefined();
+    expect(service.unattend).toHaveBeenCalledWith({ ids: [id] });
   });
 
   it("ui.openOptions opens the options page", async () => {

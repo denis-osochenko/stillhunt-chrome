@@ -1,4 +1,5 @@
 import { todayLocal } from "@/tracker/dates";
+import { parseDetails, type DetailChange } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type {
   LabelDef,
@@ -9,6 +10,7 @@ import type {
 } from "@/tracker/types";
 import type { SettingKey } from "@/tracker/settings";
 import { TrackerError, type TrackerErrorCode } from "@/errors";
+import { applyDetailStep, planDetailChange } from "./ops/details-ops";
 import { typedCells, withFormulas, withTyped } from "./ops/formula-cells";
 import * as rowOps from "./ops/row-ops";
 import * as ops from "./ops/table-ops";
@@ -19,6 +21,7 @@ import type {
   LoadResult,
   StatusResult,
   TrackerBackend,
+  DetailCopy,
 } from "./types";
 
 const emptyDocument = (): TrackerDocument => ({
@@ -75,6 +78,7 @@ export class MemoryBackend implements TrackerBackend {
       schema,
       rows: withTyped(this.marked(), withFormulas(this.doc, rows)),
       unknownLabels,
+      details: parseDetails(this.doc.tables.details),
     };
   }
 
@@ -171,5 +175,22 @@ export class MemoryBackend implements TrackerBackend {
   async setSetting(key: SettingKey, value: string): Promise<void> {
     this.check();
     this.doc = ops.setSetting(this.doc, key, value);
+  }
+
+  async changeDetails(change: DetailChange, copy?: DetailCopy): Promise<void> {
+    this.check();
+    const { base, step, removed, renamed } = planDetailChange(
+      this.doc.tables.details ?? [],
+      change,
+      copy?.kept,
+    );
+    if (step.type === "none") return;
+    if (renamed) await copy?.keep({ renamed });
+    if (removed)
+      await copy?.keep({
+        removed: { ...removed, cells: [...(base[removed.row] ?? [])] },
+      });
+    const details = applyDetailStep(base, step);
+    this.doc = { ...this.doc, tables: { ...this.doc.tables, details } };
   }
 }

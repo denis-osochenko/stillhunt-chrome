@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { BoardPage } from "./board.page";
+import { OptionsPage } from "./options.page";
 
 /** The extension's app tabs (`options.html`): counted, closed and awaited, so specs never wire pages themselves. */
 export class AppTabs {
@@ -23,6 +24,13 @@ export class AppTabs {
     while (this.open().length === 0 && Date.now() < deadline)
       await new Promise((r) => setTimeout(r, 100));
     for (const p of this.open()) await p.close();
+  }
+
+  /** The one open app tab, as an options page. */
+  only(): OptionsPage {
+    const [page, ...more] = this.open();
+    if (!page || more.length > 0) throw new Error("not exactly one app tab");
+    return new OptionsPage(page, this.extensionId);
   }
 
   /** Waits for a new app tab and returns it as a board page. */

@@ -44,6 +44,7 @@ export function createPopup(services: PopupServices) {
   let tab: { id: number; url: string } | null = null;
   let written = $state<AddedRow | null>(null);
   let unsubscribe: (() => void) | undefined;
+  let pushes = 0;
   const siteNudge = createSiteNudge(services.sites, () => snapshot);
 
   // The popup's draft is per tab; without a tab there is nothing to keep.
@@ -90,6 +91,7 @@ export function createPopup(services: PopupServices) {
   async function init(): Promise<void> {
     siteNudge.start();
     unsubscribe = services.snapshots.subscribe((s) => {
+      pushes++;
       snapshot = s;
     });
     const [snap, t] = await Promise.all([
@@ -97,12 +99,21 @@ export function createPopup(services: PopupServices) {
       services.activeTab().catch(() => null),
     ]);
     // A push that arrived during the read is newer. No stored copy: ask the worker once.
+    const stored = snapshot ?? snap;
     snapshot ??=
       snap ?? (await rpc("tracker.load", undefined).catch(() => null));
+    // my-details HLD §4.10: a copy from before the feature; not awaited.
+    if (stored?.backend && stored.details === undefined) void readDetails();
     tab = t;
     prefill.link = pageUrl(t?.url);
     await jobForm.init();
     ready = true;
+  }
+
+  async function readDetails() {
+    const before = pushes;
+    const s = await rpc("tracker.load", undefined).catch(() => null);
+    if (s && pushes === before) snapshot = s;
   }
 
   /** Back to an empty form, Link from the current tab. */
@@ -146,6 +157,9 @@ export function createPopup(services: PopupServices) {
       return jobForm.duplicateRow;
     },
     addAnother,
+    get details() {
+      return snapshot?.details;
+    },
     get sheetName() {
       return snapshot?.source?.name ?? "";
     },
@@ -172,6 +186,7 @@ export function createPopup(services: PopupServices) {
     openSettings: () => open(services.openOptions(false)),
     /** Opens the Board view and closes the popup (board HLD §10). */
     openBoard: () => open(services.openBoard()),
+    openDetails: () => open(services.openDetails()),
     openSheet: async () => {
       if (snapshot?.source) await open(services.openSheet(snapshot.source.id));
     },

@@ -10,7 +10,8 @@
     children,
   }: {
     title: string;
-    description?: string;
+    /** One paragraph each. */
+    description?: string | string[];
     id?: string;
     /** A control pinned to the section's top-right corner, level with the heading. */
     aside?: Snippet;
@@ -23,14 +24,15 @@
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "");
   const headingId = $derived(id ?? "section-" + slug(title));
+  const paragraphs = $derived([description ?? []].flat());
 </script>
 
 <section class="section" aria-labelledby={headingId}>
   <div class="head">
     <h2 id={headingId}>{title}</h2>
-    {#if description}
-      <p>{description}</p>
-    {/if}
+    {#each paragraphs as paragraph (paragraph)}
+      <p>{paragraph}</p>
+    {/each}
   </div>
   <div class="body">{@render children()}</div>
   {#if aside}

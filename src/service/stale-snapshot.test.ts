@@ -33,4 +33,16 @@ describe("staleSnapshot", () => {
     expect(out.mainTabId).toBeUndefined();
     expect("mainTabId" in out).toBe(false);
   });
+
+  it("keeps the details of the same tracker only (my-details HLD §2)", () => {
+    const prev = { ...snap(5), details: [{ name: "Phone", value: "+48" }] };
+    expect(
+      staleSnapshot(handle("m"), prev, false, err, counts).details,
+    ).toEqual(prev.details);
+    for (const out of [
+      staleSnapshot(handle("other"), prev, false, err, counts),
+      staleSnapshot(handle("m"), snap(5), false, err, counts),
+    ])
+      expect("details" in out).toBe(false);
+  });
 });

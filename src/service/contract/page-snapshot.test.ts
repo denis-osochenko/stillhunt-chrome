@@ -37,6 +37,26 @@ function snapshot(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
   };
 }
 
+it("carries none of the user's details (my-details HLD §2)", () => {
+  const page = toPageSnapshot(
+    snapshot({
+      details: [{ name: "Phone", value: "+48 555" }],
+      pendingDetails: [{ kind: "setValue", name: "Email", value: "a@b.c" }],
+      failed: [
+        {
+          id: "f",
+          type: "detail",
+          key: "",
+          company: "GitHub",
+          error: { code: "Unknown", message: "m" },
+          at: 1,
+        },
+      ],
+    }),
+  );
+  expect(JSON.stringify(page)).not.toMatch(/Phone|555|a@b\.c|GitHub/);
+});
+
 describe("toPageSnapshot freshMinutes", () => {
   const schema = (freshHours?: string) =>
     ({

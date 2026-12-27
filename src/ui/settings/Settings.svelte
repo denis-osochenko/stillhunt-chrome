@@ -5,11 +5,12 @@
   import AppHeader from "@/ui/app/AppHeader.svelte";
   import Notice from "@/ui/kit/Notice.svelte";
   import { getServices } from "@/ui/shared/services";
-  import { goTo } from "@/ui/shared/app-view";
+  import { goTo, type SettingsSection } from "@/ui/shared/app-view";
   import AccountSection from "./sections/AccountSection.svelte";
   import { sheetUrl } from "@/ui/shared/sheet-url";
   import AppearanceSection from "./sections/AppearanceSection.svelte";
   import BoardSection from "./sections/BoardSection.svelte";
+  import DetailsSection from "./details/DetailsSection.svelte";
   import PreferencesSection from "./sections/PreferencesSection.svelte";
   import JobSitesSection from "./sections/JobSitesSection.svelte";
   import LabelsSection from "./sections/LabelsSection.svelte";
@@ -21,16 +22,36 @@
     snapshot: TrackerSnapshot;
     /** Sites with a recent "layout changed" health report: name and formatted date. */
     layoutChanged: { site: string; on: string }[];
+    /** The section to scroll to and focus; null once shown. */
+    section?: SettingsSection | null;
+    onSectionShown?: () => void;
     onSwitch: () => void;
     onDisconnected: (s: TrackerSnapshot) => void;
   };
-  let { snapshot, layoutChanged, onSwitch, onDisconnected }: Props = $props();
+  let {
+    snapshot,
+    layoutChanged,
+    section = null,
+    onSectionShown,
+    onSwitch,
+    onDisconnected,
+  }: Props = $props();
   const { about } = getServices();
 
   // Reconnect, Refresh, Discard or Sign in is running in the Tracker section.
   let trackerWorking = $state(false);
   const sheet = $derived(sheetUrl(snapshot));
   const toBoard = () => goTo("board");
+
+  $effect(() => {
+    if (section === null) return;
+    const heading = document.getElementById(`section-${section}`);
+    if (heading === null) return;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView();
+    onSectionShown?.();
+  });
 </script>
 
 <!-- The bar stays on screen while the settings scroll under it. -->
@@ -74,6 +95,7 @@
   />
   <!-- board HLD §9.2: Appearance goes right after Tracker. -->
   <AppearanceSection />
+  {#key snapshot.source?.id}<DetailsSection {snapshot} />{/key}
   <LabelsSection {snapshot} />
   <StatusModeSection {snapshot} />
   <PreferencesSection {snapshot} />
@@ -94,6 +116,10 @@
     max-width: var(--sh-page-w);
     margin: 0 auto;
     padding: var(--sh-space-4) var(--sh-space-5) var(--sh-space-7);
+  }
+  /* A heading reached by its address stands just below the sticky bar. */
+  .column :global(h2) {
+    scroll-margin-top: calc(var(--sh-header-h) + var(--sh-space-5));
   }
   .banner {
     margin-top: var(--sh-space-4);

@@ -8,6 +8,71 @@ export class OptionsPage extends ExtensionPage {
     await super.open("options.html#settings");
   }
 
+  /** The My details section: its fields by the detail's saved name, its messages. */
+  readonly details = {
+    heading: this.page.getByRole("heading", { name: "My details" }),
+    names: this.page.getByLabel("Name", { exact: true }),
+    value: (name: string): Locator =>
+      this.page.getByLabel(`${name} value`, { exact: true }),
+    /** The value field of a new row. */
+    newValue: this.page.getByLabel("Value", { exact: true }),
+    remove: (name: string): Locator =>
+      this.page.getByRole("button", { name: `Remove ${name}`, exact: true }),
+    add: this.page.getByRole("button", { name: "Add a detail" }),
+    undo: this.page.getByRole("button", { name: "Undo" }),
+    message: (text: string): Locator =>
+      this.page.getByRole("alert").or(this.page.getByRole("status")).filter({
+        hasText: text,
+      }),
+  };
+  /** The name field of the row that holds `name`. */
+  async nameField(name: string): Promise<Locator> {
+    // Before the list has loaded no row has the name, and `nth(-1)` is the last one.
+    await this.details.value(name).waitFor();
+    const at = (await this.detailNames()).indexOf(name);
+    return this.details.names.nth(at);
+  }
+  /** The names in the list, in order. */
+  async detailNames(): Promise<string[]> {
+    return this.details.names.evaluateAll((all) =>
+      all.map((e) => (e as HTMLInputElement).value),
+    );
+  }
+  /** Distance of the My details heading from the bottom of the fixed header, in pixels. */
+  async detailsBelowHeader(): Promise<number> {
+    const heading = await this.details.heading.boundingBox();
+    const header = await this.page.getByRole("banner").boundingBox();
+    return (heading?.y ?? -1) - ((header?.y ?? 0) + (header?.height ?? 0));
+  }
+  /** The part of the address after `options.html`. */
+  address(): string {
+    return this.page.url().split("options.html")[1] ?? "";
+  }
+  async disconnect(): Promise<void> {
+    await this.page
+      .getByRole("button", { name: "Sign out and disconnect" })
+      .click();
+  }
+  /** Goes to the My details section in the page that is open, as the popup's Edit does. */
+  async goToMyDetails(): Promise<void> {
+    await this.askForFreshCopy();
+    await this.page.evaluate(() => {
+      location.hash = "#settings/my-details";
+    });
+  }
+  async reload(): Promise<void> {
+    await this.page.reload();
+  }
+  async goBack(): Promise<void> {
+    await this.page.goBack();
+  }
+  async close(): Promise<void> {
+    await this.page.close({ runBeforeUnload: false });
+  }
+  async press(key: string): Promise<void> {
+    await this.page.keyboard.press(key);
+  }
+
   /** Goes from the Settings view back to the board. */
   get backToBoard(): Locator {
     return this.page.getByRole("button", { name: "← Board" });

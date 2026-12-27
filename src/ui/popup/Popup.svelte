@@ -2,6 +2,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { createPopup } from "./controller.svelte";
+  import { createDetailsBand } from "./details.svelte";
+  import DetailsBand from "./DetailsBand.svelte";
   import { DUPLICATE_HINT } from "@/ui/job-form/types";
   import AddedView from "./AddedView.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
@@ -12,6 +14,12 @@
   // The services never change during the popup's life.
   // svelte-ignore state_referenced_locally
   const ctl = createPopup(services);
+  // svelte-ignore state_referenced_locally
+  const details = createDetailsBand({
+    view: () => ctl.view,
+    details: () => ctl.details,
+    copyText: services.copyText,
+  });
 
   onMount(() => {
     const onHide = () => ctl.flush();
@@ -20,6 +28,7 @@
     return () => {
       window.removeEventListener("pagehide", onHide);
       ctl.destroy();
+      details.destroy();
     };
   });
 
@@ -32,7 +41,10 @@
   const showTracker = $derived(ctl.view === "form" || ctl.view === "added");
 </script>
 
-<div role="status" class="sr-only">{announce}</div>
+<!-- Two parts, not atomic: a copy outcome going away must not re-read the form's message. -->
+<div role="status" aria-atomic="false" class="sr-only">
+  <span>{announce}</span><span>{details.outcome?.text}</span>
+</div>
 
 <main>
   <PopupHeader
@@ -81,6 +93,8 @@
       <p class="out">{ctl.status.text}</p>
     </div>
   {/if}
+
+  <DetailsBand ctl={details} onopen={() => void ctl.openDetails()} />
 </main>
 
 <style>

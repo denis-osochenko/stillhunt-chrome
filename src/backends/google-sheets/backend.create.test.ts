@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeSheetsApi } from "@@/test/fakes/sheets/api";
 import { categoriesNamesTable } from "@/tracker/categories";
+import { detailsTable } from "@/tracker/details";
 import { SEED_LABELS } from "@/tracker/labels";
 import type { TrackerTables } from "@/tracker/parse";
 import { statusesTable } from "@/tracker/tabs";
@@ -81,7 +82,7 @@ describe("createSheetsTracker seeds", () => {
 
 describe("createSheetsTracker", () => {
   it.each(["single", "history"] as const)(
-    "%s: three tabs, header row, Status mode setting",
+    "%s: five tabs, header row, Status mode setting",
     async (statusMode) => {
       const api = createFakeSheetsApi({ main: [] });
       const { client } = clientFor(api.fetch);
@@ -95,6 +96,7 @@ describe("createSheetsTracker", () => {
         "Statuses",
         "Categories",
         "Settings",
+        "My details",
       ]);
       expect(api.validationAt("Statuses", 1, res.spreadsheetId)).toEqual(
         CATEGORY_RULE,
@@ -108,6 +110,13 @@ describe("createSheetsTracker", () => {
       expect(normTable(t.statuses)).toEqual(
         normTable(statusesTable([...SEED_LABELS])),
       );
+      expect(normTable(t.details)).toEqual(normTable(detailsTable()));
+      const details = api.sheet("My details", res.spreadsheetId);
+      expect(details.frozenRows).toBe(1);
+      expect(details.columnFormats).toEqual([
+        { type: "TEXT" },
+        { type: "TEXT" },
+      ]);
       expect(settingAt(t, "Status mode")).toBe(
         statusMode === "single" ? "Single" : "History",
       );

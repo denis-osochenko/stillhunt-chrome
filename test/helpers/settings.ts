@@ -1,6 +1,7 @@
 import { fireEvent, screen } from "@testing-library/svelte";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { SEED_CATEGORIES } from "@/tracker/categories";
+import { parseDetails } from "@/tracker/details";
 import { SEED_LABELS } from "@/tracker/labels";
 
 /** A loaded, editable Google Sheets snapshot with the seed labels and categories. */
@@ -23,6 +24,7 @@ export function settingsSnap(
     stale: false,
     pendingWrites: 0,
     readOnly: false,
+    details: parseDetails(undefined),
     ...over,
   };
 }

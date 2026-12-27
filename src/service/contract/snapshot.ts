@@ -8,6 +8,7 @@ import {
 } from "@/platform/storage";
 import { toPageSnapshot } from "./page-snapshot";
 import type { BackendType } from "@/backends/types";
+import type { Detail, DetailChange } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type { LocalDate, TrackerRow, TrackerSchema } from "@/tracker/types";
 
@@ -45,7 +46,8 @@ export type PendingWrite =
 /** A write that failed after being queued (board HLD §8.4); newest first, at most 10. */
 export interface FailedWrite {
   id: string;
-  type: PendingWrite["type"];
+  /** "detail": a change to My details; `company` is then the detail's name and `key` is empty. */
+  type: PendingWrite["type"] | "detail";
   key: string;
   company: string;
   error: TrackerErrorInfo;
@@ -74,6 +76,10 @@ export interface TrackerSnapshot {
   pending?: PendingWrite[];
   /** Writes that failed after being queued, newest first, at most 10 (board HLD §8.4). */
   failed?: FailedWrite[];
+  /** The user's details (my-details HLD §1). Absent: not read yet, in copies stored before this field existed. Never part of `sh:page`. */
+  details?: Detail[];
+  /** Changes to `details` that are queued or being written, in order (my-details HLD §4.8). */
+  pendingDetails?: DetailChange[];
   /** The Sheets sheetId of the main tab (board HLD §11); absent for the memory backend. */
   mainTabId?: number;
 }

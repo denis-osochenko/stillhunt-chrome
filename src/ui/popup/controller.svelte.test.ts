@@ -28,6 +28,7 @@ export function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
     loadedAt: 1,
     stale: false,
     pendingWrites: 0,
+    details: [],
     ...over,
   };
 }
@@ -55,6 +56,8 @@ function setup(
     },
     openOptions: vi.fn(async () => {}),
     openBoard: vi.fn(async () => {}),
+    openDetails: vi.fn(async () => {}),
+    copyText: vi.fn(async () => {}),
     openSheet: vi.fn(async () => {}),
     close: vi.fn(),
     ...over,
@@ -319,5 +322,75 @@ describe("confirmation and notes", () => {
       hosts.push(ctl.added?.host ?? "?");
     }
     expect(hosts).toEqual(["localhost", "jobs.test", "jobs.test", ""]);
+  });
+});
+
+describe("My details (my-details HLD §4.10)", () => {
+  const old = () => snap({ details: undefined });
+  const withDetails = snap({ details: [{ name: "Phone", value: "1" }] });
+  const loads = (rpc: unknown) =>
+    vi.mocked(rpc as () => void).mock.calls.length;
+
+  it("Edit and Add open the section, then close the popup", async () => {
+    const { ctl, services } = setup();
+    await ctl.init();
+    await ctl.openDetails();
+    expect(services.openDetails).toHaveBeenCalledOnce();
+    expect(services.close).toHaveBeenCalledOnce();
+  });
+
+  it("a connected copy without details asks the worker once and takes the answer", async () => {
+    const rpc = vi.fn(async () => withDetails);
+    const { ctl } = setup({ rpc: rpc as never }, old());
+    await ctl.init();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rpc.mock.calls).toEqual([["tracker.load", undefined]]);
+    expect(ctl.details).toEqual(withDetails.details);
+  });
+
+  it("does not make init wait for the answer", async () => {
+    const rpc = vi.fn(() => new Promise<never>(() => {}));
+    const { ctl } = setup({ rpc: rpc as never }, old());
+    await ctl.init();
+    expect(ctl.view).toBe("form");
+    expect(ctl.details).toBeUndefined();
+  });
+
+  it("a push that arrived meanwhile is newer than the answer", async () => {
+    let answer: (s: TrackerSnapshot) => void = () => {};
+    const rpc = vi.fn(() => new Promise<TrackerSnapshot>((r) => (answer = r)));
+    const { ctl, push } = setup({ rpc: rpc as never }, old());
+    await ctl.init();
+    push(snap({ details: [] }));
+    answer(withDetails);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ctl.details).toEqual([]);
+  });
+
+  it("ignores a refused read", async () => {
+    const rpc = vi.fn(async () => {
+      throw new Error("Offline");
+    });
+    const { ctl } = setup({ rpc: rpc as never }, old());
+    await ctl.init();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ctl.view).toBe("form");
+    expect(ctl.details).toBeUndefined();
+  });
+
+  it.each([
+    ["has details", snap()],
+    ["is not connected", snap({ backend: null, details: undefined })],
+  ])("does not ask when the copy %s", async (_, s) => {
+    const { ctl, services } = setup({}, s);
+    await ctl.init();
+    expect(loads(services.rpc)).toBe(0);
+  });
+
+  it("without a stored copy asks only that once", async () => {
+    const rpc = vi.fn(async () => old());
+    const { ctl } = setup({ rpc: rpc as never }, null);
+    await ctl.init();
+    expect(rpc).toHaveBeenCalledOnce();
   });
 });

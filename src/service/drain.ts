@@ -4,7 +4,8 @@ import {
   toErrorInfo,
   type TrackerErrorInfo,
 } from "@/errors";
-import { runOp } from "@/backends/types";
+import { runOp, type TrackerBackend } from "@/backends/types";
+import { dropNote, followed, runDetailChange } from "./detail-changes";
 import { READ_ONLY_ERROR, demoteIfViewOnly, type Access } from "./access";
 import { configKey } from "./backend-config";
 import {
@@ -49,6 +50,20 @@ export async function formatQuietly(handle: BackendHandle): Promise<void> {
   } catch (e) {
     console.warn("Could not update the tracker formatting", e);
   }
+}
+
+/** Runs the entry's op; answers its result and the entry as it was written. */
+async function runEntry(
+  { stores }: DrainContext,
+  backend: TrackerBackend,
+  e: QueueEntry,
+): Promise<{ result: unknown; entry: QueueEntry }> {
+  const { op } = e;
+  if (op.type !== "changeDetails")
+    return { result: await runOp(backend, op), entry: e };
+  const change = await followed(op.change, stores.detailNotes);
+  await runDetailChange(backend, change, stores.detailNotes);
+  return { result: null, entry: { ...e, op: { ...op, change } } };
 }
 
 /** Ends an entry that will not be retried: `remove` (refused, switched) or `drop` (counted at the cap). */
@@ -113,11 +128,15 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       continue;
     }
     try {
-      const result = await runOp(handle.backend, e.op);
+      const { result, entry } = await runEntry(ctx, handle.backend, e);
       await ctx.queue.remove(e.id);
+      if (entry.op.type === "changeDetails")
+        await dropNote(entry.op.change, ctx.stores.detailNotes).catch(
+          console.warn,
+        );
       // Stored at once: a worker that dies from here on leaves the mark for the
       // next instance. Only the gap between the remove and this publish is open.
-      written.push(e);
+      written.push(entry);
       await ctx.publishNow(written).catch(console.warn); // not the write's failure
       // HLD §6.1: new labels need colour rules; a failure here is not the write's.
       if (e.op.type === "addLabels") await formatQuietly(handle);

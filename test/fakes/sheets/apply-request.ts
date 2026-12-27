@@ -1,5 +1,6 @@
 import type { Cell } from "@/tracker/parse";
 import type { FakeSheet, FakeSpreadsheet, Json } from "./model";
+import { deleteRows, KEPT_FIELDS, setFormat, shiftCells } from "./rows";
 import {
   ApiError,
   cellFromData,
@@ -63,6 +64,8 @@ const UPDATE_FIELDS = new Set([
   "userEnteredValue",
   "userEnteredFormat.numberFormat",
   "userEnteredFormat.backgroundColor",
+  "userEnteredFormat",
+  ...KEPT_FIELDS,
 ]);
 
 export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
@@ -78,7 +81,7 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
       const sheet = sheetById(ss, range.sheetId);
       const start = range.startIndex as number;
       const n = (range.endIndex as number) - start;
-      if (start > sheet.rowCount || n <= 0)
+      if (start >= sheet.rowCount || n <= 0)
         throw new ApiError(400, "insertDimension out of range");
       if (start <= sheet.values.length) {
         // New rows inherit formats from the row after (or before, with inheritFromBefore).
@@ -91,7 +94,27 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
           ...Array.from({ length: n }, () => structuredClone(inherited)),
         );
       }
+      sheet.fills.splice(
+        start,
+        0,
+        ...Array.from({ length: n }, () => [
+          ...(sheet.fills[r.inheritFromBefore === true ? start - 1 : start] ??
+            []),
+        ]),
+      );
+      shiftCells(sheet, (row) => (row < start ? row : row + n));
       sheet.rowCount += n;
+      return {};
+    }
+    case "deleteDimension": {
+      const range = r.range as Json;
+      if (range.dimension !== "ROWS")
+        return unsupported(`deleteDimension ${String(range.dimension)}`);
+      deleteRows(
+        sheetById(ss, range.sheetId),
+        range.startIndex as number,
+        range.endIndex as number,
+      );
       return {};
     }
     case "moveDimension": {
@@ -148,7 +171,22 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
               400,
               `Range (${sheet.title}!${letters(ci)}${ri + 1}) exceeds grid limits.`,
             );
-          if (withValue) setCell(sheet, ri, ci, cellFromData(v));
+          if (withValue) {
+            setCell(sheet, ri, ci, cellFromData(v));
+            const { formulaValue } = (v.userEnteredValue ?? {}) as Json;
+            const at = `${ri}:${ci}`;
+            Reflect.deleteProperty(sheet.formulas, at);
+            Reflect.deleteProperty(sheet.shown, at);
+            if (typeof formulaValue === "string")
+              sheet.formulas[at] = formulaValue;
+          }
+          if (fields.includes("userEnteredFormat"))
+            setFormat(sheet, ri, ci, v.userEnteredFormat as Json | undefined);
+          const kept = KEPT_FIELDS.filter((f) => fields.includes(f));
+          if (kept.length > 0)
+            sheet.kept[`${ri}:${ci}`] = Object.fromEntries(
+              kept.flatMap((f) => (v[f] === undefined ? [] : [[f, v[f]]])),
+            );
           if (withFill)
             setFill(
               sheet,
@@ -201,6 +239,16 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
     case "repeatCell": {
       const range = r.range as Json;
       const sheet = sheetById(ss, range.sheetId);
+      if (String(r.fields) === "userEnteredFormat.numberFormat") {
+        if (range.startRowIndex !== 1 || range.endRowIndex !== undefined)
+          return unsupported(`repeatCell ${JSON.stringify(r)}`);
+        const fmt = (r.cell as Json).userEnteredFormat as Json;
+        sheet.columnFormats = Array.from(
+          { length: range.endColumnIndex as number },
+          () => fmt.numberFormat as object,
+        );
+        return {};
+      }
       if (
         range.startRowIndex !== 0 ||
         range.endRowIndex !== 1 ||

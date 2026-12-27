@@ -39,6 +39,9 @@ export default defineBackground(() => {
     tabRemoved: browser.tabs.onRemoved,
     startup: browser.runtime.onStartup,
   });
+  browser.runtime.onStartup.addListener(() => {
+    service.tidyDetailNotes().catch(console.warn);
+  });
   const openOptions = () => openAppPage("settings");
   startWorker({
     invalidate: backends.invalidate,

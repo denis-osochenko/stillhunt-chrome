@@ -1,5 +1,6 @@
 import type { TrackerErrorInfo } from "@/errors";
 import { STORAGE_KEYS, readKey, removeKey, writeKey } from "@/platform/storage";
+import { applyChanges, type DetailChange } from "@/tracker/details";
 import { rowKey } from "@/tracker/keys";
 import { parseStatus } from "@/tracker/status";
 import type { QueueEntry } from "./queue";
@@ -74,6 +75,10 @@ export function toPendingWrite(
   }
 }
 
+/** The changes to My details among `entries`, in order. */
+const detailChanges = (entries: readonly QueueEntry[]): DetailChange[] =>
+  entries.flatMap(({ op }) => (op.type === "changeDetails" ? [op.change] : []));
+
 /** An entry written in this drain, as the pages see it: `written`, never `held`. */
 function toWritten(e: QueueEntry, snap: TrackerSnapshot): PendingWrite[] {
   const w = toPendingWrite(e, snap);
@@ -88,6 +93,7 @@ function toWritten(e: QueueEntry, snap: TrackerSnapshot): PendingWrite[] {
  * `prev` already lists as `written` when it is for the same tracker) stay in
  * `pending` before the queue's entries until a load succeeds (`prev` null);
  * they are not queue entries, so the counts leave them out.
+ * `folded`: entries of `done` whose change `snap.details` already has. Once more is not harmless: a name may be used again.
  */
 export function publishedQueue(
   snap: TrackerSnapshot,
@@ -95,7 +101,11 @@ export function publishedQueue(
   done: readonly QueueEntry[],
   current: string | undefined,
   prev: TrackerSnapshot | null,
-): Pick<TrackerSnapshot, "pendingWrites" | "waitingWrites" | "pending"> {
+  folded: ReadonlySet<string> = new Set(),
+): Pick<
+  TrackerSnapshot,
+  "pendingWrites" | "waitingWrites" | "pending" | "pendingDetails" | "details"
+> {
   const mine = (e: QueueEntry): boolean =>
     e.target === undefined || current === undefined || e.target === current;
   const sameTracker =
@@ -117,16 +127,39 @@ export function publishedQueue(
     waitingWrites: queued.filter((e) => e.attempts > 0 || e.held === true)
       .length,
     pending,
+    pendingDetails: detailChanges(queued.filter(mine)),
+    // Written in this drain, rows not loaded yet: the stored list takes the changes (my-details HLD §4.8).
+    ...(snap.details !== undefined
+      ? {
+          details: applyChanges(
+            snap.details,
+            detailChanges(done.filter((e) => mine(e) && !folded.has(e.id))),
+          ),
+        }
+      : {}),
   };
 }
 
-/** A failed write for `entry`; null for ops that are not row writes. */
+/** A failed change to My details; null when a removal found no row: what it was for is reached. */
+function toFailedDetail(
+  { id }: QueueEntry,
+  change: DetailChange,
+  error: TrackerErrorInfo,
+  at: number,
+): FailedWrite | null {
+  if (change.kind === "remove" && error.code === "RowNotFound") return null;
+  return { id, type: "detail", key: "", company: change.name, error, at };
+}
+
+/** A failed write for `entry`; null for ops that are neither row writes nor changes to My details. */
 export function toFailedWrite(
   entry: QueueEntry,
   error: TrackerErrorInfo,
   snap: TrackerSnapshot | null,
   at: number,
 ): FailedWrite | null {
+  if (entry.op.type === "changeDetails")
+    return toFailedDetail(entry, entry.op.change, error, at);
   const p = toPendingWrite(entry, snap);
   if (p === null) return null;
   const company =

@@ -2,6 +2,7 @@
 import { MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
 import { BACKEND_TYPES, type BackendType } from "@/backends/types";
+import { DETAIL_LIMITS, type DetailChange } from "@/tracker/details";
 import { FIELD_LIMITS, type NewRow } from "@/tracker/rows";
 import { SETTING_KEYS, type SettingKey } from "@/tracker/settings";
 import type {
@@ -23,6 +24,10 @@ const QUEUE_ID =
 const CELL_MAX = Math.max(...Object.values(FIELD_LIMITS));
 /** The whole prior Status cell (a label chain), not a job field. */
 const STATUS_CELL_MAX = 5000;
+/** Changes a page leaves behind at once. */
+const UNATTENDED_MAX = 1000;
+/** The most text a sheet cell holds: a name or value typed there by hand. */
+const SHEET_CELL_MAX = 50_000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function bad(what: string): never {
@@ -160,6 +165,53 @@ function labelDefs(v: unknown): LabelDef[] {
   });
 }
 
+/** my-details HLD §4.1. Only new text is held to the limits: a name typed in the sheet may be longer. */
+function detailChange(v: unknown): DetailChange {
+  const o = obj(v, "change");
+  const link = {
+    ...(o["id"] === undefined ? {} : { id: queueId(o["id"], "id") }),
+    ...(o["follows"] === undefined
+      ? {}
+      : { follows: queueId(o["follows"], "follows") }),
+  };
+  const { kind } = o;
+  if (kind === "add")
+    return {
+      kind,
+      name: str(o["name"], "name", DETAIL_LIMITS.name, 1),
+      value: str(o["value"], "value", DETAIL_LIMITS.value),
+      ...link,
+    };
+  const name = str(o["name"], "name", SHEET_CELL_MAX, 1);
+  if (kind === "rename")
+    return {
+      kind,
+      name,
+      to: str(o["to"], "to", DETAIL_LIMITS.name, 1),
+      ...link,
+    };
+  if (kind === "setValue")
+    return {
+      kind,
+      name,
+      value: str(o["value"], "value", DETAIL_LIMITS.value),
+      ...link,
+    };
+  if (kind === "remove") return { kind, name, ...link };
+  if (kind === "restore")
+    return {
+      kind,
+      name,
+      value: str(o["value"], "value", SHEET_CELL_MAX),
+      after:
+        o["after"] === null
+          ? null
+          : str(o["after"], "after", SHEET_CELL_MAX, 1),
+      ...link,
+    };
+  return bad("change");
+}
+
 type Validators = { [K in keyof RpcMap]: (p: unknown) => RpcMap[K]["params"] };
 
 export const VALIDATORS: Validators = {
@@ -199,6 +251,11 @@ export const VALIDATORS: Validators = {
   "tracker.cancelPending": (p) => ({
     id: queueId(obj(p, "params")["id"], "id"),
   }),
+  "tracker.unattend": (p) => {
+    const ids = obj(p, "params")["ids"];
+    if (!Array.isArray(ids) || ids.length > UNATTENDED_MAX) bad("ids");
+    return { ids: ids.map((x) => queueId(x, "ids")) };
+  },
   "tracker.ackFailed": (p) => {
     const ids = obj(p, "params")["ids"];
     if (!Array.isArray(ids) || ids.length > FAILED_CAP) bad("ids");
@@ -241,6 +298,9 @@ export const VALIDATORS: Validators = {
     const max = key === "boardColumns" ? 1000 : 100;
     return { key: key as SettingKey, value: str(o["value"], "value", max) };
   },
+  "tracker.changeDetails": (p) => ({
+    change: detailChange(obj(p, "params")["change"]),
+  }),
   "tracker.reconnect": none,
   "tracker.inspect": (p) => ({
     fileId: id(obj(p, "params")["fileId"], "fileId"),

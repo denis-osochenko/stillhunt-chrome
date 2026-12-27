@@ -27,6 +27,7 @@ export interface WorkerDeps {
     | "reconnect"
     | "cancelPending"
     | "ackFailed"
+    | "unattend"
   >;
   /** Drops the cached backend (account switch). */
   invalidate?: () => void;
@@ -118,6 +119,7 @@ export function startWorker({
     "tracker.setStatusMode": forward("setStatusMode"),
     "tracker.addLabels": forward("addLabels"),
     "tracker.setSetting": forward("setSetting"),
+    "tracker.changeDetails": forward("changeDetails"),
   } as const;
   const handlers: RpcHandlers<RpcMap> = {
     "tracker.load": () => reload(30_000),
@@ -162,6 +164,9 @@ export function startWorker({
     "tracker.cancelPending": (params) => service.cancelPending(params),
     "tracker.ackFailed": async (params) => {
       await service.ackFailed(params);
+    },
+    "tracker.unattend": async (params) => {
+      service.unattend(params);
     },
     "tracker.create": (params) => service.create(params),
     "tracker.open": (params) => service.open(params),

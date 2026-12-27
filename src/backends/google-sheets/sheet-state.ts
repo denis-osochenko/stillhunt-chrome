@@ -1,4 +1,5 @@
 import { CATEGORIES_TITLE, rgbToHex } from "@/tracker/categories";
+import { DETAILS_TITLE, detailColumns } from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { TrackerError } from "@/errors";
 import { typedCells } from "../ops/formula-cells";
@@ -41,6 +42,10 @@ class WriteRejected extends TrackerError {
 export interface State {
   main: SheetProperties;
   tabs: Partial<Record<SideTab, SheetProperties>>;
+  /** The My details tab; absent when missing. */
+  details?: SheetProperties;
+  /** The main tab is titled `My details`, so there is no place for the user's details. */
+  mainIsDetails?: true;
   sheetIds: Set<number>;
   doc: TrackerDocument;
   /** Categories seed already queued in this batch. */
@@ -96,7 +101,15 @@ export class SheetSession {
     if (settings && settings.sheetId !== main.sheetId) tabs.settings = settings;
     if (categories && categories.sheetId !== main.sheetId)
       tabs.categories = categories;
-    const ranges = [main, tabs.statuses, tabs.settings, tabs.categories]
+    const found = findSheet(sheets, DETAILS_TITLE)?.properties;
+    const details = found?.sheetId === main.sheetId ? undefined : found;
+    const ranges = [
+      main,
+      tabs.statuses,
+      tabs.settings,
+      tabs.categories,
+      details,
+    ]
       .filter((s): s is SheetProperties => s !== undefined)
       .map((s) => quoteTitle(s.title));
     let resp: BatchGetResponse;
@@ -125,9 +138,12 @@ export class SheetSession {
     const categoryTable = t.categories ?? [];
     if (tabs.categories !== undefined)
       await this.applyCategoryFills(tabs.categories, categoryTable);
+    if (details && t.details) await this.readShownDetails(details, t.details);
     return {
       main,
       tabs,
+      ...(details ? { details } : {}),
+      ...(found && !details ? { mainIsDetails: true as const } : {}),
       sheetIds: new Set(sheets.map((s) => s.properties.sheetId)),
       doc: {
         tables: {
@@ -135,6 +151,7 @@ export class SheetSession {
           statuses: t.statuses ?? [],
           settings: t.settings ?? [],
           categories: categoryTable,
+          ...(t.details ? { details: t.details } : {}),
         },
         rules: [],
         ...(formulas ? { formulas } : {}),
@@ -163,6 +180,31 @@ export class SheetSession {
     } catch (e) {
       console.warn("Could not read the sheet's displayed values", e);
     }
+  }
+
+  /**
+   * Names and values that are not text (typed by hand: a number, a date) take the text the sheet shows.
+   * Unlike `readShown`, a failed request fails the read: a date's serial number must never pass for the value (my-details HLD §4.4).
+   */
+  private async readShownDetails(
+    tab: SheetProperties,
+    table: Cell[][],
+  ): Promise<void> {
+    const col = detailColumns(table[0]);
+    const typed = table.flatMap((cells, row) =>
+      row === 0
+        ? []
+        : [col.name, col.value]
+            .filter((c) => !["string", "undefined"].includes(typeof cells[c]))
+            .map((c) => [row, c] as const),
+    );
+    if (typed.length === 0) return;
+    const resp = await this.client.get<ValueRange>(
+      `${this.path}/values/${encodeURIComponent(quoteTitle(tab.title))}`,
+      { valueRenderOption: "FORMATTED_VALUE" },
+    );
+    for (const [row, c] of typed)
+      (table[row] as Cell[])[c] = String(resp.values?.[row]?.[c] ?? "");
   }
 
   /** "row:col" of the main tab's formula cells; a failed request leaves the set empty (board HLD §8.3). */

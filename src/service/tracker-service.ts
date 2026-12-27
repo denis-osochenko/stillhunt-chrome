@@ -22,6 +22,7 @@ import {
   type WriteOutcome,
 } from "./contract/outcomes";
 import { runDrain, type DrainContext } from "./drain";
+import { isOrphan, noteRefusal } from "./detail-changes";
 import { WriteQueue, type QueueEntry } from "./queue";
 import { publishedQueue, toFailedWrite } from "./published";
 import { chromeStores, type ServiceStores } from "./stores";
@@ -46,6 +47,10 @@ export class TrackerService {
   private readonly outcomes = new Map<string, WriteOutcome>();
   /** Entry ids whose `write()` call still waits for an answer (board HLD §8.4). */
   private readonly waiters = new Set<string>();
+  /** Written entries whose change the stored details already have (my-details HLD §4.8). */
+  private readonly folded = new Set<string>();
+  /** Changes to My details whose page no longer waits (my-details HLD §4.13). */
+  private readonly unattended = new Set<string>();
 
   constructor(deps: TrackerServiceDeps) {
     this.deps = deps;
@@ -127,6 +132,8 @@ export class TrackerService {
     this.inflight = undefined; // later loads must see this change
     return this.serial(async () => {
       await this.queue.clear();
+      // Only Undo still needs a note; no change waits any more.
+      await this.stores.detailNotes.keep((n) => "removed" in n);
       await this.stores.failed.clear();
       await this.loadNow(await this.handle()); // pendingWrites -> 0
     });
@@ -202,13 +209,33 @@ export class TrackerService {
     });
   }
 
+  /** my-details HLD §4.13: the page is gone, or shows something else: a refusal of these changes is recorded. */
+  unattend(params: { ids: string[] }): void {
+    for (const id of params.ids) this.unattended.add(id);
+  }
+
+  /** A new browser session offers no Undo from the last one: only what waiting changes need stays. */
+  tidyDetailNotes(): Promise<void> {
+    return this.serial(async () => {
+      const waiting = (await this.queue.load()).flatMap(({ op }) =>
+        op.type === "changeDetails" ? [op.change.id, op.change.follows] : [],
+      );
+      await this.stores.detailNotes.keep((n) => waiting.includes(n.id));
+    });
+  }
+
   /** Settles `failed`; an entry nobody waits for (answered `queued`, or left by an earlier worker) is recorded in `sh:failed`. */
   private async fail(
     entry: QueueEntry,
     error: TrackerErrorInfo,
   ): Promise<void> {
     this.settle(entry.id, { status: "failed", error });
-    if (this.waiters.has(entry.id)) return;
+    const change =
+      entry.op.type === "changeDetails" ? entry.op.change : undefined;
+    if (change) await noteRefusal(change, error, this.stores.detailNotes);
+    const alone = change?.id !== undefined && this.unattended.delete(change.id);
+    if (this.waiters.has(entry.id) && !alone) return;
+    if (change && (await isOrphan(change, this.stores.detailNotes))) return;
     const w = toFailedWrite(
       entry,
       error,
@@ -223,6 +250,7 @@ export class TrackerService {
     const snap = await this.stores.snapshot.read();
     if (snap === null) return;
     await this.stores.snapshot.write(await this.withQueue(snap, done, snap));
+    for (const e of done) this.folded.add(e.id);
   }
 
   /** The service as `runDrain` sees it: the only way the drain reaches in. */
@@ -249,7 +277,7 @@ export class TrackerService {
     const current = configKey(await this.stores.config.read());
     return {
       ...snap,
-      ...publishedQueue(snap, queued, done, current, prev),
+      ...publishedQueue(snap, queued, done, current, prev, this.folded),
       failed: await this.stores.failed.read(),
     };
   }
@@ -279,8 +307,14 @@ export class TrackerService {
       snapshot = emptySnapshot(NOT_CONFIGURED, counts);
     } else {
       try {
-        const { schema, rows, unknownLabels, writeRefused, mainTabId } =
-          await handle.backend.load();
+        const {
+          schema,
+          rows,
+          unknownLabels,
+          details,
+          writeRefused,
+          mainTabId,
+        } = await handle.backend.load();
         // add-page HLD §4.2: a refused cosmetic write may mean view-only.
         const flipped =
           writeRefused === true &&
@@ -304,6 +338,7 @@ export class TrackerService {
           schema,
           rows,
           unknownLabels,
+          details,
           readOnly: flipped || access === "read-only",
           loadedAt: this.deps.now(),
           stale: false,
@@ -324,6 +359,7 @@ export class TrackerService {
     }
     snapshot = await this.withQueue(snapshot, kept, prev);
     await this.stores.snapshot.write(snapshot);
+    this.folded.clear(); // the drain ends with this load
     return snapshot;
   }
 }

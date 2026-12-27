@@ -1,6 +1,7 @@
 /** The tracker's RPC map: one shared request/response type map for every context. */
 import type { CellChanges, CellValues, TrackerPreview } from "@/backends/types";
 import { createRpc, type Caller } from "@/platform/rpc";
+import type { DetailChange } from "@/tracker/details";
 import type { PageSnapshot } from "@/tracker/page-view";
 import type { NewRow } from "@/tracker/rows";
 import type { SettingKey } from "@/tracker/settings";
@@ -69,6 +70,12 @@ export const RPC = {
   "tracker.discardPending": rpc<undefined, undefined>(PAGE_ONLY),
   /** add-page HLD §6: writes one Settings row. */
   "tracker.setSetting": rpc<{ key: SettingKey; value: string }, WriteOutcome>(
+    PAGE_ONLY,
+  ),
+  /** my-details HLD §4.13: nobody looks at the answers of these changes any more (`DetailChange.id`). */
+  "tracker.unattend": rpc<{ ids: string[] }, undefined>(PAGE_ONLY),
+  /** my-details HLD §4.1: one change to My details. */
+  "tracker.changeDetails": rpc<{ change: DetailChange }, WriteOutcome>(
     PAGE_ONLY,
   ),
   /** add-page HLD §4.2: re-checks access (Switch or Reconnect), then reloads. */
