@@ -192,6 +192,26 @@ describe("details list: a waiting change", () => {
     expect(list.status).toBe("");
   });
 
+  it("a refused rename is not told to be saved because another row has the new name", async () => {
+    const { list, push, change, answer } = setup();
+    edit(list, 0, "name", "Mobile");
+    push(START, { pendingDetails: [change(0)] });
+    await answer(0, queued());
+    const f = {
+      id: "f",
+      type: "detail" as const,
+      key: "",
+      company: "Phone",
+      error: error("RowNotFound", "“Phone” is no longer in your sheet."),
+      at: 1,
+    };
+    push([{ name: "Mobile", value: "999 precious" }], { failed: [f] });
+    expect(list.status).toBe("");
+    expect(list.alert).toBe(
+      "Could not save Phone: “Phone” is no longer in your sheet.",
+    );
+  });
+
   it("a waiting removal keeps its Undo when it is done", async () => {
     const { list, push, change, answer } = setup();
     list.remove(row(list, 1));

@@ -187,18 +187,20 @@ export function planDetailChange(
     const to = cleanDetailText(change.to);
     checked(to, nameProblem(to, []));
     const taken = findDetail(rows, to);
-    // Renamed by an earlier try, or by hand to the same name.
-    if (!target && taken) return plan(NONE);
     // An earlier try has renamed it; a row that has the old name now is another one.
     if (
       kept.renamed &&
-      (countOf(base, change.name) <= kept.renamed.others ||
-        (taken &&
-          taken !== target &&
-          sameCells(restOf(base, taken.row), kept.renamed.rest)))
+      taken &&
+      taken !== target &&
+      sameCells(restOf(base, taken.row), kept.renamed.rest)
     )
       return plan(NONE);
-    if (!target) throw new TrackerError("RowNotFound", goneText(change.name));
+    // A row with the new name may be somebody else's: it never counts as renamed (my-details HLD §4.2).
+    if (
+      !target ||
+      (kept.renamed && countOf(base, change.name) <= kept.renamed.others)
+    )
+      throw new TrackerError("RowNotFound", goneText(change.name));
     if (taken && taken !== target)
       throw new TrackerError("Duplicate", takenText(taken.name));
     if (target.name === to) return plan(NONE);

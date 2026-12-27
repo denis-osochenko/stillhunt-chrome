@@ -213,8 +213,28 @@ describe("run again after a lost answer, a change writes nothing", () => {
     { kind: "rename", name: "Phone", to: "Mobile" },
     { kind: "setValue", name: "Email", value: "new" },
   ])("$kind", (change) => {
-    const once = run(TABLE, change).after;
-    expect(run(once, change).step).toEqual({ type: "none" });
+    const { after, renamed } = run(TABLE, change);
+    const again = planDetailChange(after, change, renamed ? { renamed } : {});
+    expect(again.step).toEqual({ type: "none" });
+  });
+});
+
+describe("a repeated rename whose row is not there", () => {
+  const rename = { kind: "rename", name: "Phone", to: "Mobile" } as const;
+  const renamed = { others: 0, rest: ["1"] };
+  const repeat = (...rows: Cell[][]) => {
+    try {
+      const table = [["Name", "Value"], ...rows];
+      return planDetailChange(table, rename, { renamed }).step.type;
+    } catch (e) {
+      return (e as TrackerError).code;
+    }
+  };
+
+  it("is done only when the row with the new name is the renamed one", () => {
+    expect(repeat(["Mobile", "1"])).toBe("none");
+    expect(repeat(["Mobile", "999"])).toBe("RowNotFound");
+    expect(repeat(["Email", "e"])).toBe("RowNotFound");
   });
 });
 
@@ -227,6 +247,11 @@ describe("refusals", () => {
     ],
     [
       { kind: "rename", name: "Gone", to: "New" },
+      "RowNotFound",
+      "“Gone” is no longer in your sheet.",
+    ],
+    [
+      { kind: "rename", name: "Gone", to: "Phone" },
       "RowNotFound",
       "“Gone” is no longer in your sheet.",
     ],

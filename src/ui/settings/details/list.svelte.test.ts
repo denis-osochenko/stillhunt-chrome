@@ -420,6 +420,26 @@ describe("details list: flush", () => {
     ]);
   });
 
+  it("sends an Undo that still waits for its removal to be taken back, once", async () => {
+    const { list, sent, change, answer } = setup();
+    list.remove(row(list, 1));
+    await answer(0, queued("q7"));
+    list.undo();
+    expect(sent()).toHaveLength(2);
+    type(list, 0, "value", "1");
+    list.flush();
+    const calls = [
+      { kind: "remove", name: "GitHub" },
+      { "tracker.cancelPending": { id: "q7" } },
+      restore,
+      { kind: "setValue", name: "Phone", value: "1" },
+      { "tracker.unattend": { ids: [change(2).id, change(3).id] } },
+    ];
+    expect(sent()).toEqual(calls);
+    await answer(1, "notFound");
+    expect(sent()).toEqual(calls);
+  });
+
   it("drops a wrong name", () => {
     const { list, sent } = setup();
     type(list, 1, "name", "Phone");

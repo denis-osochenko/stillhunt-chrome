@@ -44,6 +44,8 @@ export function createSendQueue(o: {
   /** Nobody sees the answers: the worker has to record a refusal. */
   let away = false;
   let running: Job | null = null;
+  /** The running job while it waits for its `prepare`: nothing of it is sent yet. */
+  let preparing: Job | null = null;
   let flushing = false;
 
   // The worker may be stopped in the middle; the next one finishes the change.
@@ -104,7 +106,13 @@ export function createSendQueue(o: {
     try {
       const before = job.prepare?.();
       // A cancel that fails changes nothing: the restore is harmless either way.
-      if (before) await before.catch(() => {});
+      if (before) {
+        preparing = job;
+        await before.catch(() => {});
+        // `flush` has sent it meanwhile.
+        if (preparing !== job) return;
+        preparing = null;
+      }
       const started = start(job);
       if (started) job.settle(await started.send(), started.change);
     } finally {
@@ -135,9 +143,12 @@ export function createSendQueue(o: {
     flush(first: () => void) {
       flushing = true;
       first();
-      running?.assume?.();
+      const prepared = preparing;
+      preparing = null;
+      if (prepared) queue.unshift(prepared);
+      else running?.assume?.();
       for (let job = queue.shift(); job; job = queue.shift()) {
-        void job.prepare?.()?.catch(() => {});
+        if (job !== prepared) void job.prepare?.()?.catch(() => {});
         const started = start(job);
         if (!started) continue;
         const { settle } = job;

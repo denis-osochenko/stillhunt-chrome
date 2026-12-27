@@ -62,16 +62,17 @@ export function createLine(rpc: Services["rpc"]) {
       waiting = { change, saved: mine === turn ? saved : null };
     },
     sync(s: TrackerSnapshot) {
+      // First: a refused rename looks saved when another row has the new name.
+      reportFailures(s);
       const id = waiting?.change.id;
       if (waiting && !(s.pendingDetails ?? []).some((c) => c.id === id)) {
-        // It may have been refused, or discarded, as well.
+        // It may have been discarded as well.
         const { change, saved } = waiting;
         if (saved !== null && isApplied(s.details ?? [], change))
           status = saved;
         alert = "";
         waiting = null;
       }
-      reportFailures(s);
     },
   };
 }

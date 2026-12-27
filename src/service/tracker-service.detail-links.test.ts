@@ -174,7 +174,7 @@ describe("a rename whose answer was lost, when the old name stands in another ro
       () => t.edit(now),
     );
     expect(tab(t.b)).toEqual(now);
-    expect(await failures()).toEqual([["Code", "RowNotFound"]]);
+    expect(await failures()).toEqual([["GitHub", "RowNotFound"]]);
   });
 
   it("the note is there as long as the rename is in the queue", async () => {
@@ -215,6 +215,70 @@ describe("a rename whose answer was lost, when the old name stands in another ro
     await t.svc.retry();
     expect(tab(t.b)).toEqual(now);
     expect(await failures()).toEqual([["GitHub", "Duplicate"]]);
+  });
+});
+
+describe("a rename of a row that is gone, when another row has the new name", () => {
+  const theirs = [...TAB.slice(0, 3), ["Mobile", "999 precious"]] as Cell[][];
+  const rename = {
+    kind: "rename",
+    name: "Phone",
+    to: "Mobile",
+    id: "n",
+  } as const;
+  const value = {
+    kind: "setValue",
+    name: "Mobile",
+    value: "111",
+    follows: "n",
+  } as const;
+
+  it("is refused at the first try, and so is the value typed after it", async () => {
+    const t = await start(theirs);
+    const answers = await Promise.all([t.write(rename), t.write(value)]);
+    for (const a of answers)
+      expect(a).toMatchObject({
+        status: "failed",
+        error: {
+          code: "RowNotFound",
+          message: "“Phone” is no longer in your sheet.",
+        },
+      });
+    expect(tab(t.b)).toEqual(theirs);
+  });
+
+  it("is refused after waiting offline, and told once", async () => {
+    const t = await start();
+    await t.later([rename, value], () => t.edit(theirs));
+    expect(tab(t.b)).toEqual(theirs);
+    expect(await failures()).toEqual([["Phone", "RowNotFound"]]);
+  });
+
+  it.each<[string, Cell[][]]>([
+    ["gone", theirs],
+    ["left as a lower row", [...theirs, ["phone", "lower"]]],
+  ])(
+    "is refused at a repeat that was never written: the old name is %s",
+    async (_, now) => {
+      const t = await start([...TAB, ["phone", "lower"]]);
+      vi.mocked(t.b.changeDetails).mockImplementationOnce(async (_c, copy) => {
+        await copy?.keep({ renamed: { others: 1, rest: ["+48", "work"] } });
+        throw new TrackerError("Offline");
+      });
+      await t.write(rename);
+      await t.later([value], () => t.edit(now));
+      expect(tab(t.b)).toEqual(now);
+      expect(await failures()).toEqual([["Phone", "RowNotFound"]]);
+    },
+  );
+
+  it("is done when an earlier try wrote it", async () => {
+    const t = await start();
+    t.loseAnswer();
+    expect((await t.write(rename)).status).toBe("queued");
+    await t.write(value);
+    expect(tab(t.b)?.[3]).toEqual(["Mobile", "111", "work"]);
+    expect(await failures()).toEqual([]);
   });
 });
 

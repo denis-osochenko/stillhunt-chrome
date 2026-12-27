@@ -54,6 +54,33 @@ test.describe("a change that ran after the page stopped waiting", () => {
     expect(sheet.details()).toEqual(TAB);
   });
 
+  test("Undo of a waiting removal is sent when the page closes at once, while the removal is being written", async ({
+    google,
+    options,
+    popup,
+  }) => {
+    const sheet = await google(TAB);
+    await options.open();
+    await expect(options.details.value("Phone")).toBeVisible();
+    sheet.set("down");
+    await options.details.remove("Phone").click();
+    await expect(options.details.message("Not saved yet")).toBeVisible({
+      timeout: 20_000,
+    });
+    sheet.set("held");
+    // Starts the queue; it is not answered before the page is gone.
+    void options.askForFreshCopy().catch(() => {});
+    await expect.poll(() => sheet.waiting()).toBeGreaterThan(0);
+    await options.details.undo.click();
+    await options.close();
+    sheet.set("up");
+    await popup.open();
+    await expect
+      .poll(() => sheet.detailWrites())
+      .toEqual(["deleteDimension", "insertDimension", "updateCells"]);
+    expect(sheet.details()).toEqual(TAB);
+  });
+
   test("a value typed after a rename never reaches another row that took the name", async ({
     google,
     options,
@@ -103,6 +130,51 @@ test("a rename whose answer was lost is followed by the value typed after it", a
   expect(sheet.details()?.[1]).toEqual(["Code", "new", "mine"]);
   expect(sheet.details()?.at(-1)).toEqual(["github", "lower", "old"]);
   await expect(options.details.message("Could not save")).toHaveCount(0);
+});
+
+test("a rename of a row that is gone is refused, also when another row has the new name", async ({
+  google,
+  options,
+}) => {
+  const sheet = await google(TAB);
+  await options.open();
+  const field = await options.nameField("Phone");
+  sheet.edit((rows) => rows.splice(3, 1, ["Mobile", "999 precious"]));
+  const now = sheet.details();
+  await field.fill("Mobile");
+  await options.press("Enter");
+  await expect(
+    options.details.message("“Phone” is no longer in your sheet."),
+  ).toBeVisible();
+  await expect(options.details.message("Mobile saved.")).toHaveCount(0);
+  await expect(options.details.value("Mobile")).toHaveValue("999 precious");
+  await expect(options.details.value("Phone")).toHaveCount(0);
+  expect(sheet.details()).toEqual(now);
+});
+
+test("a waiting rename of a row that is gone by then is not told to be saved", async ({
+  google,
+  options,
+}) => {
+  const sheet = await google(TAB);
+  await options.open();
+  const field = await options.nameField("Phone");
+  sheet.set("down");
+  await field.fill("Mobile");
+  await options.press("Enter");
+  await expect(options.details.message("Not saved yet")).toBeVisible({
+    timeout: 20_000,
+  });
+  sheet.edit((rows) => rows.splice(3, 1, ["Mobile", "999 precious"]));
+  const now = sheet.details();
+  sheet.set("up");
+  await options.askForFreshCopy();
+  await expect(
+    options.details.message("“Phone” is no longer in your sheet."),
+  ).toBeVisible();
+  await expect(options.details.message("Mobile saved.")).toHaveCount(0);
+  await expect(options.details.value("Mobile")).toHaveValue("999 precious");
+  expect(sheet.details()).toEqual(now);
 });
 
 test("a disconnect ends the Undo offer, also when the same sheet is connected again", async ({

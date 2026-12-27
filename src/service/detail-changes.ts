@@ -61,7 +61,7 @@ const keptOf = (n: DetailNote | undefined): KeptDetail | undefined =>
 
 /**
  * `change` as it has to run now. When the rename it builds on was refused, the row still has its old name.
- * Throws when the row was never added: the name then belongs to a row of somebody else.
+ * Throws when the row was never added or is gone: the name then belongs to a row of somebody else.
  */
 export async function followed(
   change: DetailChange,
@@ -72,7 +72,7 @@ export async function followed(
   const note = await notes.read(change.follows);
   if (!note || !("refused" in note)) return change;
   if (note.name !== null) return { ...change, name: note.name };
-  throw change.kind === "remove"
+  throw change.kind === "remove" && note.refused.code !== "RowNotFound"
     ? new TrackerError("RowNotFound", goneText(change.name))
     : new TrackerError(note.refused.code, note.refused.message);
 }
@@ -107,7 +107,7 @@ export async function dropNote(
   if (done !== undefined) await notes.keep((n) => n.id !== done);
 }
 
-/** Whether the change was for a row whose add was refused: that has been told already. */
+/** Whether the change was for a row that was never added, or was gone at its rename: that has been told already. */
 export async function isOrphan(
   { follows }: DetailChange,
   notes: DetailNotes,
@@ -125,7 +125,8 @@ export async function noteRefusal(
   const { id, kind } = change;
   if (id === undefined || (kind !== "add" && kind !== "rename")) return;
   let name: string | null = null;
-  if (kind === "rename")
+  // A row that is gone has no name: what follows must not reach another row.
+  if (kind === "rename" && refused.code !== "RowNotFound")
     // Refused only because the row it renames was never added: there is still no row.
     name = await followed(change, notes).then(
       (c) => (c.kind === "rename" ? c.name : null),

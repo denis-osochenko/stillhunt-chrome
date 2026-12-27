@@ -16,6 +16,7 @@ export class FakeGoogle {
   private mode: Mode = "up";
   private release: () => void = () => {};
   private released: Promise<void> = Promise.resolve();
+  private held = 0;
   private readonly api: ReturnType<typeof createFakeSheetsApi>;
 
   constructor(
@@ -52,7 +53,11 @@ export class FakeGoogle {
     if (this.mode === "down") return route.abort("internetdisconnected");
     if (this.mode === "view-only" && write)
       return route.fulfill({ status: 403, json: { error: { code: 403 } } });
-    if (this.mode === "held") await this.released;
+    if (this.mode === "held") {
+      this.held++;
+      await this.released;
+      this.held--;
+    }
     const body = request.postData();
     const response = await this.api.fetch(request.url(), {
       method: request.method(),
@@ -79,6 +84,11 @@ export class FakeGoogle {
       });
     this.mode = mode;
     this.api.setCanEdit(this.api.spreadsheetId, mode !== "view-only");
+  }
+
+  /** Requests that wait for the end of `held`. */
+  waiting(): number {
+    return this.held;
   }
 
   /** The My details tab as text, without blank ends; null when the sheet has none. */

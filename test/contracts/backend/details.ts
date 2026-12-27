@@ -79,12 +79,14 @@ export function detailsGroups({ setup, expectRefused }: ContractCtx): void {
       [{ kind: "add", name: "Site", value: "" }, 6, ["Site"]],
     ])("%j touches its own row only", async (change, row, cells) => {
       const h = await withTab(EDITED);
-      await h.backend.changeDetails(change);
+      let kept: KeptDetail = {};
+      const keep = async (k: KeptDetail) => void (kept = k);
+      await h.backend.changeDetails(change, { keep });
       const want = normTable(EDITED);
       want[row] = cells;
       expect(await tab(h)).toEqual(want);
       // Run again, as after a lost answer.
-      await h.backend.changeDetails(change);
+      await h.backend.changeDetails(change, { kept, keep });
       expect(await tab(h)).toEqual(want);
     });
 
@@ -178,6 +180,7 @@ export function detailsGroups({ setup, expectRefused }: ContractCtx): void {
     it.each<[string, DetailChange]>([
       ["RowNotFound", { kind: "setValue", name: "Gone", value: "x" }],
       ["RowNotFound", { kind: "rename", name: "Gone", to: "New" }],
+      ["RowNotFound", { kind: "rename", name: "Gone", to: "Email" }],
       ["RowNotFound", { kind: "remove", name: "Gone" }],
       ["Duplicate", { kind: "rename", name: "Phone", to: " EMAIL" }],
       ["Duplicate", { kind: "add", name: "email", value: "z" }],
