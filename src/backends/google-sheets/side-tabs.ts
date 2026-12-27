@@ -62,18 +62,21 @@ function tableDiffRequests(
   return out;
 }
 
+/** A free sheet id for a tab this batch adds. */
+export const nextSheetId = (state: State): number =>
+  Math.max(0, ...state.sheetIds) + 1;
+
 /** Writes a side tab's new table, adding the tab first when it is missing. */
 export function sideTabRequests(
   state: State,
-  tab: SideTab,
+  tab: Exclude<SideTab, "details">,
   after: Cell[][],
 ): SideResult {
   let sheet = state.tabs[tab];
   const res = none();
   if (sheet === undefined) {
-    const sheetId = Math.max(0, ...state.sheetIds) + 1;
     sheet = {
-      sheetId,
+      sheetId: nextSheetId(state),
       title: SIDE_TITLES[tab],
     };
     res.tabs[tab] = sheet;

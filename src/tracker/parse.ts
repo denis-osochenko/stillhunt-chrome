@@ -2,6 +2,7 @@ import { parseCategories } from "./categories";
 import { columnNames } from "./column-names";
 import { mapHeader } from "./columns";
 import { toLocalDate } from "./dates";
+import { parseDetails } from "./details";
 import { fold, rowKey } from "./keys";
 import { parseStatus } from "./status";
 import { parseSettings, parseStatuses } from "./tabs";
@@ -14,6 +15,7 @@ export interface TrackerTables {
   statuses?: Cell[][];
   settings?: Cell[][];
   categories?: Cell[][];
+  details?: Cell[][];
 }
 
 export class SchemaError extends Error {
@@ -67,6 +69,8 @@ export function parseTracker(t: TrackerTables): {
     categories,
     settings,
   };
+  const details = parseDetails(t.details ?? []);
+  if (details !== null) schema.details = details;
   // User columns by parsed name (repeats "Foo (2)"), in column order; shared with the
   // backends' header-keyed writes (board HLD §8.3).
   const standardAt = new Set(Object.values(columns));

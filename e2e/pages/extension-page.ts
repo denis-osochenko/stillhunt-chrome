@@ -12,6 +12,11 @@ export class ExtensionPage {
     await this.page.goto(`chrome-extension://${this.extensionId}/${path}`);
   }
 
+  /** Whether this object drives the given browser page. */
+  shownIn(page: Page): boolean {
+    return page === this.page;
+  }
+
   /** The page's first h2; onboarding steps announce their heading. */
   get heading(): Locator {
     return this.page.locator("h2").first();

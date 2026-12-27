@@ -86,6 +86,83 @@ export class PopupPage extends ExtensionPage {
     return edges;
   }
 
+  /** The My details band at the bottom. */
+  get details(): Locator {
+    return this.page.getByRole("region", { name: "My details" });
+  }
+  get copyButtons(): Locator {
+    return this.details.getByRole("button", { name: /^Copy / });
+  }
+  copyButton(name: string): Locator {
+    return this.details.getByRole("button", { name: `Copy ${name}` });
+  }
+  /** Edit, or Add while nothing is filled in. */
+  detailsLink(name: "Edit" | "Add"): Locator {
+    return this.details.getByRole("button", { name, exact: true });
+  }
+  /** The popup's live region. */
+  get announced(): Locator {
+    return this.page.getByRole("status").first();
+  }
+  get addNote(): Locator {
+    return this.page.getByRole("button", { name: "Add a note" });
+  }
+
+  /** Puts a stand-in clipboard in the popup before it opens; it refuses the texts in `refuse`. */
+  async watchClipboard(refuse: string[] = []): Promise<void> {
+    await this.page.addInitScript((no) => {
+      const copied: string[] = [];
+      Object.assign(window, { copied });
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async (text: string) => {
+            if (no.includes(text)) throw new Error("refused");
+            copied.push(text);
+          },
+        },
+      });
+    }, refuse);
+  }
+  /** What the popup copied, in order. */
+  async copied(): Promise<string[]> {
+    return this.page.evaluate(
+      () => (window as unknown as { copied: string[] }).copied,
+    );
+  }
+
+  /** Bottom edges of the parts in view, the popup's height, and whether the fields and the details scroll. */
+  async detailsLayout(): Promise<{
+    popup: number;
+    footerBottom: number;
+    bandTop: number;
+    bandBottom: number;
+    fieldsScroll: boolean;
+    detailsScroll: boolean;
+    /** Distinct tops of the buttons: one per row. */
+    rows: number;
+  }> {
+    await this.page.setViewportSize({ width: 360, height: 600 });
+    return this.page.evaluate(() => {
+      const box = (selector: string) => {
+        const el = document.querySelector(selector);
+        if (el === null) throw new Error(`no ${selector}`);
+        return { el, rect: el.getBoundingClientRect() };
+      };
+      const scrolls = ({ el }: { el: Element }) =>
+        el.scrollHeight > el.clientHeight;
+      const buttons = [...document.querySelectorAll("section.details li")];
+      return {
+        popup: box("main").rect.height,
+        footerBottom: box(".pp-footer").rect.bottom,
+        bandTop: box("section.details").rect.top,
+        bandBottom: box("section.details").rect.bottom,
+        fieldsScroll: scrolls(box("form .body")),
+        detailsScroll: scrolls(box("section.details ul")),
+        rows: new Set(buttons.map((b) => b.getBoundingClientRect().top)).size,
+      };
+    });
+  }
+
   /** Sizes the tab like Chrome sizes the popup: 360px wide and as tall as its content. */
   async fitToContent(): Promise<void> {
     await this.page.setViewportSize({ width: 360, height: 600 });

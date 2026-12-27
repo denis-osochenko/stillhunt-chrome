@@ -2,6 +2,7 @@
 import { MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
 import { BACKEND_TYPES, type BackendType } from "@/backends/types";
+import type { DetailChange, RemovedDetail, SavedCell } from "@/tracker/details";
 import { FIELD_LIMITS, type NewRow } from "@/tracker/rows";
 import { SETTING_KEYS, type SettingKey } from "@/tracker/settings";
 import type {
@@ -23,6 +24,9 @@ const QUEUE_ID =
 const CELL_MAX = Math.max(...Object.values(FIELD_LIMITS));
 /** The whole prior Status cell (a label chain), not a job field. */
 const STATUS_CELL_MAX = 5000;
+/** What a Google Sheets cell and row can hold: a removed detail is sent back whole. */
+const SHEET_CELL_MAX = 50_000;
+const SHEET_COLUMNS_MAX = 18_278;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function bad(what: string): never {
@@ -160,6 +164,59 @@ function labelDefs(v: unknown): LabelDef[] {
   });
 }
 
+const detailText = (v: unknown, what: string): string =>
+  str(v, what, SHEET_CELL_MAX);
+
+function count(v: unknown, what: string): number {
+  if (typeof v !== "number" || !Number.isInteger(v) || v < 0) bad(what);
+  return v;
+}
+
+function savedCell(v: unknown): SavedCell {
+  if (v === null || typeof v === "boolean") return v;
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  if (typeof v === "string") return detailText(v, "cells");
+  return { formula: detailText(obj(v, "cells")["formula"], "cells") };
+}
+
+function removedDetail(v: unknown): RemovedDetail {
+  const o = obj(v, "detail");
+  const after = o["after"];
+  const out: RemovedDetail = {
+    name: detailText(o["name"], "name"),
+    value: detailText(o["value"], "value"),
+    after: after === null ? null : detailText(after, "after"),
+  };
+  if (o["gap"] !== undefined) out.gap = count(o["gap"], "gap");
+  if (o["rowIndex"] !== undefined)
+    out.rowIndex = count(o["rowIndex"], "rowIndex");
+  const cells = o["cells"];
+  if (cells !== undefined) {
+    if (!Array.isArray(cells) || cells.length > SHEET_COLUMNS_MAX) bad("cells");
+    out.cells = cells.map(savedCell);
+  }
+  return out;
+}
+
+/** The limits of a name and a value are the table op's (my-details HLD §4): it words them. */
+function detailChange(v: unknown): DetailChange {
+  const o = obj(v, "change");
+  if (o["kind"] === "restore")
+    return { kind: "restore", detail: removedDetail(o["detail"]) };
+  const name = detailText(o["name"], "name");
+  switch (o["kind"]) {
+    case "add":
+    case "setValue":
+      return { kind: o["kind"], name, value: detailText(o["value"], "value") };
+    case "rename":
+      return { kind: "rename", name, to: detailText(o["to"], "to") };
+    case "remove":
+      return { kind: "remove", name };
+    default:
+      return bad("change");
+  }
+}
+
 type Validators = { [K in keyof RpcMap]: (p: unknown) => RpcMap[K]["params"] };
 
 export const VALIDATORS: Validators = {
@@ -241,6 +298,9 @@ export const VALIDATORS: Validators = {
     const max = key === "boardColumns" ? 1000 : 100;
     return { key: key as SettingKey, value: str(o["value"], "value", max) };
   },
+  "tracker.changeDetail": (p) => ({
+    change: detailChange(obj(p, "params")["change"]),
+  }),
   "tracker.reconnect": none,
   "tracker.inspect": (p) => ({
     fileId: id(obj(p, "params")["fileId"], "fileId"),

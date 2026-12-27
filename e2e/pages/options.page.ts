@@ -16,6 +16,50 @@ export class OptionsPage extends ExtensionPage {
   section(name: string): Locator {
     return this.page.getByRole("heading", { name });
   }
+  /** The My details section. */
+  get details(): {
+    heading: Locator;
+    names: Locator;
+    name: (n: number) => Locator;
+    value: (name: string) => Locator;
+    newValue: Locator;
+    remove: (name: string) => Locator;
+    add: Locator;
+    undo: Locator;
+    said: Locator;
+    errors: Locator;
+  } {
+    const region = this.page.getByRole("region", { name: "My details" });
+    const names = region.getByLabel("Name", { exact: true });
+    return {
+      heading: region.getByRole("heading", { name: "My details" }),
+      names,
+      name: (n) => names.nth(n),
+      value: (name) => region.getByLabel(`${name} value`, { exact: true }),
+      newValue: region.getByLabel("Value", { exact: true }),
+      remove: (name) => region.getByRole("button", { name: `Remove ${name}` }),
+      add: region.getByRole("button", { name: "Add a detail" }),
+      undo: region.getByRole("button", { name: "Undo" }),
+      said: region.getByRole("status"),
+      errors: region.getByRole("alert").filter({ hasText: /./ }),
+    };
+  }
+  /** Pixels between the fixed header's lower edge and the top of the My details heading. */
+  async detailsBelowHeader(): Promise<number> {
+    return this.page.evaluate(() => {
+      const top = (selector: string) =>
+        document.querySelector(selector)?.getBoundingClientRect();
+      return (
+        (top("#section-my-details")?.top ?? NaN) -
+        (top("header.bar")?.bottom ?? NaN)
+      );
+    });
+  }
+  /** Leaves the field in focus, like a click on empty space. */
+  async leaveField(): Promise<void> {
+    await this.page.keyboard.press("Tab");
+  }
+
   /** One of the theme choices of the Appearance section. */
   themeChoice(name: "System" | "Light" | "Dark"): Locator {
     return this.page.getByRole("radio", { name });

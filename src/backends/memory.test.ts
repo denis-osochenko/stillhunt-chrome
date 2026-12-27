@@ -35,6 +35,9 @@ runBackendContract("memory", async (seed) => {
         statuses: structuredClone(seed.tables.statuses ?? []),
         settings: structuredClone(seed.tables.settings ?? []),
         categories: structuredClone(seed.tables.categories ?? []),
+        ...(seed.tables.details
+          ? { details: structuredClone(seed.tables.details) }
+          : {}),
       },
       rules: [
         ...(seed.userRules ?? []).map((spec) => ({ ours: false, spec })),

@@ -5,9 +5,10 @@
   import AppHeader from "@/ui/app/AppHeader.svelte";
   import Notice from "@/ui/kit/Notice.svelte";
   import { getServices } from "@/ui/shared/services";
-  import { goTo } from "@/ui/shared/app-view";
+  import { goTo, type SettingsSection } from "@/ui/shared/app-view";
   import AccountSection from "./sections/AccountSection.svelte";
   import { sheetUrl } from "@/ui/shared/sheet-url";
+  import DetailsSection from "./sections/details/DetailsSection.svelte";
   import AppearanceSection from "./sections/AppearanceSection.svelte";
   import BoardSection from "./sections/BoardSection.svelte";
   import PreferencesSection from "./sections/PreferencesSection.svelte";
@@ -23,14 +24,32 @@
     layoutChanged: { site: string; on: string }[];
     onSwitch: () => void;
     onDisconnected: (s: TrackerSnapshot) => void;
+    /** The section to scroll to and focus (my-details HLD §7); `onSectionShown` follows. */
+    section?: SettingsSection | null;
+    onSectionShown?: () => void;
   };
-  let { snapshot, layoutChanged, onSwitch, onDisconnected }: Props = $props();
+  let {
+    snapshot,
+    layoutChanged,
+    onSwitch,
+    onDisconnected,
+    section = null,
+    onSectionShown,
+  }: Props = $props();
   const { about } = getServices();
 
   // Reconnect, Refresh, Discard or Sign in is running in the Tracker section.
   let trackerWorking = $state(false);
   const sheet = $derived(sheetUrl(snapshot));
   const toBoard = () => goTo("board");
+
+  $effect(() => {
+    if (section === null) return;
+    const heading = document.getElementById(`section-${section}`);
+    heading?.scrollIntoView({ block: "start" });
+    heading?.focus({ preventScroll: true });
+    onSectionShown?.();
+  });
 </script>
 
 <!-- The bar stays on screen while the settings scroll under it. -->
@@ -74,6 +93,7 @@
   />
   <!-- board HLD §9.2: Appearance goes right after Tracker. -->
   <AppearanceSection />
+  <DetailsSection {snapshot} />
   <LabelsSection {snapshot} />
   <StatusModeSection {snapshot} />
   <PreferencesSection {snapshot} />

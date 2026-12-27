@@ -48,6 +48,7 @@ export function freshSnapshot(
     snap.source?.id !== handle.source?.id ||
     snap.pendingWrites !== 0 ||
     (snap.pending?.length ?? 0) !== 0 ||
+    (snap.pendingDetails?.length ?? 0) !== 0 ||
     queued !== 0
   )
     return null;

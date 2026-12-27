@@ -9,6 +9,7 @@ import {
   parseRange,
   rgbToHex,
   setFill,
+  shiftCellKeys,
   stripFalse,
   unsupported,
 } from "./model";
@@ -78,7 +79,12 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
       const sheet = sheetById(ss, range.sheetId);
       const start = range.startIndex as number;
       const n = (range.endIndex as number) - start;
-      if (start > sheet.rowCount || n <= 0)
+      // Past the last row there is nothing to insert before, only after.
+      if (
+        n <= 0 ||
+        start > sheet.rowCount ||
+        (start === sheet.rowCount && r.inheritFromBefore !== true)
+      )
         throw new ApiError(400, "insertDimension out of range");
       if (start <= sheet.values.length) {
         // New rows inherit formats from the row after (or before, with inheritFromBefore).
@@ -90,8 +96,31 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
           0,
           ...Array.from({ length: n }, () => structuredClone(inherited)),
         );
+        shiftCellKeys(sheet, start, n);
       }
       sheet.rowCount += n;
+      return {};
+    }
+    case "deleteDimension": {
+      const range = r.range as Json;
+      if (range.dimension !== "ROWS")
+        return unsupported(`deleteDimension ${String(range.dimension)}`);
+      const sheet = sheetById(ss, range.sheetId);
+      const start = range.startIndex as number;
+      const n = (range.endIndex as number) - start;
+      if (start < 0 || n <= 0 || start + n > sheet.rowCount)
+        throw new ApiError(400, "deleteDimension out of range");
+      if (sheet.rowCount - n <= sheet.frozenRows)
+        throw new ApiError(
+          400,
+          "Sorry, it is not possible to delete all non-frozen rows.",
+        );
+      for (const grid of [sheet.values, sheet.formats, sheet.fills] as Array<
+        unknown[]
+      >)
+        grid.splice(start, n);
+      shiftCellKeys(sheet, start, -n);
+      sheet.rowCount -= n;
       return {};
     }
     case "moveDimension": {
@@ -148,7 +177,14 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
               400,
               `Range (${sheet.title}!${letters(ci)}${ri + 1}) exceeds grid limits.`,
             );
-          if (withValue) setCell(sheet, ri, ci, cellFromData(v));
+          if (withValue) {
+            setCell(sheet, ri, ci, cellFromData(v));
+            const formula = (v.userEnteredValue as Json | undefined)
+              ?.formulaValue as string | undefined;
+            if (formula === undefined)
+              Reflect.deleteProperty(sheet.formulas, `${ri}:${ci}`);
+            else sheet.formulas[`${ri}:${ci}`] = formula;
+          }
           if (withFill)
             setFill(
               sheet,
@@ -201,6 +237,18 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
     case "repeatCell": {
       const range = r.range as Json;
       const sheet = sheetById(ss, range.sheetId);
+      if (
+        String(r.fields) === "userEnteredFormat.numberFormat" &&
+        range.startRowIndex === 1 &&
+        range.endRowIndex === undefined &&
+        range.startColumnIndex === 0
+      ) {
+        const format = ((r.cell as Json).userEnteredFormat as Json)
+          .numberFormat as object;
+        for (let c = 0; c < (range.endColumnIndex as number); c++)
+          sheet.columnFormats[c] = format;
+        return {};
+      }
       if (
         range.startRowIndex !== 0 ||
         range.endRowIndex !== 1 ||

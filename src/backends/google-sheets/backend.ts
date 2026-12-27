@@ -1,6 +1,7 @@
 import { formattingVersion, headerWidth } from "@/tracker/colors";
 import { mapHeader } from "@/tracker/columns";
 import { localDateToSerial, todayLocal } from "@/tracker/dates";
+import type { DetailChange, RemovedDetail } from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import type { SettingKey } from "@/tracker/settings";
 import { rowToCells, type NewRow } from "@/tracker/rows";
@@ -24,6 +25,7 @@ import type {
   TrackerBackend,
 } from "../types";
 import type { SheetsClient } from "./client";
+import { changeDetail } from "./details";
 import { format, statusValidation } from "./formatting";
 import { moveRowsRequests } from "./move-rows";
 import {
@@ -90,6 +92,7 @@ export class SheetsBackend implements TrackerBackend {
     const state = await this.session.read(false, {
       formulas: this.formatOnLoad,
       typed: true,
+      findDetails: true,
     });
     let refused = false; // only this load's refusals are reported (add-page HLD §4.2)
     let doc = state.doc;
@@ -400,5 +403,9 @@ export class SheetsBackend implements TrackerBackend {
     const next = ops.setSetting(state.doc, key, value); // SchemaInvalid
     const side = sideTabRequests(state, "settings", next.tables.settings);
     await this.session.batchUpdate(side.requests, side.added);
+  }
+
+  changeDetail(change: DetailChange): Promise<RemovedDetail | null> {
+    return this.session.retryStale(() => changeDetail(this.session, change));
   }
 }

@@ -43,6 +43,7 @@ describe("VALIDATORS", () => {
         "tracker.inspect",
         "tracker.disconnect",
         "tracker.setSetting",
+        "tracker.changeDetail",
         "tracker.reconnect",
         "tracker.undoStatus",
         "tracker.cancelPending",
@@ -86,6 +87,89 @@ describe("VALIDATORS", () => {
     rejects("tracker.setSetting", { key: "toString", value: "a" });
     rejects("tracker.setSetting", { key: "freshHours", value: 5 });
     rejects("tracker.setSetting", null);
+  });
+
+  describe("tracker.changeDetail", () => {
+    const check = (change: unknown) =>
+      VALIDATORS["tracker.changeDetail"]({ change, junk: 1 });
+
+    it.each([
+      { kind: "add", name: "A", value: "" },
+      { kind: "setValue", name: "A", value: "=1" },
+      { kind: "rename", name: "A", to: "B" },
+      { kind: "remove", name: "A" },
+      { kind: "restore", detail: { name: "A", value: "", after: null } },
+      {
+        kind: "restore",
+        detail: {
+          name: "A",
+          value: "1",
+          after: "B",
+          gap: 1,
+          rowIndex: 3,
+          cells: ["A", 1, true, null, { formula: "=1" }],
+        },
+      },
+    ])("accepts %j", (change) => {
+      expect(check(change)).toStrictEqual({ change });
+    });
+
+    it("drops unknown fields", () => {
+      expect(check({ kind: "remove", name: "A", value: "x" })).toStrictEqual({
+        change: { kind: "remove", name: "A" },
+      });
+      expect(
+        check({
+          kind: "restore",
+          detail: {
+            name: "A",
+            value: "",
+            after: null,
+            x: 1,
+            cells: [{ formula: "=1", y: 2 }],
+          },
+        }),
+      ).toStrictEqual({
+        change: {
+          kind: "restore",
+          detail: {
+            name: "A",
+            value: "",
+            after: null,
+            cells: [{ formula: "=1" }],
+          },
+        },
+      });
+    });
+
+    it.each([
+      undefined,
+      { kind: "clear", name: "A" },
+      { kind: "add", name: "A" },
+      { kind: "setValue", name: 1, value: "" },
+      { kind: "setValue", name: "A", value: "x".repeat(50_001) },
+      { kind: "rename", name: "A" },
+      { kind: "restore" },
+      { kind: "restore", detail: { name: "A", value: "" } },
+      {
+        kind: "restore",
+        detail: { name: "A", value: "", after: null, gap: -1 },
+      },
+      {
+        kind: "restore",
+        detail: { name: "A", value: "", after: null, rowIndex: 1.5 },
+      },
+      {
+        kind: "restore",
+        detail: { name: "A", value: "", after: null, cells: "A" },
+      },
+      {
+        kind: "restore",
+        detail: { name: "A", value: "", after: null, cells: [{ x: 1 }] },
+      },
+    ])("refuses %j", (change) => {
+      rejects("tracker.changeDetail", { change });
+    });
   });
 
   it("tracker.reconnect takes no params", () => {

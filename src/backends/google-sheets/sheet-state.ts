@@ -1,4 +1,5 @@
 import { CATEGORIES_TITLE, rgbToHex } from "@/tracker/categories";
+import { detailColumns, DETAILS_TITLE } from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { TrackerError } from "@/errors";
 import { typedCells } from "../ops/formula-cells";
@@ -22,12 +23,13 @@ import {
   type ValueRange,
 } from "./mapping";
 
-export type SideTab = "statuses" | "settings" | "categories";
+export type SideTab = "statuses" | "settings" | "categories" | "details";
 
 export const SIDE_TITLES: Record<SideTab, string> = {
   statuses: STATUSES_TITLE,
   settings: SETTINGS_TITLE,
   categories: CATEGORIES_TITLE,
+  details: DETAILS_TITLE,
 };
 
 /** A batchUpdate the API refused (Unknown); `retryStale` may run the write once more. */
@@ -37,7 +39,7 @@ class WriteRejected extends TrackerError {
   }
 }
 
-/** One fresh read of the spreadsheet: tab ids plus the three tables. */
+/** One fresh read of the spreadsheet: tab ids plus the tables. */
 export interface State {
   main: SheetProperties;
   tabs: Partial<Record<SideTab, SheetProperties>>;
@@ -77,10 +79,15 @@ export class SheetSession {
    * A failed formula read leaves the set empty, except with "strict" (writes): then the error fails the read, so no write can overwrite a formula.
    * With `typed`, user-column cells holding a number or boolean fill `doc.typed` with the text the sheet shows, read once more (FORMATTED_VALUE) only when such cells exist; a failed read falls back to the raw text (board HLD §8.3).
    * With `typed: "marks"`, `doc.typed` marks those cells with their raw text and the shown text is not read: a write needs only the marks.
+   * With `findDetails`, cached metadata without a My details tab is read again: the user or another browser may have added it (my-details HLD §4).
    */
   async read(
     freshMeta = false,
-    opts: { formulas?: boolean | "strict"; typed?: boolean | "marks" } = {},
+    opts: {
+      formulas?: boolean | "strict";
+      typed?: boolean | "marks";
+      findDetails?: boolean;
+    } = {},
   ): Promise<State> {
     const cached = !freshMeta && this.meta !== undefined;
     const meta = await this.metadata(freshMeta);
@@ -89,14 +96,19 @@ export class SheetSession {
     if (main === undefined)
       throw new TrackerError("SchemaInvalid", "The spreadsheet has no sheets.");
     const tabs: State["tabs"] = {};
-    const statuses = findSheet(sheets, STATUSES_TITLE)?.properties;
-    const settings = findSheet(sheets, SETTINGS_TITLE)?.properties;
-    if (statuses && statuses.sheetId !== main.sheetId) tabs.statuses = statuses;
-    const categories = findSheet(sheets, CATEGORIES_TITLE)?.properties;
-    if (settings && settings.sheetId !== main.sheetId) tabs.settings = settings;
-    if (categories && categories.sheetId !== main.sheetId)
-      tabs.categories = categories;
-    const ranges = [main, tabs.statuses, tabs.settings, tabs.categories]
+    for (const tab of Object.keys(SIDE_TITLES) as SideTab[]) {
+      const found = findSheet(sheets, SIDE_TITLES[tab])?.properties;
+      if (found && found.sheetId !== main.sheetId) tabs[tab] = found;
+    }
+    if (cached && opts.findDetails && tabs.details === undefined)
+      return this.read(true, opts);
+    const ranges = [
+      main,
+      tabs.statuses,
+      tabs.settings,
+      tabs.categories,
+      tabs.details,
+    ]
       .filter((s): s is SheetProperties => s !== undefined)
       .map((s) => quoteTitle(s.title));
     let resp: BatchGetResponse;
@@ -122,6 +134,8 @@ export class SheetSession {
     const typed = opts.typed ? typedCells(t.main) : undefined;
     if (typed && typed.size > 0 && opts.typed !== "marks")
       await this.readShown(main, typed);
+    if (tabs.details !== undefined && t.details !== undefined)
+      await this.showDetails(tabs.details, t.details);
     const categoryTable = t.categories ?? [];
     if (tabs.categories !== undefined)
       await this.applyCategoryFills(tabs.categories, categoryTable);
@@ -135,6 +149,7 @@ export class SheetSession {
           statuses: t.statuses ?? [],
           settings: t.settings ?? [],
           categories: categoryTable,
+          ...(t.details !== undefined ? { details: t.details } : {}),
         },
         rules: [],
         ...(formulas ? { formulas } : {}),
@@ -143,17 +158,50 @@ export class SheetSession {
     };
   }
 
-  /** Replaces the raw text of `typed` with what the main tab shows; a failed request keeps the raw text (board HLD §8.3). */
+  /** All values of one tab: formulas as text, or every cell as the sheet shows it. */
+  async values(
+    tab: SheetProperties,
+    render: "FORMULA" | "FORMATTED_VALUE",
+  ): Promise<Cell[][]> {
+    const resp = await this.client.get<ValueRange>(
+      `${this.path}/values/${encodeURIComponent(quoteTitle(tab.title))}`,
+      { valueRenderOption: render },
+    );
+    return resp.values ?? [];
+  }
+
+  /**
+   * A name or value typed into the sheet may be stored as a number, a date or
+   * a boolean: such cells take the text the sheet shows (my-details HLD §4).
+   */
+  private async showDetails(
+    tab: SheetProperties,
+    table: Cell[][],
+  ): Promise<void> {
+    const cols = detailColumns(table);
+    const typed = new Map<string, string>();
+    table.forEach((row, r) => {
+      for (const c of [cols.name, cols.value]) {
+        const cell = row[c];
+        if (typeof cell === "number" || typeof cell === "boolean")
+          typed.set(`${r}:${c}`, String(cell));
+      }
+    });
+    if (typed.size === 0) return;
+    await this.readShown(tab, typed);
+    for (const [key, shown] of typed) {
+      const [r, c] = key.split(":").map(Number);
+      (table[r as number] as Cell[])[c as number] = shown;
+    }
+  }
+
+  /** Replaces the raw text of `typed` with what the tab shows; a failed request keeps the raw text (board HLD §8.3). */
   private async readShown(
-    main: SheetProperties,
+    tab: SheetProperties,
     typed: Map<string, string>,
   ): Promise<void> {
     try {
-      const resp = await this.client.get<ValueRange>(
-        `${this.path}/values/${encodeURIComponent(quoteTitle(main.title))}`,
-        { valueRenderOption: "FORMATTED_VALUE" },
-      );
-      const values = resp.values ?? [];
+      const values = await this.values(tab, "FORMATTED_VALUE");
       for (const key of typed.keys()) {
         const [r, c] = key.split(":").map(Number);
         const shown = values[r as number]?.[c as number];
@@ -172,11 +220,7 @@ export class SheetSession {
   ): Promise<Set<string>> {
     const found = new Set<string>();
     try {
-      const resp = await this.client.get<ValueRange>(
-        `${this.path}/values/${encodeURIComponent(quoteTitle(main.title))}`,
-        { valueRenderOption: "FORMULA" },
-      );
-      (resp.values ?? []).forEach((row, r) =>
+      (await this.values(main, "FORMULA")).forEach((row, r) =>
         row.forEach((cell, c) => {
           if (typeof cell === "string" && cell.startsWith("="))
             found.add(`${r}:${c}`);

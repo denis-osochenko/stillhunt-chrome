@@ -5,6 +5,7 @@
  */
 import { describe } from "vitest";
 import { createCtx, type ContractFactory } from "./harness";
+import { detailsGroups } from "./details";
 import { headerEditsGroups } from "./header-edits";
 import { insertRowGroups } from "./insert-row";
 import { loadGroups } from "./load";
@@ -23,5 +24,6 @@ export function runBackendContract(name: string, make: ContractFactory): void {
     headerEditsGroups(ctx);
     schemaGroups(ctx);
     settingsGroups(ctx);
+    detailsGroups(ctx);
   });
 }

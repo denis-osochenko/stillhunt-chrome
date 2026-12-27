@@ -11,12 +11,9 @@ import {
   SEED_SETTINGS,
   type SettingKey,
 } from "@/tracker/settings";
-import { settingsTable } from "@/tracker/tabs";
+import { isBlankTable, settingsTable } from "@/tracker/tabs";
 import type { TrackerSchema } from "@/tracker/types";
 import { TrackerError } from "@/errors";
-
-export const isBlankTable = (t: Cell[][]): boolean =>
-  t.every((r) => r.every((c) => String(c ?? "").trim() === ""));
 
 /** A new tracker's Settings tab. */
 export const seededSettings = (): Cell[][] =>

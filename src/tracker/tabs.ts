@@ -16,6 +16,10 @@ export interface ParsedSettings {
 
 const str = (c: Cell | undefined): string => String(c ?? "").trim();
 
+/** A tab without any text; it is treated like a missing one. A header-only tab is not blank. */
+export const isBlankTable = (t: Cell[][]): boolean =>
+  t.every((r) => r.every((c) => str(c) === ""));
+
 export function parseStatuses(
   table: Cell[][],
   categories: readonly CategoryDef[],

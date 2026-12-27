@@ -6,6 +6,7 @@ import type { Tone } from "@/tracker/tone";
 import { createJobForm } from "@/ui/job-form/controller.svelte";
 import type { DraftAdapter } from "@/ui/job-form/types";
 import { createSiteNudge } from "@/ui/shared/site-nudge.svelte";
+import { createCopier, detailsBand } from "./details.svelte";
 import type { PopupServices } from "./services";
 
 export { DUPLICATE_HINT } from "@/ui/job-form/types";
@@ -45,6 +46,8 @@ export function createPopup(services: PopupServices) {
   let written = $state<AddedRow | null>(null);
   let unsubscribe: (() => void) | undefined;
   const siteNudge = createSiteNudge(services.sites, () => snapshot);
+
+  const copier = createCopier(services.copy);
 
   // The popup's draft is per tab; without a tab there is nothing to keep.
   const draft: DraftAdapter = {
@@ -86,6 +89,8 @@ export function createPopup(services: PopupServices) {
               ? "readonly"
               : "form",
   );
+
+  const band = $derived(ready ? detailsBand(snapshot) : null);
 
   async function init(): Promise<void> {
     siteNudge.start();
@@ -159,6 +164,7 @@ export function createPopup(services: PopupServices) {
     flush: jobForm.flush,
     destroy: () => {
       unsubscribe?.();
+      copier.destroy();
       siteNudge.stop();
     },
     /** The site to offer in the form view (PRD §9); null otherwise. */
@@ -167,6 +173,16 @@ export function createPopup(services: PopupServices) {
     },
     allowSite: siteNudge.allow,
     siteNotHere: siteNudge.notHere,
+    /** The My details band below the buttons; null hides it. */
+    get details() {
+      return band;
+    },
+    copyDetail: copier.run,
+    /** The outcome of the last copy, for 2 seconds. */
+    get copied() {
+      return copier.outcome;
+    },
+    editDetails: () => open(services.openDetails()),
     setUp: () => open(services.openOptions(true)),
     signIn: () => open(services.openOptions(false)),
     openSettings: () => open(services.openOptions(false)),

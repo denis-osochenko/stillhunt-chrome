@@ -23,7 +23,7 @@ import { resolveRow, rowToCells, type NewRow } from "@/tracker/rows";
 import { SETTING_KEYS, type SettingKey } from "@/tracker/settings";
 import { sortOrder } from "@/tracker/sort";
 import { sameChain, setStatusTransition } from "@/tracker/status";
-import { statusesTable } from "@/tracker/tabs";
+import { isBlankTable, statusesTable } from "@/tracker/tabs";
 import type {
   LabelDef,
   LocalDate,
@@ -34,7 +34,6 @@ import type {
 } from "@/tracker/types";
 import { TrackerError } from "@/errors";
 import {
-  isBlankTable,
   normalizeSetting,
   seededSettings,
   upsertSetting,
@@ -50,7 +49,9 @@ export interface CellEdit {
 }
 
 export interface TrackerDocument {
-  tables: Required<TrackerTables>;
+  /** `details` is absent when the tracker has no My details tab: nothing but a change of a detail adds it. */
+  tables: Required<Omit<TrackerTables, "details">> &
+    Pick<TrackerTables, "details">;
   /** Conditional-format rules in order; a string is a user rule's formula or description. */
   rules: { ours: boolean; spec: RuleSpec | string }[];
   /** "rowIndex:columnIndex" of the formula cells, 0-based, header row 0, main tab only (board HLD §8.3). */

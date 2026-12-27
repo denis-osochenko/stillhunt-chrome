@@ -67,6 +67,23 @@ export class ExtensionWorker {
     );
   }
 
+  /** Removes one key from a storage area. */
+  async remove(area: Area, key: string): Promise<void> {
+    await this.worker.evaluate(
+      async (args: { area: Area; key: string }) => {
+        const storage = (
+          globalThis as unknown as {
+            chrome: {
+              storage: Record<Area, { remove(k: string): Promise<void> }>;
+            };
+          }
+        ).chrome.storage;
+        await storage[args.area].remove(args.key);
+      },
+      { area, key },
+    );
+  }
+
   /** Writes the per-browser site switches (`sh:siteOn`, storage.session), as the worker does on a revoke. */
   async setSiteOn(record: Record<string, boolean>): Promise<void> {
     await this.set("session", "sh:siteOn", record);
@@ -75,11 +92,35 @@ export class ExtensionWorker {
   /**
    * Seeds a configured tracker: the snapshot into storage.local and a Google
    * Sheets backend into storage.sync, so the worker accepts writes against it.
-   * Waits first for the two startup writers a seed must not race: the storage
+   */
+  async seedTracker(snapshot: TrackerSnapshot): Promise<void> {
+    await this.started();
+    await this.set("local", "sh:snapshot", snapshot);
+    await this.setBackend(E2E_SHEET_ID, E2E_SHEET_NAME);
+  }
+
+  /** Connects a tracker without a stored copy: the app page that opens next loads it. */
+  async connect(sheetId: string, sheetName: string): Promise<void> {
+    await this.started();
+    await this.setBackend(sheetId, sheetName);
+    // Else the page opens on the set-up it asks for, and stays there.
+    await this.remove("local", "sh:snapshot");
+  }
+
+  private setBackend(sheetId: string, sheetName: string): Promise<void> {
+    return this.set("sync", "sh:backend", {
+      type: "google-sheets",
+      sheetId,
+      sheetName,
+    });
+  }
+
+  /**
+   * Waits for the two startup writers a seed must not race: the storage
    * migration (stamps sh:version) and the install tab's tracker load, whose
    * NotConfigured snapshot, written last, would replace the seed.
    */
-  async seedTracker(snapshot: TrackerSnapshot): Promise<void> {
+  private async started(): Promise<void> {
     await expect.poll(() => this.storageGet("local", "sh:version")).toBe(1);
     await expect
       .poll(
@@ -90,11 +131,5 @@ export class ExtensionWorker {
           )?.error?.code,
       )
       .toBe("NotConfigured");
-    await this.set("local", "sh:snapshot", snapshot);
-    await this.set("sync", "sh:backend", {
-      type: "google-sheets",
-      sheetId: E2E_SHEET_ID,
-      sheetName: E2E_SHEET_NAME,
-    });
   }
 }

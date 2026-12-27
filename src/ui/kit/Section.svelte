@@ -7,13 +7,17 @@
     description,
     id,
     aside,
+    focusable = false,
     children,
   }: {
     title: string;
-    description?: string;
+    /** One paragraph, or several. */
+    description?: string | readonly string[];
     id?: string;
     /** A control pinned to the section's top-right corner, level with the heading. */
     aside?: Snippet;
+    /** The heading takes focus from a script, when a link leads to the section. */
+    focusable?: boolean;
     children: Snippet;
   } = $props();
 
@@ -27,10 +31,10 @@
 
 <section class="section" aria-labelledby={headingId}>
   <div class="head">
-    <h2 id={headingId}>{title}</h2>
-    {#if description}
-      <p>{description}</p>
-    {/if}
+    <h2 id={headingId} {...focusable ? { tabindex: -1 } : {}}>{title}</h2>
+    {#each [description ?? []].flat() as text (text)}
+      <p>{text}</p>
+    {/each}
   </div>
   <div class="body">{@render children()}</div>
   {#if aside}
@@ -62,6 +66,8 @@
     right: 0;
   }
   h2 {
+    /* Scrolled to, the heading stops just below the sticky header. */
+    scroll-margin-top: calc(var(--sh-header-h) + var(--sh-space-4));
     margin: 0;
     font-size: var(--sh-text-lg);
     font-weight: var(--sh-weight-bold);

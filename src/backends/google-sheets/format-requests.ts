@@ -119,6 +119,22 @@ export function categoryValidationRequest(sheetId: number): object {
   };
 }
 
+/** Plain-text cells below the header in the first `width` columns, so what the user types there is kept as typed (my-details HLD §4). */
+export function textCellsRequest(sheetId: number, width: number): object {
+  return {
+    repeatCell: {
+      range: {
+        sheetId,
+        startRowIndex: FIRST_DATA_ROW - 1,
+        startColumnIndex: 0,
+        endColumnIndex: width,
+      },
+      cell: { userEnteredFormat: { numberFormat: { type: "TEXT" } } },
+      fields: "userEnteredFormat.numberFormat",
+    },
+  };
+}
+
 /** Bold grey row 1 with a solid bottom border over `width` columns, frozen. */
 export function headerStyleRequests(sheetId: number, width: number): object[] {
   return [

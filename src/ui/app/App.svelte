@@ -11,7 +11,12 @@
   import BrandBar from "@/ui/kit/BrandBar.svelte";
   import Onboarding from "@/ui/onboarding/Onboarding.svelte";
   import Settings from "@/ui/settings/Settings.svelte";
-  import { goTo, hashOf } from "@/ui/shared/app-view";
+  import {
+    goTo,
+    hashOf,
+    sectionOfHash,
+    settleSection,
+  } from "@/ui/shared/app-view";
   import { setServices, type Services } from "@/ui/shared/services";
   import { titleFor, unconfigured, viewFor } from "./router";
 
@@ -59,6 +64,8 @@
   let switching = $state(false);
   let loadError = $state("");
   let hash = $state(location.hash);
+  // The Settings section the address asks for, until Settings has shown it (my-details HLD §7).
+  let section = $state(sectionOfHash(location.hash));
 
   /** One markup branch per view-table row: a new APP_VIEWS entry fails typecheck here until the markup grows a branch for it. */
   const RENDERED: Record<AppView, true> = { board: true, settings: true };
@@ -156,16 +163,35 @@
     onboarding = true;
   }
 
-  function finished() {
+  function leaveSetUp() {
     switching = false;
     onboarding = false;
     onOnboardingFinished?.();
+  }
+
+  function finished() {
+    leaveSetUp();
     goTo("board");
+    hash = location.hash;
+  }
+
+  function onHash() {
+    hash = location.hash;
+    section = sectionOfHash(hash);
+    // The popup asked for a section of a tracker that is set up: a finished or half-done set-up gives way.
+    if (section !== null && view === "setup" && !unconfigured(snapshot))
+      leaveSetUp();
+  }
+
+  /** Back to the plain address, so asking for the section again is a change. */
+  function sectionShown() {
+    section = null;
+    settleSection();
     hash = location.hash;
   }
 </script>
 
-<svelte:window onhashchange={() => (hash = location.hash)} />
+<svelte:window onhashchange={onHash} />
 
 {#if boardFirstLoad || (snapshot && view === "board" && onboarding !== null)}
   <!-- One branch, so the board keeps its state when the first load ends. -->
@@ -196,6 +222,8 @@
     {layoutChanged}
     onSwitch={() => (switching = true)}
     onDisconnected={disconnected}
+    {section}
+    onSectionShown={sectionShown}
   />
 {/if}
 

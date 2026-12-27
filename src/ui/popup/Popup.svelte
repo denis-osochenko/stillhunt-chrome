@@ -4,6 +4,8 @@
   import { createPopup } from "./controller.svelte";
   import { DUPLICATE_HINT } from "@/ui/job-form/types";
   import AddedView from "./AddedView.svelte";
+  import { outcomeText } from "./details.svelte";
+  import DetailsBand from "./DetailsBand.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
   import PopupHeader from "./PopupHeader.svelte";
   import type { PopupServices } from "./services";
@@ -24,11 +26,17 @@
   });
 
   // The one live region: it exists before its text changes, so every outcome is announced once.
-  const announce = $derived(
+  let announce = $derived(
     ctl.status.kind === "duplicate"
       ? `${ctl.status.text} ${DUPLICATE_HINT}`
       : ctl.status.text,
   );
+  // A copy's outcome leaves the region empty: the older text is not announced again.
+  $effect(() => {
+    if (ctl.copied === null) return;
+    announce = outcomeText(ctl.copied);
+    return () => (announce = "");
+  });
   const showTracker = $derived(ctl.view === "form" || ctl.view === "added");
 </script>
 
@@ -81,6 +89,14 @@
       <p class="out">{ctl.status.text}</p>
     </div>
   {/if}
+  {#if ctl.details}
+    <DetailsBand
+      band={ctl.details}
+      outcome={ctl.copied}
+      oncopy={(d) => void ctl.copyDetail(d)}
+      onedit={() => void ctl.editDetails()}
+    />
+  {/if}
 </main>
 
 <style>
@@ -110,6 +126,9 @@
     flex: 1 1 100%;
   }
   .body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
     padding: var(--sh-space-5) var(--sh-space-4) var(--sh-space-4);
   }
   .body p {

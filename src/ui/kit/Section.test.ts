@@ -50,6 +50,22 @@ describe("Section", () => {
     expect(screen.getByText("What we store")).toBeTruthy();
   });
 
+  it("takes several paragraphs, and a heading a script can focus", () => {
+    render(Section, {
+      props: {
+        title: "Privacy",
+        description: ["First.", "Second."],
+        focusable: true,
+        children: snippet("<span></span>"),
+      },
+    });
+    const paragraphs = [...document.querySelectorAll(".head p")];
+    expect(paragraphs.map((p) => p.textContent)).toEqual(["First.", "Second."]);
+    expect(
+      screen.getByRole("heading", { name: "Privacy" }).getAttribute("tabindex"),
+    ).toBe("-1");
+  });
+
   it("renders the aside inside the section only when given", () => {
     render(Section, {
       props: { title: "Tracker", children: snippet("<span></span>") },

@@ -314,6 +314,7 @@
 }
 
 .tabs span {
+  white-space: nowrap;
   padding: var(--sh-space-1) var(--sh-space-3);
   border-radius: var(--sh-radius-sm);
 }

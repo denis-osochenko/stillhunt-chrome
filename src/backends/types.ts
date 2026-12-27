@@ -1,3 +1,4 @@
+import type { DetailChange, RemovedDetail } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type { SettingKey } from "@/tracker/settings";
 import type {
@@ -97,6 +98,12 @@ export interface TrackerBackend {
   addLabels(defs: LabelDef[]): Promise<void>;
   /** Writes one Settings row (add-page HLD §6); SchemaInvalid on a bad value. */
   setSetting(key: SettingKey, value: string): Promise<void>;
+  /**
+   * One change of the My details tab (my-details HLD §4), addressed by name:
+   * RowNotFound when no row has it. A missing or blank tab is created with the
+   * change. Resolves with what a removal took out, null for the other changes.
+   */
+  changeDetail(change: DetailChange): Promise<RemovedDetail | null>;
 }
 
 export type WriteOp =
@@ -117,7 +124,8 @@ export type WriteOp =
     }
   | { type: "setStatusMode"; mode: StatusMode }
   | { type: "addLabels"; defs: LabelDef[] }
-  | { type: "setSetting"; key: SettingKey; value: string };
+  | { type: "setSetting"; key: SettingKey; value: string }
+  | { type: "changeDetail"; change: DetailChange };
 
 export function runOp(backend: TrackerBackend, op: WriteOp): Promise<unknown> {
   switch (op.type) {
@@ -135,5 +143,7 @@ export function runOp(backend: TrackerBackend, op: WriteOp): Promise<unknown> {
       return backend.addLabels(op.defs);
     case "setSetting":
       return backend.setSetting(op.key, op.value);
+    case "changeDetail":
+      return backend.changeDetail(op.change);
   }
 }

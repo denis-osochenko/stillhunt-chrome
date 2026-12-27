@@ -37,6 +37,26 @@ function snapshot(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
   };
 }
 
+describe("My details", () => {
+  it("are not in what a content script reads", () => {
+    const page = toPageSnapshot(
+      snapshot({
+        schema: {
+          columns: {},
+          labels: [],
+          categories: [],
+          statusMode: "single",
+          details: [{ name: "Phone", value: "+48 555" }],
+        } as unknown as TrackerSnapshot["schema"],
+        pendingDetails: [
+          { id: "1", change: { kind: "add", name: "Fax", value: "+48 666" } },
+        ],
+      }),
+    );
+    expect(JSON.stringify(page)).not.toMatch(/details|Phone|Fax|\+48/i);
+  });
+});
+
 describe("toPageSnapshot freshMinutes", () => {
   const schema = (freshHours?: string) =>
     ({

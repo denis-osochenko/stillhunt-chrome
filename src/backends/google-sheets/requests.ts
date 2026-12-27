@@ -5,6 +5,11 @@ import {
 } from "@/tracker/categories";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { localDateToSerial } from "@/tracker/dates";
+import {
+  DETAILS_TITLE,
+  seedDetailsTable,
+  type SavedCell,
+} from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { statusesTable } from "@/tracker/tabs";
 import type { LabelDef } from "@/tracker/types";
@@ -90,6 +95,42 @@ export function updateRowCellsRequests(
       },
     };
   });
+}
+
+/** A removed row put back with its cells as entered; `insert` false writes into a row that is already empty. */
+export function insertedRowRequests(
+  sheetId: number,
+  rowIndex0: number,
+  cells: SavedCell[],
+  insert: boolean,
+): object[] {
+  const range = {
+    sheetId,
+    dimension: "ROWS",
+    startIndex: rowIndex0,
+    endIndex: rowIndex0 + 1,
+  };
+  return [
+    // Formats come from the row below when the one above is the header.
+    ...(insert
+      ? [{ insertDimension: { range, inheritFromBefore: rowIndex0 > 1 } }]
+      : []),
+    {
+      updateCells: {
+        start: { sheetId, rowIndex: rowIndex0, columnIndex: 0 },
+        rows: [
+          {
+            values: cells.map((c) =>
+              typeof c === "object" && c !== null
+                ? { userEnteredValue: { formulaValue: c.formula } }
+                : cellData(c, false),
+            ),
+          },
+        ],
+        fields: "userEnteredValue",
+      },
+    },
+  ];
 }
 
 /** One updateCells writing a block of plain values (no date formats) from (rowIndex0, columnIndex0). */
@@ -217,6 +258,16 @@ export function createSpreadsheetBody(
             startRow: 0,
             startColumn: 0,
             rowData: withHeaderStyle(rowsOf(settings)),
+          },
+        ],
+      },
+      {
+        properties: { title: DETAILS_TITLE, gridProperties: FROZEN },
+        data: [
+          {
+            startRow: 0,
+            startColumn: 0,
+            rowData: withHeaderStyle(rowsOf(seedDetailsTable())),
           },
         ],
       },

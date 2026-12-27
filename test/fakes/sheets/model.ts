@@ -24,6 +24,8 @@ export interface FakeSheet {
   columnCount: number;
   values: Cell[][];
   formats: Array<Array<object | undefined>>;
+  /** Number format of a whole column below the header. */
+  columnFormats: Record<number, object>;
   /** Background colour per cell as `#RRGGBB` (absent = no fill). */
   fills: Array<Array<string | undefined>>;
   conditionalFormats: Json[];
@@ -170,6 +172,7 @@ export function newSheet(
     columnCount: columnCount ?? Math.max(26, width),
     values: values.map((r) => [...r]),
     formats: values.map(() => []),
+    columnFormats: {},
     fills: values.map(() => []),
     conditionalFormats: [],
     validation: {},
@@ -220,7 +223,8 @@ function sheetByTitle(ss: FakeSpreadsheet, range: string): FakeSheet {
 export function cellFromData(v: Json): Cell {
   const uev = v.userEnteredValue as Json | undefined;
   if (uev === undefined) return null;
-  if ("formulaValue" in uev) return unsupported("formulaValue");
+  // The fake computes nothing: `updateCells` keeps the formula text beside this stand-in result.
+  if ("formulaValue" in uev) return `result of ${String(uev.formulaValue)}`;
   if ("stringValue" in uev) return uev.stringValue as string;
   if ("numberValue" in uev) return uev.numberValue as number;
   if ("boolValue" in uev) return uev.boolValue as boolean;
@@ -244,6 +248,23 @@ function hexToRgb(hex: string): Json {
     if (v !== 0) out[k] = v / 255;
   });
   return out;
+}
+
+/** Moves the "row:col" keys of `formulas` and `shown` with their rows: `n` rows inserted at `start`, or removed when negative. */
+export function shiftCellKeys(
+  sheet: FakeSheet,
+  start: number,
+  n: number,
+): void {
+  for (const field of ["formulas", "shown"] as const) {
+    const next: Record<string, string> = {};
+    for (const [key, v] of Object.entries(sheet[field])) {
+      const [r, c] = key.split(":").map(Number) as [number, number];
+      if (n < 0 && r >= start && r < start - n) continue;
+      next[`${r >= start ? r + n : r}:${c}`] = v;
+    }
+    sheet[field] = next;
+  }
 }
 
 export function setFill(

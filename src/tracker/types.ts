@@ -1,3 +1,5 @@
+import type { Detail } from "./details";
+
 export type StatusMode = "single" | "history";
 export type LocalDate = string; // 'YYYY-MM-DD'
 export interface CategoryDef {
@@ -38,6 +40,8 @@ export interface TrackerSchema {
     staleDays?: string;
     linkedinPages?: string;
   };
+  /** The My details tab in sheet order; absent when the tab is missing or completely blank (my-details HLD §3). */
+  details?: Detail[];
 }
 export interface TrackerRow {
   ref: RowRef;

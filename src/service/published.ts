@@ -5,6 +5,7 @@ import { parseStatus } from "@/tracker/status";
 import type { QueueEntry } from "./queue";
 import type {
   FailedWrite,
+  PendingDetail,
   PendingWrite,
   TrackerSnapshot,
 } from "./contract/snapshot";
@@ -83,6 +84,13 @@ function toWritten(e: QueueEntry, snap: TrackerSnapshot): PendingWrite[] {
   return [written];
 }
 
+/** A queued detail change as Settings and the popup see it; null for the other ops (my-details HLD §5). */
+function toPendingDetail(e: QueueEntry): PendingDetail | null {
+  return e.op.type === "changeDetail"
+    ? { id: e.id, change: e.op.change }
+    : null;
+}
+
 /**
  * The queue part of a snapshot. Written entries (`done` of this call, and those
  * `prev` already lists as `written` when it is for the same tracker) stay in
@@ -95,28 +103,47 @@ export function publishedQueue(
   done: readonly QueueEntry[],
   current: string | undefined,
   prev: TrackerSnapshot | null,
-): Pick<TrackerSnapshot, "pendingWrites" | "waitingWrites" | "pending"> {
+): Pick<
+  TrackerSnapshot,
+  "pendingWrites" | "waitingWrites" | "pending" | "pendingDetails"
+> {
   const mine = (e: QueueEntry): boolean =>
     e.target === undefined || current === undefined || e.target === current;
   const sameTracker =
     prev !== null &&
     prev.backend === snap.backend &&
     prev.source?.id === snap.source?.id;
-  const written = new Map<string, PendingWrite>();
-  if (sameTracker)
-    for (const w of prev.pending ?? []) if (w.written) written.set(w.id, w);
-  for (const e of done.filter(mine))
-    for (const w of toWritten(e, snap)) written.set(w.id, w);
   const ids = new Set(queued.map((e) => e.id));
-  const pending = [
-    ...[...written.values()].filter((w) => !ids.has(w.id)),
-    ...queued.filter(mine).flatMap((e) => toPendingWrite(e, snap) ?? []),
-  ];
+  const merged = <W extends { id: string; written?: true }>(
+    before: readonly W[] | undefined,
+    now: W[],
+    waiting: W[],
+  ): W[] => {
+    const written = new Map<string, W>();
+    if (sameTracker)
+      for (const w of before ?? []) if (w.written) written.set(w.id, w);
+    for (const w of now) written.set(w.id, w);
+    return [...[...written.values()].filter((w) => !ids.has(w.id)), ...waiting];
+  };
+  const pending = merged(
+    prev?.pending,
+    done.filter(mine).flatMap((e) => toWritten(e, snap)),
+    queued.filter(mine).flatMap((e) => toPendingWrite(e, snap) ?? []),
+  );
+  const pendingDetails = merged(
+    prev?.pendingDetails,
+    done.filter(mine).flatMap((e) => {
+      const d = toPendingDetail(e);
+      return d ? [{ ...d, written: true as const }] : [];
+    }),
+    queued.filter(mine).flatMap((e) => toPendingDetail(e) ?? []),
+  );
   return {
     pendingWrites: queued.length,
     waitingWrites: queued.filter((e) => e.attempts > 0 || e.held === true)
       .length,
     pending,
+    pendingDetails,
   };
 }
 
