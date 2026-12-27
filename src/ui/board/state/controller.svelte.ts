@@ -13,8 +13,9 @@ import type {
 import { describeError } from "@/ui/shared/error-text";
 import { isFileTracker } from "@/ui/shared/file-problem";
 import type { Services } from "@/ui/shared/services";
-import { createEdits, failedSaveText, send } from "./edits";
+import { createEdits, failedSaveText, landedRef, send } from "./edits";
 import { fold } from "@/tracker/keys";
+import { followJob } from "@/tracker/twins";
 import { buildBoard, cardPlace, type Board, type BoardView } from "../model";
 import { msToNextMidnight } from "./midnight";
 import { createSiteNudge } from "@/ui/shared/site-nudge.svelte";
@@ -48,7 +49,11 @@ interface LastMove {
   updatedOn: LocalDate | "";
 }
 
-type Moved = { newCell: string; undo: UndoRecord };
+/** The answer to a move; everything in it can be missing. */
+interface Moved {
+  ref?: unknown;
+  transition?: { newCell: string; undo: UndoRecord };
+}
 
 export function createBoard(
   services: Services,
@@ -134,6 +139,9 @@ export function createBoard(
       (s.loadedAt ?? 0) < (snapshot.loadedAt ?? 0)
     )
       return;
+    const before = snapshot?.rows ?? [];
+    if (selected !== null) selected = followJob(selected, before, s.rows);
+    if (last !== null) last.key = followJob(last.key, before, s.rows);
     snapshot = s;
     overlay.dropSettled();
     overlay.prune(s);
@@ -195,16 +203,18 @@ export function createBoard(
       if (!isFileError(outcome.error.code)) await reload();
       return;
     }
-    const t =
+    const result =
       outcome.status === "done"
-        ? (outcome.result as { transition?: Moved } | undefined)?.transition
+        ? (outcome.result as Moved | undefined)
         : undefined;
+    const t = result?.transition;
+    const ref = landedRef(result?.ref) ?? row.ref;
     const toastId = toast(`Moved ${row.company} to ${label}`, true);
     last = {
       toast: toastId,
       company: row.company,
-      key,
-      ref: row.ref,
+      key: ref.key,
+      ref,
       ...(outcome.status === "queued" ? { id: outcome.id } : {}),
       undo: t?.undo ?? { kind: "restore", previousCell: formatChain(before) },
       before,

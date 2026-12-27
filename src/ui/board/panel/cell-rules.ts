@@ -4,6 +4,7 @@ import { fold, rowKey } from "@/tracker/keys";
 import { labelCategory } from "@/tracker/tone";
 import { labelTone } from "../model";
 import { toLocalDate } from "@/tracker/dates";
+import { jobName } from "@/tracker/twins";
 import type { LocalDate, TrackerRow } from "@/tracker/types";
 
 /** Whether a header's cell holds a formula in the sheet. */
@@ -16,7 +17,7 @@ export function isTyped(row: TrackerRow, header: string): boolean {
   return (row.typed ?? []).some((h) => fold(h) === fold(header));
 }
 
-/** Company or Title set to `text` would make `row` a duplicate of another row (PRD §7.3). */
+/** Company or Title set to `text` would make `row` a duplicate of another row (PRD §7.3). One that is a duplicate already may keep its name. */
 export function makesDuplicate(
   rows: TrackerRow[],
   row: TrackerRow,
@@ -25,7 +26,9 @@ export function makesDuplicate(
 ): boolean {
   const k =
     field === "company" ? rowKey(text, row.title) : rowKey(row.company, text);
-  return rows.some((r) => r.ref.key === k && r.ref.key !== row.ref.key);
+  return (
+    k !== jobName(row.ref.key) && rows.some((r) => jobName(r.ref.key) === k)
+  );
 }
 
 /**

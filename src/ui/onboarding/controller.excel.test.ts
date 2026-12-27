@@ -123,6 +123,25 @@ describe("storage choice", () => {
     expect(ctl.step).toBe("storage");
   });
 
+  it("learns of a file of another computer later, but not over what set-up has connected", async () => {
+    const far = { ...EXCEL, elsewhere: true };
+    const { ctl, files } = setup();
+    ctl.excel.choose();
+    ctl.excel.createForm();
+    ctl.found(far);
+    expect(ctl.step).toBe("excelNew"); // the user is in the middle of something
+    ctl.back();
+    await ctl.excel.openExisting();
+    expect(files.pickExisting).toHaveBeenCalledWith({
+      id: "x1",
+      name: "Jobs.xlsx",
+    });
+    expect(ctl.step).toBe("sites");
+    ctl.found({ ...far, id: "x2" });
+    expect(ctl.step).toBe("sites");
+    expect(ctl.current?.id).toBe("x1");
+  });
+
   it("the whole Excel path makes no Google call", async () => {
     const { ctl, auth, pick, rpc } = setup();
     ctl.excel.choose();

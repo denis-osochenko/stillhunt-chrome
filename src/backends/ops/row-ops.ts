@@ -8,6 +8,7 @@ import { toLocalDate } from "@/tracker/dates";
 import { rowKey } from "@/tracker/keys";
 import type { Cell } from "@/tracker/parse";
 import { dropLastLabel, sameChain } from "@/tracker/status";
+import { jobName } from "@/tracker/twins";
 import type { LocalDate, RowRef, UndoRecord } from "@/tracker/types";
 import {
   applyEdits,
@@ -104,7 +105,11 @@ export function updateCells(
   if ("Company" in changes && company === "")
     throw new TrackerError("SchemaInvalid", "Company cannot be empty.");
   const key = rowKey(company, after("Title"));
-  if (rows.some((r) => r !== row && r.ref.key === key))
+  // A job that shares its name already may keep it; only a new name must be free.
+  if (
+    key !== jobName(row.ref.key) &&
+    rows.some((r) => jobName(r.ref.key) === key)
+  )
     throw new TrackerError("Duplicate", "This job is already in the tracker.");
 
   const edits: CellEdit[] = Object.entries(changes).map(([k, value]) => ({

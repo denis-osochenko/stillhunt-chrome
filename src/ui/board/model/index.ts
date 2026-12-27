@@ -4,6 +4,7 @@ import type {
 } from "@/service/contract/snapshot";
 import { fold } from "@/tracker/keys";
 import { resolveStaleDays } from "@/tracker/settings";
+import { jobName } from "@/tracker/twins";
 import type { LocalDate, TrackerRow, TrackerSchema } from "@/tracker/types";
 import { toCard } from "./cards";
 import { boardOrder, columnOf } from "./columns";
@@ -115,7 +116,7 @@ export function buildBoard(
 
   const seen = new Map<string, number>();
   for (const row of rows)
-    seen.set(row.ref.key, (seen.get(row.ref.key) ?? 0) + 1);
+    seen.set(jobName(row.ref.key), (seen.get(jobName(row.ref.key)) ?? 0) + 1);
 
   let total = 0;
   let visible = 0;
@@ -123,7 +124,7 @@ export function buildBoard(
     const column = byId.get(columnOf(row, schema, order)) ?? none;
     const card = toCard(row, schema, column, staleDays, today);
     card.pending = marks.get(row.ref.key) ?? null;
-    if ((seen.get(row.ref.key) ?? 0) > 1) {
+    if ((seen.get(jobName(row.ref.key)) ?? 0) > 1) {
       card.duplicate = true;
       card.id = `${row.ref.key}#${row.ref.rowNumber}`;
     }

@@ -254,6 +254,50 @@ describe("References in rules", () => {
     expect(all(book, SHEET1, "sqref")[0]?.text).toBe("D5");
   });
 
+  const dropdown = (sqref: string, list: string): string =>
+    `<dataValidations count="1"><dataValidation type="list" sqref="${sqref}"><formula1>${list}</formula1></dataValidation></dataValidations>`;
+
+  it.each([
+    [dropdown("G3", "Lists!A1:A3"), "G5", "Lists!A1:A3"],
+    [dropdown("G5", "'My notes'!A1:A3"), "G2", "'My notes'!A1:A3"],
+    [cf("D5", "D5=Lists!A5"), "D2", "D2=Lists!A5"],
+    [cf("C4 E4", "$D4>$D$1+D1"), "C6 E6", "$D6>$D$1+D1"], // the header stays the header
+    [cf("D5", "D5=D4"), "D2", "D2=D6"], // each cell means a job
+    [cf("C4", "COUNTIF(A$2:A4,A4)>1"), "C6", "COUNTIF(A$2:A6,A6)>1"],
+  ])("a rule on one job keeps looking at the same cells: %s", (xml, at, f) => {
+    const book = open({ jobs: { after: xml } });
+    expect(refused(book)).toBeNull();
+    run(book);
+    const rule = [...book.pkg.root(SHEET1).deep()].find((e) => e.attr("sqref"));
+    expect(rule?.attr("sqref")).toBe(at);
+    const formula = [...(rule?.deep() ?? [])].find((e) =>
+      e.name.startsWith("formula"),
+    );
+    expect(formula?.text).toBe(f);
+  });
+
+  it.each([
+    dropdown("G3:G4", "Lists!A1:A3"),
+    dropdown("G3 G5", "Lists!A1:A3"),
+    dropdown("G9:G12", "Lists!A1:A3"), // the next jobs would come there
+    dropdown("G3:G4", "K3:K5"),
+    cf("D3:D4", "D3=Lists!$A3"),
+    cf("D3:D4", "D3=D1"), // two rows above the first job there is nothing
+  ])(
+    "refuses a rule on some jobs that looks at other cells for each: %s",
+    (xml) => {
+      expect(refused(open({ jobs: { after: xml } }))).toBe("FileUnsupported");
+    },
+  );
+
+  it.each([
+    dropdown("G3:G4", "Lists!$A$1:$A$3"),
+    dropdown("G2:G500", "Lists!A1:A3"), // the whole list: it does not move
+    cf("A3:H4", "$D3=$D2"), // the row above, wherever the rule is
+  ])("accepts %s", (xml) => {
+    expect(refused(open({ jobs: { after: xml } }))).toBeNull();
+  });
+
   it("refuses a rule in another tab that walks down the jobs, and keeps one about a single job", () => {
     const at = (sqref: string) =>
       open({ notes: { after: cf(sqref, "Tracker!$A3=1") } });

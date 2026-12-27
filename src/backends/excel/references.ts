@@ -8,6 +8,7 @@ import { FIRST, mapArea, mapSqref, PARTIAL, type RowMove } from "./moves";
 import {
   mapFormula,
   parseBox,
+  parseBoxes,
   shiftFormula,
   type Area,
   type FormulaRef,
@@ -29,6 +30,10 @@ const ACROSS_TABS = "a formula that adds up the same cells of several tabs";
 const ARRAY = "a formula that fills several job rows";
 const CONTROL = "a form control that uses only some of the job rows";
 const PICTURE = "a picture of only some of the job rows";
+const RULE_WALKS =
+  "a colour rule that looks at other cells for each of some job rows";
+const DROPDOWN_WALKS =
+  "a dropdown whose choices change from one job row to the next";
 const FOLLOWS = "a rule in another tab that follows the job rows";
 
 export class References {
@@ -85,7 +90,11 @@ export class References {
    * A range in the job tab from the top of the list to the row of its formula, or one above (`A$2:A7`): a number or a
    * total that runs down the list. It ends as far from its formula after the move. Null for any other range.
    */
-  private running({ sheet, area }: FormulaRef, row: number): Area | null {
+  private running(
+    { sheet, area }: FormulaRef,
+    row: number,
+    what = FORMULA,
+  ): Area | null {
     const [a, b] = area.rows ?? [];
     if (!a || !b || a.fixed === b.fixed || row < FIRST) return null;
     if (sheet !== null && !this.isMain(sheet)) return null;
@@ -93,7 +102,7 @@ export class References {
     if (top.at > end.at || end.at > row) return null;
     // In the first row of the list it has to end below its start too.
     if (top.at > FIRST || end.at - row + FIRST < top.at)
-      throw unsupported(FORMULA);
+      throw unsupported(what);
     const next = { ...end, at: end.at - row + this.move.to(row) };
     return { ...area, rows: a.fixed ? [a, next] : [next, b] };
   }
@@ -213,12 +222,11 @@ export class References {
       const place = el.first("sqref");
       const sqref = place?.text ?? el.attr("sqref") ?? "";
       const next = tab === this.book.main ? mapSqref(sqref, this.move) : sqref;
-      const change = this.relative(
-        tab,
-        sqref,
-        next,
-        el.name === "dataValidation" ? DROPDOWN : RULE,
-      );
+      const what = el.name === "dataValidation" ? DROPDOWN : RULE;
+      const change =
+        tab === this.book.main
+          ? this.onJobs(sqref, next, what)
+          : this.elsewhere(tab, sqref, what);
       for (const f of el.deep()) {
         if (/^(f|formula\d?)$/.test(f.name) && f.elements().length === 0)
           this.setText(tab.part, f, mapFormula(f.text, change));
@@ -231,44 +239,59 @@ export class References {
   }
 
   /**
-   * The formula of a rule is written for the first cell of its range; the parts without `$` follow each cell. They
-   * keep their distance to that first cell, wherever it goes.
+   * The formula of a rule in the job tab is written for the first cell of its range; the parts without `$` follow each
+   * cell. For a rule on one row every part means a fixed cell. One on several rows that part keeps only what is the
+   * same for each: its own row, a row above it, a range from the top of the list to it.
    */
-  private relative(
-    tab: Tab,
-    sqref: string,
-    next: string,
-    what: string,
-  ): Change {
-    const first = (s: string): number =>
-      parseBox(s.split(/\s+/)[0] ?? "")?.r1 ?? 1;
-    const by = first(next) - first(sqref);
+  private onJobs(sqref: string, next: string, what: string): Change {
+    const boxes = parseBoxes(sqref);
+    const row = boxes[0]?.r1 ?? 1;
+    const by = (parseBoxes(next)[0]?.r1 ?? 1) - row;
+    const oneRow = boxes.every((b) => b.r1 === row && b.r2 === row);
+    // As with ranges, one that starts below the first job counts before the list gets there.
+    const part = boxes.some(
+      (b) => b.r2 >= FIRST && (b.r1 > FIRST || b.r2 < this.move.last),
+    );
+    const exact = this.exact(this.book.main.title, what);
+    return (ref) => {
+      const { sheet, lastSheet, area } = ref;
+      if (area.rows === null) return null;
+      const [a, b] = area.rows;
+      if (a.fixed && b.fixed) return exact(ref);
+      if (oneRow) return this.running(ref, row, what) ?? exact(ref);
+      if (!part) return null;
+      const own = lastSheet === null && this.isMain(sheet ?? this.main);
+      const range = a.fixed === b.fixed && a.at !== b.at;
+      // The top of the range, or the first row of the tab: where the walking end has to stay below, also in the first job.
+      const top = a.fixed ? a.at : b.fixed ? b.at : 1;
+      const end = a.fixed ? b.at : a.at;
+      if (!own || range || top > FIRST || end - row + FIRST < top)
+        throw unsupported(what === DROPDOWN ? DROPDOWN_WALKS : RULE_WALKS);
+      const shift = (x: typeof a): typeof a =>
+        x.fixed ? x : { ...x, at: x.at + by };
+      return { ...area, rows: [shift(a), shift(b)] };
+    };
+  }
+
+  /** A rule in another tab. Its cells stay; the jobs it names move. */
+  private elsewhere(tab: Tab, sqref: string, what: string): Change {
     const exact = this.exact(tab.title, what);
-    const oneCell = parseBox(sqref);
-    const single =
-      oneCell !== null &&
-      oneCell.r1 === oneCell.r2 &&
-      oneCell.c1 === oneCell.c2;
+    const cell = parseBox(sqref);
+    const single = cell !== null && cell.r1 === cell.r2 && cell.c1 === cell.c2;
     return (ref) => {
       const { area } = ref;
       if (area.rows === null) return null;
       const [a, b] = area.rows;
-      if (a.fixed && b.fixed) return exact(ref);
-      if (tab !== this.book.main) {
-        if (!this.isMain(ref.sheet)) return null;
-        if (single) return exact(ref);
-        if (
-          mapArea(area, this.move) === PARTIAL ||
-          a.fixed !== b.fixed ||
-          a.at === b.at ||
-          Math.min(a.at, b.at) > FIRST
-        )
-          throw unsupported(FOLLOWS);
-        return null;
-      }
-      const shift = (x: typeof a): typeof a =>
-        x.fixed ? x : { ...x, at: Math.max(1, x.at + by) };
-      return { ...area, rows: [shift(a), shift(b)] };
+      if (single || (a.fixed && b.fixed)) return exact(ref);
+      if (!this.isMain(ref.sheet)) return null;
+      if (
+        mapArea(area, this.move) === PARTIAL ||
+        a.fixed !== b.fixed ||
+        a.at === b.at ||
+        Math.min(a.at, b.at) > FIRST
+      )
+        throw unsupported(FOLLOWS);
+      return null;
     };
   }
 

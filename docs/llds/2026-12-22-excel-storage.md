@@ -62,6 +62,8 @@ Things that surprise:
 - **A dropdown the user took off** comes back only when the labels or colours change (`Formatting version`) or with `ensureFormatting()`.
 - **Our colour rules** are compared with what the labels ask for on every read, not by the version alone, because Excel splits rules when rows are cut and pasted.
 - **A reference is judged without looking at the length of the list** where the list could grow into it (`References.exact`): a file that opens must not be refused after a few more jobs. `References.running` handles the ranges that run down the list.
+- **Rules in the job tab** (`References.onJobs`): a part without `$` is written for the first cell of the range. On one row it means a fixed cell, on several rows a place that walks along, so the two are never moved alike.
+- **Jobs that share Company and Title** (HLD E12): `readDocument` sets `twins`, and `parseDocument` then gives them keys from `src/tracker/twins.ts`: name, digest of the content, and `#1/2` for rows with the same content. So `ref.key` is not always `rowKey(company, title)`: compare names with `jobName(ref.key)`. After a change, use the reference in the answer; the old key finds nothing, except through `ExcelBackend.became`, which knows this worker's own changes.
 - **Formula cells** are never written: a Status that is a formula refuses the change, an Updated on that is one is left out of it.
 
 ## 4. Pages and service
@@ -72,8 +74,9 @@ Things that surprise:
 | `src/platform/tracker-file.ts` | `TrackerFiles`: dialogs, permission, stamp. The browser's functions are looked up at the click. |
 | `src/ui/shared/file-watch.ts` | The look at the file every second. It asks for one read for each change, never in a loop. After a failed save it leaves the state that is shown alone, so the notice stays. |
 | `src/ui/shared/file-problem.ts` | `fileProblem(snapshot)`: which notice a page shows. |
-| `src/ui/onboarding/excel/` | The set-up steps for a file. |
+| `src/ui/onboarding/excel/` | The set-up steps for a file. The tracker they start from can become known late (`found` in `src/ui/onboarding/controller.svelte.ts`). |
 | `src/service/direct-write.ts` | A change that is saved now or has failed. |
+| `src/ui/board/state/controller.svelte.ts` | With each new snapshot the open card and Undo follow their job to its new key (`followJob`), before anything is drawn: the panel and the text typed in it stay. |
 | `src/ui/board/panel/CardPanel.svelte` | Edits of a file go one after another (`next`), so an edit never carries a name that a failed save took back. |
 
 A new file error needs a code in `src/errors.ts` (and in `isFileError`), a clause in `problem.ts` and, if Chrome reports it, a line in `file.ts`.

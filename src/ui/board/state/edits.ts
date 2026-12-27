@@ -3,7 +3,7 @@ import { isFileError, type TrackerErrorInfo } from "@/errors";
 import type { WriteOutcome } from "@/service/contract/outcomes";
 import type { PendingWrite } from "@/service/contract/snapshot";
 import { fold, rowKey } from "@/tracker/keys";
-import type { TrackerRow } from "@/tracker/types";
+import type { RowRef, TrackerRow } from "@/tracker/types";
 import { describeError } from "@/ui/shared/error-text";
 import type { Services } from "@/ui/shared/services";
 import { cellText } from "./cells";
@@ -40,6 +40,14 @@ export async function send(
   } catch (error) {
     return { status: "failed", error: error as TrackerErrorInfo };
   }
+}
+
+/** The reference in the answer to a saved change: a job that shares its name has a new key after it (Excel storage HLD §2 E12). */
+export function landedRef(ref: unknown): RowRef | undefined {
+  const r = ref as Partial<RowRef> | null | undefined;
+  return typeof r?.key === "string" && typeof r.rowNumber === "number"
+    ? { key: r.key, rowNumber: r.rowNumber }
+    : undefined;
 }
 
 /** The message for a failed save nobody is waiting on. */
@@ -86,8 +94,14 @@ export function createEdits(d: EditDeps) {
     if (outcome.status !== "failed") {
       entry.settled = true;
       conflicts.delete(slot(key, header));
+      const landed =
+        (outcome.status === "done"
+          ? landedRef(outcome.result)?.key
+          : undefined) ?? next;
       await d.reload();
-      return { ok: true, key: next };
+      if (d.selected() === next && d.rowOf(next) === undefined)
+        d.select(landed);
+      return { ok: true, key: landed };
     }
     d.untrack(entry);
     if (d.selected() === next) d.select(key);

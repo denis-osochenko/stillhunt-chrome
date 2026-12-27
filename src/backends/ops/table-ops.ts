@@ -24,6 +24,7 @@ import { SETTING_KEYS, type SettingKey } from "@/tracker/settings";
 import { sortOrder } from "@/tracker/sort";
 import { sameChain, setStatusTransition } from "@/tracker/status";
 import { statusesTable } from "@/tracker/tabs";
+import { isTwinKey, jobName, tellApart } from "@/tracker/twins";
 import type {
   LabelDef,
   LocalDate,
@@ -57,6 +58,8 @@ export interface TrackerDocument {
   formulas?: ReadonlySet<string>;
   /** "rowIndex:columnIndex" (as `formulas`) of user-column cells whose unformatted value is a number or boolean, mapped to the text the sheet shows (board HLD §8.3). */
   typed?: ReadonlyMap<string, string>;
+  /** Jobs that share Company and Title get keys of their own, so each can be changed (Excel storage HLD §2 E12). */
+  twins?: boolean;
 }
 
 const text = (c: Cell | undefined): string => String(c ?? "").trim();
@@ -72,7 +75,10 @@ export function parseDocument(
   doc: TrackerDocument,
 ): ReturnType<typeof parseTracker> {
   try {
-    return parseTracker(doc.tables);
+    const parsed = parseTracker(doc.tables);
+    return doc.twins === true
+      ? { ...parsed, rows: tellApart(parsed.rows) }
+      : parsed;
   } catch (e) {
     if (e instanceof SchemaError)
       throw new TrackerError("SchemaInvalid", e.message);
@@ -86,7 +92,11 @@ export function resolveRef(rows: TrackerRow[], ref: RowRef): TrackerRow {
   if (!r.ok)
     throw new TrackerError(
       r.code,
-      r.code === "RowNotFound" ? "The row is gone." : "The row appears twice.",
+      r.code === "RowNotFound"
+        ? "The row is gone."
+        : isTwinKey(ref.key)
+          ? "This job was changed in the file. Try again."
+          : "The row appears twice.",
     );
   return r.row;
 }
@@ -118,7 +128,7 @@ export function insertRow(
   }
   const { schema, rows } = parseDocument(doc);
   const key = rowKey(fields.company, fields.title);
-  if (rows.some((r) => r.ref.key === key))
+  if (rows.some((r) => jobName(r.ref.key) === key))
     throw new TrackerError("Duplicate", "This job is already in the tracker.");
   // A new row is added and updated today, unless the caller passed dates.
   const filled: NewRow = {

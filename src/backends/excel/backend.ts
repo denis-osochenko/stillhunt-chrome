@@ -2,6 +2,7 @@
 import { todayLocal } from "@/tracker/dates";
 import type { NewRow } from "@/tracker/rows";
 import type { SettingKey } from "@/tracker/settings";
+import { isTwinKey } from "@/tracker/twins";
 import type {
   LabelDef,
   LocalDate,
@@ -45,6 +46,8 @@ export class ExcelBackend implements TrackerBackend {
   private readonly today: () => LocalDate;
   /** The last file read, kept while it is as it was read. */
   private last: { bytes: Uint8Array; workbook: Workbook } | undefined;
+  /** What the keys of jobs that share their name became with our own changes: a second change made meanwhile still finds its job. */
+  private readonly became = new Map<string, string>();
 
   constructor(
     private readonly file: TrackerFile,
@@ -110,6 +113,39 @@ export class ExcelBackend implements TrackerBackend {
     return rows.find((r) => r.ref.key === ref.key)?.ref ?? ref;
   }
 
+  /** `ref` with the key its job has after our own changes. */
+  private latest(w: Workbook, ref: RowRef): RowRef {
+    if (!isTwinKey(ref.key)) return ref;
+    const keys = new Set(ops.parseDocument(w.doc).rows.map((r) => r.ref.key));
+    let key: string | undefined = ref.key;
+    while (key !== undefined && !keys.has(key)) key = this.became.get(key);
+    return key === undefined ? ref : { ...ref, key };
+  }
+
+  /** Changes one job, sorts if asked, and tells where the job is now. */
+  private async changeJob<T extends { ref: RowRef }>(
+    ref: RowRef,
+    make: (w: Workbook, at: RowRef) => { made: T; sort: boolean },
+  ): Promise<{ made: T; ref: RowRef }> {
+    const saved = await this.change((w) => {
+      const at = this.latest(w, ref);
+      const { made, sort } = make(w, at);
+      // The key can be another one now, and the row number is right only until the sort.
+      const { rowNumber } = made.ref;
+      const row = ops
+        .parseDocument(w.doc)
+        .rows.find((r) => r.ref.rowNumber === rowNumber);
+      if (sort) w.sort();
+      return { made, was: at.key, ref: row?.ref ?? made.ref };
+    });
+    const { made, was, ref: now } = saved.made;
+    if (isTwinKey(was) && was !== now.key) {
+      this.became.set(was, now.key);
+      this.became.delete(now.key); // never a circle: an Undo brings an old key back
+    }
+    return { made, ref: this.now(saved, now) };
+  }
+
   async insertRow(fields: NewRow): Promise<RowRef> {
     const saved = await this.change((w) => {
       const { doc, ref } = ops.insertRow(w.doc, fields, this.today());
@@ -124,19 +160,18 @@ export class ExcelBackend implements TrackerBackend {
     label: string,
     expected: string[],
   ): Promise<StatusResult> {
-    const saved = await this.change((w) => {
+    const saved = await this.changeJob(ref, (w, at) => {
       const { result, edits } = ops.setStatus(
         w.doc,
-        ref,
+        at,
         label,
         expected,
         this.today(),
       );
       w.writeCells(withoutFormulas(w, edits));
-      if (result.transition.changed) w.sort();
-      return result;
+      return { made: result, sort: result.transition.changed };
     });
-    return { ...saved.made, ref: this.now(saved, saved.made.ref) };
+    return { ...saved.made, ref: saved.ref };
   }
 
   async updateCells(
@@ -144,17 +179,16 @@ export class ExcelBackend implements TrackerBackend {
     changes: CellChanges,
     expected: CellValues,
   ): Promise<RowRef> {
-    const saved = await this.change((w) => {
+    const saved = await this.changeJob(ref, (w, at) => {
       try {
-        const next = rowOps.updateCells(w.doc, ref, changes, expected);
+        const next = rowOps.updateCells(w.doc, at, changes, expected);
         w.writeCells(next.edits);
-        if (rowOps.resortsRows(changes)) w.sort();
-        return next.ref;
+        return { made: next, sort: rowOps.resortsRows(changes) };
       } catch (e) {
         throw inFile(e);
       }
     });
-    return this.now(saved, saved.made);
+    return saved.ref;
   }
 
   async undoStatus(
@@ -163,13 +197,12 @@ export class ExcelBackend implements TrackerBackend {
     updatedOn: LocalDate | "",
     expected: string[],
   ): Promise<RowRef> {
-    const saved = await this.change((w) => {
-      const next = rowOps.undoStatus(w.doc, ref, undo, updatedOn, expected);
+    const saved = await this.changeJob(ref, (w, at) => {
+      const next = rowOps.undoStatus(w.doc, at, undo, updatedOn, expected);
       w.writeCells(withoutFormulas(w, next.edits));
-      w.sort();
-      return next.ref;
+      return { made: next, sort: true };
     });
-    return this.now(saved, saved.made);
+    return saved.ref;
   }
 
   async ensureSchema(): Promise<void> {

@@ -13,7 +13,7 @@ export interface ExcelFlowDeps {
   /** The controller's reactive state. */
   ui: ReturnType<typeof initialUi>;
   form: ReturnType<typeof initialForm>;
-  current: CurrentTracker | null;
+  current: () => CurrentTracker | null;
   go: (next: Step) => void;
   fail: (
     e: unknown,
@@ -28,7 +28,7 @@ const withDiscard = <T extends object>(p: T, d: boolean) =>
   d ? { ...p, discardPending: true } : p;
 
 export function createExcelFlow(d: ExcelFlowDeps) {
-  const { ui, form, current, go, fail } = d;
+  const { ui, form, go, fail } = d;
   const { rpc, files } = d.services;
 
   const isPendingWrites = (e: unknown) =>
@@ -161,6 +161,7 @@ export function createExcelFlow(d: ExcelFlowDeps) {
   }
 
   async function openExisting(): Promise<void> {
+    const current = d.current();
     const own =
       current?.type === "excel"
         ? { id: current.id, name: current.name }

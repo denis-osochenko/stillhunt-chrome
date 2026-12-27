@@ -8,6 +8,7 @@ import { ExcelBackend } from "./backend";
 import { TrackerFile } from "./file";
 import { newWorkbook } from "./new-workbook";
 import { Workbook } from "./workbook";
+import { Package } from "./xlsx/package";
 
 const TODAY = "2026-12-22";
 const NEW = { title: "Dev", status: "Saved" };
@@ -59,6 +60,44 @@ describe("ExcelBackend", () => {
     expect(stamp).toBe(`${file.modified}:${file.bytes.length}`);
     await backend.load();
     expect(file.writes).toBe(0);
+  });
+
+  it("a dropdown on one job keeps its choices through a read that sorts and an added job", async () => {
+    const day = (n: number) => `2026-12-0${n}`;
+    const file = new FakeFile(
+      await workbookBytes({
+        sheets: [
+          {
+            title: "Tracker",
+            rows: [
+              ["Company", "Title", "Status", "Updated on"],
+              ...["A", "B", "C", "D", "E"].map((c, i) => [
+                c,
+                "Dev",
+                "Saved",
+                day(i + 1),
+              ]),
+            ],
+            after:
+              '<dataValidations count="1"><dataValidation type="list" sqref="G6"><formula1>Lists!A1:A3</formula1></dataValidation></dataValidations>',
+          },
+          { title: "Lists", rows: [["x"], ["y"], ["z"]] },
+        ],
+      }),
+    );
+    const backend = backendOf(file);
+    const rule = async () => {
+      const pkg = await Package.open(file.bytes);
+      const el = [...pkg.root("xl/worksheets/sheet1.xml").deep()].find(
+        (e) => e.first("formula1")?.text.startsWith("Lists") ?? false,
+      );
+      return [el?.attr("sqref"), el?.first("formula1")?.text];
+    };
+    const { rows } = await backend.load();
+    expect(rows[0]?.company).toBe("E"); // it was in row 6
+    expect(await rule()).toEqual(["G2", "Lists!A1:A3"]);
+    await backend.insertRow({ ...NEW, company: "New" });
+    expect(await rule()).toEqual(["G3", "Lists!A1:A3"]);
   });
 
   it("tidies a file on reading it, in one write, and gives the stamp of the result", async () => {

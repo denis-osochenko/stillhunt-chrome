@@ -7,6 +7,7 @@ import {
   fakeSiteServices,
 } from "@@/test/helpers/services";
 import { settingsSnap } from "@@/test/helpers/settings";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import App from "./App.svelte";
 
 it("a stored snapshot of a tracker that is no longer connected lands on set-up when the worker says NotConfigured", async () => {
@@ -77,4 +78,75 @@ it("a tracker file of another computer starts set-up at create or open", async (
   ).toBeTruthy();
   expect(screen.getByRole("status").textContent).toContain("“Jobs.xlsx”");
   expect(services.auth.getToken).not.toHaveBeenCalled();
+});
+
+const none = () =>
+  settingsSnap({
+    backend: null,
+    source: null,
+    schema: null,
+    loadedAt: null,
+    error: { code: "NotConfigured", message: "No tracker is connected yet." },
+  });
+const elsewhere = () =>
+  settingsSnap({
+    backend: "excel",
+    source: { id: "f1", name: "Jobs.xlsx" },
+    loadedAt: null,
+    error: { code: "FileElsewhere", message: "it was opened elsewhere" },
+  });
+
+// The settings of the Chrome profile can arrive after the first look at them.
+it.each(["the first fresh read", "a push while set-up is open"])(
+  "the tracker file of another computer that is known only from %s keeps its ID",
+  async (from) => {
+    const pushed = from.startsWith("a push");
+    let push: (s: TrackerSnapshot) => void = () => {};
+    const files = fakeFiles();
+    const services = fakeServices({
+      rpc: vi.fn(async () => (pushed ? none() : elsewhere())) as never,
+      files,
+      snapshots: {
+        read: async () => none(),
+        subscribe: (f) => {
+          push = f;
+          return () => {};
+        },
+      },
+    });
+    render(App, { services, forceOnboarding: false } as never);
+    if (pushed) {
+      await screen.findByRole("button", { name: /^Google Sheets/ });
+      push(elsewhere());
+    }
+    const open = await screen.findByRole("button", {
+      name: /^Open an existing tracker/,
+    });
+    expect(screen.getByRole("status").textContent).toContain("“Jobs.xlsx”");
+    await fireEvent.click(open);
+    expect(files.pickExisting).toHaveBeenCalledWith({
+      id: "f1",
+      name: "Jobs.xlsx",
+    });
+  },
+);
+
+it("Back from there stays at the storage choice when the same state is published again", async () => {
+  let push: (s: TrackerSnapshot) => void = () => {};
+  const services = fakeServices({
+    rpc: vi.fn(async () => elsewhere()) as never,
+    snapshots: {
+      read: async () => null,
+      subscribe: (f) => {
+        push = f;
+        return () => {};
+      },
+    },
+  });
+  render(App, { services, forceOnboarding: false } as never);
+  await fireEvent.click(await screen.findByRole("button", { name: "Back" }));
+  await screen.findByRole("button", { name: /^Google Sheets/ });
+  push(elsewhere());
+  await new Promise((r) => setTimeout(r, 0));
+  expect(screen.getByRole("button", { name: /^Google Sheets/ })).toBeTruthy();
 });

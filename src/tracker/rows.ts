@@ -1,5 +1,6 @@
 import { rowKey } from "./keys";
 import type { Cell } from "./parse";
+import { jobName, twinKey } from "./twins";
 import type { LocalDate, RowRef, StandardColumn, TrackerRow } from "./types";
 
 /** Longest text each field of a job takes (PRD §7.3); a user column takes up to `extra`. */
@@ -48,7 +49,15 @@ export function resolveRow(
 ):
   | { ok: true; row: TrackerRow }
   | { ok: false; code: "RowNotFound" | "AmbiguousRow" } {
-  const matches = rows.filter((r) => r.ref.key === ref.key);
+  let matches = rows.filter((r) => r.ref.key === ref.key);
+  if (matches.length === 0) {
+    const name = jobName(ref.key);
+    const named = rows.filter((r) => jobName(r.ref.key) === name);
+    // It no longer shares its name, or began to: the row it was read as, if that is still there.
+    matches = named.filter((r) => twinKey(r) === ref.key);
+    if (matches.length === 0 && named.length > 0)
+      return { ok: false, code: "AmbiguousRow" };
+  }
   const [first, second] = matches;
   if (first === undefined) return { ok: false, code: "RowNotFound" };
   if (second !== undefined) return { ok: false, code: "AmbiguousRow" };

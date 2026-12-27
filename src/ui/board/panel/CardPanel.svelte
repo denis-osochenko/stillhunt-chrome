@@ -146,7 +146,9 @@
     }
     try {
       const r = await save(k);
-      if (file) s.key = "key" in r ? (r.key ?? k) : k;
+      // A failed save read the file again: the card can have another key by now.
+      const open = s.opened === ctl.opened ? ctl.selected : null;
+      if (file) s.key = "key" in r ? (r.key ?? k) : (open ?? k);
       if ("error" in r && s === session) failure = r.error;
       return r;
     } finally {

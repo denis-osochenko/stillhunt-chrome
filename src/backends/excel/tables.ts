@@ -111,5 +111,6 @@ export function readDocument(book: Book): TrackerDocument {
     rules: [], // compared in the file itself, see rules.ts
     formulas: formulaCells(book),
     typed,
+    twins: true,
   };
 }

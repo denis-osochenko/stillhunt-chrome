@@ -6,6 +6,7 @@ import { readonlyView } from "@/ui/shared/readonly-view";
 import type { Services } from "@/ui/shared/services";
 import type {
   Action,
+  CurrentTracker,
   OnboardingOptions,
   PickedFile,
   Result,
@@ -28,8 +29,9 @@ export function createOnboarding(
 ) {
   const { rpc, sites } = services;
 
-  // Read once: set-up itself replaces the connected tracker.
-  const current = opts.current ?? null;
+  // The one at the start, unless `found` learns of another: set-up itself replaces the connected tracker.
+  let current = $state(opts.current ?? null);
+  const signedInTo = opts.current?.type;
   const ui = $state(initialUi());
   const form = $state(initialForm());
   const siteStep = createSitesStep(sites);
@@ -144,7 +146,7 @@ export function createOnboarding(
   function connected(result: Result): void {
     ui.result = result;
     // Excel storage PRD §6: leaving Google Sheets for a file also signs out.
-    if (current?.type === "google-sheets" && ui.storage === "excel")
+    if (signedInTo === "google-sheets" && ui.storage === "excel")
       void (async () => google.signOut(services))().catch(() => {});
     go("sites");
     void siteStep.load();
@@ -154,7 +156,7 @@ export function createOnboarding(
     services,
     ui,
     form,
-    current,
+    current: () => current,
     go,
     fail,
     connected: (snapshot) => connected({ snapshot, folderMoveFailed: false }),
@@ -251,16 +253,30 @@ export function createOnboarding(
   }
 
   // A tracker that lives in a file on another computer only needs opening here.
-  if (current?.elsewhere) {
+  if (opts.current?.elsewhere) {
     ui.storage = "excel";
     ui.step = "excelChoice";
+  }
+
+  /**
+   * The page has learned which tracker is connected. The settings of the Chrome profile can arrive after set-up has
+   * started: a file of another computer still has to keep its ID (Excel storage HLD §2 E9).
+   */
+  function found(next: CurrentTracker | null): void {
+    if (!next?.elsewhere || ui.result !== null || ui.step === "working") return;
+    if (current?.elsewhere && current.id === next.id) return;
+    current = next;
+    if (ui.step === "storage" && !ui.checking) excel.choose();
   }
   // The title is set after the page has set its own for this view.
   void Promise.resolve().then(() => go(ui.step));
 
   const api = {
     form,
-    current,
+    get current() {
+      return current;
+    },
+    found,
     excel,
     chooseSheets,
     get nameOk() {

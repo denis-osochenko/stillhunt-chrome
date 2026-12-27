@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { getServices } from "@/ui/shared/services";
   import { createOnboarding } from "./controller.svelte";
   import Progress from "./Progress.svelte";
@@ -26,7 +26,7 @@
     onCancel?: () => void;
     /** Shown on the done step. */
     onFinished?: () => void;
-    /** The tracker connected when set-up started. */
+    /** The connected tracker, as the page knows it now. */
     current?: CurrentTracker;
   };
   let { onCancel, onFinished, current }: Props = $props();
@@ -50,6 +50,10 @@
     setTitle: (title) => {
       document.title = title;
     },
+  });
+  $effect(() => {
+    const next = current ?? null;
+    untrack(() => ctl.found(next));
   });
 </script>
 

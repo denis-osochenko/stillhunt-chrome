@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { tellApart } from "@/tracker/twins";
 import { must } from "@@/test/helpers/must";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { SEED_CATEGORIES } from "@/tracker/categories";
@@ -67,6 +68,19 @@ describe("makesDuplicate", () => {
     expect(makesDuplicate(rows, must(rows[0]), "company", "Initech")).toBe(
       false,
     );
+  });
+
+  it("a job that shares its name keeps it, and cannot take another's", () => {
+    const twins = tellApart([
+      r("Acme", "Dev", 2),
+      r("Acme", "Dev", 3),
+      r("Acme", "QA", 4),
+    ]);
+    const second = must(twins[1]);
+    expect(makesDuplicate(twins, second, "title", "DEV")).toBe(false);
+    expect(makesDuplicate(twins, second, "title", "Lead")).toBe(false);
+    expect(makesDuplicate(twins, second, "title", "qa")).toBe(true);
+    expect(makesDuplicate(twins, must(twins[2]), "title", "Dev")).toBe(true);
   });
 });
 
