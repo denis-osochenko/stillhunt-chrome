@@ -56,6 +56,7 @@ async function showTracker(
     loadedAt: Date.now(),
     stale: false,
     pendingWrites: 0,
+    details: null,
   };
   await worker.seedTracker(snapshot);
   await linkedin.goto();

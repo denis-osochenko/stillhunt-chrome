@@ -19,6 +19,7 @@ export function settingsSnap(
     },
     rows: [],
     unknownLabels: [],
+    details: null,
     loadedAt: 1,
     stale: false,
     pendingWrites: 0,

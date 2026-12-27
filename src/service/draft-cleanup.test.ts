@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
+import { until } from "@@/test/helpers/until";
 import { registerDraftCleanup } from "./draft-cleanup";
 
 const drop = vi.hoisted(() => vi.fn(async () => {}));
@@ -25,5 +27,21 @@ describe("registerDraftCleanup", () => {
     expect(clear).not.toHaveBeenCalled();
     onStartup();
     expect(clear).toHaveBeenCalledTimes(1);
+  });
+
+  it("forgets the removed detail when the browser starts", async () => {
+    await fakeBrowser.storage.local.set({
+      "sh:removedDetail": { undoId: "u" },
+    });
+    let onStartup: () => void = () => {};
+    registerDraftCleanup({
+      tabRemoved: { addListener: () => {} },
+      startup: { addListener: (cb) => (onStartup = cb) },
+    });
+    onStartup();
+    await until(async () => {
+      const v = await fakeBrowser.storage.local.get("sh:removedDetail");
+      expect(v["sh:removedDetail"]).toBeUndefined();
+    });
   });
 });

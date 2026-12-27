@@ -22,5 +22,6 @@ Without `SH_LIVE_TOKEN` every test is skipped with a message and the command exi
 - Formats it, loads it, inserts three rows, sets a status and checks the row order.
 - For each of `en_US`, `de_DE`, `uk_UA`, `pt_BR` and `de_CH` switches the spreadsheet locale and runs the formatting pass.
 - Adds labels with non-ASCII letters (`Співбесіда`, `Größe`).
+- Checks that the new spreadsheet has the `My details` tab, writes values such as `=1+1` and `+48 …` into it and reads them back unchanged, then removes a row that has an extra column and brings it back.
 - Deletes the `Statuses` tab and checks that the extension re-creates it.
 - Deletes the spreadsheet through Drive at the end, even when a test fails. If that call fails, a warning names the spreadsheet id: delete it by hand.

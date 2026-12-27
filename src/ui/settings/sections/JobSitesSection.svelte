@@ -10,7 +10,7 @@
   import { describeError } from "@/ui/shared/error-text";
   import { getServices } from "@/ui/shared/services";
   import { siteView } from "@/ui/shared/site-state";
-  import { describeOutcome } from "./outcome";
+  import { describeOutcome } from "../shared/outcome";
   import { createSettingPicker, withCurrent } from "./setting-picker.svelte";
 
   // Job sites PRD §6, HLD §7: one switch per site, Fresh posts under LinkedIn.

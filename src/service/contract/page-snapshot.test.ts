@@ -64,6 +64,25 @@ describe("toPageSnapshot freshMinutes", () => {
   });
 });
 
+describe("toPageSnapshot and My details", () => {
+  it("leaves the details and their waiting changes out", () => {
+    const out = JSON.stringify(
+      toPageSnapshot(
+        snapshot({
+          details: [{ name: "Phone", value: "+48 555 010 199" }],
+          pendingDetails: [
+            {
+              id: "1",
+              change: { kind: "add", name: "GitHub", value: "gh-secret" },
+            },
+          ],
+        }),
+      ),
+    );
+    expect(out).not.toMatch(/Phone|555|GitHub|gh-secret|details/i);
+  });
+});
+
 describe("toPageSnapshot", () => {
   it("keeps only company, title, status, addedOn", () => {
     const out = toPageSnapshot(snapshot());

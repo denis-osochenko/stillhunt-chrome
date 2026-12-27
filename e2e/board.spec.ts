@@ -58,6 +58,7 @@ const SEED: TrackerSnapshot = {
   loadedAt: Date.now(),
   stale: false,
   pendingWrites: 0,
+  details: null,
 };
 
 // A background tab gets throttled frames (rAF at 1 Hz), which breaks motion and focus checks; the install's onboarding tab must not take the front.

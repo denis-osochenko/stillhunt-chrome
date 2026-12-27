@@ -1,4 +1,11 @@
 import { todayLocal } from "@/tracker/dates";
+import {
+  detailsTable,
+  parseDetails,
+  type DetailChange,
+  type RemovedDetail,
+} from "@/tracker/details";
+import type { Cell } from "@/tracker/parse";
 import type { NewRow } from "@/tracker/rows";
 import type {
   LabelDef,
@@ -9,6 +16,7 @@ import type {
 } from "@/tracker/types";
 import type { SettingKey } from "@/tracker/settings";
 import { TrackerError, type TrackerErrorCode } from "@/errors";
+import { applyDetailChange } from "./ops/details-ops";
 import { typedCells, withFormulas, withTyped } from "./ops/formula-cells";
 import * as rowOps from "./ops/row-ops";
 import * as ops from "./ops/table-ops";
@@ -75,6 +83,7 @@ export class MemoryBackend implements TrackerBackend {
       schema,
       rows: withTyped(this.marked(), withFormulas(this.doc, rows)),
       unknownLabels,
+      details: parseDetails(this.doc.tables.details),
     };
   }
 
@@ -171,5 +180,25 @@ export class MemoryBackend implements TrackerBackend {
   async setSetting(key: SettingKey, value: string): Promise<void> {
     this.check();
     this.doc = ops.setSetting(this.doc, key, value);
+  }
+
+  /** The cells kept for Undo are the removed row's own (my-details HLD §5.2). */
+  async changeDetails(change: DetailChange): Promise<RemovedDetail | null> {
+    this.check();
+    const before = this.doc.tables.details;
+    const { table, created, edit } = applyDetailChange(before, change);
+    if (edit.kind === "none") return null;
+    let removed: RemovedDetail | null = null;
+    if (edit.kind === "delete") {
+      const source = created || !before ? detailsTable() : before;
+      removed = {
+        ...edit.removed,
+        cells: structuredClone(source[edit.row] ?? []),
+      };
+    }
+    if (edit.kind === "insert")
+      table[edit.row] = structuredClone(edit.cells) as Cell[];
+    this.doc = { ...this.doc, tables: { ...this.doc.tables, details: table } };
+    return removed;
   }
 }

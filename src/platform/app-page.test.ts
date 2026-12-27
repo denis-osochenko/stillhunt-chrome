@@ -124,4 +124,26 @@ describe("openAppPage", () => {
     expect(tabUpdate).toHaveBeenCalledTimes(1);
     expect(must(tabUpdate.mock.calls[0])[0]).toBe(9);
   });
+
+  it("puts a section in the hash of a new tab", async () => {
+    getContexts.mockResolvedValue([]);
+    await openAppPage("settings", { section: "my-details" });
+    const { url } = must(tabCreate.mock.calls[0])[0] as { url: string };
+    expect(url).toBe(
+      browser.runtime.getURL("/options.html") + "#settings/my-details",
+    );
+  });
+  it("puts a section in the hash of an open tab, its query kept", async () => {
+    const base = browser.runtime.getURL("/options.html");
+    getContexts.mockResolvedValue([
+      { ...optionsContext(7, 3), documentUrl: base + "?onboarding=1#board" },
+    ]);
+    await openAppPage("settings", { section: "my-details" });
+    const [, update] = must(tabUpdate.mock.calls[0]) as [
+      number,
+      { url: string },
+    ];
+    expect(update.url).toBe(base + "?onboarding=1#settings/my-details");
+    expect(tabCreate).not.toHaveBeenCalled();
+  });
 });

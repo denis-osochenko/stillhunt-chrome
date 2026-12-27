@@ -9,6 +9,16 @@ export const CATEGORY_FILL_FIELDS =
 export const VALIDATION_FIELDS =
   "sheets(properties(sheetId),data(rowData(values(dataValidation))))";
 
+/** One row with everything its cells hold, for Undo (my-details HLD §5.2). */
+export const ROW_CELL_FIELDS =
+  "sheets(data(rowData(values(userEnteredValue,userEnteredFormat,note,textFormatRuns,dataValidation))))";
+
+export interface RowCellsResponse {
+  sheets?: Array<{
+    data?: Array<{ rowData?: Array<{ values?: object[] }> }>;
+  }>;
+}
+
 export interface Metadata {
   properties?: { title?: string };
   sheets?: Array<{ properties: SheetProperties }>;

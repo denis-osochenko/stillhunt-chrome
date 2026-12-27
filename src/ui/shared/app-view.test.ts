@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import { APP_VIEWS } from "@/platform/app-page";
-import { goTo, hashOf, viewOfHash } from "./app-view";
+import { goTo, hashOf, sectionOfHash, viewOfHash } from "./app-view";
 
 afterEach(() => {
   location.hash = "";
@@ -45,5 +45,25 @@ describe("goTo", () => {
   it("points the page at the view's hash", () => {
     goTo("settings");
     expect(location.hash).toBe("#settings");
+  });
+});
+
+describe("a section in the hash (my-details HLD §7.3)", () => {
+  it("does not change the view", () => {
+    expect(viewOfHash("#settings/my-details")).toBe("settings");
+    expect(viewOfHash("#board/my-details")).toBe("board");
+  });
+
+  it("is read for Settings only", () => {
+    expect(sectionOfHash("#settings/my-details")).toBe("my-details");
+    for (const hash of [
+      "",
+      "#settings",
+      "#board",
+      "#board/my-details",
+      "#settings/other",
+      "#settings/my-details/x",
+    ])
+      expect(sectionOfHash(hash), hash).toBeUndefined();
   });
 });

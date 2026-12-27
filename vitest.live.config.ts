@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import { LIVE_INCLUDE } from "./vitest.include";
 
@@ -9,6 +10,10 @@ if ((process.env.SH_LIVE_TOKEN ?? "") === "")
   );
 
 export default defineConfig({
+  // The default config gets `@` from WxtVitest; the live one has no other need for WXT.
+  resolve: {
+    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+  },
   test: {
     environment: "node",
     include: [...LIVE_INCLUDE],

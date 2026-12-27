@@ -8,6 +8,7 @@ import {
 } from "@/platform/storage";
 import { toPageSnapshot } from "./page-snapshot";
 import type { BackendType } from "@/backends/types";
+import type { Detail, DetailChange } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type { LocalDate, TrackerRow, TrackerSchema } from "@/tracker/types";
 
@@ -42,10 +43,18 @@ export type PendingWrite =
       fields: NewRow;
     });
 
+/** A My details change waiting in the queue, or written since the last successful load (my-details HLD §4). */
+export interface PendingDetail {
+  id: string;
+  change: DetailChange;
+  /** As on a pending row write: the sheet has it, the copy does not yet. */
+  written?: true;
+}
+
 /** A write that failed after being queued (board HLD §8.4); newest first, at most 10. */
 export interface FailedWrite {
   id: string;
-  type: PendingWrite["type"];
+  type: PendingWrite["type"] | "changeDetails";
   key: string;
   company: string;
   error: TrackerErrorInfo;
@@ -74,6 +83,10 @@ export interface TrackerSnapshot {
   pending?: PendingWrite[];
   /** Writes that failed after being queued, newest first, at most 10 (board HLD §8.4). */
   failed?: FailedWrite[];
+  /** My details as last loaded: `null` when the tab is missing or blank; absent in a copy that says nothing about it. */
+  details?: Detail[] | null;
+  /** Waiting changes to My details, in order, as `pending` is for rows. */
+  pendingDetails?: PendingDetail[];
   /** The Sheets sheetId of the main tab (board HLD §11); absent for the memory backend. */
   mainTabId?: number;
 }
@@ -87,9 +100,25 @@ function valid(v: unknown): v is TrackerSnapshot {
   );
 }
 
+const isDetail = (d: unknown): boolean =>
+  typeof d === "object" &&
+  d !== null &&
+  typeof (d as { name?: unknown }).name === "string" &&
+  typeof (d as { value?: unknown }).value === "string";
+
+/** A malformed `details` is dropped, and the rest of the copy kept. */
+function sound(s: TrackerSnapshot): TrackerSnapshot {
+  const d: unknown = s.details;
+  if (d === undefined || d === null || (Array.isArray(d) && d.every(isDetail)))
+    return s;
+  const rest = { ...s };
+  delete rest.details;
+  return rest;
+}
+
 export async function readSnapshot(): Promise<TrackerSnapshot | null> {
   const v = await readKey<unknown>("local", STORAGE_KEYS.snapshot);
-  return valid(v) ? v : null;
+  return valid(v) ? sound(v) : null;
 }
 
 /**
@@ -118,7 +147,7 @@ export async function writePageSnapshot(s: TrackerSnapshot): Promise<void> {
 
 export function onSnapshot(cb: (s: TrackerSnapshot) => void): () => void {
   return watchKey<TrackerSnapshot>("local", STORAGE_KEYS.snapshot, (s) => {
-    if (s) cb(s);
+    if (s) cb(sound(s));
   });
 }
 

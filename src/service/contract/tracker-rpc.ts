@@ -1,6 +1,7 @@
 /** The tracker's RPC map: one shared request/response type map for every context. */
 import type { CellChanges, CellValues, TrackerPreview } from "@/backends/types";
 import { createRpc, type Caller } from "@/platform/rpc";
+import type { DetailChange } from "@/tracker/details";
 import type { PageSnapshot } from "@/tracker/page-view";
 import type { NewRow } from "@/tracker/rows";
 import type { SettingKey } from "@/tracker/settings";
@@ -71,6 +72,12 @@ export const RPC = {
   "tracker.setSetting": rpc<{ key: SettingKey; value: string }, WriteOutcome>(
     PAGE_ONLY,
   ),
+  /** my-details HLD §9: one change to My details; `restore` is made by the worker only. */
+  "tracker.changeDetails": rpc<
+    { change: Exclude<DetailChange, { kind: "restore" }> },
+    WriteOutcome
+  >(PAGE_ONLY),
+  "tracker.undoDetail": rpc<{ undoId: string }, WriteOutcome>(PAGE_ONLY),
   /** add-page HLD §4.2: re-checks access (Switch or Reconnect), then reloads. */
   "tracker.reconnect": rpc<undefined, TrackerSnapshot>(PAGE_ONLY),
   /** The options page calls this after an interactive sign-in or sign-out. */

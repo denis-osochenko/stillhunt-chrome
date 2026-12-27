@@ -1,6 +1,11 @@
 import { formattingVersion, headerWidth } from "@/tracker/colors";
 import { mapHeader } from "@/tracker/columns";
 import { localDateToSerial, todayLocal } from "@/tracker/dates";
+import {
+  parseDetails,
+  type DetailChange,
+  type RemovedDetail,
+} from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import type { SettingKey } from "@/tracker/settings";
 import { rowToCells, type NewRow } from "@/tracker/rows";
@@ -24,6 +29,7 @@ import type {
   TrackerBackend,
 } from "../types";
 import type { SheetsClient } from "./client";
+import { changeDetails } from "./detail-rows";
 import { format, statusValidation } from "./formatting";
 import { moveRowsRequests } from "./move-rows";
 import {
@@ -90,6 +96,7 @@ export class SheetsBackend implements TrackerBackend {
     const state = await this.session.read(false, {
       formulas: this.formatOnLoad,
       typed: true,
+      details: true,
     });
     let refused = false; // only this load's refusals are reported (add-page HLD §4.2)
     let doc = state.doc;
@@ -135,6 +142,7 @@ export class SheetsBackend implements TrackerBackend {
       schema: parsed.schema,
       rows: withTyped(doc, withFormulas(doc, parsed.rows)),
       unknownLabels: parsed.unknownLabels,
+      details: parseDetails(state.details.table),
       mainTabId: state.main.sheetId,
       ...(refused ? { writeRefused: true as const } : {}),
     };
@@ -392,6 +400,10 @@ export class SheetsBackend implements TrackerBackend {
 
   setSetting(key: SettingKey, value: string): Promise<void> {
     return this.session.retryStale(() => this.setSettingOnce(key, value));
+  }
+
+  changeDetails(change: DetailChange): Promise<RemovedDetail | null> {
+    return this.session.retryStale(() => changeDetails(this.session, change));
   }
 
   /** add-page HLD §6: only the Settings cells change; no sort, no formatting. */

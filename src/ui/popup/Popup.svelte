@@ -1,9 +1,11 @@
 <!-- add-page HLD §5: the toolbar popup. Rendering only; the rules live in the controller. -->
 <script lang="ts">
   import { onMount } from "svelte";
+  import { copied, notCopied } from "@/tracker/details";
   import { createPopup } from "./controller.svelte";
   import { DUPLICATE_HINT } from "@/ui/job-form/types";
   import AddedView from "./AddedView.svelte";
+  import DetailsBand from "./DetailsBand.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
   import PopupHeader from "./PopupHeader.svelte";
   import type { PopupServices } from "./services";
@@ -24,15 +26,23 @@
   });
 
   // The one live region: it exists before its text changes, so every outcome is announced once.
+  // Not atomic: a copy does not read the last job outcome again.
   const announce = $derived(
     ctl.status.kind === "duplicate"
       ? `${ctl.status.text} ${DUPLICATE_HINT}`
       : ctl.status.text,
   );
+  const copy = $derived.by(() => {
+    const last = ctl.copier.last;
+    if (last === null) return "";
+    return last.ok ? copied(last.name) : notCopied(last.name);
+  });
   const showTracker = $derived(ctl.view === "form" || ctl.view === "added");
 </script>
 
-<div role="status" class="sr-only">{announce}</div>
+<div role="status" class="sr-only" aria-atomic="false">
+  <span>{announce}</span><span>{copy}</span>
+</div>
 
 <main>
   <PopupHeader
@@ -80,6 +90,15 @@
       {/if}
       <p class="out">{ctl.status.text}</p>
     </div>
+  {/if}
+
+  {#if ctl.band.kind !== "hidden"}
+    <DetailsBand
+      band={ctl.band}
+      last={ctl.copier.last}
+      oncopy={(d) => void ctl.copier.copy(d)}
+      onedit={() => void ctl.openDetails()}
+    />
   {/if}
 </main>
 

@@ -53,4 +53,26 @@ describe("snapshot store", () => {
     await fakeBrowser.storage.local.set({ "sh:snapshot": "text" });
     expect(await readSnapshot()).toBeNull();
   });
+
+  it.each([null, [], [{ name: "a", value: "" }]])(
+    "keeps the details %j",
+    async (details) => {
+      await writeSnapshot({ ...snap(1), details });
+      expect((await readSnapshot())?.details).toEqual(details);
+    },
+  );
+
+  it.each(["text", 5, {}, [null], [{ name: "a" }], [{ name: 1, value: "" }]])(
+    "drops the malformed details %j and keeps the rest",
+    async (details) => {
+      const cb = vi.fn();
+      const off = onSnapshot(cb);
+      await fakeBrowser.storage.local.set({
+        "sh:snapshot": { ...snap(1), details },
+      });
+      off();
+      expect(await readSnapshot()).toEqual(snap(1));
+      expect(cb).toHaveBeenCalledWith(snap(1));
+    },
+  );
 });

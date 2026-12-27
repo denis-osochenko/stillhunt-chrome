@@ -66,4 +66,36 @@ describe("Section", () => {
     const aside = must(document.querySelector("section.section > .aside"));
     expect(aside.textContent).toBe("X");
   });
+
+  it("shows a note as a second paragraph of the heading column", () => {
+    render(Section, {
+      props: {
+        title: "Mine",
+        description: "First",
+        note: "Second",
+        children: snippet("<span></span>"),
+      },
+    });
+    const paragraphs = [...document.querySelectorAll(".head p")];
+    expect(paragraphs.map((p) => p.textContent)).toEqual(["First", "Second"]);
+  });
+
+  it("lets a script focus the heading only when focusable", () => {
+    render(Section, {
+      props: { title: "Plain", children: snippet("<span></span>") },
+    });
+    expect(screen.getByRole("heading").hasAttribute("tabindex")).toBe(false);
+    cleanup();
+    render(Section, {
+      props: {
+        title: "Mine",
+        focusable: true,
+        children: snippet("<span></span>"),
+      },
+    });
+    const heading = screen.getByRole("heading");
+    expect(heading.getAttribute("tabindex")).toBe("-1");
+    heading.focus();
+    expect(document.activeElement).toBe(heading);
+  });
 });

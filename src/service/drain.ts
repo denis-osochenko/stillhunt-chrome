@@ -7,6 +7,7 @@ import {
 import { runOp } from "@/backends/types";
 import { READ_ONLY_ERROR, demoteIfViewOnly, type Access } from "./access";
 import { configKey } from "./backend-config";
+import { keepRemoved } from "./detail-writes";
 import {
   MAX_ATTEMPTS,
   MAX_ENTRY_AGE_MS,
@@ -115,13 +116,16 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
     try {
       const result = await runOp(handle.backend, e.op);
       await ctx.queue.remove(e.id);
+      await keepRemoved(ctx.stores.removedDetail, e, result);
       // Stored at once: a worker that dies from here on leaves the mark for the
       // next instance. Only the gap between the remove and this publish is open.
       written.push(e);
       await ctx.publishNow(written).catch(console.warn); // not the write's failure
       // HLD §6.1: new labels need colour rules; a failure here is not the write's.
       if (e.op.type === "addLabels") await formatQuietly(handle);
-      ctx.settle(e.id, { status: "done", result: result ?? null });
+      // A removed detail's row stays in the worker (my-details HLD §6.3).
+      const answer = e.op.type === "changeDetails" ? null : (result ?? null);
+      ctx.settle(e.id, { status: "done", result: answer });
     } catch (err) {
       let error = toErrorInfo(err);
       // add-page HLD §4.2: a refused write may mean the file became view-only.

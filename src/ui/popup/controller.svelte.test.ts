@@ -28,6 +28,7 @@ export function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
     loadedAt: 1,
     stale: false,
     pendingWrites: 0,
+    details: null,
     ...over,
   };
 }
@@ -56,6 +57,8 @@ function setup(
     openOptions: vi.fn(async () => {}),
     openBoard: vi.fn(async () => {}),
     openSheet: vi.fn(async () => {}),
+    openDetails: vi.fn(async () => {}),
+    copyText: vi.fn(async () => {}),
     close: vi.fn(),
     ...over,
   };

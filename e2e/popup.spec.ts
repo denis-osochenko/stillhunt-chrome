@@ -44,6 +44,7 @@ const SEED: TrackerSnapshot = {
   loadedAt: Date.now(),
   stale: false,
   pendingWrites: 0,
+  details: null,
 };
 
 test("a fresh popup reports that no tracker is set up yet", async ({

@@ -27,6 +27,9 @@
     openSheet: async (sheetId) => {
       await browser.tabs.create({ url: sheetUrlOf(sheetId) });
     },
+    openDetails: () => openAppPage("settings", { section: "my-details" }),
+    // Looked up at the click: a missing clipboard is a failed copy, not a failed popup.
+    copyText: (text) => navigator.clipboard.writeText(text),
     close: () => window.close(),
   };
 </script>

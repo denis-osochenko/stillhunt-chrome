@@ -27,6 +27,7 @@ export interface WorkerDeps {
     | "reconnect"
     | "cancelPending"
     | "ackFailed"
+    | "undoDetail"
   >;
   /** Drops the cached backend (account switch). */
   invalidate?: () => void;
@@ -94,6 +95,7 @@ export function startWorker({
     if (dropped) return;
     dropped = true;
     await removeKey("local", STORAGE_KEYS.snapshot);
+    await removeKey("local", STORAGE_KEYS.removedDetail);
   };
   const gate = async (): Promise<void> => {
     if (!ready || (await ready())) return;
@@ -118,6 +120,7 @@ export function startWorker({
     "tracker.setStatusMode": forward("setStatusMode"),
     "tracker.addLabels": forward("addLabels"),
     "tracker.setSetting": forward("setSetting"),
+    "tracker.changeDetails": forward("changeDetails"),
   } as const;
   const handlers: RpcHandlers<RpcMap> = {
     "tracker.load": () => reload(30_000),
@@ -159,6 +162,7 @@ export function startWorker({
     "tracker.insertRow": (fields) =>
       service.write({ type: "insertRow", fields }),
     ...WRITE_METHODS,
+    "tracker.undoDetail": (params) => service.undoDetail(params),
     "tracker.cancelPending": (params) => service.cancelPending(params),
     "tracker.ackFailed": async (params) => {
       await service.ackFailed(params);

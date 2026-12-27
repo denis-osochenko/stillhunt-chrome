@@ -86,4 +86,24 @@ export class OptionsPage extends ExtensionPage {
       ),
     };
   }
+
+  /** The value field of a saved detail. */
+  detailValue(name: string): Locator {
+    return this.page.getByRole("textbox", { name: `${name} value` });
+  }
+  /** Pixels between the sticky bar's bottom edge and a section heading's top. */
+  async gapBelowHeader(name: string): Promise<number> {
+    const bar = await this.page.getByRole("banner").boundingBox();
+    const heading = await this.section(name).boundingBox();
+    return Math.round((heading?.y ?? 0) - (bar?.y ?? 0) - (bar?.height ?? 0));
+  }
+  async scrollToEnd(): Promise<void> {
+    await this.page.evaluate(() =>
+      window.scrollTo(0, document.body.scrollHeight),
+    );
+  }
+  /** The address hash of the page. */
+  get hash(): string {
+    return new URL(this.page.url()).hash;
+  }
 }

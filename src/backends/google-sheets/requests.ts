@@ -5,12 +5,15 @@ import {
 } from "@/tracker/categories";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { localDateToSerial } from "@/tracker/dates";
+import { DETAILS_TITLE, detailsTable } from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { statusesTable } from "@/tracker/tabs";
 import type { LabelDef } from "@/tracker/types";
 import { STATUSES_TITLE } from "./mapping";
 
 const DATE_FORMAT = { type: "DATE", pattern: "yyyy-mm-dd" } as const;
+/** Plain text: a phone number or "=1+1" stays what was typed, also when edited by hand. */
+export const TEXT_FORMAT = { type: "TEXT", pattern: "@" } as const;
 /** First data row (1-based) of every tab; row 1 is the header. */
 export const FIRST_DATA_ROW = 2;
 /** Column (0-based) of the Statuses tab that holds the Category dropdown: B. */
@@ -33,6 +36,30 @@ function cellData(value: Cell, date: boolean): Json {
   if (typeof value === "boolean")
     return { userEnteredValue: { boolValue: value } };
   return { userEnteredValue: { stringValue: value } };
+}
+
+/** A My details cell: a string the API does not parse, with the text number format. */
+export function detailCellData(value: string): Json {
+  return {
+    ...(value === "" ? {} : { userEnteredValue: { stringValue: value } }),
+    userEnteredFormat: { numberFormat: TEXT_FORMAT },
+  };
+}
+
+/** The text format on the Name and Value columns below the header. */
+export function textFormatRequest(sheetId: number): object {
+  return {
+    repeatCell: {
+      range: {
+        sheetId,
+        startRowIndex: 1,
+        startColumnIndex: 0,
+        endColumnIndex: 2,
+      },
+      cell: { userEnteredFormat: { numberFormat: TEXT_FORMAT } },
+      fields: "userEnteredFormat.numberFormat",
+    },
+  };
 }
 
 export function insertRowRequests(
@@ -147,6 +174,11 @@ function categoryRows(): Json[] {
 const rowsOf = (table: Cell[][]): Json[] =>
   table.map((r) => ({ values: r.map((c) => cellData(c, false)) }));
 
+const detailRows = (): Json[] =>
+  detailsTable().map((r) => ({
+    values: r.map((c) => detailCellData(String(c ?? ""))),
+  }));
+
 /** Row 1 gets the header style; the other rows are left as given. */
 const withHeaderStyle = (rows: Json[]): Json[] =>
   rows.map((row, i) =>
@@ -217,6 +249,16 @@ export function createSpreadsheetBody(
             startRow: 0,
             startColumn: 0,
             rowData: withHeaderStyle(rowsOf(settings)),
+          },
+        ],
+      },
+      {
+        properties: { title: DETAILS_TITLE, gridProperties: FROZEN },
+        data: [
+          {
+            startRow: 0,
+            startColumn: 0,
+            rowData: withHeaderStyle(detailRows()),
           },
         ],
       },

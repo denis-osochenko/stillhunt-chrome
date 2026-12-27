@@ -39,6 +39,7 @@ export class TrackerConnection {
     return c.serial(async () => {
       await c.queue.clear();
       await c.stores.failed.clear();
+      await c.stores.removedDetail.clear();
       await c.stores.config.write(null);
       await c.stores.access.clear();
       c.backends.invalidate();
@@ -77,6 +78,7 @@ export class TrackerConnection {
       await c.stores.config.write(config);
       await c.queue.clearDropped(); // a count about the previous tracker
       await c.stores.failed.clear();
+      await c.stores.removedDetail.clear();
       let folderMoveFailed = false;
       if (params.folderId !== undefined) {
         try {
@@ -122,6 +124,7 @@ export class TrackerConnection {
       await c.stores.config.write(config);
       await c.queue.clearDropped(); // a count about the previous tracker
       await c.stores.failed.clear();
+      await c.stores.removedDetail.clear();
       if (editable) await formatQuietly(handle);
       return c.loadNow(handle);
     });

@@ -1,6 +1,6 @@
 <!-- The options page as one app: set-up, Board and Settings views (board HLD §5.1). -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { PRODUCT_NAME } from "@/config";
   import { APP_VIEWS, type AppView } from "@/platform/app-page";
   import { siteById } from "@/sites/catalog";
@@ -11,7 +11,7 @@
   import BrandBar from "@/ui/kit/BrandBar.svelte";
   import Onboarding from "@/ui/onboarding/Onboarding.svelte";
   import Settings from "@/ui/settings/Settings.svelte";
-  import { goTo, hashOf } from "@/ui/shared/app-view";
+  import { goTo, hashOf, sectionOfHash } from "@/ui/shared/app-view";
   import { setServices, type Services } from "@/ui/shared/services";
   import { titleFor, unconfigured, viewFor } from "./router";
 
@@ -79,6 +79,24 @@
       onboarding !== true &&
       !switching,
   );
+
+  // my-details HLD §7.3: an address that names a section shows Settings, so it leaves a
+  // switch and set-up's last step. Without a tracker there is nothing to show.
+  const section = $derived(sectionOfHash(hash));
+  $effect(() => {
+    if (section === undefined || !snapshot || unconfigured(snapshot)) return;
+    switching = false;
+    if (onboarding === false) return;
+    onboarding = false;
+    untrack(() => onOnboardingFinished?.());
+  });
+
+  /** Back to `#settings`, so that asking for the same section again changes the address. */
+  function sectionShown() {
+    const { pathname, search } = location;
+    history.replaceState(null, "", pathname + search + hashOf("settings"));
+    hash = location.hash;
+  }
 
   $effect(() => {
     document.title = titleFor(boardFirstLoad ? "board" : view);
@@ -196,6 +214,8 @@
     {layoutChanged}
     onSwitch={() => (switching = true)}
     onDisconnected={disconnected}
+    {section}
+    onSectionShown={sectionShown}
   />
 {/if}
 

@@ -6,6 +6,7 @@ import type { Tone } from "@/tracker/tone";
 import { createJobForm } from "@/ui/job-form/controller.svelte";
 import type { DraftAdapter } from "@/ui/job-form/types";
 import { createSiteNudge } from "@/ui/shared/site-nudge.svelte";
+import { bandFor, createCopier } from "./details-band.svelte";
 import type { PopupServices } from "./services";
 
 export { DUPLICATE_HINT } from "@/ui/job-form/types";
@@ -87,6 +88,9 @@ export function createPopup(services: PopupServices) {
               : "form",
   );
 
+  const band = $derived(bandFor(view, snapshot));
+  const copier = createCopier((text) => services.copyText(text));
+
   async function init(): Promise<void> {
     siteNudge.start();
     unsubscribe = services.snapshots.subscribe((s) => {
@@ -100,6 +104,13 @@ export function createPopup(services: PopupServices) {
     snapshot ??=
       snap ?? (await rpc("tracker.load", undefined).catch(() => null));
     tab = t;
+    // my-details HLD §7.1: a stored copy without the details gets a load; its push shows the band.
+    if (
+      snap !== null &&
+      snap.backend !== null &&
+      snapshot?.details === undefined
+    )
+      void rpc("tracker.load", undefined).catch(() => {});
     prefill.link = pageUrl(t?.url);
     await jobForm.init();
     ready = true;
@@ -150,6 +161,12 @@ export function createPopup(services: PopupServices) {
       return snapshot?.source?.name ?? "";
     },
     init,
+    /** The My details band (my-details HLD §7.1). */
+    get band() {
+      return band;
+    },
+    copier,
+    openDetails: () => open(services.openDetails()),
     setField: jobForm.setField,
     submit: async (): Promise<void> => {
       if (view === "form") await jobForm.submit();
@@ -160,6 +177,7 @@ export function createPopup(services: PopupServices) {
     destroy: () => {
       unsubscribe?.();
       siteNudge.stop();
+      copier.destroy();
     },
     /** The site to offer in the form view (PRD §9); null otherwise. */
     get nudge() {

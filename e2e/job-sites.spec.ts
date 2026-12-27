@@ -29,6 +29,7 @@ const snapshot: TrackerSnapshot = {
   loadedAt: Date.now(),
   stale: false,
   pendingWrites: 0,
+  details: null,
 };
 
 // The e2e build keeps LinkedIn as a required host permission, so Chrome's revoke cannot run here

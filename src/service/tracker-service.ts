@@ -26,6 +26,7 @@ import { WriteQueue, type QueueEntry } from "./queue";
 import { publishedQueue, toFailedWrite } from "./published";
 import { chromeStores, type ServiceStores } from "./stores";
 import type { BackendHandle, TrackerServiceDeps } from "./types";
+import { UNDO_GONE, type RemovedDetail } from "@/tracker/details";
 import { emptySnapshot, type TrackerSnapshot } from "./contract/snapshot";
 import { freshSnapshot, staleSnapshot } from "./stale-snapshot";
 
@@ -183,6 +184,40 @@ export class TrackerService {
     }
   }
 
+  /**
+   * my-details HLD §6.3: a removal still waiting is dropped; one that ran has
+   * its row put back. Only the last removed row is kept.
+   */
+  async undoDetail(params: { undoId: string }): Promise<WriteOutcome> {
+    const step = await this.serial<WriteOutcome | { row: RemovedDetail }>(
+      async () => {
+        const waiting = (await this.queue.load()).find(
+          ({ op }) =>
+            op.type === "changeDetails" &&
+            op.change.kind === "remove" &&
+            op.change.undoId === params.undoId,
+        );
+        if (waiting) {
+          await this.queue.remove(waiting.id);
+          await this.publishNow();
+          return { status: "done", result: null };
+        }
+        const kept = await this.stores.removedDetail.read();
+        const current = configKey(await this.stores.config.read()) ?? "";
+        if (kept?.undoId === params.undoId && kept.target === current)
+          return { row: kept.row };
+        const error = { code: "Conflict" as const, message: UNDO_GONE };
+        return { status: "failed", error };
+      },
+    );
+    if ("status" in step) return step;
+    // Outside the chain step: `write` takes the chain itself.
+    return this.write({
+      type: "changeDetails",
+      change: { kind: "restore", row: step.row },
+    });
+  }
+
   /** board HLD §8.4: removes a waiting entry; `notFound` once it ran or was dropped. */
   cancelPending(params: { id: string }): Promise<"cancelled" | "notFound"> {
     return this.serial(async () => {
@@ -279,8 +314,14 @@ export class TrackerService {
       snapshot = emptySnapshot(NOT_CONFIGURED, counts);
     } else {
       try {
-        const { schema, rows, unknownLabels, writeRefused, mainTabId } =
-          await handle.backend.load();
+        const {
+          schema,
+          rows,
+          unknownLabels,
+          details,
+          writeRefused,
+          mainTabId,
+        } = await handle.backend.load();
         // add-page HLD §4.2: a refused cosmetic write may mean view-only.
         const flipped =
           writeRefused === true &&
@@ -304,6 +345,7 @@ export class TrackerService {
           schema,
           rows,
           unknownLabels,
+          details,
           readOnly: flipped || access === "read-only",
           loadedAt: this.deps.now(),
           stale: false,

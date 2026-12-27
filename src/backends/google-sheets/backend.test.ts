@@ -120,7 +120,11 @@ describe("A1 sheet titles", () => {
 
 describe("SheetsBackend load", () => {
   it("caches metadata per instance and reads all tabs in one batchGet", async () => {
-    const { api, backend } = setup();
+    // Without a My details tab the list is read again on each load (backend.details.test.ts).
+    const { api, backend } = setup({
+      ...seedTables(),
+      details: [["Name", "Value"]],
+    });
     await backend.load();
     await backend.load();
     const meta = api.calls.filter(
@@ -134,7 +138,7 @@ describe("SheetsBackend load", () => {
     const gets = api.calls.filter((c) => c.path.endsWith("values:batchGet"));
     expect(gets).toHaveLength(2);
     expect(must(gets[0]).query).toMatchObject({
-      ranges: ["'Tracker'", "'Statuses'", "'Settings'"],
+      ranges: ["'Tracker'", "'Statuses'", "'Settings'", "'My details'"],
       valueRenderOption: ["UNFORMATTED_VALUE"],
       dateTimeRenderOption: ["SERIAL_NUMBER"],
     });

@@ -47,6 +47,8 @@ describe("VALIDATORS", () => {
         "tracker.undoStatus",
         "tracker.cancelPending",
         "tracker.ackFailed",
+        "tracker.changeDetails",
+        "tracker.undoDetail",
       ].sort(),
     );
   });
@@ -409,5 +411,56 @@ describe("VALIDATORS", () => {
     rejects("site.health", { siteId: "linkedin", state: "broken" });
     rejects("site.health", { siteId: "", state: "ok" });
     rejects("site.health", { siteId: "nowhere", state: "ok" });
+  });
+});
+
+describe("VALIDATORS: My details (my-details HLD §9)", () => {
+  const ID = "3b241101-e2bb-4255-8caf-4136c566a962";
+  const x = (n: number) => "x".repeat(n);
+  const change = (c: unknown) =>
+    VALIDATORS["tracker.changeDetails"]({ change: c });
+  const set = (field: string, text: string, name = "GitHub") => ({
+    kind: "set",
+    name,
+    field,
+    text,
+  });
+
+  it.each([
+    ["a new name", set("name", x(40))],
+    ["a blank name, refused later with its message", set("name", "")],
+    ["a new value", set("value", x(500))],
+    ["a long name typed in the sheet", set("value", "v", x(5000))],
+    ["an add", { kind: "add", name: x(40), value: x(500) }],
+    ["an add without a value", { kind: "add", name: "a", value: "" }],
+    ["a removal", { kind: "remove", name: x(5000), undoId: ID }],
+  ])("takes %s", (_case, c) => {
+    expect(change({ ...c, extra: 1 })).toEqual({ change: c });
+  });
+
+  it.each([
+    ["a name over 40", set("name", x(41))],
+    ["a value over 500", set("value", x(501))],
+    ["a row name over 5000", set("value", "v", x(5001))],
+    ["no row name", set("value", "v", "")],
+    ["an unknown field", set("cells", "v")],
+    ["a numeric text", { ...set("value", ""), text: 1 }],
+    ["an add without a name", { kind: "add", name: "", value: "" }],
+    ["an add over 40", { kind: "add", name: x(41), value: "" }],
+    ["an add over 500", { kind: "add", name: "a", value: x(501) }],
+    ["a removal without a UUID", { kind: "remove", name: "a", undoId: "1" }],
+    ["restore", { kind: "restore", row: { cells: [] } }],
+    ["an unknown kind", { kind: "clear" }],
+    ["no change", null],
+  ])("refuses %s", (_case, c) => {
+    rejects("tracker.changeDetails", { change: c });
+  });
+
+  it("takes an undo id only as a UUID", () => {
+    expect(VALIDATORS["tracker.undoDetail"]({ undoId: ID })).toEqual({
+      undoId: ID,
+    });
+    rejects("tracker.undoDetail", { undoId: "1" });
+    rejects("tracker.undoDetail", {});
   });
 });

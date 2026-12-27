@@ -47,6 +47,7 @@ const SEED: TrackerSnapshot = {
   loadedAt: Date.now(),
   stale: false,
   pendingWrites: 0,
+  details: null,
 };
 
 const panel = (page: Page) => page.getByRole("dialog", { name: "Job details" });

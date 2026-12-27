@@ -1,15 +1,17 @@
 <!-- The Settings view body (board HLD §5.1); the page shell in src/ui/app/App.svelte owns loading and routing. -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import { PRODUCT_NAME } from "@/config";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import AppHeader from "@/ui/app/AppHeader.svelte";
   import Notice from "@/ui/kit/Notice.svelte";
   import { getServices } from "@/ui/shared/services";
-  import { goTo } from "@/ui/shared/app-view";
+  import { goTo, type SettingsSection } from "@/ui/shared/app-view";
   import AccountSection from "./sections/AccountSection.svelte";
   import { sheetUrl } from "@/ui/shared/sheet-url";
   import AppearanceSection from "./sections/AppearanceSection.svelte";
   import BoardSection from "./sections/BoardSection.svelte";
+  import DetailsSection from "./details/DetailsSection.svelte";
   import PreferencesSection from "./sections/PreferencesSection.svelte";
   import JobSitesSection from "./sections/JobSitesSection.svelte";
   import LabelsSection from "./sections/LabelsSection.svelte";
@@ -23,14 +25,33 @@
     layoutChanged: { site: string; on: string }[];
     onSwitch: () => void;
     onDisconnected: (s: TrackerSnapshot) => void;
+    /** The section the address names, to be brought into view. */
+    section?: SettingsSection;
+    onSectionShown?: () => void;
   };
-  let { snapshot, layoutChanged, onSwitch, onDisconnected }: Props = $props();
+  let {
+    snapshot,
+    layoutChanged,
+    onSwitch,
+    onDisconnected,
+    section,
+    onSectionShown,
+  }: Props = $props();
   const { about } = getServices();
 
   // Reconnect, Refresh, Discard or Sign in is running in the Tracker section.
   let trackerWorking = $state(false);
   const sheet = $derived(sheetUrl(snapshot));
   const toBoard = () => goTo("board");
+
+  // An effect runs after the sections have mounted, so the heading is there.
+  $effect(() => {
+    if (section === undefined) return;
+    const heading = document.getElementById(`section-${section}`);
+    heading?.scrollIntoView({ block: "start" });
+    heading?.focus({ preventScroll: true });
+    untrack(() => onSectionShown?.());
+  });
 </script>
 
 <!-- The bar stays on screen while the settings scroll under it. -->
@@ -74,6 +95,7 @@
   />
   <!-- board HLD §9.2: Appearance goes right after Tracker. -->
   <AppearanceSection />
+  <DetailsSection {snapshot} />
   <LabelsSection {snapshot} />
   <StatusModeSection {snapshot} />
   <PreferencesSection {snapshot} />

@@ -4,6 +4,7 @@ import { SheetsClient } from "@/backends/google-sheets/client";
 import { createSheetsTracker } from "@/backends/google-sheets/provision";
 import { argSeparator, isOurFormula } from "@/tracker/formulas";
 import { ruleSpecs } from "@/tracker/colors";
+import { SEED_DETAIL_NAMES } from "@/tracker/details";
 
 // Opt-in: runs the extension's own Sheets code against the real API to check
 // what the fake API only assumes (locale separators above all). Needs a
@@ -177,6 +178,68 @@ describe.skipIf(TOKEN === "")("live Google Sheets", () => {
     const labels = loaded.schema.labels.map((l) => l.label);
     for (const label of NON_ASCII_LABELS) expect(labels).toContain(label);
     expect(loaded.unknownLabels).toEqual([]);
+  });
+
+  it("keeps My details as the text typed, and Undo brings a removed row back with its extra column", async () => {
+    // A new tracker has the tab with its predefined names.
+    let loaded = await tracker().load();
+    expect(loaded.details?.map((d) => d.name)).toEqual([...SEED_DETAIL_NAMES]);
+    // Each of these would turn into a number, a date or a formula if typed by hand.
+    const values = ["=1+1", "+48 600 000 000", "007", "2026-12-25"];
+    for (const [i, text] of values.entries())
+      await tracker().changeDetails({
+        kind: "set",
+        name: SEED_DETAIL_NAMES[i] ?? "",
+        field: "value",
+        text,
+      });
+    loaded = await tracker().load();
+    expect(loaded.details?.slice(0, 4).map((d) => d.value)).toEqual(values);
+
+    const meta = await client.get<{
+      sheets?: Array<{ properties: { sheetId: number; title: string } }>;
+    }>(sheetPath(), { fields: "sheets(properties(sheetId,title))" });
+    const tab = (meta.sheets ?? []).find(
+      (s) => s.properties.title === "My details",
+    );
+    if (tab === undefined) throw new Error("My details tab missing");
+    // The user's own third column, beside Email (row 3).
+    await batch([
+      {
+        updateCells: {
+          start: {
+            sheetId: tab.properties.sheetId,
+            rowIndex: 2,
+            columnIndex: 2,
+          },
+          rows: [{ values: [{ userEnteredValue: { stringValue: "mine" } }] }],
+          fields: "userEnteredValue",
+        },
+      },
+    ]);
+    const removed = await tracker().changeDetails({
+      kind: "remove",
+      name: "Email",
+      undoId: "live",
+    });
+    if (removed === null) throw new Error("Nothing was removed");
+    loaded = await tracker().load();
+    expect(loaded.details?.map((d) => d.name)).not.toContain("Email");
+    await tracker().changeDetails({ kind: "restore", row: removed });
+    loaded = await tracker().load();
+    expect(loaded.details?.[1]).toEqual({ name: "Email", value: values[1] });
+    const row = await client.get<{
+      valueRanges?: Array<{ values?: string[][] }>;
+    }>(`${sheetPath()}/values:batchGet`, {
+      ranges: ["'My details'"],
+      valueRenderOption: "UNFORMATTED_VALUE",
+      dateTimeRenderOption: "SERIAL_NUMBER",
+    });
+    expect(row.valueRanges?.[0]?.values?.[2]).toEqual([
+      "Email",
+      values[1],
+      "mine",
+    ]);
   });
 
   it("recovers after a side tab is deleted and re-created", async () => {

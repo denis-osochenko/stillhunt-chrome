@@ -7,13 +7,17 @@
  * 400 like the real API; values:batchGet trims trailing blank cells and rows
  * and omits `values` for an empty tab; unknown ranges fail with 400; false
  * booleans are omitted from returned data validation rules. Data validation is
- * kept per column (rows 2 and below), which is all the backend writes.
+ * kept per column (rows 2 and below), which is all the backend writes; a cell
+ * written back with its row keeps its own. Formulas, notes, shown text and the
+ * other per-cell data move with their rows. Deleting every row that is not
+ * frozen fails with 400.
  * Custom formulas are parsed in the spreadsheet locale, like the real API: a
  * comma-decimal locale (e.g. uk_UA) takes `;` between arguments, and a formula
  * with the other separator outside string literals fails with 400.
  */
 
 import type { Cell } from "@/tracker/parse";
+import { ROW_FIELDS, rowCells, type CellExtra } from "./cells";
 
 export type Json = Record<string, unknown>;
 
@@ -36,6 +40,8 @@ export interface FakeSheet {
   formulas: Record<string, string>;
   /** Text the sheet shows by "row0:col0" (a date or number format); the FORMATTED_VALUE render uses it, else the value as text. */
   shown: Record<string, string>;
+  /** Note, further formatting, text runs and validation by "row0:col0". */
+  extras: Record<string, CellExtra>;
 }
 
 export interface FakeSpreadsheet {
@@ -43,6 +49,8 @@ export interface FakeSpreadsheet {
   title: string;
   locale: string;
   sheets: FakeSheet[];
+  /** The value each known formula computes to, so a formula written back shows it again. */
+  computed: Record<string, Cell>;
 }
 
 export interface FakeSheetsOptions {
@@ -177,6 +185,7 @@ export function newSheet(
     frozenRows: 0,
     formulas: {},
     shown: {},
+    extras: {},
   };
 }
 
@@ -237,7 +246,7 @@ export function rgbToHex(c: Json | undefined): string | undefined {
 }
 
 /** `#RRGGBB` as the API returns it: channels at 0 are omitted. */
-function hexToRgb(hex: string): Json {
+export function hexToRgb(hex: string): Json {
   const out: Json = {};
   (["red", "green", "blue"] as const).forEach((k, i) => {
     const v = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
@@ -266,6 +275,8 @@ export function getSpreadsheet(
   if (fields === undefined)
     return unsupported("GET spreadsheet without fields");
   const ranges = query.ranges ?? [];
+  if (fields === `sheets(data(rowData(values(${ROW_FIELDS.join(",")}))))`)
+    return getRow(ss, ranges);
   const withGrid = fields.includes("gridProperties");
   const withFormats = fields.includes("conditionalFormats");
   const withValidation = fields.includes("dataValidation");
@@ -345,6 +356,23 @@ export function getSpreadsheet(
       }
       return out;
     }),
+  };
+}
+
+/** One whole row with everything its cells hold, for a range `tab!n:n`. */
+function getRow(ss: FakeSpreadsheet, ranges: string[]): Json {
+  const [range] = ranges;
+  if (ranges.length !== 1 || range === undefined)
+    return unsupported(`row read of ${ranges.join(" ")}`);
+  const m = /^(\d+):(\d+)$/.exec(parseRange(range).a1 ?? "");
+  if (!m || m[1] !== m[2]) return unsupported(`row range ${range}`);
+  const sheet = sheetByTitle(ss, range);
+  const row = Number(m[1]) - 1;
+  if (row >= sheet.rowCount)
+    throw new ApiError(400, `Range (${range}) exceeds grid limits.`);
+  const values = rowCells(sheet, row);
+  return {
+    sheets: [{ data: [{ rowData: [values.length > 0 ? { values } : {}] }] }],
   };
 }
 

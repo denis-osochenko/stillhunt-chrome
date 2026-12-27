@@ -58,7 +58,7 @@ describe("site pages", () => {
       "The unfinished add-job form, with the company, title, link, salary and notes you typed. It stays on this device until you save or discard it.",
     );
     expect(stored).toContain(
-      "A list of changes that failed to save to the sheet, with the company name, the error and the time. It stays on this device.",
+      "A list of changes that failed to save to the sheet, with the company name or the detail's name, the error and the time. It stays on this device.",
     );
     expect(stored).toContain(
       "Your light or dark theme choice. It syncs through your Chrome profile, and a copy stays in this device's page storage so pages paint in the right colours at once.",
@@ -339,5 +339,38 @@ describe("site pages", () => {
         /url\(\s*["']?\/\//i,
       );
     }
+  });
+
+  const DETAILS_LINE =
+    "Keep what you paste often in your sheet, and copy it from the popup in one click.";
+
+  it("the homepage mentions My details under how a job gets on the board, and draws its tab", () => {
+    const html = read("index.html");
+    const t = text(html);
+    const how = t.slice(
+      t.indexOf("How a job gets on your board"),
+      t.indexOf("Work from the board"),
+    );
+    expect(how).toContain(DETAILS_LINE);
+    expect(html).toContain("<span>Settings</span><span>My details</span>");
+  });
+
+  it("the privacy policy says where saved details are kept and who does not get them", () => {
+    const t = text(read("privacy.html"));
+    const stored = t.slice(
+      t.indexOf("What is stored in your browser"),
+      t.indexOf("Who receives tracker data on LinkedIn pages"),
+    );
+    expect(stored).toContain(
+      "The copy of your tracker includes the details you saved under My details.",
+    );
+    expect(stored).toContain(
+      "After you remove a detail, Stillhunt also keeps that one, for Undo, until your next change to your details or until the browser restarts.",
+    );
+    expect(stored).toContain("with the company name or the detail's name");
+    expect(t).toContain(
+      "The content script does not receive the details you saved under My details.",
+    );
+    expect(t).toContain("Effective date: 27 December 2026.");
   });
 });

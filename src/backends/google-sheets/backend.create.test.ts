@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeSheetsApi } from "@@/test/fakes/sheets/api";
 import { categoriesNamesTable } from "@/tracker/categories";
+import { detailsTable } from "@/tracker/details";
 import { SEED_LABELS } from "@/tracker/labels";
 import type { TrackerTables } from "@/tracker/parse";
 import { statusesTable } from "@/tracker/tabs";
@@ -81,7 +82,7 @@ describe("createSheetsTracker seeds", () => {
 
 describe("createSheetsTracker", () => {
   it.each(["single", "history"] as const)(
-    "%s: three tabs, header row, Status mode setting",
+    "%s: five tabs, header row, Status mode setting",
     async (statusMode) => {
       const api = createFakeSheetsApi({ main: [] });
       const { client } = clientFor(api.fetch);
@@ -95,7 +96,19 @@ describe("createSheetsTracker", () => {
         "Statuses",
         "Categories",
         "Settings",
+        "My details",
       ]);
+      expect(normTable(api.tables(res.spreadsheetId).details)).toEqual(
+        normTable(detailsTable()),
+      );
+      expect(api.headerStyle("My details", res.spreadsheetId)).toMatchObject({
+        frozenRows: 1,
+      });
+      // The text format covers the two columns below the header.
+      const cells = api.cells("My details", res.spreadsheetId);
+      expect(cells[1]?.[1]).toEqual({
+        userEnteredFormat: { numberFormat: { type: "TEXT", pattern: "@" } },
+      });
       expect(api.validationAt("Statuses", 1, res.spreadsheetId)).toEqual(
         CATEGORY_RULE,
       );
@@ -144,7 +157,27 @@ describe("createSheetsTracker", () => {
   });
 });
 
-describe("createSheetsTracker dropdown batches are independent", () => {
+describe("createSheetsTracker follow-up batches are independent", () => {
+  it("a failed text format batch still returns the new tracker", async () => {
+    const api = createFakeSheetsApi({ main: [] });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const failing: typeof fetch = async (input, init) =>
+      String(init?.body).includes('"TEXT"') &&
+      String(input).endsWith(":batchUpdate")
+        ? new Response("{}", { status: 400 })
+        : api.fetch(input, init);
+    const res = await createSheetsTracker(clientFor(failing).client, {
+      title: "Job search",
+      statusMode: "single",
+    });
+    expect(res.spreadsheetId).toBeTruthy();
+    expect(console.warn).toHaveBeenCalled();
+    expect(api.validation(res.spreadsheetId)).toEqual(D2_RULE);
+    expect(normTable(api.tables(res.spreadsheetId).details)).toEqual(
+      normTable(detailsTable()),
+    );
+  });
+
   it("a failed Category dropdown batch still writes the Status dropdown", async () => {
     const api = createFakeSheetsApi({ main: [] });
     const { client } = clientFor(api.fetch);

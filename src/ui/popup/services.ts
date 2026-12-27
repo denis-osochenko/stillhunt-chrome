@@ -23,5 +23,8 @@ export interface PopupServices {
   /** Opens the app page on the Board view (board HLD §10). */
   openBoard: () => Promise<void>;
   openSheet: (sheetId: string) => Promise<void>;
+  /** Opens Settings at the My details section (my-details HLD §7.3). */
+  openDetails: () => Promise<void>;
+  copyText: (text: string) => Promise<void>;
   close: () => void;
 }

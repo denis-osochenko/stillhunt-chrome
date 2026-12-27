@@ -2,6 +2,7 @@
 import { MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
 import { BACKEND_TYPES, type BackendType } from "@/backends/types";
+import { DETAIL_LIMITS } from "@/tracker/details";
 import { FIELD_LIMITS, type NewRow } from "@/tracker/rows";
 import { SETTING_KEYS, type SettingKey } from "@/tracker/settings";
 import type {
@@ -24,6 +25,8 @@ const CELL_MAX = Math.max(...Object.values(FIELD_LIMITS));
 /** The whole prior Status cell (a label chain), not a job field. */
 const STATUS_CELL_MAX = 5000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** The name that addresses a row: one typed in the sheet has no limit of ours. */
+const DETAIL_ROW_NAME_MAX = 5000;
 
 function bad(what: string): never {
   throw new TrackerError("BadRequest", `Invalid ${what}`);
@@ -160,6 +163,40 @@ function labelDefs(v: unknown): LabelDef[] {
   });
 }
 
+/** my-details HLD §9: `restore` carries raw cells and is never taken from a page. */
+function detailChange(
+  v: unknown,
+): RpcMap["tracker.changeDetails"]["params"]["change"] {
+  const o = obj(v, "change");
+  const rowName = (): string => str(o["name"], "name", DETAIL_ROW_NAME_MAX, 1);
+  switch (o["kind"]) {
+    case "set": {
+      const field = o["field"];
+      if (field !== "name" && field !== "value") return bad("field");
+      return {
+        kind: "set",
+        name: rowName(),
+        field,
+        text: str(o["text"], "text", DETAIL_LIMITS[field]),
+      };
+    }
+    case "add":
+      return {
+        kind: "add",
+        name: str(o["name"], "name", DETAIL_LIMITS.name, 1),
+        value: str(o["value"], "value", DETAIL_LIMITS.value),
+      };
+    case "remove":
+      return {
+        kind: "remove",
+        name: rowName(),
+        undoId: queueId(o["undoId"], "undoId"),
+      };
+    default:
+      return bad("change");
+  }
+}
+
 type Validators = { [K in keyof RpcMap]: (p: unknown) => RpcMap[K]["params"] };
 
 export const VALIDATORS: Validators = {
@@ -242,6 +279,12 @@ export const VALIDATORS: Validators = {
     return { key: key as SettingKey, value: str(o["value"], "value", max) };
   },
   "tracker.reconnect": none,
+  "tracker.changeDetails": (p) => ({
+    change: detailChange(obj(p, "params")["change"]),
+  }),
+  "tracker.undoDetail": (p) => ({
+    undoId: queueId(obj(p, "params")["undoId"], "undoId"),
+  }),
   "tracker.inspect": (p) => ({
     fileId: id(obj(p, "params")["fileId"], "fileId"),
   }),

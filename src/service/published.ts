@@ -2,9 +2,11 @@ import type { TrackerErrorInfo } from "@/errors";
 import { STORAGE_KEYS, readKey, removeKey, writeKey } from "@/platform/storage";
 import { rowKey } from "@/tracker/keys";
 import { parseStatus } from "@/tracker/status";
+import { toFailedDetail, toPendingDetail } from "./detail-writes";
 import type { QueueEntry } from "./queue";
 import type {
   FailedWrite,
+  PendingDetail,
   PendingWrite,
   TrackerSnapshot,
 } from "./contract/snapshot";
@@ -74,20 +76,37 @@ export function toPendingWrite(
   }
 }
 
-/** An entry written in this drain, as the pages see it: `written`, never `held`. */
-function toWritten(e: QueueEntry, snap: TrackerSnapshot): PendingWrite[] {
-  const w = toPendingWrite(e, snap);
-  if (w === null) return [];
-  const written = { ...w, written: true } as PendingWrite;
-  delete written.held;
-  return [written];
+/**
+ * Entries written in this drain (`done`) and those already listed as `written`
+ * (`earlier`) stay, marked and never held, before the queue's own.
+ */
+function carried<T extends { id: string; written?: true; held?: true }>(
+  earlier: readonly T[],
+  queued: readonly QueueEntry[],
+  done: readonly QueueEntry[],
+  view: (e: QueueEntry) => T | null,
+): T[] {
+  const written = new Map<string, T>();
+  for (const w of earlier) if (w.written) written.set(w.id, w);
+  for (const e of done) {
+    const w = view(e);
+    if (w === null) continue;
+    const mark: T = { ...w, written: true };
+    delete mark.held;
+    written.set(mark.id, mark);
+  }
+  const ids = new Set(queued.map((e) => e.id));
+  return [
+    ...[...written.values()].filter((w) => !ids.has(w.id)),
+    ...queued.flatMap((e) => view(e) ?? []),
+  ];
 }
 
 /**
  * The queue part of a snapshot. Written entries (`done` of this call, and those
  * `prev` already lists as `written` when it is for the same tracker) stay in
- * `pending` before the queue's entries until a load succeeds (`prev` null);
- * they are not queue entries, so the counts leave them out.
+ * `pending` and `pendingDetails` before the queue's entries until a load
+ * succeeds (`prev` null); they are not queue entries, so the counts leave them out.
  */
 export function publishedQueue(
   snap: TrackerSnapshot,
@@ -95,38 +114,48 @@ export function publishedQueue(
   done: readonly QueueEntry[],
   current: string | undefined,
   prev: TrackerSnapshot | null,
-): Pick<TrackerSnapshot, "pendingWrites" | "waitingWrites" | "pending"> {
+): Pick<
+  TrackerSnapshot,
+  "pendingWrites" | "waitingWrites" | "pending" | "pendingDetails"
+> {
   const mine = (e: QueueEntry): boolean =>
     e.target === undefined || current === undefined || e.target === current;
-  const sameTracker =
+  const same =
     prev !== null &&
     prev.backend === snap.backend &&
-    prev.source?.id === snap.source?.id;
-  const written = new Map<string, PendingWrite>();
-  if (sameTracker)
-    for (const w of prev.pending ?? []) if (w.written) written.set(w.id, w);
-  for (const e of done.filter(mine))
-    for (const w of toWritten(e, snap)) written.set(w.id, w);
-  const ids = new Set(queued.map((e) => e.id));
-  const pending = [
-    ...[...written.values()].filter((w) => !ids.has(w.id)),
-    ...queued.filter(mine).flatMap((e) => toPendingWrite(e, snap) ?? []),
-  ];
+    prev.source?.id === snap.source?.id
+      ? prev
+      : null;
+  const queuedMine = queued.filter(mine);
+  const doneMine = done.filter(mine);
   return {
     pendingWrites: queued.length,
     waitingWrites: queued.filter((e) => e.attempts > 0 || e.held === true)
       .length,
-    pending,
+    pending: carried<PendingWrite>(
+      same?.pending ?? [],
+      queuedMine,
+      doneMine,
+      (e) => toPendingWrite(e, snap),
+    ),
+    pendingDetails: carried<PendingDetail>(
+      same?.pendingDetails ?? [],
+      queuedMine,
+      doneMine,
+      toPendingDetail,
+    ),
   };
 }
 
-/** A failed write for `entry`; null for ops that are not row writes. */
+/** A failed write for `entry`; null for ops that are neither row nor detail writes. */
 export function toFailedWrite(
   entry: QueueEntry,
   error: TrackerErrorInfo,
   snap: TrackerSnapshot | null,
   at: number,
 ): FailedWrite | null {
+  if (entry.op.type === "changeDetails")
+    return toFailedDetail(entry.id, entry.op.change, error, at);
   const p = toPendingWrite(entry, snap);
   if (p === null) return null;
   const company =

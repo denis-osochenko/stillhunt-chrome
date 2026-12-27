@@ -23,6 +23,7 @@ export function staleSnapshot(
       : {}),
     rows: keep ? prev.rows : [],
     unknownLabels: keep ? prev.unknownLabels : [],
+    ...(keep && prev.details !== undefined ? { details: prev.details } : {}),
     readOnly,
     loadedAt: keep ? prev.loadedAt : null,
     stale: true,
@@ -31,7 +32,7 @@ export function staleSnapshot(
   };
 }
 
-/** The stored snapshot when it can stand in for a fetch (fresh, error-free, same tracker, nothing queued); null otherwise. */
+/** The stored snapshot when it can stand in for a fetch (fresh, error-free, same tracker, complete, nothing queued); null otherwise. */
 export function freshSnapshot(
   snap: TrackerSnapshot | null,
   handle: BackendHandle,
@@ -48,6 +49,8 @@ export function freshSnapshot(
     snap.source?.id !== handle.source?.id ||
     snap.pendingWrites !== 0 ||
     (snap.pending?.length ?? 0) !== 0 ||
+    (snap.pendingDetails?.length ?? 0) !== 0 ||
+    snap.details === undefined ||
     queued !== 0
   )
     return null;

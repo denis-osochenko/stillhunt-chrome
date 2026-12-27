@@ -178,6 +178,52 @@ describe("options theme", () => {
       ).toBeGreaterThanOrEqual(3);
   });
 
+  it("keeps the popup band's text at AA on the bar, at rest and copied, in both themes", () => {
+    for (const theme of ["light", "dark"] as const)
+      for (const [fg, bg] of [
+        ["sh-bar-text", "sh-bar"],
+        ["sh-bar-muted", "sh-bar"],
+        ["sh-bar", "sh-paper"],
+      ] as const)
+        expect(
+          contrast(themeHex(theme, fg), themeHex(theme, bg)),
+          `${theme} ${fg} on ${bg}`,
+        ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("keeps the band's button text at AA on the inset tint over the bar", () => {
+    // .bar-inset: color-mix(in srgb, var(--sh-bar-text) 8%, transparent).
+    const percent =
+      /--inset:\s*color-mix\(in srgb, var\(--sh-bar-text\) (\d+)%/;
+    const share = Number(percent.exec(components)?.[1]) / 100;
+    expect(share).toBeGreaterThan(0);
+    for (const theme of ["light", "dark"] as const) {
+      const text = themeHex(theme, "sh-bar-text");
+      const bar = themeHex(theme, "sh-bar");
+      const channel = (hex: string, at: number) =>
+        parseInt(hex.slice(at, at + 2), 16);
+      const tint =
+        "#" +
+        [1, 3, 5]
+          .map((at) =>
+            Math.round(
+              channel(text, at) * share + channel(bar, at) * (1 - share),
+            )
+              .toString(16)
+              .padStart(2, "0"),
+          )
+          .join("");
+      expect(contrast(text, tint), `${theme} tint`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("colours the band's heading itself: the global heading colour is the bar's own in light", () => {
+    const band = readFileSync("src/ui/popup/DetailsBand.svelte", "utf8");
+    expect(/\sh2\s*{([^}]*)}/.exec(band)?.[1]).toMatch(
+      /color:\s*var\(--sh-bar-text\);/,
+    );
+  });
+
   it("gives .sh-notice no margin of its own, so [role=alert] margins do not leak in", () => {
     expect(/\.sh-notice\s*{([^}]*)}/.exec(components)?.[1] ?? "").toMatch(
       /margin:\s*0;/,

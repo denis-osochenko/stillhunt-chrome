@@ -45,6 +45,7 @@ function fakeService() {
     reconnect: vi.fn(async () => snap),
     cancelPending: vi.fn(async () => "cancelled" as const),
     ackFailed: vi.fn(async () => {}),
+    undoDetail: vi.fn(async () => done),
   };
 }
 
@@ -114,6 +115,8 @@ describe("startWorker", () => {
       "tracker.undoStatus",
       "tracker.cancelPending",
       "tracker.ackFailed",
+      "tracker.changeDetails",
+      "tracker.undoDetail",
       "auth.changed",
     ])
       expect(await sendAs(CONTENT_SENDER, { rpc, params: {} })).toMatchObject({
@@ -123,6 +126,38 @@ describe("startWorker", () => {
     expect(service.write).not.toHaveBeenCalled();
     expect(service.create).not.toHaveBeenCalled();
     expect(service.open).not.toHaveBeenCalled();
+    expect(service.undoDetail).not.toHaveBeenCalled();
+  });
+
+  it("forwards a detail change as a write, and Undo", async () => {
+    const service = fakeService();
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    const change = { kind: "add", name: "a", value: "1" } as const;
+    await callRpc("tracker.changeDetails", { change });
+    expect(service.write).toHaveBeenCalledWith({
+      type: "changeDetails",
+      change,
+    });
+    const undoId = "3b241101-e2bb-4255-8caf-4136c566a962";
+    await callRpc("tracker.undoDetail", { undoId });
+    expect(service.undoDetail).toHaveBeenCalledWith({ undoId });
+  });
+
+  it("page.load answers without any detail", async () => {
+    const service = fakeService();
+    service.load.mockResolvedValue({
+      ...snap,
+      details: [{ name: "Phone", value: "+48 555" }],
+      pendingDetails: [
+        { id: "1", change: { kind: "add", name: "GitHub", value: "gh" } },
+      ],
+    } as TrackerSnapshot);
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    const res = await sendAs(CONTENT_SENDER, {
+      rpc: "page.load",
+      params: { force: false },
+    });
+    expect(JSON.stringify(res)).not.toMatch(/Phone|555|GitHub|details/i);
   });
 
   it("a malformed write never reaches the service", async () => {
@@ -534,6 +569,7 @@ describe("startWorker", () => {
     it("drops the snapshot at start, with no RPC, and keeps the queue", async () => {
       await fakeBrowser.storage.local.set({
         "sh:snapshot": snap,
+        "sh:removedDetail": { undoId: "u" },
         "sh:queue": [{ id: "q" }],
       });
       const service = fakeService();
@@ -546,6 +582,7 @@ describe("startWorker", () => {
       await new Promise((r) => setTimeout(r, 0));
       const local = await fakeBrowser.storage.local.get(null);
       expect(local["sh:snapshot"]).toBeUndefined();
+      expect(local["sh:removedDetail"]).toBeUndefined();
       expect(local["sh:queue"]).toEqual([{ id: "q" }]);
       expect(service.retry).not.toHaveBeenCalled();
     });

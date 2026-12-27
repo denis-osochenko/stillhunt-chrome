@@ -56,6 +56,13 @@ describe("inspectSpreadsheet", () => {
     );
   });
 
+  it("never names My details as a missing tab", async () => {
+    const api = createFakeSheetsApi({ main: [[...STANDARD_COLUMNS]] });
+    const p = await inspectSpreadsheet(clientFor(api), api.spreadsheetId);
+    expect(p.missingTabs).toEqual(["Statuses", "Categories", "Settings"]);
+    expect(api.calls.every((c) => c.method === "GET")).toBe(true);
+  });
+
   it("an empty sheet is not a tracker and has no rows", async () => {
     const api = createFakeSheetsApi({ main: [] });
     const p = await inspectSpreadsheet(clientFor(api), api.spreadsheetId);

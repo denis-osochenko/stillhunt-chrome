@@ -1,3 +1,4 @@
+import type { Detail, DetailChange, RemovedDetail } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type { SettingKey } from "@/tracker/settings";
 import type {
@@ -37,6 +38,8 @@ export interface LoadResult {
   schema: TrackerSchema;
   rows: TrackerRow[];
   unknownLabels: string[];
+  /** The My details tab: `null` when it is missing or blank (my-details HLD §4). */
+  details: Detail[] | null;
   /** Formatting or sort got Forbidden: the service checks whether the sheet is view-only (add-page HLD §4.2). */
   writeRefused?: true;
   /** The backend-specific id of the main tab (board HLD §11); absent when the backend has none. */
@@ -97,6 +100,11 @@ export interface TrackerBackend {
   addLabels(defs: LabelDef[]): Promise<void>;
   /** Writes one Settings row (add-page HLD §6); SchemaInvalid on a bad value. */
   setSetting(key: SettingKey, value: string): Promise<void>;
+  /**
+   * One change to My details, on a fresh read; creates the tab when it is missing or blank
+   * (my-details HLD §5.2). Returns the removed row for a `remove`, else null.
+   */
+  changeDetails(change: DetailChange): Promise<RemovedDetail | null>;
 }
 
 export type WriteOp =
@@ -117,7 +125,8 @@ export type WriteOp =
     }
   | { type: "setStatusMode"; mode: StatusMode }
   | { type: "addLabels"; defs: LabelDef[] }
-  | { type: "setSetting"; key: SettingKey; value: string };
+  | { type: "setSetting"; key: SettingKey; value: string }
+  | { type: "changeDetails"; change: DetailChange };
 
 export function runOp(backend: TrackerBackend, op: WriteOp): Promise<unknown> {
   switch (op.type) {
@@ -135,5 +144,7 @@ export function runOp(backend: TrackerBackend, op: WriteOp): Promise<unknown> {
       return backend.addLabels(op.defs);
     case "setSetting":
       return backend.setSetting(op.key, op.value);
+    case "changeDetails":
+      return backend.changeDetails(op.change);
   }
 }

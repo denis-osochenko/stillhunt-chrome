@@ -164,6 +164,17 @@ const productionZones = [
     from: "./src/ui/board",
     except: ["./state", "./model", "./shared"],
   },
+  // my-details HLD §10: parts of Settings do not import each other or the settings root; they share shared/. Add one name to the parts list per new part.
+  ...["sections", "details"].map((part) => ({
+    target: `./src/ui/settings/${part}`,
+    from: "./src/ui/settings",
+    except: [`./${part}`, "./shared"],
+  })),
+  {
+    target: "./src/ui/settings/shared",
+    from: "./src/ui/settings",
+    except: ["./shared"],
+  },
 ];
 
 export default tseslint.config(

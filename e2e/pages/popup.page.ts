@@ -116,4 +116,48 @@ export class PopupPage extends ExtensionPage {
       return false;
     });
   }
+
+  /** The My details band at the foot of the popup. */
+  get detailsBand(): Locator {
+    return this.page.getByRole("region", { name: "My details" });
+  }
+  copyButton(name: string): Locator {
+    return this.page.getByRole("button", {
+      name: `Copy ${name}`,
+      exact: true,
+    });
+  }
+  get editDetailsButton(): Locator {
+    return this.detailsBand.getByRole("button", { name: "Edit" });
+  }
+  get addDetailsButton(): Locator {
+    return this.detailsBand.getByRole("button", { name: "Add", exact: true });
+  }
+  /** The popup's live region: job and copy outcomes. */
+  get announcement(): Locator {
+    return this.page.getByRole("status").first();
+  }
+  /** What the system clipboard holds; asks for the right to read it, after the copy. */
+  async clipboardText(): Promise<string> {
+    await this.page.context().grantPermissions(["clipboard-read"]);
+    return this.page.evaluate(() => navigator.clipboard.readText());
+  }
+  /** Sizes the tab to the largest popup Chrome allows. */
+  async useLargestSize(): Promise<void> {
+    await this.page.setViewportSize({ width: 360, height: 600 });
+  }
+  /** Bottom edges of the form's footer and of the band, and the band's top. */
+  async footEdges(): Promise<{
+    footerBottom: number;
+    bandTop: number;
+    bandBottom: number;
+  }> {
+    const footer = await this.page.locator(".pp-footer").boundingBox();
+    const band = await this.detailsBand.boundingBox();
+    return {
+      footerBottom: (footer?.y ?? 0) + (footer?.height ?? 0),
+      bandTop: band?.y ?? -1,
+      bandBottom: (band?.y ?? 0) + (band?.height ?? 0),
+    };
+  }
 }

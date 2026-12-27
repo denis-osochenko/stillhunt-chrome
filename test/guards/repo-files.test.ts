@@ -60,6 +60,17 @@ describe("repository licence and community files", () => {
     expect(brand).not.toMatch(/open source|local file|logs every Apply/i);
   });
 
+  it("README presents My details as the fifth thing and its tab as the fifth tab", () => {
+    const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+    expect(readme).toContain("It does five things:");
+    expect(readme).toContain(
+      "- Keep what you paste often in your sheet, and copy it from the popup in one click.",
+    );
+    expect(readme).toContain("Your tracker is a Google Sheet with five tabs:");
+    expect(readme).toContain("`My details`");
+    expect(readme).toContain("The content script never receives your details.");
+  });
+
   it("README carries the terms note word for word", () => {
     const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
     expect(readme).toContain(TERMS_NOTE);
