@@ -3,7 +3,7 @@ import { BACKEND_TYPES, type BackendConfig } from "@/backends/types";
 
 export type { BackendConfig };
 
-/** HLD §10: stored in storage.sync under sh:backend, in the Sheets key names. */
+/** HLD §10: stored in storage.sync under sh:backend, in the Sheets key names for every type (an Excel file's random ID and its file name). */
 interface StoredConfig {
   type: BackendConfig["type"];
   sheetId: string;
@@ -32,7 +32,7 @@ export async function readBackendConfig(): Promise<BackendConfig | null> {
 
 /**
  * Identity of the tracker a config points at; queue entries are stamped with
- * it: `google-sheets:<sheetId>`.
+ * it: `google-sheets:<sheetId>`, `excel:<file ID>`.
  */
 export function configKey(c: BackendConfig | null): string | undefined {
   if (c === null) return undefined;

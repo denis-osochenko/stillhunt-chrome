@@ -28,6 +28,7 @@ export function createBackendFactory(deps: {
       backend: p.build(config, { readOnly }),
       kind: p.type,
       config,
+      ...(p.direct ? { direct: true as const } : {}),
       source: { id: config.id, name: config.name ?? "" },
     };
   };
@@ -69,6 +70,21 @@ export function createBackendFactory(deps: {
     async canEdit(config) {
       const p = provider(config.type);
       return p.canEdit === undefined ? true : p.canEdit(config.id);
+    },
+    async promote(config, id) {
+      const p = provider(config.type);
+      if (p.promote === undefined)
+        throw new TrackerError("BadRequest", "This backend has no file IDs.");
+      await p.promote(config.id, id);
+      return { ...config, id };
+    },
+    async keepOnly(config) {
+      for (const p of deps.providers)
+        await p
+          .keepOnly?.(config?.type === p.type ? config.id : null)
+          .catch((e: unknown) =>
+            console.warn("Could not drop old file references", e),
+          );
     },
     invalidate() {
       cached = undefined;

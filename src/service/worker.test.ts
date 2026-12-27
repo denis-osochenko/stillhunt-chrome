@@ -296,9 +296,13 @@ describe("startWorker", () => {
     startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
     expect(await callRpc("tracker.disconnect", undefined)).toEqual(snap);
     await expect(
-      callRpc("tracker.inspect", { fileId: "1AbCdEfGhIjKlMnOp" }),
+      callRpc("tracker.inspect", {
+        type: "google-sheets",
+        fileId: "1AbCdEfGhIjKlMnOp",
+      }),
     ).rejects.toMatchObject({ code: "Unknown" });
     expect(service.inspect).toHaveBeenCalledWith({
+      type: "google-sheets",
       fileId: "1AbCdEfGhIjKlMnOp",
     });
   });

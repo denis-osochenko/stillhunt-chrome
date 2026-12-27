@@ -3,7 +3,7 @@
   import { untrack } from "svelte";
   import type { EditResult } from "../state/edits";
   import { createFieldEdit, type CheckResult } from "./field-edit.svelte";
-  import { CONFLICT_NOTE, FORMULA_NOTE, TYPED_NOTE } from "./panel-text";
+  import { fieldNotes } from "./panel-text";
   import { isHttp } from "../shared/http-link";
   import Notice from "@/ui/kit/Notice.svelte";
 
@@ -22,6 +22,7 @@
     save,
     useMine,
     link = false,
+    file = false,
   }: {
     label: string;
     /** The grey note after the label ("· your column"). */
@@ -45,7 +46,10 @@
     useMine: (text: string) => Promise<EditResult>;
     /** Shows Open ↗ for an http(s) value. */
     link?: boolean;
+    /** The tracker is an Excel file: the notes say "file". */
+    file?: boolean;
   } = $props();
+  const notes = $derived(fieldNotes(file));
 
   const uid = $props.id();
   const edit = createFieldEdit({
@@ -70,6 +74,15 @@
       .join(" ") || undefined,
   );
   const showValue = $derived(readonly || formula || typed);
+  // A failed save can make the tracker read-only: what was typed stays on screen (Excel storage HLD §6).
+  const shown = $derived(edit.unsaved ? edit.draft : value);
+  // It is saved when the tracker can be changed again.
+  let was = false;
+  $effect(() => {
+    const now = readonly;
+    if (was && !now && untrack(() => edit.unsaved)) void commit();
+    was = now;
+  });
 </script>
 
 <div class="f" class:band class:area>
@@ -78,7 +91,7 @@
   </label>
   {#if area}
     {#if showValue}
-      <div class="plain" id={uid}>{value}</div>
+      <div class="plain" id={uid}>{shown}</div>
     {:else}
       <textarea
         id={uid}
@@ -94,7 +107,7 @@
     <!-- The Link line: the text fades out at the right edge, Open ↗ sits after it (PRD §7.3). -->
     <div class="row" class:fade={link}>
       {#if showValue}
-        <div class="plain" id={uid}>{value}</div>
+        <div class="plain" id={uid}>{shown}</div>
       {:else}
         <input
           id={uid}
@@ -116,17 +129,17 @@
       {/if}
     </div>
   {/if}
-  {#if formula}<span class="hint">{FORMULA_NOTE}</span>{:else if typed}<span
+  {#if formula}<span class="hint">{notes.formula}</span>{:else if typed}<span
       class="hint"
     >
-      {TYPED_NOTE}
+      {notes.typed}
     </span>{/if}
   {#if required && edit.draft.trim() === ""}<span class="hint">
       Required
     </span>{/if}
   {#if edit.mine !== null}
     <div class="conflict" role="status" id="{uid}-conflict">
-      <span class="hint">{CONFLICT_NOTE}</span>
+      <span class="hint">{notes.conflict}</span>
       <span class="mine">{edit.mine}</span>
       <button type="button" onclick={() => void edit.keepMine()}>
         Use my text

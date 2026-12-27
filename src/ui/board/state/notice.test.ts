@@ -107,3 +107,23 @@ describe("noticeOf (PRD §5.2, first that applies)", () => {
     });
   });
 });
+
+describe("noticeOf with an Excel tracker", () => {
+  const file = { backend: "excel" } as const;
+
+  it.each(["FileAccess", "FileBusy", "Unknown"] as const)(
+    "leaves %s to the file notice",
+    (code) => {
+      const s = snap({
+        ...file,
+        readOnly: true,
+        error: { code, message: "x" },
+      });
+      expect(noticeOf(s)).toBeNull();
+    },
+  );
+
+  it("never calls it view-only", () => {
+    expect(noticeOf(snap({ ...file, readOnly: true }))).toBeNull();
+  });
+});

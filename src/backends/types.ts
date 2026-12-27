@@ -15,9 +15,8 @@ import type {
 
 export type { CellValues };
 
-export const BACKEND_TYPES = ["google-sheets"] as const;
+export const BACKEND_TYPES = ["google-sheets", "excel"] as const;
 export type BackendType = (typeof BACKEND_TYPES)[number];
-export const DEFAULT_BACKEND: BackendType = "google-sheets";
 
 /** Which tracker file a backend works on: its kind, the file's id and its display name. */
 export interface BackendConfig {
@@ -41,7 +40,13 @@ export interface LoadResult {
   writeRefused?: true;
   /** The backend-specific id of the main tab (board HLD §11); absent when the backend has none. */
   mainTabId?: number;
+  /** Which state of the file the rows came from; pages compare it with the file (Excel storage HLD §2 E10). */
+  stamp?: string;
 }
+
+/** The state of a file as `LoadResult.stamp` gives it. */
+export const stampOf = (f: Pick<File, "lastModified" | "size">): string =>
+  `${f.lastModified}:${f.size}`;
 
 /** What `tracker.inspect` tells the user about a file before it is connected. */
 export interface TrackerPreview {
@@ -57,16 +62,24 @@ export interface TrackerPreview {
 /** What the service needs from one kind of storage; the factory picks the provider by `BackendConfig.type`. */
 export interface BackendProvider {
   readonly type: BackendType;
+  /** Changes are saved at once or fail; none is ever queued (Excel storage HLD §2 E5). */
+  readonly direct?: true;
   build(config: BackendConfig, opts?: { readOnly?: boolean }): TrackerBackend;
   create(opts: {
     title: string;
     statusMode: StatusMode;
+    /** The file the user chose for it; only for a backend that does not make its own. */
+    id?: string;
   }): Promise<BackendConfig>;
   inspect(id: string): Promise<TrackerPreview>;
   /** Absent: every tracker is editable. */
   canEdit?(id: string): Promise<boolean>;
   /** Absent: the backend has no folders. */
   moveToFolder?(id: string, folderId: string): Promise<void>;
+  /** Makes the file opened as `from` the one known as `to` (Excel storage HLD §2 E9). */
+  promote?(from: string, to: string): Promise<void>;
+  /** Drops what the browser holds about every other file; null: about all of them. */
+  keepOnly?(id: string | null): Promise<void>;
 }
 
 /** HLD §6. Every method fails with a TrackerError. */

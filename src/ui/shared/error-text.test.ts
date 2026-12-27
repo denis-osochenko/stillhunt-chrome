@@ -154,3 +154,20 @@ describe("describeError", () => {
     expect(() => describeError(Object.create(null))).not.toThrow();
   });
 });
+
+describe("describeError for a tracker file", () => {
+  it("says Chrome's access is missing", () => {
+    expect(describeError({ code: "FileAccess", message: "x" }).message).toBe(
+      "Chrome has no access to the file. Allow it and try again.",
+    );
+  });
+
+  it.each(["FileMissing", "FileBusy", "FileNotWritable", "FileElsewhere"])(
+    "puts the clause of %s in a sentence",
+    (code) => {
+      expect(describeError({ code, message: "it is gone" }).message).toBe(
+        "Can't use the file: it is gone.",
+      );
+    },
+  );
+});

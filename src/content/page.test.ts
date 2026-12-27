@@ -83,6 +83,7 @@ function setup(
     openOptions: () => {
       state.opened++;
     },
+    openBoard: () => {},
     reportHealth: (h) => {
       state.health.push(h);
     },

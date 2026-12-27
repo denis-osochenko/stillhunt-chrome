@@ -10,6 +10,8 @@ export type StatusKind =
 export interface JobFormStatus {
   kind: StatusKind;
   text: string;
+  /** A file kept the job from being added: announced as an alert. */
+  alert?: true;
 }
 
 /** Where the form keeps its unsent edits: per tab in the popup, one slot on the board. */
@@ -23,3 +25,8 @@ export type JobFormController = ReturnType<typeof createJobForm>;
 
 export const DUPLICATE_HINT =
   "Change the company or title to add a different role. To update this one, edit its row in the sheet.";
+/** Excel storage PRD §8.1: the same notice for an Excel file, in the popup and in the board's dialog. */
+export const FILE_DUPLICATE_HINT =
+  "Change the company or title to add a different role. To update this one, find it on the board.";
+export const BOARD_FILE_DUPLICATE_HINT =
+  "Change the company or title to add a different role. To update this one, close this and open its card.";

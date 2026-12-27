@@ -1,6 +1,7 @@
 /** The notice line of PRD §5.2: the first condition that applies. */
 import { PRODUCT_NAME } from "@/config";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import { isFileTracker } from "@/ui/shared/file-problem";
 
 export interface Notice {
   kind: "readOnly" | "signIn" | "readFailed" | "pending" | "siteNudge";
@@ -26,7 +27,10 @@ export function noticeOf(
   nudge: { siteId: string; name: string } | null = null,
 ): Notice | null {
   if (s === null) return null;
-  if (s.readOnly) {
+  // A file's problems have their own notice (Excel storage PRD §7), shown instead of all of these.
+  const file = isFileTracker(s);
+  if (file && s.error !== undefined) return null;
+  if (s.readOnly && !file) {
     return {
       kind: "readOnly",
       text: `“${s.source?.name ?? ""}” is view-only. ${PRODUCT_NAME} can show it but can't move or edit jobs. Ask the owner for edit access, then Reconnect in Settings.`,

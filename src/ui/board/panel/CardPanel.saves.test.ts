@@ -15,6 +15,7 @@ import {
   stubWidth,
   tabSnap,
 } from "@@/test/helpers/board";
+import { EXCEL } from "@@/test/helpers/services";
 import { must } from "@@/test/helpers/must";
 import { rowKey } from "@/tracker/keys";
 
@@ -139,5 +140,54 @@ describe("Card panel", () => {
       expected: { Company: "A2" },
     });
     releases[1]?.({ status: "done", result: {} });
+  });
+
+  describe("in a file, where edits go one after another", () => {
+    const file = () =>
+      tabSnap(
+        [
+          panelRow("Acme", ["Saved"], 2, { title: "Engineer" }),
+          panelRow("Globex", ["Saved"], 3),
+        ],
+        EXCEL,
+      );
+
+    it("focus returns to a card renamed just before the panel closes", async () => {
+      mountPanel(file(), {
+        "tracker.updateCells": () => new Promise(() => {}),
+      });
+      await openAcme();
+      const company = panelField("Company");
+      company.focus();
+      await fireEvent.input(company, { target: { value: "Acme Two" } });
+      await fireEvent.keyDown(window, { key: "Escape" });
+      await waitFor(() =>
+        expect(
+          document.activeElement?.closest("article")?.textContent,
+        ).toContain("Acme Two"),
+      );
+    });
+
+    it("a waiting edit shows as Saving…", async () => {
+      const t = mountPanel(file(), {
+        "tracker.updateCells": () => new Promise(() => {}),
+      });
+      await openAcme();
+      await fireEvent.input(panelField("Notes"), { target: { value: "a" } });
+      await fireEvent.blur(panelField("Notes"));
+      await fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      await fireEvent.click(
+        must((await screen.findByText("Globex")).closest("button")),
+      );
+      await waitFor(() => expect(panelField("Company").value).toBe("Globex"));
+      await fireEvent.input(panelField("Notes"), { target: { value: "b" } });
+      await fireEvent.blur(panelField("Notes"));
+      await waitFor(() =>
+        expect(document.querySelector("footer")?.textContent).toContain(
+          "Saving…",
+        ),
+      );
+      expect(t.calls("tracker.updateCells")).toHaveLength(1);
+    });
   });
 });

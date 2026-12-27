@@ -1,9 +1,5 @@
 import { toErrorInfo, type TrackerErrorInfo } from "@/errors";
-import {
-  DEFAULT_BACKEND,
-  type TrackerPreview,
-  type WriteOp,
-} from "@/backends/types";
+import type { BackendType, TrackerPreview, WriteOp } from "@/backends/types";
 import { configKey } from "./backend-config";
 import {
   READ_ONLY_ERROR,
@@ -21,6 +17,7 @@ import {
   type OpenParams,
   type WriteOutcome,
 } from "./contract/outcomes";
+import { writeDirect } from "./direct-write";
 import { runDrain, type DrainContext } from "./drain";
 import { WriteQueue, type QueueEntry } from "./queue";
 import { publishedQueue, toFailedWrite } from "./published";
@@ -79,7 +76,8 @@ export class TrackerService {
       return shared.promise;
     const promise: Promise<TrackerSnapshot> = this.serial(async () => {
       const handle = await this.handle();
-      if (maxAgeMs > 0 && handle !== null) {
+      // A direct backend is a file on disk: cheap to read, and pages expect the file's state (Excel storage PRD §5).
+      if (maxAgeMs > 0 && handle !== null && !handle.direct) {
         const hit = freshSnapshot(
           await this.stores.snapshot.read(),
           handle,
@@ -109,8 +107,11 @@ export class TrackerService {
   }
 
   /** What opening the file as a tracker would add; reads only. */
-  inspect(params: { fileId: string }): Promise<TrackerPreview> {
-    return this.deps.backends.inspect(DEFAULT_BACKEND, params.fileId);
+  inspect(params: {
+    type: BackendType;
+    fileId: string;
+  }): Promise<TrackerPreview> {
+    return this.deps.backends.inspect(params.type, params.fileId);
   }
 
   disconnect(): Promise<TrackerSnapshot> {
@@ -145,8 +146,19 @@ export class TrackerService {
   }
 
   async write(op: WriteOp): Promise<WriteOutcome> {
-    if ((await this.handle()) === null)
-      return { status: "failed", error: NOT_CONFIGURED };
+    const now = await this.handle();
+    if (now === null) return { status: "failed", error: NOT_CONFIGURED };
+    if (now.direct) {
+      const target = configKey(now.config);
+      return this.serial(() =>
+        writeDirect(op, target, {
+          stores: this.stores,
+          handle: () => this.handle(),
+          loadNow: (h) => this.loadNow(h),
+          store: (s) => this.store(s),
+        }),
+      );
+    }
     // add-page HLD §4.3: nothing is queued for a view-only tracker.
     if ((await this.access()) === "read-only")
       return { status: "failed", error: READ_ONLY_ERROR };
@@ -279,7 +291,7 @@ export class TrackerService {
       snapshot = emptySnapshot(NOT_CONFIGURED, counts);
     } else {
       try {
-        const { schema, rows, unknownLabels, writeRefused, mainTabId } =
+        const { schema, rows, unknownLabels, writeRefused, mainTabId, stamp } =
           await handle.backend.load();
         // add-page HLD §4.2: a refused cosmetic write may mean view-only.
         const flipped =
@@ -309,6 +321,7 @@ export class TrackerService {
           stale: false,
           ...counts,
           ...(mainTabId !== undefined ? { mainTabId } : {}),
+          ...(stamp !== undefined ? { stamp } : {}),
         };
       } catch (err) {
         kept = done; // rows still old: overlay stays until a load succeeds
@@ -316,14 +329,23 @@ export class TrackerService {
         snapshot = staleSnapshot(
           handle,
           prev,
-          access === "read-only",
+          access === "read-only" || handle.direct === true, // Excel storage HLD §2 E7
           toErrorInfo(err),
           counts,
         );
       }
     }
-    snapshot = await this.withQueue(snapshot, kept, prev);
-    await this.stores.snapshot.write(snapshot);
-    return snapshot;
+    return this.store(snapshot, kept, prev);
+  }
+
+  /** Stores a snapshot with the queue's part filled in. Runs on the chain. */
+  private async store(
+    snapshot: TrackerSnapshot,
+    kept: readonly QueueEntry[] = [],
+    prev: TrackerSnapshot | null = null,
+  ): Promise<TrackerSnapshot> {
+    const full = await this.withQueue(snapshot, kept, prev);
+    await this.stores.snapshot.write(full);
+    return full;
   }
 }

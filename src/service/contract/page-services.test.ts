@@ -20,6 +20,8 @@ describe("pageServices", () => {
     expect(rpc).toHaveBeenLastCalledWith("page.load", { force: true });
     await s.openOptions();
     expect(rpc).toHaveBeenLastCalledWith("ui.openOptions", undefined);
+    await s.openBoard();
+    expect(rpc).toHaveBeenLastCalledWith("ui.openBoard", undefined);
   });
 
   it("reports health with the site id and resolves to nothing", async () => {

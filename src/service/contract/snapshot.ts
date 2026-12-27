@@ -76,6 +76,8 @@ export interface TrackerSnapshot {
   failed?: FailedWrite[];
   /** The Sheets sheetId of the main tab (board HLD §11); absent for the memory backend. */
   mainTabId?: number;
+  /** The state of the file the rows came from, `<modified>:<size>`; absent for Google Sheets (Excel storage HLD §7). */
+  stamp?: string;
 }
 
 /** Stored values are untrusted after an upgrade or a bad write: no rows array reads as null. */

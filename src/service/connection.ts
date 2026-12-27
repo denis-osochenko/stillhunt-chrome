@@ -42,6 +42,7 @@ export class TrackerConnection {
       await c.stores.config.write(null);
       await c.stores.access.clear();
       c.backends.invalidate();
+      await c.backends.keepOnly(null);
       return c.loadNow(null);
     });
   }
@@ -70,6 +71,7 @@ export class TrackerConnection {
       const config = await c.backends.create(params.type, {
         title: params.title ?? trackerTitle(new Date(c.now())),
         statusMode: params.statusMode,
+        ...(params.fileId !== undefined ? { id: params.fileId } : {}),
       });
       if (discard) await c.queue.clear(); // a failed create keeps the old writes
       // Stored before anything else can fail: the spreadsheet exists now.
@@ -86,6 +88,7 @@ export class TrackerConnection {
           folderMoveFailed = true;
         }
       }
+      await c.backends.keepOnly(config);
       const handle = c.backends.forConfig(config);
       await formatQuietly(handle);
       return { snapshot: await c.loadNow(handle), folderMoveFailed };
@@ -93,7 +96,7 @@ export class TrackerConnection {
   }
 
   /**
-   * Connects an existing Sheet. add-page HLD §4.2: asks Drive first. Editable:
+   * Connects an existing tracker. add-page HLD §4.2: asks Drive first. Editable:
    * ensure its schema, store the config, format, load. View-only: read it as
    * it is (it must already be a tracker), write nothing, store `read-only`.
    */
@@ -101,20 +104,24 @@ export class TrackerConnection {
     const c = this.core;
     c.dropInflight();
     return c.serial(async () => {
-      const config: BackendConfig = {
+      let config: BackendConfig = {
         type: params.type,
         id: params.fileId,
         name: params.name,
       };
       const discard = await this.guardPending(params.discardPending);
-      const target = configKey(config) ?? "";
       const editable = await c.backends.canEdit(config);
-      const handle = c.backends.forConfig(
+      let handle = c.backends.forConfig(
         config,
         editable ? undefined : { readOnly: true },
       );
       if (editable) await handle.backend.ensureSchema();
       else await requireTracker(handle, params.name); // read again by loadNow: accepted cost
+      if (params.keepId !== undefined) {
+        config = await c.backends.promote(config, params.keepId);
+        handle = c.backends.forConfig(config);
+      }
+      const target = configKey(config) ?? "";
       if (discard) await c.queue.clear(); // a failed open keeps the old writes
       // Stored only now: a failed open leaves the current tracker untouched.
       const access = editable ? "edit" : "read-only";
@@ -122,6 +129,7 @@ export class TrackerConnection {
       await c.stores.config.write(config);
       await c.queue.clearDropped(); // a count about the previous tracker
       await c.stores.failed.clear();
+      await c.backends.keepOnly(config);
       if (editable) await formatQuietly(handle);
       return c.loadNow(handle);
     });

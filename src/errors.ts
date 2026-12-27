@@ -32,6 +32,18 @@ export const TRACKER_ERROR_CODES = [
   /** The spreadsheet is view-only for this account (add-page HLD §7); never retried. */
   "ReadOnly",
   "PendingWrites",
+  // Excel storage HLD §4: the message of a File* error is a clause ("it was moved, renamed or deleted").
+  /** Chrome withdrew access to the tracker file; one click gives it back. */
+  "FileAccess",
+  /** This browser holds no reference to the tracker file: it was opened on another computer. */
+  "FileElsewhere",
+  "FileMissing",
+  "FileBusy",
+  "FileNotWritable",
+  "FileUnreadable",
+  "FilePassword",
+  /** The file holds something that cannot be kept right when it is saved. */
+  "FileUnsupported",
   "Unknown",
 ] as const;
 
@@ -84,6 +96,22 @@ export function isUnsent(e: unknown): boolean {
   return (
     typeof e === "object" && e !== null && (e as TrackerError).unsent === true
   );
+}
+
+/** Errors of the tracker file itself rather than of one change (Excel storage HLD §4). */
+const FILE_CODES: ReadonlySet<string> = new Set<TrackerErrorCode>([
+  "FileAccess",
+  "FileElsewhere",
+  "FileMissing",
+  "FileBusy",
+  "FileNotWritable",
+  "FileUnreadable",
+  "FilePassword",
+  "FileUnsupported",
+]);
+
+export function isFileError(code: string | undefined): boolean {
+  return code !== undefined && FILE_CODES.has(code);
 }
 
 const CODES: ReadonlySet<string> = new Set(TRACKER_ERROR_CODES);

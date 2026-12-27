@@ -52,6 +52,12 @@ describe("backend config", () => {
     ).toStrictEqual({ type: "google-sheets", sheetId: "S" });
   });
 
+  it("round-trips an Excel tracker", async () => {
+    const config = { type: "excel" as const, id: "f-1", name: "Jobs.xlsx" };
+    await writeBackendConfig(config);
+    expect(await readBackendConfig()).toEqual(config);
+  });
+
   it("ignores a value in storage.local and malformed values", async () => {
     await fakeBrowser.storage.local.set({
       "sh:backend": { type: "google-sheets" },

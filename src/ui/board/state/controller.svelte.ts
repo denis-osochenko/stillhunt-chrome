@@ -1,5 +1,5 @@
 /** board HLD §7, §8.1–8.2, §8.4: the board's state, its writes and its freshness. The components only render it. */
-import type { TrackerErrorInfo } from "@/errors";
+import { isFileError, type TrackerErrorInfo } from "@/errors";
 import type { WriteOutcome } from "@/service/contract/outcomes";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { todayLocal } from "@/tracker/dates";
@@ -11,6 +11,7 @@ import type {
   UndoRecord,
 } from "@/tracker/types";
 import { describeError } from "@/ui/shared/error-text";
+import { isFileTracker } from "@/ui/shared/file-problem";
 import type { Services } from "@/ui/shared/services";
 import { createEdits, failedSaveText, send } from "./edits";
 import { fold } from "@/tracker/keys";
@@ -48,16 +49,6 @@ interface LastMove {
 }
 
 type Moved = { newCell: string; undo: UndoRecord };
-
-function conflictText(company: string): string {
-  return `${company} changed in the sheet. Showing its current status.`;
-}
-
-function reason(company: string, e: TrackerErrorInfo | unknown): string {
-  return (e as { code?: string } | null)?.code === "Conflict"
-    ? conflictText(company)
-    : describeError(e).message;
-}
 
 export function createBoard(
   services: Services,
@@ -106,6 +97,12 @@ export function createBoard(
   });
   const siteNudge = createSiteNudge(services.sites, () => snapshot);
   const notice = $derived(noticeOf(snapshot, siteNudge.value));
+
+  const conflictText = (company: string) =>
+    `${company} changed in the ${isFileTracker(snapshot) ? "file" : "sheet"}. Showing its current status.`;
+
+  const reason = (company: string, e: TrackerErrorInfo) =>
+    e.code === "Conflict" ? conflictText(company) : describeError(e).message;
 
   const rowOf = (key: string) => overlay.rows().find((r) => r.ref.key === key);
 
@@ -194,7 +191,8 @@ export function createBoard(
     if (outcome.status === "failed") {
       overlay.untrack(entry);
       toast(reason(row.company, outcome.error));
-      await reload();
+      // A re-read could clear a file's reason at once (Excel storage HLD §2 E7).
+      if (!isFileError(outcome.error.code)) await reload();
       return;
     }
     const t =
@@ -252,6 +250,7 @@ export function createBoard(
     if (outcome.status === "failed") {
       overlay.untrack(entry);
       toast(reason(u.company, outcome.error));
+      if (isFileError(outcome.error.code)) return;
     } else entry.settled = true;
     await reload();
   }

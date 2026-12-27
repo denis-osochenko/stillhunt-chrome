@@ -36,6 +36,7 @@ describe("VALIDATORS", () => {
         "tracker.discardPending",
         "auth.changed",
         "ui.openOptions",
+        "ui.openBoard",
         "page.load",
         "site.health",
         "site.choose",
@@ -58,6 +59,7 @@ describe("VALIDATORS", () => {
       "tracker.discardPending",
       "tracker.disconnect",
       "ui.openOptions",
+      "ui.openBoard",
     ] as const)
       expect(VALIDATORS[m](undefined)).toBeUndefined();
   });
@@ -345,11 +347,15 @@ describe("VALIDATORS", () => {
   });
 
   it("tracker.inspect", () => {
-    expect(VALIDATORS["tracker.inspect"]({ fileId: FILE })).toEqual({
-      fileId: FILE,
-    });
-    rejects("tracker.inspect", { fileId: "x".repeat(201) });
-    rejects("tracker.inspect", {});
+    for (const type of ["google-sheets", "excel"])
+      expect(VALIDATORS["tracker.inspect"]({ type, fileId: FILE })).toEqual({
+        type,
+        fileId: FILE,
+      });
+    rejects("tracker.inspect", { type: "excel", fileId: "x".repeat(201) });
+    rejects("tracker.inspect", { type: "excel" });
+    rejects("tracker.inspect", { fileId: FILE });
+    rejects("tracker.inspect", { type: "csv", fileId: FILE });
   });
 
   it("auth.changed", () => {

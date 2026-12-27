@@ -22,6 +22,7 @@
     save,
     useMine,
     onclose,
+    file = false,
   }: {
     column: string;
     url: string | null;
@@ -31,6 +32,7 @@
     save: (header: string) => Save;
     useMine: (header: string) => (text: string) => Promise<EditResult>;
     onclose: () => void;
+    file?: boolean;
   } = $props();
 
   const checkCompany = (text: string): CheckResult =>
@@ -57,6 +59,7 @@
   </div>
   <div class="band-co">
     <PanelField
+      {file}
       band
       required
       label="Company"
@@ -70,6 +73,7 @@
     />
   </div>
   <PanelField
+    {file}
     band
     label="Title"
     value={row.title}
@@ -81,6 +85,7 @@
     useMine={useMine("Title")}
   />
   <PanelField
+    {file}
     band
     link
     label="Link"

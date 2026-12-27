@@ -49,6 +49,24 @@ export class BoardPage extends ExtensionPage {
   cardBody(company: string): Locator {
     return this.card(company).locator("button.body");
   }
+  /** Moves a card with its menu. */
+  async move(company: string, status: string): Promise<void> {
+    await this.card(company).hover();
+    await this.menuButton(company).click();
+    await this.menuItem("All statuses").click();
+    await this.page
+      .getByRole("menu", { name: "All statuses" })
+      .getByRole("menuitem", { name: new RegExp(`^${status}( current)?$`) })
+      .click();
+  }
+  /** The add dialog. */
+  get addDialog(): Locator {
+    return this.page.locator("dialog[open]");
+  }
+  /** The panel with one job's details. */
+  get panel(): Locator {
+    return this.page.getByLabel("Job details");
+  }
   /** The card's ⋮ button. */
   menuButton(company: string): Locator {
     return this.card(company).getByRole("button", { name: "Card menu" });

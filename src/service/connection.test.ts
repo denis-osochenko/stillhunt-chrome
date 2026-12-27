@@ -71,6 +71,11 @@ async function setup(
     source: { name: "Mem", id: config.id },
   });
   const invalidate = vi.fn();
+  const promote = vi.fn(async (config: BackendConfig, id: string) => ({
+    ...config,
+    id,
+  }));
+  const keepOnly = vi.fn(async (c: BackendConfig | null) => void c);
   const forConfig = vi.fn((c: BackendConfig) => handleFor(c));
   const createBackend = vi.fn(async (...args: [string, unknown]) => {
     void args;
@@ -84,6 +89,8 @@ async function setup(
     moveToFolder: async () => {},
     inspect: () => Promise.reject(new TrackerError("NotConfigured")),
     canEdit: async () => opts.canEdit ?? true,
+    promote,
+    keepOnly,
     invalidate,
   };
   const mem = memoryStores();
@@ -116,6 +123,8 @@ async function setup(
     invalidate,
     forConfig,
     createBackend,
+    promote,
+    keepOnly,
   };
 }
 
@@ -142,6 +151,77 @@ describe("TrackerConnection", () => {
     const t = await setup();
     await t.conn.create({ type: "memory", statusMode: "tracker" } as never);
     expect(t.createBackend.mock.calls[0]?.[0]).toBe("memory");
+  });
+
+  it("create hands over the picked file and forgets the references of other files", async () => {
+    const t = await setup();
+    await t.conn.create({
+      type: "excel",
+      statusMode: "single",
+      title: "Jobs.xlsx",
+      fileId: "h1",
+    });
+    expect(t.createBackend.mock.calls[0]?.[1]).toMatchObject({
+      id: "h1",
+      title: "Jobs.xlsx",
+    });
+    expect(t.keepOnly).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "new1" }),
+    );
+  });
+
+  it("open keeps the ID of a file that is the current tracker (Excel storage HLD §2 E9)", async () => {
+    const t = await setup();
+    const snap = await t.conn.open({
+      type: "excel",
+      fileId: "h2",
+      name: "Jobs.xlsx",
+      keepId: "cur",
+    });
+    expect(t.promote).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "h2" }),
+      "cur",
+    );
+    expect(t.mem.state().config).toEqual({
+      type: "excel",
+      id: "cur",
+      name: "Jobs.xlsx",
+    });
+    expect(snap.source?.id).toBe("cur");
+    expect(t.keepOnly).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: "cur" }),
+    );
+  });
+
+  it("a refused open keeps the current tracker and its file reference", async () => {
+    const t = await setup();
+    await t.conn.open({ type: "excel", fileId: "old", name: "Old.xlsx" });
+    t.keepOnly.mockClear();
+    const bad = new MemoryBackend();
+    bad.failNext("FileUnsupported");
+    t.forConfig.mockImplementation((c) => ({
+      backend: bad,
+      kind: "excel",
+      config: c,
+      source: { name: "Bad", id: c.id },
+    }));
+    await expect(
+      t.conn.open({
+        type: "excel",
+        fileId: "new",
+        name: "New.xlsx",
+        keepId: "old",
+      }),
+    ).rejects.toMatchObject({ code: "FileUnsupported" });
+    expect(t.mem.state().config?.name).toBe("Old.xlsx");
+    expect(t.promote).not.toHaveBeenCalled();
+    expect(t.keepOnly).not.toHaveBeenCalled();
+  });
+
+  it("disconnect forgets every file reference", async () => {
+    const t = await setup();
+    await t.conn.disconnect();
+    expect(t.keepOnly).toHaveBeenCalledWith(null);
   });
 
   it("create refuses with PendingWrites and stores nothing", async () => {

@@ -15,6 +15,8 @@ export type CreateParams = {
   discardPending?: boolean;
   /** Drive folder picked by the user; the new file is moved there, best effort. */
   folderId?: string;
+  /** The file the user chose in the save dialog (Excel). */
+  fileId?: string;
 };
 
 export type CreateResult = {
@@ -27,6 +29,8 @@ export type OpenParams = {
   fileId: string;
   name: string;
   discardPending?: boolean;
+  /** The file is this tracker's: it keeps that ID (Excel storage HLD §2 E9). */
+  keepId?: string;
 };
 
 export const NOT_CONFIGURED: TrackerErrorInfo = {

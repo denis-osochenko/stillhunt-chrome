@@ -1,4 +1,4 @@
-import type { TrackerErrorCode } from "@/errors";
+import { isFileError, type TrackerErrorCode } from "@/errors";
 
 export interface ErrorCopy {
   message: string;
@@ -21,6 +21,7 @@ const CODE_COPY: Partial<Record<TrackerErrorCode, string>> = {
   PickerUnavailable:
     "The file picker didn't load. Check your connection and try again.",
   NotConfigured: "No tracker is connected yet.",
+  FileAccess: "Chrome has no access to the file. Allow it and try again.",
 };
 
 /** Reads `code`/`message` defensively; `e` may be any value. */
@@ -44,6 +45,11 @@ export function describeError(e: unknown): ErrorCopy {
   if (own !== undefined) return { message: own };
 
   const message = readMessage(e);
+  // The message of any other file error is a clause (Excel storage HLD §4).
+  if (isFileError(code))
+    return {
+      message: `Can't use the file: ${message ?? "it couldn't be read"}.`,
+    };
   if (
     code !== undefined &&
     PASS_THROUGH_CODES.has(code) &&

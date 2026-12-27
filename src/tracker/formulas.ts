@@ -44,6 +44,51 @@ export function ruleFormula(spec: RuleSpec, statusCol: string): string {
   return `${head}OR(${branches.join(",")}))`;
 }
 
+/** The longest formula Excel accepts is 8,192 characters; a file with a longer one counts as damaged. */
+const EXCEL_LIMIT = 8_000;
+/** The longest text in quotes inside a formula, in Excel. */
+const EXCEL_TEXT = 255;
+/** Longer labels are cut by the rule and get no colour. */
+const LABEL_ROOM = 150;
+
+/** `s` as a quoted text, joined from pieces when it is too long for one. */
+function literal(s: string): string {
+  const pieces: string[] = [];
+  for (let i = 0; i < s.length; i += EXCEL_TEXT)
+    pieces.push(`"${q(s.slice(i, i + EXCEL_TEXT))}"`);
+  return pieces.join("&");
+}
+
+/**
+ * `ruleFormula` for Excel, or null when even this form is too long. Same meaning and marker, but each list of labels
+ * is one text the latest label is looked up in (Excel storage HLD §2 E8).
+ */
+export function excelRuleFormula(
+  spec: RuleSpec,
+  statusCol: string,
+): string | null {
+  const n = norm(statusCol);
+  // With every comma stretched to a run of spaces, the end of the text holds the latest label and spaces only.
+  const latest = `TRIM(RIGHT(SUBSTITUTE(RIGHT(${n},${LABEL_ROOM + 2}),",",REPT(" ",${LABEL_ROOM})),${2 * LABEL_ROOM}))`;
+  const among = (labels: string[]): string =>
+    `ISNUMBER(FIND(","&${latest}&",",${literal(labels.map((l) => wrapped(l).slice(0, -1)).join("") + ",")}))`;
+  const branches: string[] = [];
+  if (spec.labels.length > 0) branches.push(among(spec.labels));
+  if (spec.fallback) {
+    const some = `${n}<>","`;
+    const { known } = spec.fallback;
+    branches.push(
+      known.length === 0 ? some : `AND(${some},NOT(${among(known)}))`,
+    );
+  }
+  const any =
+    branches.length > 1
+      ? `OR(${branches.join(",")})`
+      : (branches[0] ?? "ROW()<1");
+  const formula = `AND(${MARKER},ROW()>1,${any})`;
+  return formula.length > EXCEL_LIMIT ? null : formula;
+}
+
 export type ArgSeparator = "," | ";";
 
 /**

@@ -8,18 +8,26 @@
   import { FIELD_LIMITS } from "@/tracker/rows";
   import type { RowRef } from "@/tracker/types";
   import { rowRefOf } from "./controller.svelte";
-  import { DUPLICATE_HINT, type Field, type JobFormController } from "./types";
+  import {
+    DUPLICATE_HINT,
+    FILE_DUPLICATE_HINT,
+    type Field,
+    type JobFormController,
+  } from "./types";
 
   let {
     ctl,
     onDone,
     onOpenSheet,
+    fileHint = FILE_DUPLICATE_HINT,
   }: {
     ctl: JobFormController;
     /** Called after a row was written or queued. */
     onDone?: (outcome: WriteOutcome, ref: RowRef | null) => void;
     /** Shows "Open sheet" in the duplicate notice. */
     onOpenSheet?: () => void;
+    /** The duplicate notice's hint for an Excel tracker, which has no "Open sheet". */
+    fileHint?: string;
   } = $props();
   let company = $state<HTMLInputElement>();
   let notes = $state<HTMLTextAreaElement>();
@@ -126,8 +134,8 @@
               {/if}
             </div>
           {/if}
-          <p class="dup-hint">{DUPLICATE_HINT}</p>
-          {#if onOpenSheet}
+          <p class="dup-hint">{ctl.file ? fileHint : DUPLICATE_HINT}</p>
+          {#if onOpenSheet && !ctl.file}
             <button type="button" class="link" onclick={() => onOpenSheet()}>
               Open sheet
             </button>
@@ -184,7 +192,7 @@
   <!-- Above the footer, outside the scrolling body, so it is always in view; after the fields in tab order. -->
   {#if ctl.status.kind === "failed"}
     <div class="fail">
-      <p>{ctl.status.text}</p>
+      <p role={ctl.status.alert ? "alert" : undefined}>{ctl.status.text}</p>
       <button type="button" class="link" onclick={() => void submit()}>
         Try again
       </button>

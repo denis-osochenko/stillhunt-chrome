@@ -6,6 +6,8 @@
   import { sheetUrl as sheetLink } from "@/ui/shared/sheet-url";
   import { canWrite } from "@/ui/shared/can-write";
   import { describeError } from "@/ui/shared/error-text";
+  import { fileProblem, isFileTracker } from "@/ui/shared/file-problem";
+  import FileNotice from "@/ui/shared/file/FileNotice.svelte";
   import { getServices } from "@/ui/shared/services";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
 
@@ -24,7 +26,9 @@
     working = $bindable(false),
     onClose,
   }: Props = $props();
-  const { rpc, auth } = getServices();
+  const { rpc, auth, files } = getServices();
+  const file = $derived(isFileTracker(snapshot));
+  const fault = $derived(fileProblem(snapshot));
 
   const authExpired = $derived(
     snapshot.error?.code === "AuthExpired" &&
@@ -42,7 +46,9 @@
     working = busy || refreshing || reconnecting;
   });
   // add-page HLD §8: one gate for the alert and the Reconnect button.
-  const viewOnly = $derived(snapshot.backend !== null && !canWrite(snapshot));
+  const viewOnly = $derived(
+    !file && snapshot.backend !== null && !canWrite(snapshot),
+  );
   // A note about the last Reconnect belongs to that tracker only.
   $effect(() => {
     void snapshot.source?.id;
@@ -58,7 +64,7 @@
   });
   const alertText = $derived(
     problem ||
-      (authExpired
+      (authExpired || fault
         ? ""
         : snapshot.error
           ? describeError(snapshot.error).message
@@ -132,7 +138,9 @@
 
 <Section
   title="Tracker"
-  description="The Google Sheet your jobs are kept in."
+  description={file
+    ? "The Excel file your jobs are kept in."
+    : "The Google Sheet your jobs are kept in."}
   id="section-storage"
 >
   {#snippet aside()}
@@ -150,6 +158,17 @@
     {/if}
   {/snippet}
   <div class="stack">
+    {#if fault}
+      <div class:beside-close={onClose !== undefined}>
+        <FileNotice
+          problem={fault}
+          id={snapshot.source?.id ?? ""}
+          {files}
+          onGranted={refresh}
+          onSetUpAgain={onSwitch}
+        />
+      </div>
+    {/if}
     {#if viewOnly}
       <Notice title="Can't edit this tracker" role="alert">
         <p>
@@ -167,7 +186,15 @@
         <path d="M7 8h10M7 12h10M7 16h10M11.5 8v9" />
       </svg>
       <div class="names">
-        {#if snapshot.source}
+        {#if snapshot.source && file}
+          <span class="file-line">
+            <strong title={snapshot.source.name}>{snapshot.source.name}</strong>
+            <span class="type">· Excel file</span>
+          </span>
+          <span class="muted">
+            On your computer, in the folder where you saved it.
+          </span>
+        {:else if snapshot.source}
           {#if sheetUrl}<a href={sheetUrl} target="_blank" rel="noreferrer">
               <strong>{snapshot.source.name}</strong>
             </a>{:else}<strong>{snapshot.source.name}</strong>{/if}
@@ -177,6 +204,26 @@
         {/if}
       </div>
     </div>
+    {#if file}
+      <p>
+        Backup and sync are up to you. Keep the file in a folder your cloud
+        storage syncs.
+      </p>
+      <ul class="notes muted">
+        <li>
+          Chrome may ask for access to this file again. If it offers “Allow on
+          every visit”, choose it.
+        </li>
+        <li>
+          Don't edit this file in Excel while you use {PRODUCT_NAME}. Changes
+          made in both at the same time can be lost.
+        </li>
+        <li>
+          On another computer, wait for your cloud storage to finish syncing,
+          then open the same file there.
+        </li>
+      </ul>
+    {/if}
     {#if waiting > 0}
       <p class="muted">
         {waiting}
@@ -245,6 +292,10 @@
     border-radius: var(--sh-radius-pill);
     color: var(--sh-heading);
   }
+  /* The X floats over the corner of the section: the notice's button stays clear of it. */
+  .beside-close {
+    margin-inline-end: calc(var(--sh-control) + var(--sh-space-3));
+  }
   .close svg {
     width: 20px; /* style-ok: icon glyph size */
     height: 20px; /* style-ok: icon glyph size */
@@ -276,7 +327,26 @@
   .sheet-icon rect {
     fill: var(--sh-hover);
   }
+  .file-line {
+    display: flex;
+    gap: var(--sh-space-2);
+    min-width: 0;
+  }
+  .file-line strong {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .type {
+    flex: none;
+  }
+  .notes {
+    padding-left: var(--sh-space-5);
+    margin-bottom: 0;
+  }
   .names {
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: var(--sh-space-1);

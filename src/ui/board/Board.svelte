@@ -2,6 +2,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { sheetUrl } from "@/ui/shared/sheet-url";
+  import { fileProblem, isFileTracker } from "@/ui/shared/file-problem";
   import { getServices } from "@/ui/shared/services";
   import AddDialog from "./AddDialog.svelte";
   import AppHeader from "@/ui/app/AppHeader.svelte";
@@ -15,7 +16,14 @@
   import Toasts from "./Toasts.svelte";
 
   /** Called whenever a load fails because no tracker is connected, so the shell can start set-up. */
-  let { onunconfigured }: { onunconfigured?: () => void } = $props();
+  let {
+    onunconfigured,
+    onSetUpAgain,
+  }: {
+    onunconfigured?: () => void;
+    /** Re-enters set-up after a file problem (Excel storage PRD §7.2). */
+    onSetUpAgain?: () => void;
+  } = $props();
 
   const ctl = createBoard(getServices());
   let adding = $state(false);
@@ -44,14 +52,16 @@
         {#if url}<a href={url} target="_blank" rel="noreferrer">
             {snapshot.source.name} ↗
           </a>
-        {:else}{snapshot.source.name}{/if}
+        {:else if isFileTracker(snapshot)}<span title={snapshot.source.name}>
+            {snapshot.source.name}
+          </span>{:else}{snapshot.source.name}{/if}
       {/if}
     {/snippet}
     {#snippet actions()}
       <BoardActions {ctl} {filtered} onadd={() => (adding = true)} />
     {/snippet}
   </AppHeader>
-  <NoticeLine {ctl} />
+  <NoticeLine {ctl} {onSetUpAgain} />
   <div class="main">
     <main
       class="board"
@@ -62,7 +72,7 @@
         el.scrollLeft += edgeScroll(e.clientX, el.getBoundingClientRect());
       }}
     >
-      {#if ctl.board.columns.length === 0}
+      {#if ctl.board.columns.length === 0 && !fileProblem(snapshot)}
         <!-- PRD §4: empty outlines until the first load ends. -->
         {#each [0, 1, 2, 3] as i (i)}
           <div class="outline" aria-hidden="true"></div>

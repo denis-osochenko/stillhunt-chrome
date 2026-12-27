@@ -3,6 +3,7 @@
   import { REPO_URL, SITE_URL } from "@/config";
   import { getToken, signOut } from "@/platform/auth";
   import { pickFolder, pickSpreadsheet } from "@/platform/picker-client";
+  import { createTrackerFiles } from "@/platform/tracker-file";
   import { callRpc } from "@/service/contract/tracker-rpc";
   import {
     onSiteHealths,
@@ -18,6 +19,7 @@
     rpc: callRpc,
     auth: { getToken, signOut },
     pick: { spreadsheet: pickSpreadsheet, folder: pickFolder },
+    files: createTrackerFiles(),
     snapshots: { read: readSnapshot, subscribe: onSnapshot },
     health: { read: readSiteHealths, subscribe: onSiteHealths },
     sites: browserSiteServices(),

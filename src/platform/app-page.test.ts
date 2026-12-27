@@ -82,6 +82,17 @@ describe("openAppPage", () => {
     expect(update.url).not.toContain("?onboarding=1");
     expect(tabCreate).not.toHaveBeenCalled();
   });
+  it("restart starts set-up again in the open tab (Excel storage PRD §7.2)", async () => {
+    getContexts.mockResolvedValue([optionsContext(7, 3)]);
+    await openAppPage("settings", { onboarding: true, restart: true });
+    const [, update] = must(tabUpdate.mock.calls[0]) as [
+      number,
+      { url: string },
+    ];
+    expect(update.url).toBe(
+      browser.runtime.getURL("/options.html") + "?onboarding=1#settings",
+    );
+  });
   it("keeps the open tab's query when it switches the view", async () => {
     const base = browser.runtime.getURL("/options.html");
     getContexts.mockResolvedValue([

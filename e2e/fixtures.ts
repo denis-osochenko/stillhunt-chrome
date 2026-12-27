@@ -43,16 +43,20 @@ interface Fixtures {
   popup: PopupPage;
 }
 
+/** Starts the browser with the extension, on a profile that may have been used before. */
+export const launch = (userDataDir: string): Promise<BrowserContext> =>
+  chromium.launchPersistentContext(userDataDir, {
+    channel: "chromium", // the new headless mode, which loads extensions
+    args: [
+      `--disable-extensions-except=${EXTENSION_DIR}`,
+      `--load-extension=${EXTENSION_DIR}`,
+    ],
+  });
+
 export const test = base.extend<Fixtures>({
   context: async ({}, use) => {
     const userDataDir = mkdtempSync(path.join(tmpdir(), "stillhunt-e2e-"));
-    const context = await chromium.launchPersistentContext(userDataDir, {
-      channel: "chromium", // the new headless mode, which loads extensions
-      args: [
-        `--disable-extensions-except=${EXTENSION_DIR}`,
-        `--load-extension=${EXTENSION_DIR}`,
-      ],
-    });
+    const context = await launch(userDataDir);
     const html = readFileSync(FIXTURE, "utf8");
     // Only the fixture is served; every other http(s) request is aborted, so nothing leaves the machine.
     await context.route(

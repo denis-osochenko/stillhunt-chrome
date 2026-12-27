@@ -73,10 +73,10 @@ function setup(
     sites: fakes.sites,
   } as unknown as Services;
   const ctl = createOnboarding(services, opts);
+  ctl.chooseSheets();
   return { ctl, ...fakes };
 }
 
-/** Signed out until the interactive call succeeds, like the real auth. */
 function signedOutToken() {
   let signedIn = false;
   return vi.fn(async (interactive: boolean) => {
@@ -262,7 +262,8 @@ describe("onboarding controller", () => {
       const rpc = rpcFor(foreign);
       const { ctl } = await toChoice({ rpc, spreadsheet: picked() });
       await ctl.chooseExisting();
-      expect(rpc).toHaveBeenCalledWith("tracker.inspect", { fileId: "f1" });
+      const asked = { type: "google-sheets", fileId: "f1" };
+      expect(rpc).toHaveBeenCalledWith("tracker.inspect", asked);
       expect(ctl.step).toBe("confirmOpen");
       expect(ctl.heading).toBe("Use “Mine” as your tracker?");
       expect(ctl.confirm?.preview).toEqual(foreign);

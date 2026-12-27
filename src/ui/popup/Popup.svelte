@@ -2,7 +2,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { createPopup } from "./controller.svelte";
-  import { DUPLICATE_HINT } from "@/ui/job-form/types";
+  import { DUPLICATE_HINT, FILE_DUPLICATE_HINT } from "@/ui/job-form/types";
   import AddedView from "./AddedView.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
   import PopupHeader from "./PopupHeader.svelte";
@@ -26,7 +26,7 @@
   // The one live region: it exists before its text changes, so every outcome is announced once.
   const announce = $derived(
     ctl.status.kind === "duplicate"
-      ? `${ctl.status.text} ${DUPLICATE_HINT}`
+      ? `${ctl.status.text} ${ctl.file ? FILE_DUPLICATE_HINT : DUPLICATE_HINT}`
       : ctl.status.text,
   );
   const showTracker = $derived(ctl.view === "form" || ctl.view === "added");
@@ -37,6 +37,7 @@
 <main>
   <PopupHeader
     tracker={showTracker ? ctl.sheetName : ""}
+    file={ctl.file}
     onopenboard={() => void ctl.openBoard()}
   />
 
@@ -77,6 +78,23 @@
         >
           Open sheet
         </button>
+      {:else if ctl.view === "problem"}
+        <p role="alert">{ctl.problemText}</p>
+        <button
+          type="button"
+          class="primary"
+          onclick={() => void ctl.setUpAgain()}
+        >
+          Set up again
+        </button>
+      {:else if ctl.view === "elsewhere"}
+        <p>
+          Your tracker is the Excel file “{ctl.sheetName}”. Open it on this
+          computer.
+        </p>
+        <button type="button" class="primary" onclick={() => void ctl.setUp()}>
+          Set up tracker
+        </button>
       {/if}
       <p class="out">{ctl.status.text}</p>
     </div>
@@ -114,6 +132,7 @@
   }
   .body p {
     margin: 0 0 var(--sh-space-3);
+    overflow-wrap: anywhere;
   }
   .body p.out:empty {
     margin: 0;

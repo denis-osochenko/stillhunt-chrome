@@ -10,6 +10,41 @@ export class OnboardingPage extends ExtensionPage {
     await super.open(ONBOARDING_PATH);
   }
 
+  /** The storage choice's Google Sheets card. */
+  get googleSheetsCard(): Locator {
+    return this.page.getByRole("button", { name: /^Google Sheets/ });
+  }
+
+  /** Leaves the storage choice for the Google path. */
+  /** The first step's card for an Excel file. */
+  get excelCard(): Locator {
+    return this.page.getByRole("button", { name: /^Excel file/ });
+  }
+
+  /** From the first step to a new Excel tracker, up to the Done step. */
+  async createExcel(mode?: string): Promise<void> {
+    await this.open();
+    await this.toFront();
+    await this.excelCard.click();
+    await this.button(/^Create a new tracker/).click();
+    if (mode !== undefined)
+      await this.page.getByRole("radio", { name: mode }).click();
+    await this.button("Choose where to save").click();
+    await this.button("Continue").click();
+  }
+
+  /** From the first step to the open dialog for an Excel file. */
+  async pickExcel(): Promise<void> {
+    await this.open();
+    await this.toFront();
+    await this.excelCard.click();
+    await this.button(/^Open an existing tracker/).click();
+  }
+
+  async chooseGoogleSheets(): Promise<void> {
+    await this.googleSheetsCard.click();
+  }
+
   /** Opens the onboarding view with a stubbed silent sign-in, so it lands on the choose step. */
   async openSignedIn(): Promise<void> {
     await this.page.addInitScript(() => {
@@ -21,6 +56,7 @@ export class OnboardingPage extends ExtensionPage {
         Promise.resolve({ token: "e2e-token" });
     });
     await this.open();
+    await this.chooseGoogleSheets();
   }
 
   /** The choose step's two cards. */
@@ -64,7 +100,7 @@ export class OnboardingPage extends ExtensionPage {
     });
   }
 
-  /** The sign-in button every step shows. */
+  /** The sign-in step's button. */
   get signInButton(): Locator {
     return this.page.getByRole("button", { name: "Sign in with Google" });
   }

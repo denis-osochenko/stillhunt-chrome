@@ -35,6 +35,41 @@ describe("createBackendFactory", () => {
     vi.restoreAllMocks();
   });
 
+  it("marks the handle of a direct provider, and keeps references of the connected file only", async () => {
+    const calls: [string, string | null][] = [];
+    const provider = (
+      type: "excel" | "google-sheets",
+      direct: boolean,
+    ): BackendProvider => ({
+      type,
+      ...(direct ? { direct: true as const } : {}),
+      build: () => ({}) as never,
+      create: () => Promise.reject(new Error("unused")),
+      inspect: () => Promise.reject(new Error("unused")),
+      keepOnly: async (id) => void calls.push([type, id]),
+      ...(direct ? { promote: async () => {} } : {}),
+    });
+    const f = createBackendFactory({
+      providers: [provider("excel", true), provider("google-sheets", false)],
+    });
+    const excel = { type: "excel" as const, id: "f1", name: "Jobs.xlsx" };
+    const sheet = { type: "google-sheets" as const, id: "s1" };
+    expect(f.forConfig(excel).direct).toBe(true);
+    expect(f.forConfig(sheet).direct).toBeUndefined();
+    await f.keepOnly(excel);
+    await f.keepOnly(null);
+    expect(calls).toEqual([
+      ["excel", "f1"],
+      ["google-sheets", null],
+      ["excel", null],
+      ["google-sheets", null],
+    ]);
+    expect(await f.promote(excel, "old")).toEqual({ ...excel, id: "old" });
+    await expect(f.promote(sheet, "old")).rejects.toMatchObject({
+      code: "BadRequest",
+    });
+  });
+
   it("inspect previews a file through the Sheets client", async () => {
     const { factory } = setup();
     await expect(

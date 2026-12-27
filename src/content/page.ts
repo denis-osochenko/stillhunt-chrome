@@ -24,6 +24,7 @@ export interface PageEnv {
   /** location.reload in production. */
   reload: () => void;
   openOptions: () => void;
+  openBoard: () => void;
   reportHealth: (state: PageHealth) => void;
   formatTime: (ms: number) => string;
   debounceMs?: number;
@@ -74,6 +75,10 @@ export function startPage(env: PageEnv): PageHandle {
   const notConfigured = (): boolean => snap?.error?.code === "NotConfigured";
   // Sheets sign-in lapsed (for example after Sign out); only the options page can sign in again.
   const authExpired = (): boolean => snap?.error?.code === "AuthExpired";
+  // Chrome withdrew access to the Excel tracker file; the last copy shown may be stale.
+  const accessLost = (): boolean => snap?.error?.code === "FileAccess";
+  // The Excel tracker file was never opened on this computer; only setup can fix it.
+  const elsewhere = (): boolean => snap?.error?.code === "FileElsewhere";
 
   function buttonState(): ButtonState {
     if (state === "orphaned")
@@ -97,7 +102,17 @@ export function startPage(env: PageEnv): PageHandle {
         description:
           "Sign in again. Google sign-in expired. Click to open settings.",
       };
-    if (error !== null)
+    if (failure === null && elsewhere())
+      return {
+        kind: "setup",
+        label: "Set up tracker",
+        description:
+          "Set up tracker. Your tracker is an Excel file this computer has not opened yet. Click to open settings.",
+      };
+    // Chrome withdrew access to the file: keep the last copy on the button
+    // instead of showing an error. The layout and language states still win.
+    const staleCopy = failure === null && accessLost();
+    if (error !== null && !staleCopy)
       return {
         kind: "error",
         label: "Tracker error",
@@ -114,6 +129,15 @@ export function startPage(env: PageEnv): PageHandle {
         kind: "language",
         label: "English only",
         description: `English only. ${PRODUCT_NAME} reads ${adapter.name} in English only. Sorting and ${site.flagLabel("viewed")}/${site.flagLabel("applied")} marks are off.`,
+      };
+    if (staleCopy)
+      return {
+        kind: "loaded",
+        label: "Tracker",
+        description:
+          snap && snap.loadedAt !== null
+            ? `Showing the copy from ${env.formatTime(snap.loadedAt)}. Open ${PRODUCT_NAME} to update it.`
+            : `Open ${PRODUCT_NAME} to read your tracker.`,
       };
     if (!snap)
       return {
@@ -228,7 +252,9 @@ export function startPage(env: PageEnv): PageHandle {
     paintButton();
     b.addEventListener("click", () => {
       if (state === "orphaned") env.reload();
-      else if (notConfigured() || authExpired()) env.openOptions();
+      else if (notConfigured() || authExpired() || elsewhere())
+        env.openOptions();
+      else if (failure === null && accessLost()) env.openBoard();
       else void refresh(true);
     });
     document.body.appendChild(b);

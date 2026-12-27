@@ -5,10 +5,13 @@
   import type { WriteOutcome } from "@/service/contract/outcomes";
   import type { NewRow } from "@/tracker/rows";
   import { rowKey } from "@/tracker/keys";
+  import { accessGate } from "@/ui/job-form/file-access";
   import { createJobForm } from "@/ui/job-form/controller.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
+  import { BOARD_FILE_DUPLICATE_HINT } from "@/ui/job-form/types";
   import { getServices } from "@/ui/shared/services";
   import { sheetUrl } from "@/ui/shared/sheet-url";
+  import { isFileTracker } from "@/ui/shared/file-problem";
   import { boardDraft } from "./board-draft";
   import type { BoardController } from "./state/controller.svelte";
   import { cardEl } from "./shared/card-el";
@@ -21,7 +24,7 @@
   }
   let { ctl, open, onclose }: Props = $props();
 
-  const { rpc } = getServices();
+  const { rpc, files } = getServices();
   let sent: NewRow | null = null;
   const form = createJobForm({
     rpc,
@@ -32,6 +35,12 @@
     // The board has no current tab; an empty status means the Default status setting.
     prefill: { link: "", status: "" },
     onSubmitted: (row) => (sent = row),
+    // The notice with Allow is behind the dialog.
+    access: accessGate(
+      files,
+      () => ctl.snapshot,
+      () => ctl.refresh(),
+    ),
   });
 
   let dialog = $state<HTMLDialogElement>();
@@ -96,7 +105,13 @@
 >
   {#if open}
     <div class="top">
-      <span id="add-dialog-title">
+      <span
+        id="add-dialog-title"
+        class:cut={isFileTracker(ctl.snapshot)}
+        title={isFileTracker(ctl.snapshot)
+          ? ctl.snapshot?.source?.name
+          : undefined}
+      >
         Add a job to {ctl.snapshot?.source?.name ?? PRODUCT_NAME}
       </span>
       <button
@@ -113,6 +128,7 @@
         ctl={form}
         onDone={(o, r) => void done(o, r)}
         onOpenSheet={openSheet}
+        fileHint={BOARD_FILE_DUPLICATE_HINT}
       />
     {/if}
   {/if}
@@ -147,6 +163,12 @@
     background: var(--sh-bar);
     color: var(--sh-bar-muted);
     font-size: var(--sh-text-sm);
+  }
+  .cut {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .close {
     min-height: 0;

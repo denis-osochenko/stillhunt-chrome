@@ -3,10 +3,17 @@
   import { getServices } from "@/ui/shared/services";
   import { describeError } from "@/ui/shared/error-text";
   import { goTo } from "@/ui/shared/app-view";
+  import { fileProblem } from "@/ui/shared/file-problem";
+  import FileNotice from "@/ui/shared/file/FileNotice.svelte";
   import type { BoardController } from "./state/controller.svelte";
 
-  let { ctl }: { ctl: BoardController } = $props();
-  const { auth, rpc } = getServices();
+  let {
+    ctl,
+    onSetUpAgain,
+  }: { ctl: BoardController; onSetUpAgain?: (() => void) | undefined } =
+    $props();
+  const { auth, rpc, files } = getServices();
+  const fault = $derived(fileProblem(ctl.snapshot));
   const notice = $derived(ctl.notice);
   /** PRD §4: a first load that fails shows the error with Try again (no snapshot yet). */
   const firstLoad = $derived(
@@ -43,7 +50,16 @@
   }
 </script>
 
-{#if firstLoad}
+{#if fault}
+  <FileNotice
+    banner
+    problem={fault}
+    id={ctl.snapshot?.source?.id ?? ""}
+    {files}
+    onGranted={() => ctl.refresh()}
+    {onSetUpAgain}
+  />
+{:else if firstLoad}
   <div class="notice sh-notice" role="alert">
     <span>{firstLoad}</span>
     <button onclick={() => void ctl.refresh()}>Try again</button>

@@ -21,6 +21,7 @@ export function staleSnapshot(
     ...(keep && prev.mainTabId !== undefined
       ? { mainTabId: prev.mainTabId }
       : {}),
+    ...(keep && prev.stamp !== undefined ? { stamp: prev.stamp } : {}),
     rows: keep ? prev.rows : [],
     unknownLabels: keep ? prev.unknownLabels : [],
     readOnly,

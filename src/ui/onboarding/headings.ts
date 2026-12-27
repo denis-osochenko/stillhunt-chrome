@@ -1,8 +1,10 @@
 /** HLD §9: the heading (and tab title) of each onboarding step. */
+import { fileProblem } from "@/ui/shared/file-problem";
 import type { Result, Step } from "./types";
 
 export interface HeadingContext {
   confirmName: string;
+  refusedName: string;
   /** Pending writes the discard step would drop; null when unknown. */
   discardCount: number | null;
   loadProblem: boolean;
@@ -10,9 +12,16 @@ export interface HeadingContext {
 
 export function headingOf(step: Step, c: HeadingContext): string {
   switch (step) {
+    case "storage":
+      return "Where should your tracker live?";
+    case "excelNew":
+      return "New tracker";
+    case "accessRefused":
+      return `Use “${c.refusedName}” as your tracker?`;
     case "signIn":
       return "Connect your Google account";
     case "newOrExisting":
+    case "excelChoice":
       return "Start a new tracker or use one you already have?";
     case "statusMode":
       return "How should statuses work?";
@@ -38,5 +47,6 @@ export function headingOf(step: Step, c: HeadingContext): string {
 
 /** Why a connected tracker did not load; null when it did. */
 export const loadProblemOf = (result: Result | null) =>
+  fileProblem(result?.snapshot ?? null)?.text ??
   result?.snapshot.error?.message ??
   (result?.snapshot.stale ? "The tracker could not be loaded." : null);

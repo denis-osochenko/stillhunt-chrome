@@ -98,6 +98,9 @@ describe("Options loading", () => {
     );
     expect(services.auth.signOut).toHaveBeenCalledTimes(1);
     expect(rpc).toHaveBeenCalledWith("tracker.disconnect", undefined);
+    await fireEvent.click(
+      await screen.findByRole("button", { name: /^Google Sheets/ }),
+    );
     expect(
       await screen.findByRole("button", { name: /Sign in with Google/ }),
     ).toBeTruthy();

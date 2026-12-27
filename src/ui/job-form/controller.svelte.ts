@@ -1,4 +1,5 @@
 /** add-page HLD §5, board HLD §8.5, §10: the add form's state, validation, duplicate check, draft and submit. */
+import { isFileError } from "@/errors";
 import type { callRpc } from "@/service/contract/tracker-rpc";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { WriteOutcome } from "@/service/contract/outcomes";
@@ -13,6 +14,7 @@ import {
 } from "@/tracker/tone";
 import type { RowRef } from "@/tracker/types";
 import { describeError } from "@/ui/shared/error-text";
+import { isFileTracker } from "@/ui/shared/file-problem";
 import { formatDate } from "./date";
 import {
   type DraftAdapter,
@@ -33,6 +35,11 @@ export interface JobFormDeps {
   prefill: { link: string; status: string };
   /** Called with the row sent, once it was written or queued. */
   onSubmitted?: (row: NewRow) => void;
+  /**
+   * Called at once on submit, inside the click. Null when nothing has to be
+   * asked; else resolves to the reason the add fails, or null to go on.
+   */
+  access?: () => Promise<string | null> | null;
 }
 
 /** What a finished add (done or queued) hands back. */
@@ -187,6 +194,21 @@ export function createJobForm(deps: JobFormDeps) {
   /** Adds the row. Resolves with the outcome when it was written or queued, else null (the form stays). */
   async function submit(): Promise<Submitted | null> {
     if (!canSubmit) return null;
+    const gate = deps.access?.() ?? null;
+    if (gate !== null) {
+      // The popup may close while Chrome asks: what was typed is stored first.
+      writeDraft();
+      adding = true;
+      result = null;
+      const refusal = await gate.catch((e) => describeError(e).message);
+      adding = false;
+      if (refusal !== null) {
+        result = { kind: "failed", text: refusal, alert: true };
+        return null;
+      }
+      // The file may have been read again meanwhile.
+      if (!canSubmit) return null;
+    }
     const row: NewRow = {
       company: form.company.trim(),
       title: form.title.trim(),
@@ -222,7 +244,11 @@ export function createJobForm(deps: JobFormDeps) {
         result = { kind: "duplicate", text: duplicateText() };
         keep = true;
       } else {
-        result = { kind: "failed", text: describeError(out.error).message };
+        result = {
+          kind: "failed",
+          text: describeError(out.error).message,
+          ...(isFileError(out.error.code) && { alert: true as const }),
+        };
         keep = true;
       }
     } catch (e) {
@@ -261,6 +287,10 @@ export function createJobForm(deps: JobFormDeps) {
     },
     get canSubmit() {
       return canSubmit;
+    },
+    /** The tracker is an Excel file. */
+    get file() {
+      return isFileTracker(snap());
     },
     get notesOpen() {
       return notesOpen;

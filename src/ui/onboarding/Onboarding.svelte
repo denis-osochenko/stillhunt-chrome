@@ -14,6 +14,11 @@
   import ReadOnlyRefusedStep from "./steps/ReadOnlyRefusedStep.svelte";
   import SitesStep from "./steps/SitesStep.svelte";
   import SignInStep from "./steps/SignInStep.svelte";
+  import AccessRefusedStep from "./excel/AccessRefusedStep.svelte";
+  import ExcelChooseStep from "./excel/ExcelChooseStep.svelte";
+  import NewFileStep from "./excel/NewFileStep.svelte";
+  import StorageStep from "./excel/StorageStep.svelte";
+  import type { CurrentTracker } from "./types";
   import WorkingStep from "./steps/WorkingStep.svelte";
 
   type Props = {
@@ -21,8 +26,10 @@
     onCancel?: () => void;
     /** Shown on the done step. */
     onFinished?: () => void;
+    /** The tracker connected when set-up started. */
+    current?: CurrentTracker;
   };
-  let { onCancel, onFinished }: Props = $props();
+  let { onCancel, onFinished, current }: Props = $props();
 
   const previousTitle = document.title;
   onDestroy(() => {
@@ -31,6 +38,9 @@
 
   // Getters: the callbacks are read when used, so a changed prop is seen.
   const ctl = createOnboarding(getServices(), {
+    get current() {
+      return current;
+    },
     get onCancel() {
       return onCancel;
     },
@@ -48,6 +58,14 @@
 
   {#if ctl.checking}
     <p role="status">Checking sign-in…</p>
+  {:else if ctl.step === "storage"}
+    <StorageStep {ctl} />
+  {:else if ctl.step === "excelChoice"}
+    <ExcelChooseStep {ctl} />
+  {:else if ctl.step === "excelNew"}
+    <NewFileStep {ctl} />
+  {:else if ctl.step === "accessRefused"}
+    <AccessRefusedStep {ctl} />
   {:else if ctl.step === "signIn"}
     <SignInStep {ctl} />
   {:else if ctl.step === "newOrExisting"}

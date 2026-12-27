@@ -1,10 +1,15 @@
 // @vitest-environment happy-dom
-import { render, screen } from "@testing-library/svelte";
+import { fireEvent, render, screen } from "@testing-library/svelte";
 import { expect, it, vi } from "vitest";
-import { fakeSiteServices } from "@@/test/helpers/services";
+import {
+  fakeFiles,
+  fakeServices,
+  fakeSiteServices,
+} from "@@/test/helpers/services";
+import { settingsSnap } from "@@/test/helpers/settings";
 import App from "./App.svelte";
 
-it("a stored snapshot of a tracker that is no longer connected lands on sign-in when the worker says NotConfigured", async () => {
+it("a stored snapshot of a tracker that is no longer connected lands on set-up when the worker says NotConfigured", async () => {
   const stored = {
     backend: "google-sheets",
     source: { name: "Job tracker", id: "gone" },
@@ -37,6 +42,7 @@ it("a stored snapshot of a tracker that is no longer connected lands on sign-in 
       signOut: vi.fn(),
     },
     pick: { spreadsheet: vi.fn(), folder: vi.fn() },
+    files: fakeFiles(),
     health: { read: async () => [], subscribe: () => () => {} },
     sites: fakeSiteServices(),
     about: { version: "1.0.0", privacyUrl: "", issuesUrl: "" },
@@ -46,8 +52,29 @@ it("a stored snapshot of a tracker that is no longer connected lands on sign-in 
     },
   };
   render(App, { services, forceOnboarding: false } as never);
+  await fireEvent.click(
+    await screen.findByRole("button", { name: /^Google Sheets/ }),
+  );
   expect(
     await screen.findByRole("button", { name: /Sign in with Google/ }),
   ).toBeTruthy();
   expect(services.rpc).toHaveBeenCalledWith("tracker.load", undefined);
+});
+
+it("a tracker file of another computer starts set-up at create or open", async () => {
+  const snapshot = settingsSnap({
+    backend: "excel",
+    source: { id: "x1", name: "Jobs.xlsx" },
+    error: { code: "FileElsewhere", message: "it was opened elsewhere" },
+  });
+  const services = fakeServices({
+    rpc: vi.fn(async () => snapshot) as never,
+    snapshots: { read: async () => snapshot, subscribe: () => () => {} },
+  });
+  render(App, { services, forceOnboarding: false } as never);
+  expect(
+    await screen.findByRole("button", { name: /^Open an existing tracker/ }),
+  ).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toContain("“Jobs.xlsx”");
+  expect(services.auth.getToken).not.toHaveBeenCalled();
 });

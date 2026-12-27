@@ -12,6 +12,8 @@ export interface BackendHandle {
   backend: TrackerBackend;
   kind: TrackerSnapshot["backend"];
   source: TrackerSnapshot["source"];
+  /** Changes go straight to the backend, never through the queue. */
+  direct?: true;
   /** The config this handle was built from. */
   config: BackendConfig;
 }
@@ -28,7 +30,7 @@ export interface BackendFactory {
   /** Creates a new tracker and returns the config that points at it. */
   create(
     type: BackendType,
-    opts: { title: string; statusMode: StatusMode },
+    opts: { title: string; statusMode: StatusMode; id?: string },
   ): Promise<BackendConfig>;
   /** BadRequest when the backend has no folders. */
   moveToFolder(config: BackendConfig, folderId: string): Promise<void>;
@@ -36,6 +38,10 @@ export interface BackendFactory {
   inspect(type: BackendType, id: string): Promise<TrackerPreview>;
   /** add-page HLD §4.2: whether the signed-in user may edit the tracker; true when the backend cannot tell. */
   canEdit(config: BackendConfig): Promise<boolean>;
+  /** Makes the file opened as `config.id` the one known as `id`; the new config. */
+  promote(config: BackendConfig, id: string): Promise<BackendConfig>;
+  /** Drops what the browser holds about files other than the connected one. Never fails. */
+  keepOnly(config: BackendConfig | null): Promise<void>;
   /** Drops the cached handle (account switch, disconnect). */
   invalidate(): void;
 }

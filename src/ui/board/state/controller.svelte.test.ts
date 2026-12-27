@@ -329,3 +329,23 @@ describe("Undo", () => {
     );
   });
 });
+
+describe("undo that fails for the file", () => {
+  it("says why and does not read again", async () => {
+    const t = setup({
+      handlers: {
+        "tracker.setStatus": () => done(transition("Offer", "Applied")),
+        "tracker.undoStatus": () =>
+          failed("FileBusy", "another program is using it"),
+      },
+    });
+    await t.ctl.init();
+    await t.ctl.move(GLOBEX, "Offer");
+    const reads = t.calls("tracker.load").length;
+    await t.ctl.undo();
+    expect(t.ctl.toasts.at(-1)?.text).toBe(
+      "Can't use the file: another program is using it.",
+    );
+    expect(t.calls("tracker.load")).toHaveLength(reads);
+  });
+});

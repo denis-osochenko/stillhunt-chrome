@@ -13,7 +13,7 @@ import { SEED_SETTINGS } from "@/tracker/settings";
 import type { TrackerRow } from "@/tracker/types";
 import Board from "@/ui/board/Board.svelte";
 import { must } from "./must";
-import { fakeSiteServices, renderSection } from "./services";
+import { fakeFiles, fakeSiteServices, renderSection } from "./services";
 
 /** The fake "now" of the board tests: 18 Dec 2026, 14:05 local. */
 export const NOW = new Date(2026, 11, 18, 14, 5).getTime();
@@ -153,8 +153,13 @@ export const ACME = () =>
 export type PanelHandlers = Record<string, (p: never) => unknown>;
 
 /** Renders the Board over a snapshot; `handlers` answer rpc methods by name. */
-export function mountPanel(s: TrackerSnapshot, handlers: PanelHandlers = {}) {
+export function mountPanel(
+  s: TrackerSnapshot,
+  handlers: PanelHandlers = {},
+  files = fakeFiles(),
+) {
   let current = s;
+  const listeners = new Set<(next: TrackerSnapshot) => void>();
   const calls: { method: string; params: unknown }[] = [];
   const rpc = vi.fn(async (method: string, params: unknown) => {
     calls.push({ method, params });
@@ -170,9 +175,13 @@ export function mountPanel(s: TrackerSnapshot, handlers: PanelHandlers = {}) {
     {},
     {
       rpc: rpc as never,
+      files,
       snapshots: {
         read: async () => current,
-        subscribe: () => () => {},
+        subscribe: (f: (next: TrackerSnapshot) => void) => {
+          listeners.add(f);
+          return () => listeners.delete(f);
+        },
       } as never,
     },
   );
@@ -180,6 +189,11 @@ export function mountPanel(s: TrackerSnapshot, handlers: PanelHandlers = {}) {
     calls: (m: string) =>
       calls.filter((c) => c.method === m).map((c) => c.params),
     set: (next: TrackerSnapshot) => (current = next),
+    /** Another page or the worker publishes a new state. */
+    push: (next: TrackerSnapshot) => {
+      current = next;
+      for (const f of listeners) f(next);
+    },
   };
 }
 

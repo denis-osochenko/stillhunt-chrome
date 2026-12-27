@@ -2,6 +2,7 @@
 import { getContext, setContext } from "svelte";
 import type { getToken } from "@/platform/auth";
 import type { pickFolder, pickSpreadsheet } from "@/platform/picker-client";
+import type { TrackerFiles } from "@/platform/tracker-file";
 import type { callRpc } from "@/service/contract/tracker-rpc";
 import type { SiteHealth } from "@/service/contract/site-health";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
@@ -11,6 +12,8 @@ export interface Services {
   rpc: typeof callRpc;
   auth: { getToken: typeof getToken; signOut: () => Promise<void> };
   pick: { spreadsheet: typeof pickSpreadsheet; folder: typeof pickFolder };
+  /** Excel files on this computer: dialogs, access, state. */
+  files: TrackerFiles;
   snapshots: {
     read: () => Promise<TrackerSnapshot | null>;
     subscribe: (cb: (s: TrackerSnapshot) => void) => () => void;

@@ -12,6 +12,24 @@ export class ExtensionPage {
     await this.page.goto(`chrome-extension://${this.extensionId}/${path}`);
   }
 
+  /** Makes this the active tab. */
+  async toFront(): Promise<void> {
+    await this.page.bringToFront();
+  }
+
+  /** A button by its name on screen. */
+  button(name: string | RegExp): Locator {
+    return this.page.getByRole("button", {
+      name,
+      exact: typeof name === "string",
+    });
+  }
+
+  /** Text anywhere on the page. */
+  text(text: string | RegExp): Locator {
+    return this.page.getByText(text);
+  }
+
   /** The page's first h2; onboarding steps announce their heading. */
   get heading(): Locator {
     return this.page.locator("h2").first();
