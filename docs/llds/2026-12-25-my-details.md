@@ -178,7 +178,7 @@ It returns a copy and throws a `TrackerError` with no result on a refusal.
 ```ts
 interface ListRow {
   id: number;            // stable while the row is on screen; the #each key
-  saved: Detail | null;  // null: a row not written yet
+  saved: Detail | null;  // what the sheet has or a queued change will give it; null: not written yet
   name: string;          // the text in the field
   value: string;
   error: string;         // shown under the row, "" = none
@@ -197,11 +197,11 @@ function createDetailsList(o: { rpc: Services["rpc"]; snapshot: () => TrackerSna
 };
 ```
 
-- **Merging a snapshot.** Rows are matched to `shownDetails(snapshot)` by folded name: the saved one, or the one a save in flight gives. A field whose text the user did not change (`input` was not called since the last save) follows the snapshot. Order is the snapshot's; rows not written yet stay at the end. A row that left the sheet goes away, unless it has unsaved text: then it stays until its save answers.
+- **Merging a snapshot.** Rows are matched to `shownDetails(snapshot)` by folded name: first all rows by the saved name, then the rest by the name a save in flight asks for, so a row typed into the sheet under that name does not take the renamed row's place. The list carries the worker's waiting changes, so `saved` follows it only for a row matched by its saved name, and only for the fields with no save in flight. It changes for a field in flight when the save is answered as applied or queued. After a refusal or a failure the list is merged again. Binding `saved` to a change that is then refused would send the next change to another row. A field whose text the user did not change (`input` was not called since the last save) follows the snapshot. Order is the snapshot's; rows not written yet stay at the end. A row that left the sheet goes away, unless it has unsaved text: then it stays until its save answers.
 - **`commit`** does nothing when the field was not changed. `cleanText` first, then `nameError` for the name against the other rows on screen, `saved` names included. An error is shown under the row and nothing is sent. While a row has a name error, its value is kept and sent after the name is fixed. A value over 500 characters (from the sheet, `maxlength` stops only typing) gets "Use up to 500 characters.", a name over 40 "Use up to 40 characters.".
 - **A row not written yet**: a valid name sends `add` with the value typed so far. No name but a value: "Give this detail a name." when focus leaves the row. Neither: the row disappears in `leave`. Moving from Name to Value inside the row is not leaving.
 - **Sending**: one promise chain for the section. The row's saved name is read when its turn comes. The text is marked as sent, so the blur that follows Enter sends nothing.
-- **Enter** commits unless `event.isComposing`. **Undo** goes away with the next change that is sent.
+- **Enter** commits unless `event.isComposing`. **Undo** goes away with the next change that is sent, and a removal answered after a later change was sent offers none: the worker drops the kept row when that change runs. A failed Undo is offered again unless a change was sent since or the answer is `UNDO_GONE`. The button shows only when `canWrite(snapshot)`.
 
 | Answer | Row | Line under the list |
 | --- | --- | --- |
@@ -218,8 +218,8 @@ function createDetailsList(o: { rpc: Services["rpc"]; snapshot: () => TrackerSna
 - `Section` with title `My details`, the two paragraphs of PRD §6, `focusable`. Order in `Settings.svelte`: after `AppearanceSection`, before `LabelsSection`.
 - A grid of `160px minmax(0, 1fr) var(--sh-control)` at every width; the column headings are hidden from assistive technology because each field has its own name: `aria-label` "Name", "GitHub value" (the saved name) or "Value", and "Remove GitHub" ("Remove" on a row not written yet).
 - The row's error is a `role="alert"`; the field it is about links to it with `aria-describedby` and has `aria-invalid`. The line under the list is a `role="status"` that is always in the page, outside the writable branch: a change refused because the file became view-only must still say so.
-- Focus: **Add a detail** → the row's Name; **Remove** → **Undo**, or **Add a detail** when the row was not written yet; **Undo** → the Name of the row put back; a removal that failed → its remove button.
-- `!canWrite(snapshot)`: a `<dl>` with "Not set" for an empty value. `rows === undefined`: "Your details show once the tracker has been read.", no controls.
+- Focus: **Add a detail** → the row's Name; **Remove** → **Undo**, or **Add a detail** when the row was not written yet; **Undo** → the Name of the row put back, or **Undo** again when it failed; a removal that failed → its remove button.
+- `!canWrite(snapshot)`: a `<dl>` of `shownDetails(snapshot)`, never of the rows on screen (they hold typed text that was refused), with "Not set" for an empty value. `rows === undefined`: "Your details show once the tracker has been read.", no controls.
 
 ## 9. Popup band (`src/ui/popup/`)
 

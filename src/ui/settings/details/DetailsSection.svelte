@@ -2,6 +2,8 @@
 <script lang="ts">
   import { tick } from "svelte";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
+  import { shownDetails } from "@/tracker/details";
+  import { fold } from "@/tracker/keys";
   import Section from "@/ui/kit/Section.svelte";
   import { canWrite } from "@/ui/shared/can-write";
   import { getServices } from "@/ui/shared/services";
@@ -13,6 +15,8 @@
   const { rpc } = getServices();
   const list = createDetailsList({ rpc, snapshot: () => snapshot });
   const writable = $derived(canWrite(snapshot));
+  // The plain-text list shows the tracker's copy: the rows hold typed text that was never saved.
+  const stored = $derived(shownDetails(snapshot) ?? []);
 
   let addButton = $state<HTMLButtonElement>();
   let undoButton = $state<HTMLButtonElement>();
@@ -42,7 +46,10 @@
   async function undoRemove() {
     const id = await list.undoRemove();
     await tick();
-    if (id !== null && focusLost()) byId(`detail-name-${id}`)?.focus();
+    if (!focusLost()) return;
+    // A failed Undo is offered again, where the user was.
+    if (id === null) undoButton?.focus();
+    else byId(`detail-name-${id}`)?.focus();
   }
 </script>
 
@@ -57,10 +64,10 @@
       <p class="muted">Your details show once the tracker has been read.</p>
     {:else if !writable}
       <dl>
-        {#each list.rows as row (row.id)}
-          <dt>{row.name}</dt>
-          <dd class:muted={row.value.trim() === ""}>
-            {row.value.trim() === "" ? "Not set" : row.value}
+        {#each stored as d (fold(d.name))}
+          <dt>{d.name}</dt>
+          <dd class:muted={d.value.trim() === ""}>
+            {d.value.trim() === "" ? "Not set" : d.value}
           </dd>
         {/each}
       </dl>
@@ -88,7 +95,7 @@
     <!-- Always in the page: a change refused for a view-only file must still say so. -->
     <div class="line">
       <p role="status">{list.message}</p>
-      {#if list.undo}
+      {#if list.undo && writable}
         <button
           bind:this={undoButton}
           type="button"

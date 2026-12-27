@@ -193,6 +193,47 @@ describe("DetailsSection", () => {
     );
   });
 
+  it("shows what the sheet has, not the refused text, once view-only", async () => {
+    const { show } = mount(snap(), {
+      status: "failed",
+      error: { code: "ReadOnly", message: "View only." },
+    });
+    const value = field("GitHub value");
+    await type(value, "gh/unsaved");
+    await fireEvent.blur(value);
+    await until(() => expect(line().textContent).toContain("Could not save"));
+    await fireEvent.click(button("Add a detail"));
+    await type(field("Value"), "never written");
+    await show(snap({ readOnly: true }));
+    const region = screen.getByRole("region", { name: "My details" });
+    expect(
+      [...region.querySelectorAll("dt, dd")].map((e) => e.textContent),
+    ).toEqual(["GitHub", "gh/ada", "Email", "Not set"]);
+  });
+
+  it("offers no Undo once the tracker is view-only", async () => {
+    const { show } = mount();
+    await fireEvent.click(button("Remove GitHub"));
+    await until(() => expect(button("Undo")).toBeTruthy());
+    await show(snap({ readOnly: true }));
+    const region = screen.getByRole("region", { name: "My details" });
+    expect(within(region).queryByRole("button")).toBeNull();
+  });
+
+  it("keeps focus on Undo after an Undo that failed", async () => {
+    const { rpc } = mount();
+    button("Remove GitHub").focus();
+    await fireEvent.click(button("Remove GitHub"));
+    await focused(() => button("Undo"));
+    rpc.mockResolvedValueOnce({
+      status: "failed",
+      error: { code: "Forbidden", message: "no" },
+    });
+    await fireEvent.click(button("Undo"));
+    await until(() => expect(line().textContent).toContain("Could not save"));
+    await focused(() => button("Undo"));
+  });
+
   it("waits for the tracker to be read", () => {
     mount(snap({ details: undefined }));
     const region = screen.getByRole("region", { name: "My details" });

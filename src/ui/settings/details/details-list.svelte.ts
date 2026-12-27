@@ -4,6 +4,7 @@ import type { WriteOutcome } from "@/service/contract/outcomes";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import {
   DETAIL_LIMITS,
+  UNDO_GONE,
   cleanText,
   gone,
   nameError,
@@ -26,7 +27,7 @@ export type Field = "name" | "value";
 export interface ListRow {
   /** Stable while the row is on screen. */
   id: number;
-  /** What the sheet has; null for a row not written yet. */
+  /** What the sheet has or a queued change will give it, not what a save on its way asks for; null for a row not written yet. */
   saved: Detail | null;
   /** The text in the fields. */
   name: string;
@@ -42,8 +43,8 @@ interface Row extends ListRow {
   typed: Record<Field, boolean>;
   /** Saves of the field on their way. */
   sending: Record<Field, number>;
-  /** The name the row has once the saves on their way land. */
-  sentName: string | null;
+  /** The names the saves on their way ask for, in the order they were sent. */
+  asked: string[];
 }
 
 type Write = { add: Detail } | { field: Field; text: string };
@@ -66,14 +67,24 @@ export function createDetailsList(o: {
     undoId: string;
     row: Row;
     at: number;
+    /** The number of its removal among the changes. */
+    change: number;
   } | null>(null);
 
   let ids = 0;
+  /** Changes asked for. The worker keeps a removed row only until the next one runs. */
+  let changes = 0;
   let tracker: string | undefined;
   /** Rows taken off the screen whose removal has not been answered. */
   let removing: Row[] = [];
   const acked: string[] = [];
   let chain: Promise<unknown> = Promise.resolve();
+
+  /** A new change: Undo is over, also for a removal that is still to be answered. */
+  function changing(): number {
+    undo = null;
+    return ++changes;
+  }
 
   function newRow(detail: Detail | null): Row {
     const row = $state<Row>({
@@ -85,7 +96,7 @@ export function createDetailsList(o: {
       errorField: null,
       typed: { name: false, value: false },
       sending: { name: 0, value: 0 },
-      sentName: null,
+      asked: [],
     });
     return row;
   }
@@ -93,10 +104,21 @@ export function createDetailsList(o: {
   const find = (id: number) => rows?.find((r) => r.id === id);
   const unfinished = (r: Row) =>
     r.typed.name || r.typed.value || r.sending.name + r.sending.value > 0;
+  const hasName = (r: Row, key: string) =>
+    r.saved !== null && fold(r.saved.name) === key;
+  const asksFor = (r: Row, key: string) => r.asked.some((n) => fold(n) === key);
   /** Whether the row is the one the list calls `key`. */
-  const isCalled = (r: Row, key: string) =>
-    (r.saved !== null && fold(r.saved.name) === key) ||
-    (r.sentName !== null && fold(r.sentName) === key);
+  const isCalled = (r: Row, key: string) => hasName(r, key) || asksFor(r, key);
+
+  /** Takes the sheet's side of a row. A field on its way keeps what it had until it is answered. */
+  function follow(row: Row, detail: Detail) {
+    const had = row.saved;
+    if (had === null) return;
+    row.saved = {
+      name: row.sending.name > 0 ? had.name : detail.name,
+      value: row.sending.value > 0 ? had.value : detail.value,
+    };
+  }
 
   /** Lays the list of a snapshot under what is on the screen. */
   function merge(s: TrackerSnapshot) {
@@ -104,7 +126,7 @@ export function createDetailsList(o: {
       tracker = s.source?.id;
       rows = undefined;
       message = "";
-      undo = null;
+      changing();
     }
     const list = shownDetails(s);
     if (list === undefined) {
@@ -113,22 +135,29 @@ export function createDetailsList(o: {
     }
     const before = rows ?? [];
     let left = [...before];
-    const next: Row[] = [];
-    for (const detail of list) {
-      const key = fold(detail.name);
-      if (removing.some((r) => isCalled(r, key))) continue;
-      const row = left.find((r) => isCalled(r, key));
-      if (row === undefined) {
-        next.push(newRow(detail));
-        continue;
-      }
+    const take = (row: Row | undefined) => {
       left = left.filter((r) => r !== row);
-      row.saved = detail;
+      return row;
+    };
+    const listed = list.filter(
+      (d) => !removing.some((r) => isCalled(r, fold(d.name))),
+    );
+    // First by the name the sheet has, and only then by the name a save asks for: a row typed
+    // into the sheet under that name must not take the place of the row being renamed.
+    const own = listed.map((d) =>
+      take(left.find((r) => hasName(r, fold(d.name)))),
+    );
+    const next = listed.map((detail, i) => {
+      const named = own[i];
+      if (named) follow(named, detail);
+      const row =
+        named ?? take(left.find((r) => asksFor(r, fold(detail.name))));
+      if (row === undefined) return newRow(detail);
       for (const field of ["name", "value"] as const)
         if (!row.typed[field] && row.sending[field] === 0)
           row[field] = detail[field];
-      next.push(row);
-    }
+      return row;
+    });
     // A row that left the sheet stays while it has unsaved text; new rows stay at the end.
     for (const row of left)
       if (row.saved !== null && unfinished(row))
@@ -208,9 +237,14 @@ export function createDetailsList(o: {
       row.typed[f] = false;
       row.sending[f]++;
     }
-    if ("add" in write) row.sentName = write.add.name;
-    else if (write.field === "name") row.sentName = write.text;
-    undo = null;
+    const name =
+      "add" in write
+        ? write.add.name
+        : write.field === "name"
+          ? write.text
+          : null;
+    if (name !== null) row.asked.push(name);
+    changing();
     return inTurn(async () => {
       const target = row.saved?.name;
       let result: Answer | null = null;
@@ -218,7 +252,7 @@ export function createDetailsList(o: {
       else if (target !== undefined)
         result = await change({ kind: "set", name: target, ...write });
       for (const f of fields) row.sending[f]--;
-      if (row.sending.name + row.sending.value === 0) row.sentName = null;
+      if (name !== null) row.asked.shift();
       if (result?.ok) {
         const done =
           "add" in write
@@ -231,17 +265,18 @@ export function createDetailsList(o: {
       // The text stays in the field, to be sent again.
       for (const f of fields) row.typed[f] = true;
       // Null: the add before this change failed, and said so.
-      if (result === null) return;
-      if (result.code === "RowNotFound" && target !== undefined) {
+      if (result?.code === "RowNotFound" && target !== undefined) {
         message = gone(target);
         drop(row);
-        merge(o.snapshot());
       } else if (
-        result.code === "Duplicate" ||
-        (result.code === "SchemaInvalid" && fields.includes("name"))
+        result?.code === "Duplicate" ||
+        (result?.code === "SchemaInvalid" && fields.includes("name"))
       )
         showError(row, field, result.message);
-      else message = failure(result);
+      else if (result) message = failure(result);
+      // Laid out again: while the save ran, this row may have stood for the sheet's row of
+      // the name it asked for.
+      merge(o.snapshot());
     });
   }
 
@@ -324,7 +359,7 @@ export function createDetailsList(o: {
       drop(row);
       if (row.saved === null && row.sending.name === 0) return;
       removing.push(row);
-      undo = null;
+      const removal = changing();
       const settled = () => (removing = removing.filter((r) => r !== row));
       await inTurn(async () => {
         const name = row.saved?.name;
@@ -337,7 +372,9 @@ export function createDetailsList(o: {
           const later = describeOutcome(result.outcome);
           message =
             later === null ? removed(name) : `${removed(name)} ${later}`;
-          undo = { name, undoId, row, at };
+          // A change sent meanwhile runs after this removal and drops the kept row.
+          if (removal === changes)
+            undo = { name, undoId, row, at, change: removal };
         } else if (result.code === "RowNotFound") {
           message = gone(name);
           merge(o.snapshot());
@@ -359,6 +396,9 @@ export function createDetailsList(o: {
         );
         if (!result.ok) {
           message = failure(result);
+          // The worker still has the row, unless it says otherwise: offer it again.
+          if (last.change === changes && result.message !== UNDO_GONE)
+            undo = last;
           return null;
         }
         message = describeOutcome(result.outcome) ?? restored(name);

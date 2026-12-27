@@ -262,6 +262,46 @@ describe("saving a field", () => {
     },
   );
 
+  it("stays bound to its own row when the pushed list has the taken name first", async () => {
+    const t = make();
+    const id = t.row(0).id;
+    t.type(0, "name", "Code");
+    const theirs = { name: "Code", value: "theirs" };
+    t.push(snap([theirs, GITHUB, EMAIL]));
+    await t.answer(failed("Duplicate", "Taken."));
+    expect(t.rows().map((r) => [r.saved?.name, r.name])).toEqual([
+      ["Code", "Code"],
+      ["GitHub", "Code"],
+      ["Email", "Email"],
+    ]);
+    expect(t.row(1).id).toBe(id);
+  });
+
+  it("keeps one row per detail through two renames on their way", async () => {
+    const t = make();
+    const id = t.row(0).id;
+    t.type(0, "name", "Git");
+    t.type(0, "name", "Code");
+    t.push(snap([{ ...GITHUB, name: "Git" }, EMAIL]));
+    expect(t.names()).toEqual(["Code", "Email"]);
+    expect(t.row(0).id).toBe(id);
+    await t.answer();
+    await t.answer();
+    expect(t.row(0)).toMatchObject({ id, saved: { name: "Code" } });
+  });
+
+  it("sorts itself out when a refusal is answered before the list is pushed", async () => {
+    const t = make();
+    const id = t.row(0).id;
+    t.type(0, "name", "Code");
+    const renamed = snap([{ ...GITHUB, name: "Code" }, EMAIL]);
+    t.push(renamed);
+    await t.answer(failed("Forbidden"));
+    t.push(snap());
+    expect(t.names()).toEqual(["Code", "Email"]);
+    expect(t.row(0)).toMatchObject({ id, saved: GITHUB });
+  });
+
   it("drops a row that is gone from the sheet and shows the current list", async () => {
     const t = make();
     t.type(0, "value", "new");
@@ -465,6 +505,54 @@ describe("remove and Undo", () => {
     expect(await back).toBeNull();
     expect(t.list.message).toContain("can't be undone");
     expect(await t.list.undoRemove()).toBeNull();
+  });
+
+  it("offers no Undo when another change was sent while the removal ran", async () => {
+    const t = make();
+    void t.list.remove(t.row(0).id);
+    t.type(0, "value", "new@b.c");
+    await t.answer();
+    expect(t.list.undo).toBeNull();
+    await t.answer();
+    expect(t.list.undo).toBeNull();
+    expect(t.list.message).toBe("Email saved.");
+  });
+
+  it.each([
+    ["a refused Undo", failed("Forbidden")],
+    ["a call that throws", new Error("boom")],
+  ])("offers Undo again after %s", async (_, answer) => {
+    const t = make();
+    const id = t.row(0).id;
+    void t.list.remove(id);
+    await t.answer();
+    const first = t.list.undoRemove();
+    await t.answer(answer);
+    expect(await first).toBeNull();
+    expect(t.list.undo).toEqual({ name: "GitHub" });
+    const second = t.list.undoRemove();
+    await t.answer();
+    expect(await second).toBe(id);
+    expect(t.calls.at(-1)).toEqual(["tracker.undoDetail", { undoId: "u1" }]);
+    expect(t.names()).toEqual(["GitHub", "Email"]);
+  });
+
+  it("does not offer a failed Undo again once a change followed it", async () => {
+    const t = make();
+    void t.list.remove(t.row(0).id);
+    await t.answer();
+    void t.list.undoRemove();
+    t.type(0, "value", "new@b.c");
+    await t.answer(failed("Forbidden"));
+    expect(t.list.undo).toBeNull();
+  });
+
+  it("offers no Undo for a removal answered after the tracker changed", async () => {
+    const t = make();
+    void t.list.remove(t.row(0).id);
+    t.push(snap([EMAIL], { source: { name: "Other", id: "s2" } }));
+    await t.answer();
+    expect(t.list.undo).toBeNull();
   });
 
   it("takes Undo away with the next change", async () => {

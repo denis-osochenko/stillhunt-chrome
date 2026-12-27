@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { TrackerError } from "@/errors";
 import { onSnapshot, type TrackerSnapshot } from "@/service/contract/snapshot";
+import type { Cell } from "@/tracker/parse";
 import { SEED_DETAIL_NAMES, type DetailChange } from "@/tracker/details";
 import { must } from "@@/test/helpers/must";
 import { seedTables, setup } from "@@/test/helpers/sheets-backend";
@@ -22,16 +23,23 @@ afterEach(() => {
   for (const stop of stops.splice(0)) stop();
 });
 
-/** A list on a tracker made before it had the tab. */
-async function open() {
-  const { backend } = setup(seedTables());
-  const network = { offline: false };
+/** A list on a tracker made before it had the tab, or on one with `details`. */
+async function open(details?: Cell[][]) {
+  const { api, backend } = setup({
+    ...seedTables(),
+    ...(details && { details }),
+  });
+  const network = { offline: false, forbidOnce: false };
   // Google out of reach: every backend call fails as a dropped connection does.
   const gated = new Proxy(backend, {
     get(target, prop, receiver) {
       const v = Reflect.get(target, prop, receiver) as unknown;
       if (typeof v !== "function") return v;
       return async (...args: unknown[]) => {
+        if (prop === "changeDetails" && network.forbidOnce) {
+          network.forbidOnce = false;
+          throw new TrackerError("Forbidden");
+        }
         if (network.offline) throw new TrackerError("Offline");
         return (v as (...a: unknown[]) => unknown).apply(target, args);
       };
@@ -65,6 +73,11 @@ async function open() {
     list,
     network,
     id,
+    /** Someone types a row into the sheet; the extension has not read it yet. */
+    byHand(row: number, name: string, value: string) {
+      api.setCell("My details", row, 0, { value: name });
+      api.setCell("My details", row, 1, { value });
+    },
     pairs: () => rows().map((r) => [r.name, r.value]),
     type(row: number, field: "name" | "value", text: string) {
       list.input(row, field, text);
@@ -143,5 +156,139 @@ describe("My details list with the real service", () => {
     await pushes();
     await until(() => expect(t.pairs()).toContainEqual(["Email", "a@b.c"]));
     expect(t.pairs()).toHaveLength(SEED_DETAIL_NAMES.length);
+  });
+});
+
+const TAB: Cell[][] = [
+  ["Name", "Value"],
+  ["GitHub", "gh/ada"],
+];
+
+describe("My details list: a refused add or rename, on the real service", () => {
+  it("leaves the hand-made row alone when an add of its name is refused and retried", async () => {
+    const t = await open(TAB);
+    t.byHand(2, "Portfolio", "theirs");
+    const added = t.list.add();
+    t.list.input(added, "value", "mine");
+    await t.type(added, "name", "Portfolio");
+    await pushes();
+    expect(t.list.rows?.find((r) => r.id === added)).toMatchObject({
+      saved: null,
+      name: "Portfolio",
+      value: "mine",
+      error: "“Portfolio” is already in the list.",
+    });
+    await t.type(added, "name", "Portfolio 2");
+    await pushes();
+    expect(t.list.message).toBe("Portfolio 2 saved.");
+    const after = [
+      ["GitHub", "gh/ada"],
+      ["Portfolio", "theirs"],
+      ["Portfolio 2", "mine"],
+    ];
+    expect(await t.sheet()).toEqual(after);
+    expect(t.pairs()).toEqual(after);
+  });
+
+  it("renames its own row after a rename onto a hand-made name is refused", async () => {
+    const t = await open(TAB);
+    t.byHand(2, "Code", "theirs");
+    const github = t.id("GitHub");
+    await t.type(github, "name", "Code");
+    await pushes();
+    expect(t.pairs()).toEqual([
+      ["Code", "gh/ada"],
+      ["Code", "theirs"],
+    ]);
+    await t.type(github, "name", "Code 2");
+    await pushes();
+    const after = [
+      ["Code 2", "gh/ada"],
+      ["Code", "theirs"],
+    ];
+    expect(await t.sheet()).toEqual(after);
+    expect(t.pairs()).toEqual(after);
+  });
+
+  it("removes nothing when the add being removed is refused as a duplicate", async () => {
+    const t = await open(TAB);
+    t.byHand(2, "Portfolio", "theirs");
+    const added = t.list.add();
+    const add = t.type(added, "name", "Portfolio");
+    await Promise.all([add, t.list.remove(added)]);
+    await pushes();
+    const after = [
+      ["GitHub", "gh/ada"],
+      ["Portfolio", "theirs"],
+    ];
+    expect(await t.sheet()).toEqual(after);
+    expect(t.pairs()).toEqual(after);
+  });
+
+  it("sends a new row whole again after Google refused it", async () => {
+    const t = await open(TAB);
+    const added = t.list.add();
+    t.list.input(added, "value", "mine");
+    t.network.forbidOnce = true;
+    await t.type(added, "name", "Portfolio");
+    await pushes();
+    expect(t.list.message).toMatch(/^Could not save/);
+    expect(t.list.rows?.at(-1)).toMatchObject({
+      id: added,
+      saved: null,
+      name: "Portfolio",
+      value: "mine",
+    });
+    await t.type(added, "value", "mine too");
+    await pushes();
+    const after = [
+      ["GitHub", "gh/ada"],
+      ["Portfolio", "mine too"],
+    ];
+    expect(await t.sheet()).toEqual(after);
+    expect(t.pairs()).toEqual(after);
+  });
+
+  it("keeps one row, under its sheet name, after Google refused a rename", async () => {
+    const t = await open(TAB);
+    const github = t.id("GitHub");
+    t.network.forbidOnce = true;
+    await t.type(github, "name", "Code");
+    await pushes();
+    expect(t.pairs()).toEqual([["Code", "gh/ada"]]);
+    expect(t.list.rows?.[0]?.saved?.name).toBe("GitHub");
+    await t.type(github, "name", "Code2");
+    await pushes();
+    expect(t.list.message).toBe("Code2 saved.");
+    expect(await t.sheet()).toEqual([["Code2", "gh/ada"]]);
+    expect(t.pairs()).toEqual([["Code2", "gh/ada"]]);
+  });
+});
+
+describe("My details list: Undo, on the real service", () => {
+  it("puts the row back on a second try after Google refused the first", async () => {
+    const t = await open(TAB);
+    await t.list.remove(t.id("GitHub"));
+    await pushes();
+    t.network.forbidOnce = true;
+    await t.list.undoRemove();
+    await pushes();
+    expect(t.list.message).toMatch(/^Could not save/);
+    expect(t.list.undo).toEqual({ name: "GitHub" });
+    await t.list.undoRemove();
+    await pushes();
+    expect(t.list.message).toBe("GitHub put back.");
+    expect(await t.sheet()).toEqual([["GitHub", "gh/ada"]]);
+    expect(t.pairs()).toEqual([["GitHub", "gh/ada"]]);
+  });
+
+  it("offers no Undo the worker would refuse after an edit made during the removal", async () => {
+    const t = await open([...TAB, ["Email", "a@b.c"]]);
+    const removal = t.list.remove(t.id("GitHub"));
+    const edit = t.type(t.id("Email"), "value", "new@b.c");
+    await Promise.all([removal, edit]);
+    await pushes();
+    expect(t.list.undo).toBeNull();
+    expect(await t.sheet()).toEqual([["Email", "new@b.c"]]);
   });
 });
