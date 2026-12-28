@@ -50,6 +50,31 @@ describe("Section", () => {
     expect(screen.getByText("What we store")).toBeTruthy();
   });
 
+  it("takes a description of several paragraphs", () => {
+    render(Section, {
+      props: {
+        title: "Privacy",
+        description: ["What we store", "Who can read it"],
+        children: snippet("<span></span>"),
+      },
+    });
+    const head = must(document.querySelector(".head"));
+    expect([...head.querySelectorAll("p")].map((p) => p.textContent)).toEqual([
+      "What we store",
+      "Who can read it",
+    ]);
+  });
+
+  it("its heading can be focused by script but is no keyboard stop", () => {
+    render(Section, {
+      props: { title: "Privacy", children: snippet("<span></span>") },
+    });
+    const heading = screen.getByRole("heading", { name: "Privacy" });
+    expect(heading.tabIndex).toBe(-1);
+    heading.focus();
+    expect(document.activeElement).toBe(heading);
+  });
+
   it("renders the aside inside the section only when given", () => {
     render(Section, {
       props: { title: "Tracker", children: snippet("<span></span>") },

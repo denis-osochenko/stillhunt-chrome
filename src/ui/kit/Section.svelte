@@ -10,7 +10,8 @@
     children,
   }: {
     title: string;
-    description?: string;
+    /** One paragraph, or several. */
+    description?: string | readonly string[];
     id?: string;
     /** A control pinned to the section's top-right corner, level with the heading. */
     aside?: Snippet;
@@ -23,14 +24,18 @@
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "");
   const headingId = $derived(id ?? "section-" + slug(title));
+  const paragraphs = $derived(
+    typeof description === "string" ? [description] : (description ?? []),
+  );
 </script>
 
 <section class="section" aria-labelledby={headingId}>
   <div class="head">
-    <h2 id={headingId}>{title}</h2>
-    {#if description}
-      <p>{description}</p>
-    {/if}
+    <!-- Focused by script when the section is opened by address (my-details HLD §10). -->
+    <h2 id={headingId} tabindex="-1">{title}</h2>
+    {#each paragraphs as text (text)}
+      <p>{text}</p>
+    {/each}
   </div>
   <div class="body">{@render children()}</div>
   {#if aside}
@@ -63,6 +68,8 @@
   }
   h2 {
     margin: 0;
+    /* Scrolled to, it stops just below the sticky header. */
+    scroll-margin-top: calc(var(--sh-header-h) + var(--sh-space-4));
     font-size: var(--sh-text-lg);
     font-weight: var(--sh-weight-bold);
     color: var(--sh-heading);

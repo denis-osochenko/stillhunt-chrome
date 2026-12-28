@@ -1,0 +1,303 @@
+# My details
+
+Date: 2026-12-25. How the [my-details PRD](../prds/2026-12-25-my-details.md) is built on top of the [initial HLD](2026-12-16-initial.md), the [add-page HLD](2026-12-17-add-page.md) and the [board HLD](2026-12-18-board.md). Where they differ, this file wins. "Initial §n", "add-page §n" and "board §n" cite those HLDs; "PRD §n" and "M1"–"M14" cite the my-details PRD; "§n" cites this file. Code for this feature cites `my-details HLD §n`.
+
+## 1. Overview
+
+| Capability | Where |
+| --- | --- |
+| The detail list: predefined names, limits, reading a table, applying a change to a list | `src/tracker/details.ts` (pure) |
+| One change to the tab as one edit: seed, cell, append, delete, insert | `src/backends/ops/details-ops.ts` (pure), used by both backends |
+| The `My details` tab in Google Sheets: range in the batch read, displayed text, the write requests | `src/backends/google-sheets/details.ts`, `sheet-state.ts` |
+| The tab in a new tracker | `src/backends/google-sheets/requests.ts`, `provision.ts` |
+| One write op and one RPC, `changeDetail` | `src/backends/types.ts`, `src/service/contract/tracker-rpc.ts`, `src/service/validate.ts`, `src/service/worker.ts` |
+| Details, waiting changes and failed changes in the snapshot | `src/service/contract/snapshot.ts`, `published.ts`, `drain.ts`, `stale-snapshot.ts` |
+| The list a page shows: stored details plus waiting changes | `src/ui/shared/shown-details.ts` (pure) |
+| The popup band and copying | `src/ui/popup/DetailsBand.svelte`, `details-band.svelte.ts` |
+| The Settings section | `src/ui/settings/my-details/` |
+| Opening Settings at the section | `src/platform/app-page.ts`, `src/ui/shared/app-view.ts`, `src/ui/app/App.svelte` |
+
+## 2. Architecture
+
+No new runtime context, storage key, permission or host. The details travel the path every other tracker value travels: the worker reads them with the tracker, stores them in the snapshot, and writes them through the queue.
+
+```mermaid
+flowchart LR
+  subgraph ext["Extension"]
+    POP["Popup<br/>job form, My details band"]
+    APP["Options page<br/>Settings, My details section"]
+    CS["Content script<br/>linkedin.com"]
+    SW["Service worker<br/>TrackerService, queue, drain"]
+    LOCAL[("storage.local, trusted only<br/>snapshot with details, queue, failed")]
+    SESSION[("storage.session<br/>sh:page, no details")]
+  end
+  CLIP["Clipboard"]
+  GS["Google Sheets API<br/>My details tab"]
+
+  POP -- "writeText on a click" --> CLIP
+  POP -- "Edit, Add: openAppPage settings/my-details" --> APP
+  APP -- "rpc tracker.changeDetail, cancelPending, ackFailed" --> SW
+  SW -- "values read, batchUpdate" --> GS
+  SW -- "writes" --> LOCAL
+  SW -- "writes" --> SESSION
+  LOCAL -. "storage.onChanged" .-> POP
+  LOCAL -. "storage.onChanged" .-> APP
+  SESSION -. "read" .-> CS
+```
+
+| Context | Change |
+| --- | --- |
+| **Service worker** | Op and RPC `changeDetail` (§6). The load returns the details. The snapshot carries `details`, `pendingDetails` and failed detail changes (§7). |
+| **Options page** | The My details section, third in Settings (§9). An address can name a section of Settings (§10). |
+| **Popup** | The band below the footer (§8). It reads the stored snapshot and calls nothing in the worker. |
+| **Content script** | No change. `toPageSnapshot` picks its fields one by one, so nothing about details reaches `sh:page` or the answer of `page.load`. |
+
+### 2.1 Reading and copying
+
+A read of the tracker (initial PRD §4.5) reads the tab with the other tabs. The popup shows the stored copy, so copying needs no network and no worker.
+
+### 2.2 Changing a detail
+
+```mermaid
+sequenceDiagram
+  participant S as Settings section
+  participant W as Service worker
+  participant G as Google Sheets
+  participant P as Every open page
+  S->>W: tracker.changeDetail { set, "GitHub", value, text }
+  W->>W: validate, store in the queue
+  W-->>P: snapshot with pendingDetails
+  W->>G: read the tabs
+  W->>W: find the row named GitHub, compute one edit
+  W->>G: batchUpdate, one cell
+  W-->>P: snapshot with the new details
+  W->>G: reload the tracker
+  W-->>S: done { details }
+  S->>S: "GitHub saved."
+```
+
+When Google cannot be reached the entry stays in the queue, the RPC answers `queued`, and `pendingDetails` keeps the change on screen in every page, also after a reload.
+
+## 3. Approaches
+
+Where the details live and where the band sits are the PRD's choices (PRD §11). The choices below are how they are built.
+
+**Reading the tab.**
+
+| Option | Trade-off |
+| --- | --- |
+| **One more range in the existing batch read, plus a displayed-text read only when a cell holds a number, date or boolean (chosen)** | No extra request for a tab written by Stillhunt, which stores text. A phone number or a date typed by hand is still copied as the sheet shows it. |
+| A second read of the tab with displayed text on every load | Simpler rule, but one more request on every load of every tracker. |
+| Raw values only | No extra request ever, but a date typed by hand becomes a serial number such as 46381. |
+
+**Shape of the write.**
+
+| Option | Trade-off |
+| --- | --- |
+| **One op `changeDetail` with a `DetailChange` union (chosen)** | One backend method, one RPC, one validator, one contract group. The overlay applies the same union to a list. |
+| Four ops: add, set, remove, restore | Follows the row ops, but repeats the plumbing in seven files four times. |
+| Send the whole list and write the difference | One op, but a list from an old copy would overwrite what changed in the sheet meanwhile, which PRD §6 and M12 forbid. |
+
+**Undoing a removal with the user's extra columns.** Remove deletes the whole sheet row, and M11 wants extra columns unchanged after Undo.
+
+| Option | Trade-off |
+| --- | --- |
+| **Read the row's cells just before deleting it and hand them back to the page as opaque data (chosen)** | Undo restores values, formulas, formats and notes. The page holds the data exactly as long as it offers Undo. One more request per removal. |
+| Keep the deleted row in worker storage | Survives a page close, which PRD §6 does not ask for, and needs a key, a lifetime and a clean-up. |
+| Put back only name and value | No extra read, but the user's own column is lost by Remove and Undo. |
+
+**Showing a change that is not saved yet.**
+
+| Option | Trade-off |
+| --- | --- |
+| **The worker publishes waiting changes in the snapshot, a pure function applies them (chosen)** | The same mechanism as the board's `pending` (board §8.4): one source for the popup and Settings, and it survives a reload. |
+| Settings keeps its own optimistic list | The popup and a second tab show the old value until the write goes through. |
+
+**Opening Settings at a section.**
+
+| Option | Trade-off |
+| --- | --- |
+| **A section in the address: `#settings/my-details` (chosen)** | Works for a new tab and for an open one through the same `tabs.update`. `#settings` keeps its meaning. |
+| A message or a storage flag the page reads | Two mechanisms for one navigation, and a flag can be left behind. |
+| A view of its own | PRD §6 wants one scrolling page. |
+
+## 4. Key decisions
+
+**A detail is addressed by its name, and the row is found on a fresh read.** Names are compared with `fold` (`src/tracker/keys.ts`), as everywhere else. A change carries no `expected` value and never answers `Conflict`: PRD §6 applies it to the row that has the name now. No such row answers `RowNotFound`, a taken name `Duplicate`, an empty or too long name `SchemaInvalid`.
+
+**A change is one edit, not a table diff.** `details-ops` returns the single edit to make (§5.3), so M7's "only that cell" holds by construction. The row operations are the only place where Stillhunt deletes a sheet row, and only in this tab. Rows of the Tracker tab are never deleted.
+
+**The written list is published before the reload.** The write returns the details as they are after it, and the drain stores them in the snapshot in the same step that reports the write. If the reload then fails, both pages still show the saved value.
+
+**Details are never written on a read.** Neither load, `ensureSchema`, `ensureFormatting` nor opening a spreadsheet touches the tab, and `TrackerPreview.missingTabs` does not list it. `RULE_VERSION` is unaffected.
+
+**The absence of `details` in a snapshot means "not read yet", and shows as the predefined names without values.** A stored copy without the field is valid, so there is no storage migration. The first read fills it in.
+
+**The popup makes no request for the band.** Copying from the last good copy is what makes it work offline and after a lapsed sign-in (M3).
+
+**A section address ends set-up when a tracker is connected.** Edit and Add promise the section in the page that is already open (M4), and that page can be the set-up page of the install, still showing its last step.
+
+## 5. The tab
+
+### 5.1 Reading
+
+| Tab | Details |
+| --- | --- |
+| Missing, or every cell blank | The six predefined names without values |
+| Header row only | None |
+| Header row and rows | The rows in sheet order, by the rules below |
+
+- Row 1 is the header. `Name` and `Value` are found by header text, so columns can be reordered and own columns added. LLD §3.1 defines what happens when a header is missing.
+- Name and value are trimmed. A row whose name is blank is ignored. Of two rows whose names fold to the same key the first counts.
+- The limits of PRD §3 bind what is written, not what is read: a longer name or value typed in the sheet is shown and copied in full.
+- The tab is found by title, ignoring case, like the other side tabs. A tab that is also the main table is not read as details.
+- A cached list of tabs that has no `My details` tab is read again on load, so a tab added by hand appears at the next read.
+
+### 5.2 Text
+
+Every value goes out as a `stringValue` in `updateCells`. Sheets stores it as typed: no number, date or formula parsing (M9). The tab Stillhunt creates also has the plain-text number format on both columns, so a value edited by hand there keeps its leading `+` or `0`.
+
+### 5.3 Edits
+
+| Change | Edit in the sheet |
+| --- | --- |
+| First change, tab missing or blank | Add the tab at the end if missing, header style, plain-text format, header and predefined names with the change applied, all in one `batchUpdate` |
+| Name or value changed | That cell |
+| Detail added | A row after the last row that holds anything, ignored rows included; the grid grows when it is full |
+| Detail removed | Its sheet row is deleted |
+| Undo of a removal | A row is inserted at its place and gets its cells back |
+
+"Its place" after a removal is relative to the detail above it, so it stays right when rows were added or moved elsewhere meanwhile. LLD §3.3 has the rule.
+
+### 5.4 A new tracker
+
+`spreadsheets.create` makes the tab as the fifth and last sheet, with header, header style, frozen row and the six names. The plain-text format follows in its own best-effort `batchUpdate`, like the dropdowns (initial §6.1): a failure there is logged and leaves a working tab, because §5.2's `stringValue` does not depend on it.
+
+## 6. The write path
+
+```ts
+type DetailChange =
+  | { kind: "set"; name: string; field: "name" | "value"; text: string }
+  | { kind: "add"; name: string; value: string }
+  | { kind: "remove"; name: string }
+  | ({ kind: "restore" } & RemovedDetail);
+
+interface DetailResult {
+  details: Detail[];
+  removed?: RemovedDetail; // after a "remove"
+}
+```
+
+`tracker.changeDetail` takes a `DetailChange` and answers a `WriteOutcome`, whose result is a `DetailResult`. Only extension pages may call it. It inherits the queue: persistence, order, retry, the target check that keeps a change from reaching another tracker, the read-only refusal and the demotion after `Forbidden` (add-page §4.2).
+
+| Outcome | What the user sees in Settings |
+| --- | --- |
+| `done` | "GitHub saved." or "GitHub removed." with Undo |
+| `queued` (`Offline`, `RateLimited`, `AuthExpired`) | The change stays in the list, and the section says it is saved when the tracker is reachable |
+| `Duplicate` | "“GitHub” is already in the list." under the row; the typed text stays |
+| `SchemaInvalid` | "Give this detail a name." under the row; the typed text stays |
+| `RowNotFound` | "“GitHub” is no longer in your sheet." and the current list |
+| `ReadOnly`, `Forbidden`, anything else | "Could not save: " and the reason, in the section |
+
+## 7. The snapshot
+
+| Field | Content |
+| --- | --- |
+| `details?: Detail[]` | The list of the last good read, or of the last write. Kept by a failed load of the same tracker, absent after a switch or disconnect until the next read. |
+| `pendingDetails?: DetailChange[]` | The queued detail changes of the current tracker, in order, without the opaque row data of a `restore`. |
+| `failed` entries of type `detail` | A detail change that failed with no caller waiting. Settings shows and acknowledges them; the board leaves them alone. |
+
+`shownDetails(snapshot)` applies `pendingDetails` to `details` and is the only way a page gets the list. The snapshot lives in `storage.local`, which only extension pages and the worker can read (initial §7), and the copy for job sites is built field by field. A guard test puts a marker value in the details and looks for it in `sh:page`, in the answer of `page.load` and in every RPC a content script may call (M14).
+
+## 8. The popup band
+
+`bandOf(view, snapshot)` decides what the band shows. It is pure and covers PRD §5.3:
+
+| Popup view (add-page §5) | Some value filled in | None filled in |
+| --- | --- | --- |
+| `loading`, `setup` | Hidden | Hidden |
+| `signin` | Buttons | Hidden |
+| `readonly` | Buttons | Hidden |
+| `form`, `added`, tracker writable | Buttons and Edit | "Save what you paste often." and Add |
+| `added`, tracker turned read-only | Buttons | Hidden |
+
+- **Place.** The band is the last child of the popup's `main`, after the footer of either view, so it is last in the tab order. It never shrinks. The form body and the confirmation body are the parts that scroll within 600px. The button list is at most three rows high and scrolls inside.
+- **Copying.** The click handler calls `navigator.clipboard.writeText` at once, looked up at that moment, with the value from the snapshot on screen. A document in focus with a user gesture needs no permission. The band has no fallback: a rejected call is the "Couldn't copy" outcome.
+- **Outcome.** One outcome at a time, for 2 seconds, replaced by the next copy. Each click takes a number, and only the latest one may set the outcome, so a slow failure cannot overwrite a newer success. The outcome takes the place of Edit in a heading row of fixed height, and the button's icon box and border keep their size, so nothing moves.
+- **Announcement.** The popup's one live region announces the outcome. When it ends the region is emptied, rather than read out the form's older message again.
+- **Edit and Add** open Settings at the section (§10) and close the popup.
+
+The band takes nothing from the job form and gives it nothing. It is a sibling in `Popup.svelte`, and the draft and `insertRow` never see it.
+
+## 9. The Settings section
+
+`src/ui/settings/my-details/` is a part of the settings feature: a section component, a row component and a controller. It sits after Appearance and before Statuses.
+
+- **Rows have local identities.** A row on screen is not keyed by its name, so renaming it or saving it for the first time keeps focus and typed text.
+- **Sends run one at a time.** Each change is built when its turn comes, from the row's name in the sheet at that moment. So a rename followed by a value edit goes to the right row, and the value of a new detail waits for the detail itself.
+- **The sheet's list is adopted between sends**, never over a field the user is typing in.
+- **Saving on leave.** A field is saved on blur or Enter when its text changed. Switching to another window or tab also blurs a field: that saves changed text, but does not make an empty new row disappear, because the user has probably gone to copy its value.
+- **Remove and Undo.** The row leaves the list at once and focus goes to Undo. Undo of a removal that is still waiting cancels it (`tracker.cancelPending`). Otherwise it sends `restore`.
+- **Messages.** One status line under the list for outcomes, one alert under a row for its errors. Both exist before their text changes.
+- **Read-only.** The same list as text, "Not set" for an empty value, no control. The status line stays, so a change refused because access was lost is still explained.
+
+`Section.svelte` takes a description of several paragraphs and gives its heading `tabindex="-1"` and a scroll margin equal to the sticky header.
+
+## 10. Opening Settings at the section
+
+```ts
+openAppPage("settings", { section: "my-details" });
+// address: options.html#settings/my-details
+```
+
+1. The open page gets a hash change, or a new tab opens at the address (board §5.3). The view is the part before `/`.
+2. `App.svelte` remembers the section until the Settings view is on screen. With a connected tracker it also leaves set-up or an unfinished Switch. Without one, set-up wins and the section is forgotten.
+3. Settings scrolls the heading to just below the sticky header and focuses it.
+4. The address is replaced with `#settings`, without a history entry. So a second Edit is a change of address again, and a reload does not jump.
+
+`options.html?onboarding=1`, `#board`, `#settings` and `popup.html` mean what they mean elsewhere in the product (PRD §13.2).
+
+## 11. Privacy and permissions
+
+- Details are in the user's sheet, in the snapshot, and, while a change waits, in the queue. A failed change records the detail's name, never its value.
+- Stillhunt writes to the clipboard on a click and never reads it. The manifest has no `clipboardWrite` or `clipboardRead`.
+- The tooltip shows a value only on hover. The popup shows no value otherwise.
+- The privacy page says, under "What is stored in your browser", that the copy of the tracker includes the details, and, under "Who receives tracker data on LinkedIn pages", that the content script does not receive them. Its line about failed changes names the detail.
+
+## 12. Public text
+
+- The README and the homepage carry the line of PRD §12. The README counts five tabs and names `My details`.
+- The homepage says that Stillhunt never deletes a job. "Never deletes a row" would not be true of the details tab.
+- `docs/branding.md` §4 describes the band and its 32px buttons as the exception to the popup's 44px controls.
+- `site/site.test.ts` asserts the homepage and privacy wording.
+
+## 13. Source layout and import rules
+
+- `src/tracker/details.ts` is pure like the rest of `src/tracker`. `details-ops.ts` imports only `src/tracker` and `src/errors.ts`.
+- The popup and Settings share only `src/ui/shared/shown-details.ts`. Neither imports the other (add-page §10).
+- `src/ui/settings/my-details/` and `src/ui/settings/sections/` do not import each other. The message for a write's outcome, which both need, is `src/ui/settings/outcome.ts`, at the root of the feature.
+- Production lint zones enforce the two settings parts, like the board's parts (board §12).
+
+## 14. Testing
+
+| Layer | What |
+| --- | --- |
+| Unit, pure | `details.ts`: reading rules, limits, the overlay of every change. `details-ops.ts`: the edit for every change on every tab state. `shown-details.ts`, `bandOf`, address parsing, validators |
+| Unit, controller | Band: the outcome timer and overlapping copies. Settings: the send chain, adopting the sheet's list, errors, new rows, Undo |
+| Contract, both backends | Reading rules, each change, refusals that write nothing, extra columns and ignored rows unchanged, nothing written by load, `ensureSchema` and `ensureFormatting` |
+| Sheets backend over the fake API | Request bodies: one cell, `stringValue`, the seed batch, grid growth, delete and restore with formulas and formats, displayed text, a tab added by hand |
+| Service with the memory backend | Published details, a failed reload, waiting and failed changes, read-only, the content script guard |
+| Component | Popup band in each state, Settings section, focus and accessible names, contrast pairs |
+| E2E | Few, through page objects: band layout and scrolling within 600px, copying, Edit from an open page, one change end to end against a stand-in for Google |
+| Live, opt-in | Text values round trip, delete and restore against the real API |
+
+Manual checks are in LLD §9.
+
+## 15. Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| Deleting a row deletes the wrong one when the sheet changes between the read and the write | The read and the write are one step of the worker, milliseconds apart, as for every other write. Undo restores the row that was deleted. |
+| The band pushes form fields out of view | Only the form body scrolls; e2e checks the footer and the band at 600px with three rows of buttons. |
+| A shared sheet shows personal data to others | Settings says so where the details are entered (PRD §6). |
+| Chrome refuses the clipboard, for example when the popup loses focus | The outcome is shown in words and the button can be clicked again. |

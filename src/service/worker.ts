@@ -9,6 +9,7 @@ import type { RpcMap } from "./contract/tracker-rpc";
 import type { RpcHandlers } from "@/platform/rpc";
 import { VALIDATORS } from "./validate";
 import type { SiteGrants } from "@/platform/site-grants";
+import type { DetailChange } from "@/tracker/details";
 import type { TrackerSnapshot } from "./contract/snapshot";
 import type { SiteAccess } from "./site-access";
 import type { TrackerService } from "./tracker-service";
@@ -110,7 +111,7 @@ export function startWorker({
     <N extends WriteName>(type: N) =>
     (params: Omit<Extract<Write, { type: N }>, "type">) =>
       service.write({ type, ...params } as unknown as Write);
-  /** Methods that only forward their params to `service.write`. */
+  /** Methods that only pass their params to `service.write`. */
   const WRITE_METHODS = {
     "tracker.setStatus": forward("setStatus"),
     "tracker.updateCells": forward("updateCells"),
@@ -118,6 +119,9 @@ export function startWorker({
     "tracker.setStatusMode": forward("setStatusMode"),
     "tracker.addLabels": forward("addLabels"),
     "tracker.setSetting": forward("setSetting"),
+    // Not forwarded flat: a DetailChange has its own discriminator.
+    "tracker.changeDetail": (change: DetailChange) =>
+      service.write({ type: "changeDetail", change }),
   } as const;
   const handlers: RpcHandlers<RpcMap> = {
     "tracker.load": () => reload(30_000),

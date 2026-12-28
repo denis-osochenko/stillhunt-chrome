@@ -14,6 +14,7 @@ import {
   SWITCHED,
   type WriteOutcome,
 } from "./contract/outcomes";
+import type { Detail, DetailResult } from "@/tracker/details";
 import type { QueueEntry, WriteQueue } from "./queue";
 import type { TrackerSnapshot } from "./contract/snapshot";
 import type { ServiceStores } from "./stores";
@@ -38,8 +39,12 @@ export interface DrainContext {
   /**
    * board HLD §8.4: stores the snapshot with the current `pending` and `failed`.
    * `done` (written in this drain, rows not yet reloaded) is listed first.
+   * `details`: the My details list after a detail change (my-details HLD §4).
    */
-  publishNow(done?: readonly QueueEntry[]): Promise<void>;
+  publishNow(
+    done?: readonly QueueEntry[],
+    details?: readonly Detail[],
+  ): Promise<void>;
 }
 
 /** Formatting is cosmetic; load's format-on-load retries a failure. */
@@ -118,7 +123,11 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       // Stored at once: a worker that dies from here on leaves the mark for the
       // next instance. Only the gap between the remove and this publish is open.
       written.push(e);
-      await ctx.publishNow(written).catch(console.warn); // not the write's failure
+      const details =
+        e.op.type === "changeDetail"
+          ? (result as DetailResult).details
+          : undefined;
+      await ctx.publishNow(written, details).catch(console.warn); // not the write's failure
       // HLD §6.1: new labels need colour rules; a failure here is not the write's.
       if (e.op.type === "addLabels") await formatQuietly(handle);
       ctx.settle(e.id, { status: "done", result: result ?? null });

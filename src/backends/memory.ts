@@ -1,4 +1,10 @@
 import { todayLocal } from "@/tracker/dates";
+import {
+  parseDetails,
+  type DetailChange,
+  type DetailResult,
+} from "@/tracker/details";
+import type { Cell } from "@/tracker/parse";
 import type { NewRow } from "@/tracker/rows";
 import type {
   LabelDef,
@@ -9,6 +15,7 @@ import type {
 } from "@/tracker/types";
 import type { SettingKey } from "@/tracker/settings";
 import { TrackerError, type TrackerErrorCode } from "@/errors";
+import { applyDetailsEdit, changeDetail } from "./ops/details-ops";
 import { typedCells, withFormulas, withTyped } from "./ops/formula-cells";
 import * as rowOps from "./ops/row-ops";
 import * as ops from "./ops/table-ops";
@@ -75,6 +82,7 @@ export class MemoryBackend implements TrackerBackend {
       schema,
       rows: withTyped(this.marked(), withFormulas(this.doc, rows)),
       unknownLabels,
+      details: parseDetails(this.doc.tables.details),
     };
   }
 
@@ -171,5 +179,34 @@ export class MemoryBackend implements TrackerBackend {
   async setSetting(key: SettingKey, value: string): Promise<void> {
     this.check();
     this.doc = ops.setSetting(this.doc, key, value);
+  }
+
+  /** The row data of a removal is its cells, one object each. */
+  async changeDetail(change: DetailChange): Promise<DetailResult> {
+    this.check();
+    const table = this.doc.tables.details;
+    const { edit, details, removed } = changeDetail(table, change);
+    if (removed && edit.kind === "delete")
+      removed.data = JSON.stringify(
+        (table?.[edit.row] ?? []).map((value) => ({ value })),
+      );
+    const whole =
+      edit.kind === "insert" && edit.data !== undefined
+        ? {
+            ...edit,
+            cells: (JSON.parse(edit.data) as { value: Cell }[]).map(
+              (c) => c.value,
+            ),
+          }
+        : edit;
+    if (edit.kind !== "none")
+      this.doc = {
+        ...this.doc,
+        tables: {
+          ...this.doc.tables,
+          details: applyDetailsEdit(table, whole),
+        },
+      };
+    return { details, ...(removed ? { removed } : {}) };
   }
 }

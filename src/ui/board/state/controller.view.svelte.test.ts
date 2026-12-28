@@ -62,6 +62,20 @@ describe("toasts (board HLD §7: one at a time)", () => {
     expect(t.ctl.toast).toBeNull();
   });
 
+  it("a failed detail change is neither shown nor acknowledged: Settings does both", async () => {
+    const t = setup();
+    await t.ctl.init();
+    const detail: FailedWrite = { ...f("f2", "GitHub"), type: "detail" };
+    t.push(controllerSnap(controllerRows(), { failed: [detail] }));
+    expect(t.ctl.toast).toBeNull();
+    expect(t.calls("tracker.ackFailed")).toEqual([]);
+    t.push(
+      controllerSnap(controllerRows(), { failed: [detail, f("f1", "Acme")] }),
+    );
+    expect(t.ctl.toasts).toHaveLength(1);
+    expect(t.calls("tracker.ackFailed")).toEqual([{ ids: ["f1"] }]);
+  });
+
   it("a move message waits behind a visible failure message, then runs", async () => {
     const t = setup({
       handlers: {

@@ -67,6 +67,21 @@ export class ExtensionWorker {
     );
   }
 
+  /**
+   * Signs in: the worker gets a token without Google's sign-in window. Chrome forgets it when it stops
+   * the worker, so a spec calls this right before it acts.
+   */
+  async signIn(): Promise<void> {
+    await this.worker.evaluate(() => {
+      const { identity } = (
+        globalThis as unknown as { chrome: { identity: object } }
+      ).chrome;
+      Object.assign(identity, {
+        getAuthToken: async () => ({ token: "e2e", grantedScopes: [] }),
+      });
+    });
+  }
+
   /** Writes the per-browser site switches (`sh:siteOn`, storage.session), as the worker does on a revoke. */
   async setSiteOn(record: Record<string, boolean>): Promise<void> {
     await this.set("session", "sh:siteOn", record);
@@ -79,7 +94,10 @@ export class ExtensionWorker {
    * migration (stamps sh:version) and the install tab's tracker load, whose
    * NotConfigured snapshot, written last, would replace the seed.
    */
-  async seedTracker(snapshot: TrackerSnapshot): Promise<void> {
+  async seedTracker(
+    snapshot: TrackerSnapshot,
+    sheetId = E2E_SHEET_ID,
+  ): Promise<void> {
     await expect.poll(() => this.storageGet("local", "sh:version")).toBe(1);
     await expect
       .poll(
@@ -93,7 +111,7 @@ export class ExtensionWorker {
     await this.set("local", "sh:snapshot", snapshot);
     await this.set("sync", "sh:backend", {
       type: "google-sheets",
-      sheetId: E2E_SHEET_ID,
+      sheetId,
       sheetName: E2E_SHEET_NAME,
     });
   }

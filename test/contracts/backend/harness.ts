@@ -69,12 +69,15 @@ export function normTables(t: TrackerTables): {
   statuses: string[][];
   settings: string[][];
   categories: string[][];
+  /** null: the tab is missing, which is not the same as blank. */
+  details: string[][] | null;
 } {
   return {
     main: normTable(t.main),
     statuses: normTable(t.statuses),
     settings: normTable(t.settings),
     categories: normTable(t.categories),
+    details: t.details === undefined ? null : normTable(t.details),
   };
 }
 

@@ -8,6 +8,7 @@ import {
 } from "@/platform/storage";
 import { toPageSnapshot } from "./page-snapshot";
 import type { BackendType } from "@/backends/types";
+import type { Detail, DetailChange } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type { LocalDate, TrackerRow, TrackerSchema } from "@/tracker/types";
 
@@ -45,8 +46,10 @@ export type PendingWrite =
 /** A write that failed after being queued (board HLD §8.4); newest first, at most 10. */
 export interface FailedWrite {
   id: string;
-  type: PendingWrite["type"];
+  /** "detail": a change to My details; Settings shows it, the board leaves it alone (my-details HLD §7). */
+  type: PendingWrite["type"] | "detail";
   key: string;
+  /** What the user knows the change by: the company, or the name of the detail (never its value). */
   company: string;
   error: TrackerErrorInfo;
   at: number;
@@ -76,6 +79,10 @@ export interface TrackerSnapshot {
   failed?: FailedWrite[];
   /** The Sheets sheetId of the main tab (board HLD §11); absent for the memory backend. */
   mainTabId?: number;
+  /** The My details list of the last good read or write (my-details HLD §7); absent: not read yet. Pages read it through `shownDetails` only. */
+  details?: Detail[];
+  /** The queued detail changes of the current tracker, in order, without the row data of a restore. */
+  pendingDetails?: DetailChange[];
 }
 
 /** Stored values are untrusted after an upgrade or a bad write: no rows array reads as null. */

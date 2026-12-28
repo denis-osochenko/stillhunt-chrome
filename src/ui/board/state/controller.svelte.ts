@@ -161,7 +161,10 @@ export function createBoard(
 
   /** Failed writes nobody was waiting for: each is shown once, then acknowledged (board HLD §8.4). */
   function ackFailed() {
-    const fresh = (snapshot?.failed ?? []).filter((f) => !shown.has(f.id));
+    // A failed detail change is shown and acknowledged by Settings (my-details HLD §7).
+    const fresh = (snapshot?.failed ?? []).filter(
+      (f) => f.type !== "detail" && !shown.has(f.id),
+    );
     if (fresh.length === 0) return;
     for (const f of [...fresh].reverse()) {
       shown.add(f.id);

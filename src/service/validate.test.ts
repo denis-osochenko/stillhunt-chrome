@@ -3,6 +3,11 @@ import { MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
 import type { RpcMap } from "./contract/tracker-rpc";
 import { PAGE_HEALTH_STATES } from "@/sites/types";
+import {
+  DETAIL_NAME_MAX,
+  DETAIL_VALUE_MAX,
+  REMOVED_DATA_MAX,
+} from "@/tracker/details";
 import { FIELD_LIMITS } from "@/tracker/rows";
 import { FAILED_CAP } from "./published";
 import { parseSiteHealths } from "./contract/site-health";
@@ -43,6 +48,7 @@ describe("VALIDATORS", () => {
         "tracker.inspect",
         "tracker.disconnect",
         "tracker.setSetting",
+        "tracker.changeDetail",
         "tracker.reconnect",
         "tracker.undoStatus",
         "tracker.cancelPending",
@@ -409,5 +415,81 @@ describe("VALIDATORS", () => {
     rejects("site.health", { siteId: "linkedin", state: "broken" });
     rejects("site.health", { siteId: "", state: "ok" });
     rejects("site.health", { siteId: "nowhere", state: "ok" });
+  });
+});
+
+describe("tracker.changeDetail", () => {
+  const check = VALIDATORS["tracker.changeDetail"];
+  const NAME = "n".repeat(DETAIL_NAME_MAX);
+  const VALUE = "v".repeat(DETAIL_VALUE_MAX);
+  const SHEET = "s".repeat(50_000);
+  const restore = {
+    kind: "restore",
+    name: "GitHub",
+    value: "gh",
+    after: "Email",
+    offset: 1,
+    row: 3,
+  };
+
+  it.each([
+    [{ kind: "set", name: "GitHub", field: "name", text: NAME }],
+    [{ kind: "set", name: SHEET, field: "value", text: VALUE }],
+    [{ kind: "set", name: "GitHub", field: "value", text: "" }],
+    [{ kind: "add", name: NAME, value: VALUE }],
+    [{ kind: "remove", name: SHEET }],
+    [restore],
+    [{ ...restore, name: SHEET, value: SHEET, after: SHEET }],
+    [{ ...restore, value: "two\nlines", after: null }],
+    [{ ...restore, data: '[{},{"note":"n"}]' }],
+  ])("accepts change %#", (change) => {
+    expect(check(change)).toEqual(change);
+  });
+
+  it("drops unknown keys", () => {
+    expect(check({ kind: "remove", name: "A", row: 4, x: 1 })).toEqual({
+      kind: "remove",
+      name: "A",
+    });
+  });
+
+  it.each([
+    ["no object", "x"],
+    ["an unknown kind", { kind: "move", name: "A" }],
+    ["no kind", { name: "A" }],
+    ["an unknown field", { kind: "set", name: "A", field: "row", text: "x" }],
+    ["an empty new name", { kind: "set", name: "A", field: "name", text: "" }],
+    [
+      "a long new name",
+      { kind: "set", name: "A", field: "name", text: NAME + "n" },
+    ],
+    [
+      "a long new value",
+      { kind: "set", name: "A", field: "value", text: VALUE + "v" },
+    ],
+    [
+      "a line break in a value",
+      { kind: "set", name: "A", field: "value", text: "a\nb" },
+    ],
+    ["a line break in a name", { kind: "add", name: "a\rb", value: "" }],
+    ["an add without a name", { kind: "add", name: "", value: "" }],
+    ["an add without a value", { kind: "add", name: "A" }],
+    ["a long name to add", { kind: "add", name: NAME + "n", value: "" }],
+    ["a long value to add", { kind: "add", name: "A", value: VALUE + "v" }],
+    ["no name", { kind: "remove", name: "" }],
+    ["a name no cell can hold", { kind: "remove", name: SHEET + "s" }],
+    ["an offset of 0", { ...restore, offset: 0 }],
+    ["a broken row", { ...restore, row: 1.5 }],
+    ["an undefined after", { ...restore, after: undefined }],
+    ["data that is not JSON", { ...restore, data: "[" }],
+    ["data that is not an array", { ...restore, data: "{}" }],
+    ["data of plain values", { ...restore, data: "[1]" }],
+    ["data of nulls", { ...restore, data: "[null]" }],
+    [
+      "data over the limit",
+      { ...restore, data: `["${"x".repeat(REMOVED_DATA_MAX)}"]` },
+    ],
+  ])("refuses %s", (_, change) => {
+    rejects("tracker.changeDetail", change);
   });
 });
