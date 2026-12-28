@@ -186,10 +186,38 @@ describe("the grid", () => {
     });
     expect(kinds(batches(api).at(-1))).toEqual([
       "appendDimension",
+      "insertDimension",
       "updateCells",
     ]);
     expect(api.tables().details).toEqual([H, ["A", "1"], ["B", "2"]]);
   });
+
+  it.each([
+    [
+      "the last detail",
+      "B",
+      [H, ["A", "1"], ["B", "2"], ["C", "3"], ["D", "4"]],
+    ],
+    ["the only detail", "A", [H, ["A", "1"], ["C", "3"], ["D", "4"]]],
+  ])(
+    "rows added by hand since the metadata was cached are never written over when %s comes back",
+    async (_, name, expected) => {
+      const before = expected.slice(0, name === "B" ? 3 : 2);
+      const { api, backend } = open(before);
+      const tab = api.tab(TITLE);
+      tab.setGrid(before.length, 2);
+      const { removed } = await backend.changeDetail({ kind: "remove", name });
+      await backend.load(); // caches the size of the shorter grid
+      tab.setGrid(before.length + 1, 2);
+      tab.setValues([...before.slice(0, -1), ["C", "3"], ["D", "4"]]);
+      const { details } = await backend.changeDetail({
+        kind: "restore",
+        ...(removed as RemovedDetail),
+      });
+      expect(api.tables().details).toEqual(expected);
+      expect((await backend.load()).details).toEqual(details);
+    },
+  );
 
   it("rows deleted by hand since the metadata was cached: the write runs once more", async () => {
     const { api, backend } = open([H, ["A", "1"]]);

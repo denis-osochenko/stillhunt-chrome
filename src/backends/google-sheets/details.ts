@@ -86,7 +86,10 @@ function seedRequests(state: State, table: Cell[][]): EditRequests {
   };
 }
 
-/** The new row, then its cells: everything the row held when the removal handed it over, else the name and the value. */
+/**
+ * The new row, then its cells: everything the row held when the removal handed it over, else the name and the value.
+ * The row is always inserted, never only written: `rowCount` can be older than the sheet, and a row that was added by hand meanwhile must move down, not be replaced.
+ */
 function insertRequests(
   tab: SheetProperties,
   edit: Extract<DetailsEdit, { kind: "insert" }>,
@@ -95,21 +98,19 @@ function insertRequests(
   const { row, cells, data } = edit;
   const held = data === undefined ? null : (JSON.parse(data) as object[]);
   const width = held?.length ?? cells.length;
-  const past = row >= (gridProperties?.rowCount ?? Infinity);
+  const full = row >= (gridProperties?.rowCount ?? Infinity);
   return {
     requests: [
-      ...growRequests(tab, past ? row + 1 : 0, width),
-      ...(past
-        ? []
-        : [
-            {
-              insertDimension: {
-                range: rowsRange(sheetId, row),
-                // Directly below the header the row takes the look of the row after it.
-                inheritFromBefore: row > 1,
-              },
-            },
-          ]),
+      // Every row above exists, so one more makes the place a valid one.
+      ...(full ? [addRows(sheetId, 1)] : []),
+      ...growRequests(tab, 0, width),
+      {
+        insertDimension: {
+          range: rowsRange(sheetId, row),
+          // Directly below the header the row takes the look of the row after it.
+          inheritFromBefore: row > 1,
+        },
+      },
       ...(held
         ? [
             {

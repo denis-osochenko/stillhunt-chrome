@@ -330,7 +330,8 @@ export function createDetailsController(o: {
     // A name with an error holds the row's value back.
     if (field === "value" && errors.get(id)?.field === "name") return;
     const isNew = row.saved === null && !adding.has(id);
-    if (field === "name" || isNew) {
+    // The limits bind what is written: a name as the sheet has it is never refused.
+    if (isNew || (field === "name" && isChange(row, "name"))) {
       const problem = nameProblem(row);
       if (problem !== null) {
         const unfinished = how === "window" && fold(row.name) === "";

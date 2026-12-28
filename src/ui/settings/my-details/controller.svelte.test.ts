@@ -100,6 +100,38 @@ describe("saving a field", () => {
     expect(t.list()[1]).toEqual(["Email", "ann@example.test"]);
   });
 
+  it("a name from the sheet that is over the limit is no error while unchanged, and its value saves", async () => {
+    const long = "N".repeat(45);
+    const t = make([{ name: long, value: "a" }]);
+    const { id } = t.row(long);
+    t.ctl.leave(id, "name", "field");
+    expect(t.row(long)).toMatchObject({ error: "", wrong: null });
+    t.edit(id, "value", "b", "row");
+    await settled();
+    expect(t.worker.changes).toEqual([
+      { kind: "set", name: long, field: "value", text: "b" },
+    ]);
+    expect(t.ctl.status).toBe(`${long} saved.`);
+  });
+
+  it("a refused edit of an over-long name can be typed back, which frees the waiting value", async () => {
+    const long = "N".repeat(45);
+    const t = make([{ name: long, value: "a" }]);
+    const { id } = t.row(long);
+    t.edit(id, "name", `${long}N`);
+    t.edit(id, "value", "b");
+    expect(t.ctl.rows[0]).toMatchObject({
+      error: "A name can have up to 40 characters.",
+      wrong: "name",
+    });
+    t.edit(id, "name", long);
+    await settled();
+    expect(t.row(long)).toMatchObject({ error: "", wrong: null });
+    expect(t.worker.changes).toEqual([
+      { kind: "set", name: long, field: "value", text: "b" },
+    ]);
+  });
+
   it("Enter and the blur after it send once", async () => {
     const t = make();
     const { id } = t.row("GitHub");
