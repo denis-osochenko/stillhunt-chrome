@@ -56,6 +56,8 @@ function setup(
     openOptions: vi.fn(async () => {}),
     openBoard: vi.fn(async () => {}),
     openSheet: vi.fn(async () => {}),
+    copyText: vi.fn(async () => {}),
+    openDetails: vi.fn(async () => {}),
     close: vi.fn(),
     ...over,
   };
@@ -319,5 +321,36 @@ describe("confirmation and notes", () => {
       hosts.push(ctl.added?.host ?? "?");
     }
     expect(hosts).toEqual(["localhost", "jobs.test", "jobs.test", ""]);
+  });
+});
+
+describe("the details band", () => {
+  const details = [{ name: "Email", value: "a@b.c", row: 2 }];
+
+  it("band is hidden until ready, then follows the snapshot", async () => {
+    const { ctl, push } = setup({}, snap({ details }));
+    expect(ctl.band).toEqual({ kind: "hidden" });
+    await ctl.init();
+    expect(ctl.band).toEqual({ kind: "copy", details, edit: true });
+    push(snap({ details, readOnly: true }));
+    expect(ctl.band).toEqual({ kind: "copy", details, edit: false });
+    push(snap({ details: [] }));
+    expect(ctl.band).toEqual({ kind: "hint" });
+  });
+
+  it("makes no RPC for the band, also for a snapshot without details", async () => {
+    for (const s of [snap({ details }), snap()]) {
+      const { ctl, services } = setup({}, s);
+      await ctl.init();
+      expect(ctl.band.kind).not.toBe("hidden");
+      expect(services.rpc).not.toHaveBeenCalled();
+    }
+  });
+
+  it("openDetails opens Settings at the section and closes the popup", async () => {
+    const { ctl, services } = setup();
+    await ctl.openDetails();
+    expect(services.openDetails).toHaveBeenCalledOnce();
+    expect(services.close).toHaveBeenCalledOnce();
   });
 });

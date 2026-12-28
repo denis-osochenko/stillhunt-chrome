@@ -6,6 +6,7 @@ import {
   headerCellOf,
   letters,
   newSheet,
+  nextSheetId,
   parseRange,
   rgbToHex,
   setFill,
@@ -59,6 +60,59 @@ function setCell(sheet: FakeSheet, r: number, c: number, v: Cell): void {
   row[c] = v;
 }
 
+/** Moves the "row0:col0" entries from row `from` on by `by` rows. */
+function shiftKeys(
+  cells: Record<string, string>,
+  from: number,
+  by: number,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(cells).map(([key, v]) => {
+      const [row, col] = key.split(":").map(Number) as [number, number];
+      return [`${row >= from ? row + by : row}:${col}`, v];
+    }),
+  );
+}
+
+/** Opens `n` rows at `start`; they take the number formats and fills of row `from`. */
+function insertRows(
+  sheet: FakeSheet,
+  start: number,
+  n: number,
+  from: number,
+): void {
+  const open = <T>(grid: T[][], row: () => T[]): void => {
+    const added = Array.from({ length: n }, row);
+    // Rows past the stored ones are blank: only something inherited needs storing there.
+    if (start > grid.length && added.every((x) => x.length === 0)) return;
+    while (grid.length < start) grid.push([]);
+    grid.splice(start, 0, ...added);
+  };
+  const formats = structuredClone(sheet.formats[from] ?? []);
+  const fills = structuredClone(sheet.fills[from] ?? []);
+  open(sheet.values, () => []);
+  open(sheet.formats, () => structuredClone(formats));
+  open(sheet.fills, () => structuredClone(fills));
+  sheet.formulas = shiftKeys(sheet.formulas, start, n);
+  sheet.shown = shiftKeys(sheet.shown, start, n);
+  sheet.rowCount += n;
+}
+
+function deleteRows(sheet: FakeSheet, start: number, end: number): void {
+  for (const grid of [sheet.values, sheet.formats, sheet.fills] as Array<
+    unknown[]
+  >)
+    grid.splice(start, end - start);
+  for (const cells of [sheet.formulas, sheet.shown])
+    for (const key of Object.keys(cells)) {
+      const row = Number(key.split(":")[0]);
+      if (row >= start && row < end) Reflect.deleteProperty(cells, key);
+    }
+  sheet.formulas = shiftKeys(sheet.formulas, end, start - end);
+  sheet.shown = shiftKeys(sheet.shown, end, start - end);
+  sheet.rowCount -= end - start;
+}
+
 const UPDATE_FIELDS = new Set([
   "userEnteredValue",
   "userEnteredFormat.numberFormat",
@@ -80,18 +134,25 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
       const n = (range.endIndex as number) - start;
       if (start > sheet.rowCount || n <= 0)
         throw new ApiError(400, "insertDimension out of range");
-      if (start <= sheet.values.length) {
-        // New rows inherit formats from the row after (or before, with inheritFromBefore).
-        const from = r.inheritFromBefore === true ? start - 1 : start;
-        const inherited = sheet.formats[from] ?? [];
-        sheet.values.splice(start, 0, ...Array.from({ length: n }, () => []));
-        sheet.formats.splice(
-          start,
-          0,
-          ...Array.from({ length: n }, () => structuredClone(inherited)),
-        );
-      }
-      sheet.rowCount += n;
+      const before = r.inheritFromBefore === true;
+      if (before && start === 0)
+        throw new ApiError(400, "insertDimension cannot inherit before row 1");
+      // New rows inherit formats from the row after (or before, with inheritFromBefore).
+      insertRows(sheet, start, n, before ? start - 1 : start);
+      return {};
+    }
+    case "deleteDimension": {
+      const range = r.range as Json;
+      if (range.dimension !== "ROWS")
+        return unsupported(`deleteDimension ${String(range.dimension)}`);
+      const sheet = sheetById(ss, range.sheetId);
+      const start = range.startIndex as number;
+      const end = range.endIndex as number;
+      if (start < 0 || end <= start || end > sheet.rowCount)
+        throw new ApiError(400, "deleteDimension out of range");
+      if (sheet.rowCount - (end - start) <= sheet.frozenRows)
+        throw new ApiError(400, "Cannot delete all non-frozen rows.");
+      deleteRows(sheet, start, end);
       return {};
     }
     case "moveDimension": {
@@ -148,7 +209,10 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
               400,
               `Range (${sheet.title}!${letters(ci)}${ri + 1}) exceeds grid limits.`,
             );
-          if (withValue) setCell(sheet, ri, ci, cellFromData(v));
+          if (withValue) {
+            setCell(sheet, ri, ci, cellFromData(v));
+            Reflect.deleteProperty(sheet.shown, `${ri}:${ci}`);
+          }
           if (withFill)
             setFill(
               sheet,
@@ -178,8 +242,7 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
           `A sheet with the name "${title}" already exists.`,
         );
       const sheetId =
-        (props.sheetId as number | undefined) ??
-        Math.max(0, ...ss.sheets.map((s) => s.sheetId)) + 1;
+        (props.sheetId as number | undefined) ?? nextSheetId(ss.sheets);
       if (ss.sheets.some((s) => s.sheetId === sheetId))
         throw new ApiError(400, `Sheet id ${sheetId} is already in use.`);
       const sheet = newSheet(sheetId, title, []);

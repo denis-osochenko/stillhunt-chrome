@@ -55,6 +55,22 @@ describe("repository licence and community files", () => {
     expect(readme).not.toContain("A LinkedIn page's scripts can see");
   });
 
+  it("README carries the My details line and names the My details tab", () => {
+    const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+    expect(readme).toContain(
+      "Keep what you paste often in your sheet, and copy it from the popup in one click.",
+    );
+    const tabs = readme.split("\n").find((l) => l.includes("five tabs"));
+    for (const tab of [
+      "Tracker",
+      "Statuses",
+      "Categories",
+      "Settings",
+      "My details",
+    ])
+      expect(tabs).toContain(`\`${tab}\``);
+  });
+
   it("branding.md makes no false claims", () => {
     const brand = fs.readFileSync(path.join(root, "docs/branding.md"), "utf8");
     expect(brand).not.toMatch(/open source|local file|logs every Apply/i);

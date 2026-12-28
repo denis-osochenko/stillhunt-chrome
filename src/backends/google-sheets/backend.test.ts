@@ -4,6 +4,7 @@ import { must } from "@@/test/helpers/must";
 import { categoriesNamesTable, normalizeHex } from "@/tracker/categories";
 import { formattingVersion, ruleSpecs } from "@/tracker/colors";
 import { isOurFormula } from "@/tracker/formulas";
+import { DETAILS_TITLE, seedDetailsTable } from "@/tracker/details";
 import { rowKey } from "@/tracker/keys";
 import { normTable, settingAt } from "@@/test/contracts/backend/harness";
 import { runBackendContract } from "@@/test/contracts/backend/suite";
@@ -28,6 +29,9 @@ runBackendContract("google-sheets", async (seed) => {
   const api = createFakeSheetsApi(seed.tables, {
     ...(seed.userRules ? { userRules: seed.userRules } : {}),
     ...(seed.ourRules ? { ourRules: seed.ourRules } : {}),
+    ...(seed.details
+      ? { extraTabs: [{ title: DETAILS_TITLE, values: seed.details }] }
+      : {}),
   });
   // Colours live in the fills: paint them from the seed's colour text.
   seed.tables.categories?.forEach((row, i) => {
@@ -59,6 +63,7 @@ runBackendContract("google-sheets", async (seed) => {
         ),
       };
     },
+    readDetails: async () => api.tab(DETAILS_TITLE)?.values,
     readRules: async () => {
       const formulas = api.rules().map((r) => r.formula);
       return {
@@ -120,7 +125,9 @@ describe("A1 sheet titles", () => {
 
 describe("SheetsBackend load", () => {
   it("caches metadata per instance and reads all tabs in one batchGet", async () => {
-    const { api, backend } = setup();
+    const { api, backend } = setup(seedTables(), {
+      extraTabs: [{ title: DETAILS_TITLE, values: seedDetailsTable() }],
+    });
     await backend.load();
     await backend.load();
     const meta = api.calls.filter(
@@ -129,15 +136,26 @@ describe("SheetsBackend load", () => {
     );
     expect(meta).toHaveLength(1);
     expect(must(meta[0]).query.fields).toEqual([
-      "properties.title,sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)))",
+      "properties.title,sheets(properties(sheetId,title,gridProperties(rowCount,columnCount,frozenRowCount)))",
     ]);
     const gets = api.calls.filter((c) => c.path.endsWith("values:batchGet"));
     expect(gets).toHaveLength(2);
     expect(must(gets[0]).query).toMatchObject({
-      ranges: ["'Tracker'", "'Statuses'", "'Settings'"],
+      ranges: ["'Tracker'", "'Statuses'", "'Settings'", "'My details'"],
       valueRenderOption: ["UNFORMATTED_VALUE"],
       dateTimeRenderOption: ["SERIAL_NUMBER"],
     });
+  });
+
+  it("reads the metadata once per load while the My details tab does not exist", async () => {
+    const { api, backend } = setup();
+    const metaReads = () =>
+      api.calls.filter((c) => c.path === `spreadsheets/${api.spreadsheetId}`)
+        .length;
+    await backend.load();
+    expect(metaReads()).toBe(1);
+    await backend.load();
+    expect(metaReads()).toBe(2);
   });
 
   it("omits missing tabs from the batchGet and reads serial dates", async () => {

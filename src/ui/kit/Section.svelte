@@ -1,6 +1,6 @@
 <!-- One settings section: heading and description left, controls right (branding.md §4). -->
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { untrack, type Snippet } from "svelte";
 
   let {
     title,
@@ -8,6 +8,8 @@
     id,
     aside,
     children,
+    focus,
+    onfocused,
   }: {
     title: string;
     description?: string;
@@ -15,6 +17,9 @@
     /** A control pinned to the section's top-right corner, level with the heading. */
     aside?: Snippet;
     children: Snippet;
+    /** True asks for the heading: scrolled to and focused (my-details HLD §9.4). */
+    focus?: boolean;
+    onfocused?: () => void;
   } = $props();
 
   const slug = (s: string) =>
@@ -23,11 +28,32 @@
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "");
   const headingId = $derived(id ?? "section-" + slug(title));
+
+  let heading: HTMLHeadingElement;
+  // A derived value, so the effect runs only when the request itself changes.
+  const wanted = $derived(focus === true);
+  $effect(() => {
+    if (!wanted) return;
+    // Untracked: what the callback reads must not focus the heading again.
+    untrack(() => {
+      heading.scrollIntoView({ block: "start" });
+      heading.focus({ preventScroll: true });
+      onfocused?.();
+    });
+  });
 </script>
 
 <section class="section" aria-labelledby={headingId}>
   <div class="head">
-    <h2 id={headingId}>{title}</h2>
+    <!-- Only -1, or none: focusable by script, never a tab stop. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <h2
+      bind:this={heading}
+      id={headingId}
+      tabindex={focus === undefined ? undefined : -1}
+    >
+      {title}
+    </h2>
     {#if description}
       <p>{description}</p>
     {/if}
@@ -63,6 +89,8 @@
   }
   h2 {
     margin: 0;
+    /* Stops just below the sticky header. */
+    scroll-margin-top: calc(var(--sh-header-h) + var(--sh-space-4));
     font-size: var(--sh-text-lg);
     font-weight: var(--sh-weight-bold);
     color: var(--sh-heading);

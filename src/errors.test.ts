@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { SchemaError } from "@/tracker/parse";
-import { RETRYABLE, TrackerError, toErrorInfo } from "@/errors";
+import {
+  RETRYABLE,
+  TRACKER_ERROR_CODES,
+  TrackerError,
+  toErrorInfo,
+} from "@/errors";
 
 describe("TrackerError", () => {
   it("carries code, message and current", () => {
@@ -94,4 +99,11 @@ describe("new error codes", () => {
     );
     expect(RETRYABLE.has("TypedCell")).toBe(false);
   });
+  it.each(["DetailNotFound", "DetailExists"] as const)(
+    "%s is a known code and not retryable",
+    (code) => {
+      expect(TRACKER_ERROR_CODES).toContain(code);
+      expect(RETRYABLE.has(code)).toBe(false);
+    },
+  );
 });

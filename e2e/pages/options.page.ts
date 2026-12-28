@@ -16,6 +16,29 @@ export class OptionsPage extends ExtensionPage {
   section(name: string): Locator {
     return this.page.getByRole("heading", { name });
   }
+  /** The fixed header of the app page. */
+  get header(): Locator {
+    return this.page.getByRole("banner");
+  }
+  /** The My details heading (my-details PRD §13.2). */
+  get detailsHeading(): Locator {
+    return this.page.getByRole("heading", { name: "My details", exact: true });
+  }
+  /** A detail's value field, by the detail's name. */
+  detailValue(name: string): Locator {
+    return this.page.getByRole("textbox", {
+      name: `${name} value`,
+      exact: true,
+    });
+  }
+  /** The status line that says a write has been queued. */
+  get notSavedYet(): Locator {
+    return this.page.getByRole("status").filter({ hasText: "Not saved yet (" });
+  }
+  /** The address of this tab. */
+  get url(): string {
+    return this.page.url();
+  }
   /** One of the theme choices of the Appearance section. */
   themeChoice(name: "System" | "Light" | "Dark"): Locator {
     return this.page.getByRole("radio", { name });

@@ -30,6 +30,8 @@ export interface ContractSeed {
   today: LocalDate;
   /** "rowIndex:columnIndex" (0-based, header row 0) of main-tab cells that hold a formula in the sheet. */
   formulas?: string[];
+  /** The My details tab; absent = the tracker has none. */
+  details?: Cell[][];
 }
 
 export interface ContractHarness {
@@ -38,6 +40,8 @@ export interface ContractHarness {
   read: () => Promise<TrackerTables>;
   /** Stored formatting rules. */
   readRules: () => Promise<{ ours: number; user: string[] }>;
+  /** The stored My details tab; undefined when there is none. */
+  readDetails: () => Promise<Cell[][] | undefined>;
 }
 
 export type ContractFactory = (seed: ContractSeed) => Promise<ContractHarness>;
@@ -196,6 +200,7 @@ export interface ContractCtx {
       userRules?: string[];
       ourRules?: string[];
       formulas?: string[];
+      details?: Cell[][];
     },
   ) => Promise<ContractHarness>;
   /** Runs `p`, expects `code`, and checks storage and rules did not change. */
@@ -213,12 +218,14 @@ export function createCtx(make: ContractFactory): ContractCtx {
       userRules?: string[];
       ourRules?: string[];
       formulas?: string[];
+      details?: Cell[][];
     } = {},
   ): Promise<ContractHarness> =>
     make({
       tables,
       today: CONTRACT_TODAY,
       ...(rules.formulas ? { formulas: rules.formulas } : {}),
+      ...(rules.details ? { details: structuredClone(rules.details) } : {}),
       ...(rules.userRules ? { userRules: rules.userRules } : {}),
       ...(rules.ourRules ? { ourRules: rules.ourRules } : {}),
     });

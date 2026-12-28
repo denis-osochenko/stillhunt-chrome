@@ -86,6 +86,63 @@ export class PopupPage extends ExtensionPage {
     return edges;
   }
 
+  // The details band (my-details PRD §5)
+
+  get band(): Locator {
+    return this.page.getByRole("region", { name: "My details" });
+  }
+  get copyButtons(): Locator {
+    return this.band.getByRole("button", { name: /^Copy / });
+  }
+  copyButton(name: string): Locator {
+    return this.band.getByRole("button", { name: `Copy ${name}`, exact: true });
+  }
+  get editDetailsButton(): Locator {
+    return this.band.getByRole("button", { name: "Edit", exact: true });
+  }
+  /** The popup's live region, when it says `text`. */
+  announced(text: string): Locator {
+    return this.page.getByRole("status").filter({ hasText: text });
+  }
+  /** The form's footer (Clear and Add to tracker). */
+  get footer(): Locator {
+    return this.page.locator("footer");
+  }
+  /** The whole popup content, which Chrome sizes the popup to. */
+  get content(): Locator {
+    return this.page.getByRole("main");
+  }
+  /** True when the band's list of buttons holds more than it shows. */
+  async bandScrolls(): Promise<boolean> {
+    return this.band
+      .getByRole("list")
+      .evaluate((list) => list.scrollHeight > list.clientHeight);
+  }
+
+  /** Stands in for the clipboard from the next load on: records each text, or refuses it. */
+  async standInClipboard(mode: "record" | "refuse"): Promise<void> {
+    await this.page.addInitScript((m) => {
+      const copied: string[] = [];
+      (globalThis as unknown as { __shCopied: string[] }).__shCopied = copied;
+      navigator.clipboard.writeText = (text) => {
+        if (m === "refuse") return Promise.reject(new Error("refused"));
+        copied.push(text);
+        return Promise.resolve();
+      };
+    }, mode);
+  }
+  /** What the recording clipboard stand-in got, in order. */
+  async copied(): Promise<string[]> {
+    return this.page.evaluate(
+      () => (globalThis as unknown as { __shCopied: string[] }).__shCopied,
+    );
+  }
+
+  /** Sets the window size. */
+  async resize(width: number, height: number): Promise<void> {
+    await this.page.setViewportSize({ width, height });
+  }
+
   /** Sizes the tab like Chrome sizes the popup: 360px wide and as tall as its content. */
   async fitToContent(): Promise<void> {
     await this.page.setViewportSize({ width: 360, height: 600 });

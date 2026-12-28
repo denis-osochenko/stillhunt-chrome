@@ -1,9 +1,10 @@
 <!-- add-page HLD §5: the toolbar popup. Rendering only; the rules live in the controller. -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { createPopup } from "./controller.svelte";
   import { DUPLICATE_HINT } from "@/ui/job-form/types";
   import AddedView from "./AddedView.svelte";
+  import DetailsBand from "./DetailsBand.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
   import PopupHeader from "./PopupHeader.svelte";
   import type { PopupServices } from "./services";
@@ -29,10 +30,42 @@
       ? `${ctl.status.text} ${DUPLICATE_HINT}`
       : ctl.status.text,
   );
+  // my-details HLD §8: a copy outcome takes the region over. After it, the form's older message is
+  // not read again: the region stays empty until that message changes.
+  let heard = $state<string | null>(null);
+  let gap = $state(false);
+  let spokenCopy = "";
+  $effect.pre(() => {
+    const outcome = ctl.copier.outcome;
+    untrack(() => {
+      const text = ctl.copier.text;
+      if (outcome !== null) {
+        heard = announce;
+        // The same words again: empty for a tick, so they are read again.
+        if (text === spokenCopy) {
+          gap = true;
+          void tick().then(() => (gap = false));
+        }
+      }
+      spokenCopy = text;
+    });
+  });
+  $effect.pre(() => {
+    if (heard !== null && announce !== heard) heard = null;
+  });
+  const spoken = $derived(
+    ctl.copier.text !== ""
+      ? gap
+        ? ""
+        : ctl.copier.text
+      : announce === heard
+        ? ""
+        : announce,
+  );
   const showTracker = $derived(ctl.view === "form" || ctl.view === "added");
 </script>
 
-<div role="status" class="sr-only">{announce}</div>
+<div role="status" class="sr-only">{spoken}</div>
 
 <main>
   <PopupHeader
@@ -80,6 +113,15 @@
       {/if}
       <p class="out">{ctl.status.text}</p>
     </div>
+  {/if}
+
+  {#if ctl.band.kind !== "hidden"}
+    <DetailsBand
+      band={ctl.band}
+      outcome={ctl.copier.outcome}
+      oncopy={(detail) => void ctl.copier.copy(detail)}
+      onedit={() => void ctl.openDetails()}
+    />
   {/if}
 </main>
 

@@ -40,6 +40,7 @@ runBackendContract("memory", async (seed) => {
         ...(seed.userRules ?? []).map((spec) => ({ ours: false, spec })),
         ...(seed.ourRules ?? []).map((spec) => ({ ours: true, spec })),
       ],
+      ...(seed.details ? { details: structuredClone(seed.details) } : {}),
     },
     {
       today: () => seed.today,
@@ -49,6 +50,7 @@ runBackendContract("memory", async (seed) => {
   return {
     backend,
     read: async () => structuredClone(backend.doc.tables),
+    readDetails: async () => structuredClone(backend.doc.details),
     readRules: async () => ({
       ours: backend.doc.rules.filter((r) => r.ours).length,
       user: backend.doc.rules.filter((r) => !r.ours).map((r) => String(r.spec)),
@@ -71,6 +73,15 @@ describe("MemoryBackend", () => {
     b.failNext("RateLimited");
     await expect(b.load()).rejects.toMatchObject({ code: "RateLimited" });
     expect((await b.load()).rows).toHaveLength(1);
+  });
+
+  it("failNext fails changeDetails and stores nothing", async () => {
+    const b = new MemoryBackend(twoRows());
+    b.failNext("Offline");
+    await expect(
+      b.changeDetails({ kind: "setValue", name: "Phone", value: "1" }),
+    ).rejects.toMatchObject({ code: "Offline" });
+    expect(b.doc.details).toBeUndefined();
   });
 
   it("undoStatus re-sorts and returns the final row number", async () => {
@@ -157,6 +168,20 @@ describe("MemoryBackend", () => {
 });
 
 describe("runOp", () => {
+  it("dispatches changeDetails and answers its result", async () => {
+    const b = new MemoryBackend();
+    await b.ensureSchema();
+    expect(
+      await runOp(b, {
+        type: "changeDetails",
+        change: { kind: "remove", name: "Email" },
+      }),
+    ).toEqual({
+      removed: { name: "Email", value: "", row: 3, after: "Full name" },
+    });
+    expect((await b.load()).details?.map((d) => d.name)).not.toContain("Email");
+  });
+
   it("dispatches every WriteOp to the matching method", async () => {
     const b = new MemoryBackend();
     await b.ensureSchema();

@@ -6,6 +6,8 @@ import type { Tone } from "@/tracker/tone";
 import { createJobForm } from "@/ui/job-form/controller.svelte";
 import type { DraftAdapter } from "@/ui/job-form/types";
 import { createSiteNudge } from "@/ui/shared/site-nudge.svelte";
+import { createCopier } from "./copier.svelte";
+import { bandOf, type Band } from "./details-band";
 import type { PopupServices } from "./services";
 
 export { DUPLICATE_HINT } from "@/ui/job-form/types";
@@ -45,6 +47,7 @@ export function createPopup(services: PopupServices) {
   let written = $state<AddedRow | null>(null);
   let unsubscribe: (() => void) | undefined;
   const siteNudge = createSiteNudge(services.sites, () => snapshot);
+  const copier = createCopier((text) => services.copyText(text));
 
   // The popup's draft is per tab; without a tab there is nothing to keep.
   const draft: DraftAdapter = {
@@ -86,6 +89,9 @@ export function createPopup(services: PopupServices) {
               ? "readonly"
               : "form",
   );
+
+  // my-details HLD §8: from the stored snapshot only.
+  const band = $derived<Band>(ready ? bandOf(snapshot) : { kind: "hidden" });
 
   async function init(): Promise<void> {
     siteNudge.start();
@@ -160,6 +166,7 @@ export function createPopup(services: PopupServices) {
     destroy: () => {
       unsubscribe?.();
       siteNudge.stop();
+      copier.stop();
     },
     /** The site to offer in the form view (PRD §9); null otherwise. */
     get nudge() {
@@ -172,6 +179,13 @@ export function createPopup(services: PopupServices) {
     openSettings: () => open(services.openOptions(false)),
     /** Opens the Board view and closes the popup (board HLD §10). */
     openBoard: () => open(services.openBoard()),
+    /** The details band at the foot of the popup. */
+    get band() {
+      return band;
+    },
+    copier,
+    /** Opens Settings at My details and closes the popup. */
+    openDetails: () => open(services.openDetails()),
     openSheet: async () => {
       if (snapshot?.source) await open(services.openSheet(snapshot.source.id));
     },

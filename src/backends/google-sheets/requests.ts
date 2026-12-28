@@ -8,6 +8,7 @@ import { localDateToSerial } from "@/tracker/dates";
 import type { Cell } from "@/tracker/parse";
 import { statusesTable } from "@/tracker/tabs";
 import type { LabelDef } from "@/tracker/types";
+import { detailsSheet } from "./detail-requests";
 import { STATUSES_TITLE } from "./mapping";
 
 const DATE_FORMAT = { type: "DATE", pattern: "yyyy-mm-dd" } as const;
@@ -220,6 +221,7 @@ export function createSpreadsheetBody(
           },
         ],
       },
+      detailsSheet(),
     ],
   };
 }

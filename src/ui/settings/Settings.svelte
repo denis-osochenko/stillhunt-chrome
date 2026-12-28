@@ -1,6 +1,7 @@
 <!-- The Settings view body (board HLD §5.1); the page shell in src/ui/app/App.svelte owns loading and routing. -->
 <script lang="ts">
   import { PRODUCT_NAME } from "@/config";
+  import type { SettingsSection } from "@/platform/app-page";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import AppHeader from "@/ui/app/AppHeader.svelte";
   import Notice from "@/ui/kit/Notice.svelte";
@@ -15,6 +16,7 @@
   import LabelsSection from "./sections/LabelsSection.svelte";
   import StatusModeSection from "./sections/StatusModeSection.svelte";
   import StorageSection from "./sections/StorageSection.svelte";
+  import DetailsSection from "./details/DetailsSection.svelte";
   import AboutFooter from "./AboutFooter.svelte";
 
   type Props = {
@@ -23,8 +25,18 @@
     layoutChanged: { site: string; on: string }[];
     onSwitch: () => void;
     onDisconnected: (s: TrackerSnapshot) => void;
+    /** The section the address asks for (my-details HLD §9.4). */
+    section: SettingsSection | null;
+    onSectionShown: () => void;
   };
-  let { snapshot, layoutChanged, onSwitch, onDisconnected }: Props = $props();
+  let {
+    snapshot,
+    layoutChanged,
+    onSwitch,
+    onDisconnected,
+    section,
+    onSectionShown,
+  }: Props = $props();
   const { about } = getServices();
 
   // Reconnect, Refresh, Discard or Sign in is running in the Tracker section.
@@ -74,6 +86,11 @@
   />
   <!-- board HLD §9.2: Appearance goes right after Tracker. -->
   <AppearanceSection />
+  <DetailsSection
+    {snapshot}
+    focus={section === "my-details"}
+    onfocused={onSectionShown}
+  />
   <LabelsSection {snapshot} />
   <StatusModeSection {snapshot} />
   <PreferencesSection {snapshot} />

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PRODUCT_NAME } from "@/config";
 import { must } from "@@/test/helpers/must";
 import { openAppPage } from "./app-page";
 
@@ -123,5 +124,42 @@ describe("openAppPage", () => {
     await openAppPage("board");
     expect(tabUpdate).toHaveBeenCalledTimes(1);
     expect(must(tabUpdate.mock.calls[0])[0]).toBe(9);
+  });
+  it("opens a new tab at #settings/my-details when a section is given", async () => {
+    getContexts.mockResolvedValue([]);
+    await openAppPage("settings", { section: "my-details" });
+    const { url } = must(tabCreate.mock.calls[0])[0] as { url: string };
+    expect(url).toBe(
+      browser.runtime.getURL("/options.html") + "#settings/my-details",
+    );
+  });
+  it(`focuses an open ${PRODUCT_NAME} page and sets its hash to #settings/my-details`, async () => {
+    getContexts.mockResolvedValue([optionsContext(7, 3)]);
+    await openAppPage("settings", { section: "my-details" });
+    expect(tabCreate).not.toHaveBeenCalled();
+    expect(must(tabUpdate.mock.calls[0])).toEqual([
+      7,
+      {
+        active: true,
+        url: browser.runtime.getURL("/options.html") + "#settings/my-details",
+      },
+    ]);
+    expect(windowUpdate).toHaveBeenCalledWith(3, { focused: true });
+  });
+  it("ignores the section for the board view", async () => {
+    getContexts.mockResolvedValue([]);
+    await openAppPage("board", { section: "my-details" });
+    const { url } = must(tabCreate.mock.calls[0])[0] as { url: string };
+    expect(url).toBe(browser.runtime.getURL("/options.html") + "#board");
+  });
+  it("builds the same URLs as before without a section", async () => {
+    const base = browser.runtime.getURL("/options.html");
+    getContexts.mockResolvedValue([]);
+    await openAppPage("settings", {});
+    await openAppPage("board");
+    expect(tabCreate.mock.calls).toEqual([
+      [{ url: base + "#settings" }],
+      [{ url: base + "#board" }],
+    ]);
   });
 });

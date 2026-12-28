@@ -52,4 +52,19 @@ describe("mapping", () => {
     ).toEqual({ main: [["Company"]], statuses: [["Label"]] });
     expect(tablesFromBatchGet({})).toEqual({ main: [] });
   });
+
+  it("tablesFromBatchGet returns the My details tab as details, but never the main tab", () => {
+    const details = { range: "'My details'!A1:Z9", values: [["Name"]] };
+    const main = { range: "Tracker!A1:B2", values: [["Company"]] };
+    expect(tablesFromBatchGet({ valueRanges: [main, details] })).toEqual({
+      main: [["Company"]],
+      details: [["Name"]],
+    });
+    expect(
+      tablesFromBatchGet({ valueRanges: [main, { range: details.range }] }),
+    ).toEqual({ main: [["Company"]], details: [] });
+    expect(tablesFromBatchGet({ valueRanges: [details] })).toEqual({
+      main: [["Name"]],
+    });
+  });
 });

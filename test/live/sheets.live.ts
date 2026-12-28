@@ -4,6 +4,7 @@ import { SheetsClient } from "@/backends/google-sheets/client";
 import { createSheetsTracker } from "@/backends/google-sheets/provision";
 import { argSeparator, isOurFormula } from "@/tracker/formulas";
 import { ruleSpecs } from "@/tracker/colors";
+import { DETAILS_TITLE, SEED_DETAIL_NAMES } from "@/tracker/details";
 
 // Opt-in: runs the extension's own Sheets code against the real API to check
 // what the fake API only assumes (locale separators above all). Needs a
@@ -200,6 +201,49 @@ describe.skipIf(TOKEN === "")("live Google Sheets", () => {
     expect((after.sheets ?? []).map((s) => s.properties.title)).toContain(
       "Statuses",
     );
+  });
+
+  it("makes the My details tab with the first change, and restores a removed row", async () => {
+    // A tracker from before this feature has no such tab.
+    const meta = await client.get<{
+      sheets?: Array<{ properties: { sheetId: number; title: string } }>;
+    }>(sheetPath(), { fields: "sheets(properties(sheetId,title))" });
+    const tab = (meta.sheets ?? []).find(
+      (s) => s.properties.title === DETAILS_TITLE,
+    );
+    if (tab === undefined) throw new Error("My details tab missing");
+    await batch([{ deleteSheet: { sheetId: tab.properties.sheetId } }]);
+
+    const phone = "+48 555 010 199";
+    await tracker().changeDetails({
+      kind: "setValue",
+      name: "Phone",
+      value: phone,
+    });
+    await tracker().changeDetails({
+      kind: "add",
+      name: "Formula",
+      value: "=1+1",
+    });
+    const { details } = await tracker().load();
+    expect(details?.map((d) => d.name)).toEqual([
+      ...SEED_DETAIL_NAMES,
+      "Formula",
+    ]);
+    expect(details?.find((d) => d.name === "Phone")?.value).toBe(phone);
+    expect(details?.at(-1)?.value).toBe("=1+1");
+
+    const { removed } = await tracker().changeDetails({
+      kind: "remove",
+      name: "Phone",
+    });
+    if (removed === undefined) throw new Error("No removed row in the answer");
+    expect(removed).toMatchObject({ value: phone, after: "Email" });
+    expect((await tracker().load()).details?.map((d) => d.name)).not.toContain(
+      "Phone",
+    );
+    await tracker().changeDetails({ kind: "restore", ...removed });
+    expect((await tracker().load()).details).toEqual(details);
   });
 });
 

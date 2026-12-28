@@ -1,6 +1,11 @@
 import { formattingVersion, headerWidth } from "@/tracker/colors";
 import { mapHeader } from "@/tracker/columns";
 import { localDateToSerial, todayLocal } from "@/tracker/dates";
+import {
+  parseDetails,
+  type DetailChange,
+  type DetailResult,
+} from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import type { SettingKey } from "@/tracker/settings";
 import { rowToCells, type NewRow } from "@/tracker/rows";
@@ -24,6 +29,7 @@ import type {
   TrackerBackend,
 } from "../types";
 import type { SheetsClient } from "./client";
+import { changeDetailsOnce } from "./details-tab";
 import { format, statusValidation } from "./formatting";
 import { moveRowsRequests } from "./move-rows";
 import {
@@ -90,6 +96,7 @@ export class SheetsBackend implements TrackerBackend {
     const state = await this.session.read(false, {
       formulas: this.formatOnLoad,
       typed: true,
+      details: true,
     });
     let refused = false; // only this load's refusals are reported (add-page HLD §4.2)
     let doc = state.doc;
@@ -136,6 +143,7 @@ export class SheetsBackend implements TrackerBackend {
       rows: withTyped(doc, withFormulas(doc, parsed.rows)),
       unknownLabels: parsed.unknownLabels,
       mainTabId: state.main.sheetId,
+      details: parseDetails(state.doc.details),
       ...(refused ? { writeRefused: true as const } : {}),
     };
   }
@@ -400,5 +408,11 @@ export class SheetsBackend implements TrackerBackend {
     const next = ops.setSetting(state.doc, key, value); // SchemaInvalid
     const side = sideTabRequests(state, "settings", next.tables.settings);
     await this.session.batchUpdate(side.requests, side.added);
+  }
+
+  changeDetails(change: DetailChange): Promise<DetailResult> {
+    return this.session.retryStale(() =>
+      changeDetailsOnce(this.session, change),
+    );
   }
 }

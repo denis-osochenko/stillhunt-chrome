@@ -27,6 +27,10 @@ export const TRACKER_ERROR_CODES = [
   "FormulaCell",
   /** The target cell holds a number, date or boolean in the sheet (board HLD §8.3); never retried. */
   "TypedCell",
+  /** No row of the My details tab has the name (my-details HLD §6); never retried. */
+  "DetailNotFound",
+  /** A row of the My details tab already has the name (my-details HLD §6); never retried. */
+  "DetailExists",
   "NotConfigured",
   "NotFound",
   /** The spreadsheet is view-only for this account (add-page HLD §7); never retried. */

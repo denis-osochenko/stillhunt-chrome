@@ -28,6 +28,7 @@ const EXPECTED: Record<keyof RpcMap, readonly Caller[]> = {
   "tracker.inspect": PAGE,
   "tracker.disconnect": PAGE,
   "tracker.setSetting": PAGE,
+  "tracker.changeDetails": PAGE,
   "tracker.reconnect": PAGE,
   "auth.changed": PAGE,
 };
@@ -49,11 +50,15 @@ describe("RPC table", () => {
       expect(RPC_CALLERS[method as keyof RpcMap]).toBe(def.callers);
   });
 
+  it("tracker.changeDetails is page-only", () => {
+    expect(RPC_CALLERS["tracker.changeDetails"]).toEqual(["page"]);
+  });
+
   it("refuses a content caller every page-only method", () => {
     const pageOnly = Object.entries(RPC_CALLERS).filter(
       ([, c]) => !c.includes("content"),
     );
-    expect(pageOnly).toHaveLength(20);
+    expect(pageOnly).toHaveLength(21);
     for (const [, callers] of pageOnly) expect(callers).toEqual(["page"]);
   });
 });

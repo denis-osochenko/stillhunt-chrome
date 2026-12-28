@@ -274,6 +274,13 @@ export class LinkedInJobsPage {
     )) as string;
   }
 
+  /** `sh:page` as the content script's world reads it, as JSON ("{}" while absent). */
+  async isolatedPageSnapshot(): Promise<string> {
+    return (await this.isolatedWorldEval(
+      `chrome.storage.session.get("sh:page").then((v) => JSON.stringify(v))`,
+    )) as string;
+  }
+
   private async isolatedWorldEval(expression: string): Promise<unknown> {
     this.isolatedWorld ??= this.findIsolatedWorld();
     const { cdp, contextId } = await this.isolatedWorld;

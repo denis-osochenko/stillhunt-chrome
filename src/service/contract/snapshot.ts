@@ -8,6 +8,7 @@ import {
 } from "@/platform/storage";
 import { toPageSnapshot } from "./page-snapshot";
 import type { BackendType } from "@/backends/types";
+import type { Detail } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type { LocalDate, TrackerRow, TrackerSchema } from "@/tracker/types";
 
@@ -76,6 +77,8 @@ export interface TrackerSnapshot {
   failed?: FailedWrite[];
   /** The Sheets sheetId of the main tab (board HLD §11); absent for the memory backend. */
   mainTabId?: number;
+  /** The user's details in sheet order (my-details HLD §5); absent in copies stored before this field existed and when nothing is connected. */
+  details?: Detail[];
 }
 
 /** Stored values are untrusted after an upgrade or a bad write: no rows array reads as null. */

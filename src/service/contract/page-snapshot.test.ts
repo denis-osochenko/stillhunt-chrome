@@ -151,6 +151,20 @@ describe("toPageSnapshot", () => {
   });
 });
 
+describe("toPageSnapshot details (my-details HLD §10)", () => {
+  it("a snapshot with details gives a page snapshot whose JSON holds neither the key nor any detail value", () => {
+    const out = toPageSnapshot(
+      snapshot({
+        details: [{ name: "Phone", value: "+48 555 010 199", row: 4 }],
+      }),
+    );
+    const json = JSON.stringify(out);
+    expect(json).not.toContain("details");
+    expect(json).not.toContain("Phone");
+    expect(json).not.toContain("+48 555 010 199");
+  });
+});
+
 describe("toPageSnapshot tones", () => {
   const schema = {
     columns: {},

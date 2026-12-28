@@ -1,7 +1,7 @@
 import type { SheetProperties } from "./mapping";
 
 export const META_FIELDS =
-  "properties.title,sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)))";
+  "properties.title,sheets(properties(sheetId,title,gridProperties(rowCount,columnCount,frozenRowCount)))";
 export const FORMAT_FIELDS =
   "properties(locale),sheets(properties(sheetId,title),conditionalFormats)";
 export const CATEGORY_FILL_FIELDS =

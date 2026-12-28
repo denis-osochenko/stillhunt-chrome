@@ -23,5 +23,9 @@ export interface PopupServices {
   /** Opens the app page on the Board view (board HLD §10). */
   openBoard: () => Promise<void>;
   openSheet: (sheetId: string) => Promise<void>;
+  /** Writes the clipboard; rejects when the browser refuses (my-details HLD §8). */
+  copyText: (text: string) => Promise<void>;
+  /** Opens the settings page at the My details section. */
+  openDetails: () => Promise<void>;
   close: () => void;
 }

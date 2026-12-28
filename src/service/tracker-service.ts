@@ -4,6 +4,7 @@ import {
   type TrackerPreview,
   type WriteOp,
 } from "@/backends/types";
+import { parseDetails } from "@/tracker/details";
 import { configKey } from "./backend-config";
 import {
   READ_ONLY_ERROR,
@@ -279,8 +280,14 @@ export class TrackerService {
       snapshot = emptySnapshot(NOT_CONFIGURED, counts);
     } else {
       try {
-        const { schema, rows, unknownLabels, writeRefused, mainTabId } =
-          await handle.backend.load();
+        const {
+          schema,
+          rows,
+          unknownLabels,
+          writeRefused,
+          mainTabId,
+          details,
+        } = await handle.backend.load();
         // add-page HLD §4.2: a refused cosmetic write may mean view-only.
         const flipped =
           writeRefused === true &&
@@ -304,6 +311,7 @@ export class TrackerService {
           schema,
           rows,
           unknownLabels,
+          details: details ?? parseDetails(undefined),
           readOnly: flipped || access === "read-only",
           loadedAt: this.deps.now(),
           stale: false,

@@ -29,6 +29,14 @@ function text(html: string): string {
 const read = (file: string) =>
   fs.readFileSync(path.join(root, "site", file), "utf8");
 
+/** The text of one section of the privacy policy, found by its heading. */
+function privacySection(heading: string): string {
+  const section = read("privacy.html")
+    .split('<section class="section">')
+    .find((s) => s.includes(`<h2>${heading}</h2>`));
+  return text((section ?? "").split("</section>")[0] ?? "");
+}
+
 const LIMIT_USE =
   "Stillhunt's use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements.";
 
@@ -262,6 +270,26 @@ describe("site pages", () => {
   it("the homepage carries the add-a-job feature line", () => {
     expect(text(read("index.html"))).toContain(
       "Add any job page to your tracker from the toolbar: paste the company and title, and Stillhunt adds the row.",
+    );
+  });
+
+  it("the homepage carries the My details line", () => {
+    expect(text(read("index.html"))).toContain(
+      "Keep what you paste often in your sheet, and copy it from the popup in one click.",
+    );
+  });
+
+  it("the privacy policy says the browser's copy of the tracker includes the saved details", () => {
+    expect(privacySection("What is stored in your browser")).toContain(
+      "The copy of your tracker includes the details you saved under My details.",
+    );
+  });
+
+  it("the privacy policy says the content script does not receive the details", () => {
+    expect(
+      privacySection("Who receives tracker data on LinkedIn pages"),
+    ).toContain(
+      "The content script does not receive the details you saved under My details.",
     );
   });
 

@@ -2,6 +2,7 @@
 import { MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
 import { BACKEND_TYPES, type BackendType } from "@/backends/types";
+import type { DetailChange, RemovedDetail } from "@/tracker/details";
 import { FIELD_LIMITS, type NewRow } from "@/tracker/rows";
 import { SETTING_KEYS, type SettingKey } from "@/tracker/settings";
 import type {
@@ -23,6 +24,8 @@ const QUEUE_ID =
 const CELL_MAX = Math.max(...Object.values(FIELD_LIMITS));
 /** The whole prior Status cell (a label chain), not a job field. */
 const STATUS_CELL_MAX = 5000;
+/** Google's limit for one cell; the PRD's limits are the pure op's (my-details HLD §7). */
+const SHEET_CELL_MAX = 50_000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function bad(what: string): never {
@@ -117,6 +120,54 @@ function undoRecord(v: unknown): UndoRecord {
   if (o["kind"] === "removeLast")
     return { kind: "removeLast", label: str(o["label"], "undo", 100) };
   return bad("undo");
+}
+
+function int(v: unknown, what: string, max: number): number {
+  if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v > max)
+    bad(what);
+  return v;
+}
+
+function removedDetail(o: Record<string, unknown>): RemovedDetail {
+  const out: RemovedDetail = {
+    name: str(o["name"], "name", SHEET_CELL_MAX, 1),
+    value: str(o["value"], "value", SHEET_CELL_MAX),
+    row: int(o["row"], "row", 100_000),
+    after:
+      o["after"] === null ? null : str(o["after"], "after", SHEET_CELL_MAX),
+  };
+  const extra = o["extra"];
+  if (extra !== undefined) {
+    if (!Array.isArray(extra) || extra.length > 500) bad("extra");
+    out.extra = extra.map((x) => str(x, "extra", SHEET_CELL_MAX));
+  }
+  if (o["others"] !== undefined) out.others = int(o["others"], "others", 1000);
+  return out;
+}
+
+/** Only the keys of the change's kind are copied. */
+function detailChange(v: unknown): DetailChange {
+  const o = obj(v, "change");
+  const name = () => str(o["name"], "name", SHEET_CELL_MAX, 1);
+  const value = () => str(o["value"], "value", SHEET_CELL_MAX);
+  switch (o["kind"]) {
+    case "rename":
+      return {
+        kind: "rename",
+        name: name(),
+        to: str(o["to"], "to", SHEET_CELL_MAX, 1),
+      };
+    case "setValue":
+      return { kind: "setValue", name: name(), value: value() };
+    case "add":
+      return { kind: "add", name: name(), value: value() };
+    case "remove":
+      return { kind: "remove", name: name() };
+    case "restore":
+      return { kind: "restore", ...removedDetail(o) };
+    default:
+      return bad("kind");
+  }
 }
 
 function discriminator(o: Record<string, unknown>): BackendType {
@@ -241,6 +292,9 @@ export const VALIDATORS: Validators = {
     const max = key === "boardColumns" ? 1000 : 100;
     return { key: key as SettingKey, value: str(o["value"], "value", max) };
   },
+  "tracker.changeDetails": (p) => ({
+    change: detailChange(obj(p, "params")["change"]),
+  }),
   "tracker.reconnect": none,
   "tracker.inspect": (p) => ({
     fileId: id(obj(p, "params")["fileId"], "fileId"),

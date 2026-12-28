@@ -8,12 +8,17 @@ export const APP_VIEWS = [
 export type AppView = (typeof APP_VIEWS)[number]["id"];
 /** The view an address hash that names no view addresses. */
 export const DEFAULT_VIEW: AppView = "settings";
+/** The Settings sections an address can name (my-details HLD §9.4). */
+export const SETTINGS_SECTIONS = ["my-details"] as const;
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 /** Opens the extension page on `view`, or focuses the open one and switches its hash (board HLD §5.3). The focus path changes only the hash, never the query; `?onboarding=1` goes on the new-tab URL only. */
 export async function openAppPage(
   view: AppView,
-  opts?: { onboarding?: boolean },
+  opts?: { onboarding?: boolean; section?: SettingsSection },
 ): Promise<void> {
+  const hash =
+    view === "settings" && opts?.section ? `${view}/${opts.section}` : view;
   const base = browser.runtime.getURL("/options.html");
   const contexts = await browser.runtime.getContexts({
     contextTypes: ["TAB"],
@@ -21,7 +26,7 @@ export async function openAppPage(
   const open = contexts.find((c) => c.documentUrl?.startsWith(base));
   if (open) {
     const url = new URL(open.documentUrl ?? base);
-    url.hash = view;
+    url.hash = hash;
     await browser.tabs.update(open.tabId, {
       active: true,
       url: url.toString(),
@@ -30,6 +35,6 @@ export async function openAppPage(
     return;
   }
   await browser.tabs.create({
-    url: base + (opts?.onboarding === true ? "?onboarding=1" : "") + "#" + view,
+    url: base + (opts?.onboarding === true ? "?onboarding=1" : "") + "#" + hash,
   });
 }

@@ -10,6 +10,7 @@ import {
   doneOutcome,
   settingsSnap,
 } from "@@/test/helpers/settings";
+import { until } from "@@/test/helpers/until";
 import App from "./App.svelte";
 
 // The page view comes from the hash; each test starts on Settings.
@@ -163,5 +164,55 @@ describe("Options page", () => {
     await screen.findByText("All set");
     await clickButton(/Open board/);
     expect(await screen.findByRole("main", { name: "Board" })).toBeTruthy();
+  });
+});
+
+describe("Settings, My details", () => {
+  const heading = () => screen.findByRole("heading", { name: "My details" });
+  const goToHash = (hash: string) => {
+    location.hash = hash;
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  };
+
+  it("mounts My details between Appearance and Statuses", async () => {
+    const { props } = optionsProps(settingsSnap());
+    render(App, props as never);
+    await heading();
+    const titles = screen
+      .getAllByRole("heading", { level: 2 })
+      .map((h) => h.textContent?.trim());
+    const at = titles.indexOf("My details");
+    expect(titles.slice(at - 1, at + 2)).toEqual([
+      "Appearance",
+      "My details",
+      "Statuses",
+    ]);
+  });
+
+  for (const [title, from] of [
+    [
+      "a hash change to #settings/my-details focuses the My details heading and leaves location.hash at #settings",
+      "#settings",
+    ],
+    ["does the same when the page was on #board", "#board"],
+  ] as const)
+    it(title, async () => {
+      location.hash = from;
+      const { props } = optionsProps(settingsSnap());
+      render(App, props as never);
+      await screen.findByRole("banner");
+      goToHash("#settings/my-details");
+      const h = await heading();
+      await until(() => expect(document.activeElement).toBe(h));
+      expect(location.hash).toBe("#settings");
+    });
+
+  it("ignores the section while set-up shows", async () => {
+    location.hash = "#settings/my-details";
+    const { props } = optionsProps(notConfigured);
+    render(App, props as never);
+    await screen.findByRole("button", { name: /Sign in with Google/ });
+    expect(screen.queryByRole("heading", { name: "My details" })).toBeNull();
+    expect(location.hash).toBe("#settings/my-details");
   });
 });

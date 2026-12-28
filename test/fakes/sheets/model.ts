@@ -60,6 +60,13 @@ export interface FakeSheetsOptions {
   mainTitle?: string;
   /** Spreadsheet locale (default "en_US"); decides the formula argument separator. */
   locale?: string;
+  /** Tabs stored after the standard ones, in order. */
+  extraTabs?: Array<{
+    title: string;
+    values: Cell[][];
+    rowCount?: number;
+    columnCount?: number;
+  }>;
 }
 
 export class ApiError extends Error {
@@ -180,6 +187,9 @@ export function newSheet(
   };
 }
 
+export const nextSheetId = (sheets: readonly FakeSheet[]): number =>
+  Math.max(0, ...sheets.map((s) => s.sheetId)) + 1;
+
 export function headerCellOf(fmt: Json | undefined): {
   bold: boolean;
   fill?: string;
@@ -267,6 +277,7 @@ export function getSpreadsheet(
     return unsupported("GET spreadsheet without fields");
   const ranges = query.ranges ?? [];
   const withGrid = fields.includes("gridProperties");
+  const withFrozen = fields.includes("frozenRowCount");
   const withFormats = fields.includes("conditionalFormats");
   const withValidation = fields.includes("dataValidation");
   const withEffective = fields.includes("effectiveFormat.backgroundColor");
@@ -290,6 +301,10 @@ export function getSpreadsheet(
                 gridProperties: {
                   rowCount: sheet.rowCount,
                   columnCount: sheet.columnCount,
+                  // The API leaves a 0 out.
+                  ...(withFrozen && sheet.frozenRows > 0
+                    ? { frozenRowCount: sheet.frozenRows }
+                    : {}),
                 },
               }
             : {}),

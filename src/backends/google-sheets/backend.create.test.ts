@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeSheetsApi } from "@@/test/fakes/sheets/api";
 import { categoriesNamesTable } from "@/tracker/categories";
+import { seedDetailsTable } from "@/tracker/details";
 import { SEED_LABELS } from "@/tracker/labels";
 import type { TrackerTables } from "@/tracker/parse";
 import { statusesTable } from "@/tracker/tabs";
 import { normTable, settingAt } from "@@/test/contracts/backend/harness";
+import { must } from "@@/test/helpers/must";
 import {
   clientFor,
   CATEGORY_RULE,
@@ -81,7 +83,7 @@ describe("createSheetsTracker seeds", () => {
 
 describe("createSheetsTracker", () => {
   it.each(["single", "history"] as const)(
-    "%s: three tabs, header row, Status mode setting",
+    "%s: the tabs, header row, Status mode setting",
     async (statusMode) => {
       const api = createFakeSheetsApi({ main: [] });
       const { client } = clientFor(api.fetch);
@@ -95,6 +97,7 @@ describe("createSheetsTracker", () => {
         "Statuses",
         "Categories",
         "Settings",
+        "My details",
       ]);
       expect(api.validationAt("Statuses", 1, res.spreadsheetId)).toEqual(
         CATEGORY_RULE,
@@ -126,6 +129,43 @@ describe("createSheetsTracker", () => {
       expect((await backend.load()).schema.statusMode).toBe(statusMode);
     },
   );
+
+  it("creates the tracker with a fifth tab, My details", async () => {
+    const api = createFakeSheetsApi({ main: [] });
+    const { client } = clientFor(api.fetch);
+    const { spreadsheetId: id } = await createSheetsTracker(client, {
+      title: "J",
+      statusMode: "single",
+    });
+    expect(api.sheetTitles(id)).toHaveLength(5);
+    expect(api.sheetTitles(id).at(-1)).toBe("My details");
+    const tab = must(api.tab("My details", id));
+    expect(tab.values).toEqual(
+      seedDetailsTable().map((r) => r.map((c) => (c === "" ? null : c))),
+    );
+    const text = { type: "TEXT" };
+    expect(tab.formats[0]?.[0]).toEqual(text);
+    expect(tab.formats[1]?.[0]).toEqual(text);
+    expect(tab.formats[1]?.[1]).toEqual(text);
+    const header = { bold: true, fill: "#F1F3F4", border: "SOLID" };
+    expect(api.headerStyle("My details", id)).toEqual({
+      frozenRows: 1,
+      cells: [header, header],
+    });
+  });
+
+  it("sends the tab in the one spreadsheets.create request", async () => {
+    const api = createFakeSheetsApi({ main: [] });
+    const { client } = clientFor(api.fetch);
+    await createSheetsTracker(client, { title: "J", statusMode: "single" });
+    const creates = api.calls.filter(
+      (c) => c.method === "POST" && c.path === "spreadsheets",
+    );
+    expect(creates).toHaveLength(1);
+    expect(JSON.stringify(creates[0]?.body)).toContain("My details");
+    const updates = api.calls.filter((c) => c.path.endsWith(":batchUpdate"));
+    expect(JSON.stringify(updates)).not.toContain("My details");
+  });
 
   it("fake rejects a basic filter on another sheet's id", async () => {
     const api = createFakeSheetsApi({ main: [] });

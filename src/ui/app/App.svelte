@@ -11,7 +11,7 @@
   import BrandBar from "@/ui/kit/BrandBar.svelte";
   import Onboarding from "@/ui/onboarding/Onboarding.svelte";
   import Settings from "@/ui/settings/Settings.svelte";
-  import { goTo, hashOf } from "@/ui/shared/app-view";
+  import { goTo, hashOf, sectionOfHash } from "@/ui/shared/app-view";
   import { setServices, type Services } from "@/ui/shared/services";
   import { titleFor, unconfigured, viewFor } from "./router";
 
@@ -156,6 +156,12 @@
     onboarding = true;
   }
 
+  /** The address asked for a section once; a reload must not jump again (my-details HLD §9.4). */
+  function sectionShown() {
+    history.replaceState(history.state, "", hashOf("settings"));
+    hash = location.hash;
+  }
+
   function finished() {
     switching = false;
     onboarding = false;
@@ -196,6 +202,8 @@
     {layoutChanged}
     onSwitch={() => (switching = true)}
     onDisconnected={disconnected}
+    section={sectionOfHash(hash)}
+    onSectionShown={sectionShown}
   />
 {/if}
 

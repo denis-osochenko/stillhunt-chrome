@@ -1,4 +1,9 @@
 import { todayLocal } from "@/tracker/dates";
+import {
+  parseDetails,
+  type DetailChange,
+  type DetailResult,
+} from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type {
   LabelDef,
@@ -9,6 +14,7 @@ import type {
 } from "@/tracker/types";
 import type { SettingKey } from "@/tracker/settings";
 import { TrackerError, type TrackerErrorCode } from "@/errors";
+import { changeDetails } from "./ops/detail-ops";
 import { typedCells, withFormulas, withTyped } from "./ops/formula-cells";
 import * as rowOps from "./ops/row-ops";
 import * as ops from "./ops/table-ops";
@@ -75,6 +81,7 @@ export class MemoryBackend implements TrackerBackend {
       schema,
       rows: withTyped(this.marked(), withFormulas(this.doc, rows)),
       unknownLabels,
+      details: parseDetails(this.doc.details),
     };
   }
 
@@ -171,5 +178,12 @@ export class MemoryBackend implements TrackerBackend {
   async setSetting(key: SettingKey, value: string): Promise<void> {
     this.check();
     this.doc = ops.setSetting(this.doc, key, value);
+  }
+
+  async changeDetails(change: DetailChange): Promise<DetailResult> {
+    this.check();
+    const { table, result } = changeDetails(this.doc.details, change);
+    this.doc = { ...this.doc, details: table };
+    return result;
   }
 }

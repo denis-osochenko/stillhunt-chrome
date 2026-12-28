@@ -57,6 +57,8 @@ export interface TrackerDocument {
   formulas?: ReadonlySet<string>;
   /** "rowIndex:columnIndex" (as `formulas`) of user-column cells whose unformatted value is a number or boolean, mapped to the text the sheet shows (board HLD §8.3). */
   typed?: ReadonlyMap<string, string>;
+  /** The My details tab as read (my-details HLD §6); absent when the spreadsheet has none. */
+  details?: Cell[][];
 }
 
 const text = (c: Cell | undefined): string => String(c ?? "").trim();

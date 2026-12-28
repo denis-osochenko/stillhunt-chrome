@@ -43,6 +43,7 @@ describe("VALIDATORS", () => {
         "tracker.inspect",
         "tracker.disconnect",
         "tracker.setSetting",
+        "tracker.changeDetails",
         "tracker.reconnect",
         "tracker.undoStatus",
         "tracker.cancelPending",
@@ -286,6 +287,72 @@ describe("VALIDATORS", () => {
       key: "freshHours",
       value: "x".repeat(101),
     });
+  });
+
+  const removed = {
+    name: "Phone",
+    value: "1",
+    row: 4,
+    after: "Email",
+    extra: ["note"],
+    others: 1,
+  };
+  const detail = (change: unknown) =>
+    VALIDATORS["tracker.changeDetails"]({ change }).change;
+
+  it.each([
+    { kind: "rename", name: "Phone", to: "Mobile" },
+    { kind: "setValue", name: "Phone", value: "" },
+    { kind: "add", name: "City", value: "Gdansk" },
+    { kind: "remove", name: "Phone" },
+    { kind: "restore", ...removed },
+  ])("tracker.changeDetails $kind passes with its own keys only", (change) => {
+    expect(
+      VALIDATORS["tracker.changeDetails"]({
+        change: { ...change, evil: 1 },
+        evil: 2,
+      }),
+    ).toStrictEqual({ change });
+  });
+
+  it("tracker.changeDetails refuses an unknown kind, a missing key, an empty name, a 50001-character string, a negative row, a non-array extra, 501 extra cells", () => {
+    const restore = { kind: "restore", ...removed };
+    const long = "x".repeat(50_001);
+    for (const change of [
+      null,
+      { kind: "clear", name: "Phone" },
+      { kind: "rename", name: "Phone" },
+      { kind: "setValue", name: "Phone" },
+      { kind: "add", value: "1" },
+      { kind: "remove" },
+      { ...restore, after: undefined },
+      { kind: "remove", name: "" },
+      { kind: "rename", name: "Phone", to: "" },
+      { kind: "setValue", name: "Phone", value: long },
+      { ...restore, after: long },
+      { ...restore, extra: [long] },
+      { ...restore, row: -1 },
+      { ...restore, row: 1.5 },
+      { ...restore, row: 100_001 },
+      { ...restore, extra: "note" },
+      { ...restore, extra: Array<string>(501).fill("") },
+      { ...restore, others: -1 },
+      { ...restore, others: 1001 },
+    ])
+      rejects("tracker.changeDetails", { change });
+    rejects("tracker.changeDetails", null);
+  });
+
+  it("tracker.changeDetails passes a restore with a 600-character multi-line value and others: 1", () => {
+    const change = {
+      kind: "restore",
+      name: "Phone",
+      value: `${"x".repeat(300)}\n${"y".repeat(299)}`,
+      row: 0,
+      after: null,
+      others: 1,
+    };
+    expect(detail(change)).toStrictEqual(change);
   });
 
   it("tracker.setStatusMode", () => {

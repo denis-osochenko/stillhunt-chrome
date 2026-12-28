@@ -33,4 +33,18 @@ describe("staleSnapshot", () => {
     expect(out.mainTabId).toBeUndefined();
     expect("mainTabId" in out).toBe(false);
   });
+
+  it("keeps the details of a copy of the same tracker only", () => {
+    const details = [{ name: "Phone", value: "1", row: 4 }];
+    const prev = { ...snap(5), details };
+    const same = staleSnapshot(handle("m"), prev, false, err, counts);
+    expect(same.details).toEqual(details);
+    const other = staleSnapshot(handle("other"), prev, false, err, counts);
+    expect("details" in other).toBe(false);
+  });
+
+  it("adds no details key to a copy stored without them", () => {
+    const out = staleSnapshot(handle("m"), snap(5), false, err, counts);
+    expect("details" in out).toBe(false);
+  });
 });

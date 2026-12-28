@@ -36,6 +36,13 @@ describe("describeError", () => {
     });
   });
 
+  it.each([
+    ["DetailNotFound", "“GitHub” is no longer in your sheet."],
+    ["DetailExists", "“GitHub” is already in the list."],
+  ])("passes a %s message through", (code, message) => {
+    expect(describeError({ code, message })).toEqual({ message });
+  });
+
   it("maps Offline", () => {
     expect(describeError(new TrackerError("Offline", "boom"))).toEqual({
       message:

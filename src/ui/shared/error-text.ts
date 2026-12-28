@@ -69,4 +69,6 @@ const PASS_THROUGH_CODES: ReadonlySet<string> = new Set([
   "ReadOnly",
   "FormulaCell",
   "TypedCell",
+  "DetailNotFound",
+  "DetailExists",
 ]);

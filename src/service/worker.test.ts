@@ -316,6 +316,27 @@ describe("startWorker", () => {
     expect(service.reconnect).toHaveBeenCalledTimes(1);
   });
 
+  it("a content caller is refused; a page call reaches service.write with { type: 'changeDetails', change }", async () => {
+    const service = fakeService();
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    const change = { kind: "remove", name: "Phone" } as const;
+    expect(
+      await sendAs(CONTENT_SENDER, {
+        rpc: "tracker.changeDetails",
+        params: { change },
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: "BadRequest", message: "Not allowed" },
+    });
+    expect(service.write).not.toHaveBeenCalled();
+    expect(await callRpc("tracker.changeDetails", { change })).toEqual(done);
+    expect(service.write).toHaveBeenCalledWith({
+      type: "changeDetails",
+      change,
+    });
+  });
+
   it("maps each write RPC to its WriteOp", async () => {
     const service = fakeService();
     startWorker({ service, openOptions: async () => {}, onOnline: () => {} });

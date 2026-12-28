@@ -178,6 +178,19 @@ describe("options theme", () => {
       ).toBeGreaterThanOrEqual(3);
   });
 
+  it("the details band's colour pairs meet 4.5:1", () => {
+    for (const theme of ["light", "dark"] as const)
+      for (const [text, ground] of [
+        ["sh-bar-text", "sh-bar"],
+        ["sh-bar-muted", "sh-bar"],
+        ["sh-bar", "sh-bar-text"], // the copied button
+      ] as const)
+        expect(
+          contrast(themeHex(theme, text), themeHex(theme, ground)),
+          `${theme} ${text} on ${ground}`,
+        ).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("gives .sh-notice no margin of its own, so [role=alert] margins do not leak in", () => {
     expect(/\.sh-notice\s*{([^}]*)}/.exec(components)?.[1] ?? "").toMatch(
       /margin:\s*0;/,
