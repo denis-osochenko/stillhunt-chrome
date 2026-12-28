@@ -31,8 +31,15 @@ export interface DetailRow extends Detail {
 
 /** A removed row, as Undo needs it: where it was and every cell it held. */
 export interface RemovedDetail {
+  /** The row the detail had, 0-based with the header at row 0. */
   row: number;
+  /** The values of the whole row, extra columns included. */
   cells: Cell[];
+  /**
+   * What the row's cells held as entered (a formula, a value, its format), in the shape of the backend that
+   * removed the row. Only that backend reads it, to put extra columns back as they were; absent when the row had none.
+   */
+  entered?: unknown[];
 }
 
 /** One change of the list, as Settings asks for it (my-details HLD §4). */
@@ -108,4 +115,42 @@ export function detailNameError(
     return `A name can be up to ${DETAIL_NAME_MAX} characters.`;
   if (others.some((o) => sameDetailName(o, clean))) return detailTaken(clean);
   return null;
+}
+
+/** The name of the detail a change is about, as it stood before the change. */
+export const detailChangeName = (change: DetailChange): string =>
+  change.kind === "restore" ? text(change.cells[0]) : change.name;
+
+/**
+ * The list as a written change leaves it (my-details HLD §5). It stands in for the sheet in a copy that could not be
+ * read again after the write; the next load that succeeds replaces it. A restored detail goes where its row was,
+ * counted as if every row above it were a detail.
+ */
+export function withDetailChange(
+  details: readonly Detail[],
+  change: DetailChange,
+): Detail[] {
+  const at = details.findIndex((d) =>
+    sameDetailName(d.name, detailChangeName(change)),
+  );
+  switch (change.kind) {
+    case "rename":
+      return details.map((d, i) => (i === at ? { ...d, name: change.to } : d));
+    case "value":
+      return details.map((d, i) =>
+        i === at ? { ...d, value: change.value } : d,
+      );
+    case "add":
+      return [...details, { name: change.name, value: change.value }];
+    case "remove":
+      return details.filter((_, i) => i !== at);
+    case "restore": {
+      const i = Math.min(Math.max(change.row - 1, 0), details.length);
+      const back = {
+        name: text(change.cells[0]),
+        value: text(change.cells[1]),
+      };
+      return [...details.slice(0, i), back, ...details.slice(i)];
+    }
+  }
 }

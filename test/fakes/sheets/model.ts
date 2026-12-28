@@ -270,6 +270,7 @@ export function getSpreadsheet(
   const withFormats = fields.includes("conditionalFormats");
   const withValidation = fields.includes("dataValidation");
   const withEffective = fields.includes("effectiveFormat.backgroundColor");
+  const withEntered = fields.includes("userEnteredValue");
   const picked =
     ranges.length > 0
       ? ranges.map((range) => ({ sheet: sheetByTitle(ss, range), range }))
@@ -310,6 +311,45 @@ export function getSpreadsheet(
             rowData: [
               {
                 values: [rule ? { dataValidation: structuredClone(rule) } : {}],
+              },
+            ],
+          },
+        ];
+      }
+      if (withEntered && range !== undefined) {
+        const m = /^(\d+):(\d+)$/.exec(parseRange(range).a1 ?? "");
+        if (!m || m[1] !== m[2]) return unsupported(`entered range ${range}`);
+        const row0 = Number(m[1]) - 1;
+        const width = Math.max(
+          sheet.values[row0]?.length ?? 0,
+          sheet.formats[row0]?.length ?? 0,
+        );
+        out.data = [
+          {
+            startRow: row0,
+            rowData: [
+              {
+                values: Array.from({ length: width }, (_, c) => {
+                  const formula = sheet.formulas[`${row0}:${c}`];
+                  const value = sheet.values[row0]?.[c];
+                  const format = sheet.formats[row0]?.[c];
+                  const entered =
+                    formula !== undefined
+                      ? { formulaValue: formula }
+                      : typeof value === "string" && value !== ""
+                        ? { stringValue: value }
+                        : typeof value === "number"
+                          ? { numberValue: value }
+                          : typeof value === "boolean"
+                            ? { boolValue: value }
+                            : undefined;
+                  return {
+                    ...(entered ? { userEnteredValue: entered } : {}),
+                    ...(format
+                      ? { userEnteredFormat: { numberFormat: format } }
+                      : {}),
+                  };
+                }),
               },
             ],
           },

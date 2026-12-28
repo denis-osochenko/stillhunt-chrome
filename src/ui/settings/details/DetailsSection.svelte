@@ -49,7 +49,10 @@
   }
   async function undo(): Promise<void> {
     const key = await editor.undo();
-    if (key !== null) await focusName(key);
+    if (key !== null) return focusName(key);
+    // Undo did not go through and is offered again: the button was replaced, so focus goes back to it.
+    await tick();
+    undoButton?.focus();
   }
 </script>
 
@@ -76,24 +79,6 @@
           />
         {/each}
       </ul>
-      <div class="foot">
-        <button type="button" bind:this={addButton} onclick={() => void add()}>
-          Add a detail
-        </button>
-        <div class="line">
-          <p role="status">{editor.message}</p>
-          {#if editor.undoable !== null}
-            <button
-              type="button"
-              class="link"
-              bind:this={undoButton}
-              onclick={() => void undo()}
-            >
-              Undo
-            </button>
-          {/if}
-        </div>
-      </div>
     {:else}
       <div class="heads" aria-hidden="true">
         <span>Name</span>
@@ -112,6 +97,27 @@
         {/each}
       </dl>
     {/if}
+    <!-- Outside the write controls: a refusal that turns the tracker view-only must still be said (PRD §6). -->
+    <div class="foot">
+      {#if writable}
+        <button type="button" bind:this={addButton} onclick={() => void add()}>
+          Add a detail
+        </button>
+      {/if}
+      <div class="line">
+        <p role="status">{editor.message}</p>
+        {#if writable && editor.undoable !== null}
+          <button
+            type="button"
+            class="link"
+            bind:this={undoButton}
+            onclick={() => void undo()}
+          >
+            Undo
+          </button>
+        {/if}
+      </div>
+    </div>
   </div>
 </Section>
 

@@ -7,8 +7,10 @@ import type { TrackerDocument } from "../ops/table-ops";
 import type { SheetsClient } from "./client";
 import {
   CATEGORY_FILL_FIELDS,
+  ENTERED_ROW_FIELDS,
   META_FIELDS,
   type CategoryFillsResponse,
+  type EnteredRowResponse,
   type Metadata,
 } from "./api-types";
 import {
@@ -210,6 +212,26 @@ export class SheetSession {
       });
     } catch (e) {
       console.warn("Could not read the displayed details", e);
+    }
+  }
+
+  /**
+   * What the cells of one row hold as entered: formulas, values and formats (my-details HLD §3). Read before a detail's
+   * row is deleted, so Undo can put its extra columns back as they were. A failed request gives undefined: the values alone remain.
+   */
+  async readEntered(
+    tab: SheetProperties,
+    row0: number,
+  ): Promise<object[] | undefined> {
+    try {
+      const resp = await this.client.get<EnteredRowResponse>(this.path, {
+        ranges: `${quoteTitle(tab.title)}!${row0 + 1}:${row0 + 1}`,
+        fields: ENTERED_ROW_FIELDS,
+      });
+      return resp.sheets?.[0]?.data?.[0]?.rowData?.[0]?.values;
+    } catch (e) {
+      console.warn("Could not read the removed row as entered", e);
+      return undefined;
     }
   }
 

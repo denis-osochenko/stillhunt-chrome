@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normTable } from "@@/test/contracts/backend/harness";
+import { must } from "@@/test/helpers/must";
 import { clientFor, seedTables, setup } from "@@/test/helpers/sheets-backend";
 import { createFakeSheetsApi } from "@@/test/fakes/sheets/api";
 import { seedDetailsTable } from "@/tracker/details";
@@ -195,7 +196,7 @@ describe("My details on Google Sheets: writes", () => {
         },
       },
     ]);
-    expect(removed).toEqual({
+    expect(removed).toMatchObject({
       row: 1,
       cells: ["Phone", "+48 555 010 199", "mobile"],
     });
@@ -216,6 +217,95 @@ describe("My details on Google Sheets: writes", () => {
         inheritFromBefore: false,
       },
     });
+    expect(normTable(api.tables().details)).toEqual(normTable(stored()));
+  });
+
+  it("Undo puts a formula and a date of the extra columns back as they were entered", async () => {
+    const DATE = { type: "DATE", pattern: "yyyy-mm-dd" };
+    const { api, backend } = withTab([
+      ["Name", "Value", "Since", "Length"],
+      ["Email", "e"],
+      ["GitHub", "x", 46027, 1],
+      ["Phone", "p"],
+    ]);
+    api.setNumberFormatAt("My details", 2, 2, DATE);
+    api.setFormulaAt("My details", 2, 3, "=LEN(B3)");
+    const sheetId = api.sheetId("My details");
+
+    const removed = await backend.changeDetail({
+      kind: "remove",
+      name: "GitHub",
+    });
+    expect(removed?.entered).toEqual([
+      { userEnteredValue: { stringValue: "GitHub" } },
+      { userEnteredValue: { stringValue: "x" } },
+      {
+        userEnteredValue: { numberValue: 46027 },
+        userEnteredFormat: { numberFormat: DATE },
+      },
+      { userEnteredValue: { formulaValue: "=LEN(B3)" } },
+    ]);
+    expect(api.formulaAt("My details", 2, 3)).toBeUndefined();
+
+    const before = api.calls.length;
+    await backend.changeDetail({ kind: "restore", ...must(removed) });
+    expect(requestsSince(api, before)).toEqual([
+      {
+        insertDimension: {
+          range: { sheetId, dimension: "ROWS", startIndex: 2, endIndex: 3 },
+          inheritFromBefore: true,
+        },
+      },
+      {
+        updateCells: {
+          start: { sheetId, rowIndex: 2, columnIndex: 0 },
+          rows: [{ values: removed?.entered }],
+          fields: "userEnteredValue,userEnteredFormat",
+        },
+      },
+    ]);
+    expect(api.formulaAt("My details", 2, 3)).toBe("=LEN(B3)");
+    expect(api.numberFormatAt("My details", 2, 2)).toEqual(DATE);
+    expect(api.tables().details?.[2]?.slice(0, 3)).toEqual([
+      "GitHub",
+      "x",
+      46027,
+    ]);
+    expect(api.tables().details?.[3]?.slice(0, 2)).toEqual(["Phone", "p"]);
+  });
+
+  it("a removed row without extra columns costs no further read", async () => {
+    const { api, backend } = withTab();
+    const before = api.calls.length;
+    const removed = await backend.changeDetail({
+      kind: "remove",
+      name: "GitHub",
+    });
+    expect(removed).toEqual({ row: 2, cells: ["GitHub"] });
+    expect(
+      api.calls
+        .slice(before)
+        .filter((c) => String(c.query["fields"]).includes("userEntered")),
+    ).toEqual([]);
+  });
+
+  it("removes the row with its values alone when it cannot be read as entered", async () => {
+    const { api } = withTab();
+    const realFetch = api.fetch;
+    const c = clientFor(async (input, init) =>
+      String(input).includes("userEnteredValue")
+        ? new Response("{}", { status: 500 })
+        : realFetch(input, init),
+    );
+    const flaky = new SheetsBackend(c.client, api.spreadsheetId, {
+      formatOnLoad: false,
+    });
+    const removed = await flaky.changeDetail({ kind: "remove", name: "Phone" });
+    expect(removed).toEqual({
+      row: 1,
+      cells: ["Phone", "+48 555 010 199", "mobile"],
+    });
+    await flaky.changeDetail({ kind: "restore", ...must(removed) });
     expect(normTable(api.tables().details)).toEqual(normTable(stored()));
   });
 

@@ -499,5 +499,26 @@ describe("VALIDATORS", () => {
     ])("rejects %s", (_, params) => {
       rejects("tracker.changeDetail", params);
     });
+
+    it("passes a restored row's entered cells through as they are", () => {
+      const entered = [
+        { userEnteredValue: { stringValue: "GitHub" } },
+        {},
+        { userEnteredValue: { formulaValue: "=LEN(B3)" } },
+      ];
+      const change = { kind: "restore", row: 2, cells: ["GitHub"], entered };
+      expect(check({ change })).toEqual({ change });
+    });
+
+    it.each([
+      ["entered cells that are not a list", { a: 1 }],
+      ["an entered cell that is not an object", ["=1"]],
+      ["more entered cells than a row may have", Array(101).fill({})],
+      ["entered cells too large as a whole", [{ note: "x".repeat(200_001) }]],
+    ])("rejects a restore with %s", (_, entered) => {
+      rejects("tracker.changeDetail", {
+        change: { kind: "restore", row: 1, cells: ["GitHub"], entered },
+      });
+    });
   });
 });

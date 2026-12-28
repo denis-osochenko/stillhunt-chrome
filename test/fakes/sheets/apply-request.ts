@@ -63,7 +63,24 @@ const UPDATE_FIELDS = new Set([
   "userEnteredValue",
   "userEnteredFormat.numberFormat",
   "userEnteredFormat.backgroundColor",
+  "userEnteredFormat",
 ]);
+
+/** Moves the "row:col" keys of a per-cell record with their rows: `delta` rows from `start` on; keys in a deleted span go. */
+function shiftRowKeys(
+  record: Record<string, string>,
+  start: number,
+  delta: number,
+): void {
+  const moved: Record<string, string> = {};
+  for (const [key, v] of Object.entries(record)) {
+    const [r, c] = key.split(":").map(Number) as [number, number];
+    if (r < start) moved[key] = v;
+    else if (delta > 0 || r >= start - delta) moved[`${r + delta}:${c}`] = v;
+    Reflect.deleteProperty(record, key);
+  }
+  Object.assign(record, moved);
+}
 
 export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
   const kinds = Object.keys(req);
@@ -90,6 +107,8 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
           0,
           ...Array.from({ length: n }, () => structuredClone(inherited)),
         );
+        shiftRowKeys(sheet.formulas, start, n);
+        shiftRowKeys(sheet.shown, start, n);
       }
       sheet.rowCount += n;
       return {};
@@ -113,6 +132,8 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
         unknown[]
       >)
         grid.splice(start, end - start);
+      shiftRowKeys(sheet.formulas, start, start - end);
+      shiftRowKeys(sheet.shown, start, start - end);
       sheet.rowCount -= end - start;
       return {};
     }
@@ -158,7 +179,10 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
       if (!fields.every((f) => UPDATE_FIELDS.has(f)))
         return unsupported(`updateCells fields ${String(r.fields)}`);
       const withValue = fields.includes("userEnteredValue");
-      const withFormat = fields.includes("userEnteredFormat.numberFormat");
+      // The whole format: this model keeps a cell's number format only.
+      const withFormat =
+        fields.includes("userEnteredFormat.numberFormat") ||
+        fields.includes("userEnteredFormat");
       const withFill = fields.includes("userEnteredFormat.backgroundColor");
       const rows = r.rows as Array<{ values?: Json[] }>;
       rows.forEach((row, dr) => {
@@ -170,7 +194,16 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
               400,
               `Range (${sheet.title}!${letters(ci)}${ri + 1}) exceeds grid limits.`,
             );
-          if (withValue) setCell(sheet, ri, ci, cellFromData(v));
+          const formula = (v.userEnteredValue as Json | undefined)
+            ?.formulaValue;
+          if (withValue && typeof formula === "string") {
+            // A formula is kept as entered; this model does not compute it.
+            setCell(sheet, ri, ci, null);
+            sheet.formulas[`${ri}:${ci}`] = formula;
+          } else if (withValue) {
+            Reflect.deleteProperty(sheet.formulas, `${ri}:${ci}`);
+            setCell(sheet, ri, ci, cellFromData(v));
+          }
           if (withFill)
             setFill(
               sheet,

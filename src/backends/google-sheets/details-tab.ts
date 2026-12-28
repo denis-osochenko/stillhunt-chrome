@@ -64,10 +64,33 @@ function growRequests(sheet: SheetProperties, writes: Write[]): object[] {
   return out;
 }
 
-/** The requests that store `edit`, and whether they change the tab list or a grid size. */
+/** A restored row written as it was entered: formulas and formats of its extra columns included. */
+const enteredRowRequest = (
+  sheetId: number,
+  row: number,
+  entered: unknown[],
+): object => ({
+  updateCells: {
+    start: { sheetId, rowIndex: row, columnIndex: 0 },
+    rows: [{ values: entered }],
+    fields: "userEnteredValue,userEnteredFormat",
+  },
+});
+
+/** A removed row needs more than its values when a column beyond Name and Value holds anything. */
+const hasExtraCells = (cells: Cell[]): boolean =>
+  cells.some(
+    (c, i) => i > DETAIL_VALUE_COLUMN && c !== null && String(c) !== "",
+  );
+
+/**
+ * The requests that store `edit`, and whether they change the tab list or a grid size. `entered` is what a
+ * restored row held as entered; with it the row is written back in one request instead of value by value.
+ */
 export function detailRequests(
   state: Pick<State, "detailsTab" | "sheetIds">,
   edit: DetailsEdit,
+  entered?: unknown[],
 ): { requests: object[]; structural: boolean } {
   let sheet = state.detailsTab;
   const requests: object[] = [];
@@ -104,10 +127,13 @@ export function detailRequests(
     requests.push(...grow);
     structural ||= grow.length > 0;
   }
+  const inserted = steps.find((s) => s.type === "insertRow")?.row;
   for (const step of steps) {
     if (step.type === "write")
       requests.push(
-        ...cellRequests(sheetId, step, edit.seeded && step.row === 0),
+        ...(entered !== undefined && step.row === inserted
+          ? [enteredRowRequest(sheetId, step.row, entered)]
+          : cellRequests(sheetId, step, edit.seeded && step.row === 0)),
       );
     else if (step.type === "deleteRow") {
       requests.push({
@@ -142,7 +168,19 @@ export async function changeDetailOnce(
   const state = await session.read();
   // SchemaInvalid / Duplicate / RowNotFound
   const edit = changeDetails(state.doc.tables.details, change);
-  const { requests, structural } = detailRequests(state, edit);
+  const { requests, structural } = detailRequests(
+    state,
+    edit,
+    change.kind === "restore" ? change.entered : undefined,
+  );
+  // Before the row goes: its values alone would bring a formula back as its result and a date as a bare number.
+  const entered =
+    edit.removed !== undefined &&
+    state.detailsTab !== undefined &&
+    hasExtraCells(edit.removed.cells)
+      ? await session.readEntered(state.detailsTab, edit.removed.row)
+      : undefined;
   await session.batchUpdate(requests, structural);
-  return edit.removed ?? null;
+  if (edit.removed === undefined) return null;
+  return entered === undefined ? edit.removed : { ...edit.removed, entered };
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { seedDetailsTable } from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { TrackerError, type TrackerErrorCode } from "@/errors";
+import { must } from "@@/test/helpers/must";
 import { changeDetails } from "./details-ops";
 
 /** A tab edited by hand: an extra column, a row without a name, a repeated name. */
@@ -287,5 +288,56 @@ describe("changeDetails on a missing or blank tab", () => {
       ["Name", "Value"],
       ["Phone", ""],
     ]);
+  });
+});
+
+describe("a tab with a repeated name (the first row counts, the other is ignored)", () => {
+  const repeated = (): Cell[][] => [
+    ["Name", "Value"],
+    ["GitHub", "first"],
+    ["Email", "e"],
+    ["github", "second"],
+  ];
+
+  it("Undo puts the removed first row back above its ignored repeat", () => {
+    const gone = changeDetails(repeated(), { kind: "remove", name: "GitHub" });
+    const back = changeDetails(gone.table, {
+      kind: "restore",
+      ...must(gone.removed),
+    });
+    expect(back.table).toEqual(repeated());
+    expect(back.steps[0]).toEqual({ type: "insertRow", row: 1 });
+  });
+  it("still refuses to put a row back below a row that has its name", () => {
+    expect(() =>
+      changeDetails(repeated(), {
+        kind: "restore",
+        row: 3,
+        cells: ["GITHUB", "x"],
+      }),
+    ).toThrow("“GITHUB” is already in the list.");
+  });
+  it("renames the first row to another casing of its own name", () => {
+    const edit = changeDetails(repeated(), {
+      kind: "rename",
+      name: "GitHub",
+      to: "Github",
+    });
+    expect(edit.steps).toEqual([
+      { type: "write", row: 1, column: 0, cells: ["Github"] },
+    ]);
+    expect(edit.table[3]).toEqual(["github", "second"]);
+  });
+  it("still refuses a name that another counting row has", () => {
+    expect(() =>
+      changeDetails(repeated(), {
+        kind: "rename",
+        name: "Email",
+        to: "GITHUB",
+      }),
+    ).toThrow("“GITHUB” is already in the list.");
+    expect(() =>
+      changeDetails(repeated(), { kind: "add", name: "github ", value: "" }),
+    ).toThrow("“github” is already in the list.");
   });
 });

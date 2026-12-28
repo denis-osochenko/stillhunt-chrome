@@ -486,6 +486,98 @@ describe("removing and undoing", () => {
     );
     expect(shown().map(([n]) => n)).toEqual(["Email", "Website"]);
   });
+  it("keeps Undo on offer after an Undo that did not go through, so it can be tried again", async () => {
+    const { editor, row, rpc, changes, shown } = setup();
+    rpc.mockResolvedValueOnce(done(removed));
+    await editor.remove(row("GitHub").key);
+    rpc.mockResolvedValueOnce(failed("Unknown", "HTTP 400"));
+    expect(await editor.undo()).toBeNull();
+    expect(editor.undoable).toBe("GitHub");
+    rpc.mockRejectedValueOnce(new Error("worker asleep"));
+    expect(await editor.undo()).toBeNull();
+    expect(editor.undoable).toBe("GitHub");
+    expect(await editor.undo()).not.toBeNull();
+    expect(changes().slice(1)).toEqual(
+      Array(3).fill({ kind: "restore", ...removed }),
+    );
+    expect(shown().map(([n]) => n)).toEqual(["Email", "GitHub", "Website"]);
+    expect(editor.undoable).toBeNull();
+  });
+});
+
+describe("a change that waited in the queue and was refused later", () => {
+  const failure = (id: string, code: string, message: string) =>
+    ({
+      id,
+      type: "changeDetail",
+      key: "GitHub",
+      company: "",
+      error: { code, message },
+      at: 1,
+    }) as NonNullable<TrackerSnapshot["failed"]>[number];
+  const acks = (rpc: { mock: { calls: unknown[][] } }) =>
+    rpc.mock.calls.filter((c) => c[0] === "tracker.ackFailed").map((c) => c[1]);
+
+  async function queuedChange() {
+    const t = setup();
+    t.rpc.mockResolvedValueOnce(queued);
+    t.editor.type(t.row("GitHub").key, "value", "typed");
+    await t.editor.commit(t.row("GitHub").key);
+    expect(t.editor.message).toMatch(/saved when the tracker is reachable/);
+    t.push(snap({ pendingWrites: 1 }));
+    return t;
+  }
+
+  it("says that the detail is no longer in the sheet, once, and shows the current list", async () => {
+    const { editor, rpc, push, shown } = await queuedChange();
+    const gone = snap({
+      details: DETAILS.filter((d) => d.name !== "GitHub"),
+      failed: [
+        failure("w1", "RowNotFound", "“GitHub” is no longer in your sheet."),
+      ],
+    });
+    push(gone);
+    expect(editor.message).toBe("“GitHub” is no longer in your sheet.");
+    expect(shown().map(([n]) => n)).toEqual(["Email", "Website"]);
+    expect(acks(rpc)).toEqual([{ ids: ["w1"] }]);
+    // The same copy again, before the acknowledgement is published, says nothing new.
+    await editor.commit(must(editor.rows[0]).key);
+    push(gone);
+    expect(acks(rpc)).toHaveLength(1);
+  });
+  it("says that Google refused it and puts the sheet's text back", async () => {
+    const { editor, row, push } = await queuedChange();
+    push(snap({ failed: [failure("w1", "Forbidden", "403")] }));
+    expect(editor.message).toMatch(/^Could not save: Google refused access/);
+    expect(row("GitHub").value).toBe("https://github.com/ada");
+  });
+  it("says it while other changes still wait, and survives a failed acknowledgement", async () => {
+    const { editor, rpc, push } = await queuedChange();
+    rpc.mockRejectedValueOnce(new Error("worker asleep"));
+    push(
+      snap({
+        pendingWrites: 1,
+        failed: [
+          failure("w2", "Forbidden", "403"),
+          failure("w1", "RowNotFound", "older"),
+        ],
+      }),
+    );
+    // The newest is the one said; both are acknowledged.
+    expect(editor.message).toMatch(/^Could not save: Google refused access/);
+    expect(acks(rpc)).toEqual([{ ids: ["w2", "w1"] }]);
+    await Promise.resolve();
+  });
+  it("leaves the board's failed writes alone", async () => {
+    const { editor, rpc, push } = await queuedChange();
+    push(
+      snap({
+        failed: [{ ...failure("f1", "Forbidden", "403"), type: "setStatus" }],
+      }),
+    );
+    expect(editor.message).toMatch(/saved when the tracker is reachable/);
+    expect(acks(rpc)).toEqual([]);
+  });
 });
 
 describe("writes that do not go through", () => {
@@ -495,14 +587,76 @@ describe("writes that do not go through", () => {
       failed("RowNotFound", "“GitHub” is no longer in your sheet."),
     );
     editor.type(row("GitHub").key, "value", "typed");
-    editor.type(row("Email").key, "value", "also typed");
     await editor.commit(row("GitHub").key);
     expect(editor.message).toBe("“GitHub” is no longer in your sheet.");
-    // The typed text gives way to the sheet's.
-    expect(row("Email").value).toBe("ada@example.com");
+    // In that row the typed text gives way to the sheet's.
+    expect(row("GitHub").value).toBe("https://github.com/ada");
     push(snap({ details: DETAILS.filter((d) => d.name !== "GitHub") }));
     expect(shown().map(([n]) => n)).toEqual(["Email", "Website"]);
     expect(editor.message).toBe("“GitHub” is no longer in your sheet.");
+  });
+  it("a detail that is gone takes nothing typed elsewhere with it: other rows and new rows keep their text", async () => {
+    const { editor, row, rpc, push, shown, changes } = setup();
+    rpc.mockResolvedValueOnce(
+      failed("RowNotFound", "“GitHub” is no longer in your sheet."),
+    );
+    editor.type(row("GitHub").key, "value", "typed");
+    const saving = editor.commit(row("GitHub").key);
+    // The write is on its way; the user moves on and keeps typing.
+    const fresh = editor.add();
+    editor.type(fresh, "value", "long text");
+    editor.type(row("Email").key, "value", "typing elsewhere");
+    await saving;
+    expect(editor.message).toBe("“GitHub” is no longer in your sheet.");
+    expect(shown()).toEqual([
+      ["Email", "typing elsewhere"],
+      ["GitHub", "https://github.com/ada"],
+      ["Website", ""],
+      ["", "long text"],
+    ]);
+    push(snap({ details: DETAILS.filter((d) => d.name !== "GitHub") }));
+    expect(shown()).toEqual([
+      ["Email", "typing elsewhere"],
+      ["Website", ""],
+      ["", "long text"],
+    ]);
+    // What was kept can still be saved.
+    await editor.commit(row("Email").key);
+    expect(changes().at(-1)).toEqual({
+      kind: "value",
+      name: "Email",
+      value: "typing elsewhere",
+    });
+  });
+  it("a detail that goes from the sheet while the user types in it is said, not dropped in silence", async () => {
+    const { editor, row, rpc, push, shown } = setup();
+    const key = row("GitHub").key;
+    editor.type(key, "value", "typed");
+    // A fresh copy of the tracker arrives before the field is left.
+    push(snap({ details: DETAILS.filter((d) => d.name !== "GitHub") }));
+    expect(editor.message).toBe("“GitHub” is no longer in your sheet.");
+    expect(shown().map(([n]) => n)).toEqual(["Email", "Website"]);
+    await editor.commit(key, { leaving: true });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(editor.message).toBe("“GitHub” is no longer in your sheet.");
+  });
+  it("says the same when the detail was renamed in the sheet under a typed name", async () => {
+    const { editor, row, push, shown } = setup();
+    editor.type(row("GitHub").key, "name", "Code");
+    push(
+      snap({
+        details: DETAILS.map((d) =>
+          d.name === "GitHub" ? { ...d, name: "Git" } : d,
+        ),
+      }),
+    );
+    expect(editor.message).toBe("“GitHub” is no longer in your sheet.");
+    expect(shown().map(([n]) => n)).toEqual(["Email", "Git", "Website"]);
+  });
+  it("follows the sheet without a word when an untouched detail goes", () => {
+    const { editor, push } = setup();
+    push(snap({ details: DETAILS.filter((d) => d.name !== "GitHub") }));
+    expect(editor.message).toBe("");
   });
   it("a removal of a detail that is gone says so too", async () => {
     const { editor, row, rpc } = setup();

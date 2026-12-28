@@ -18,6 +18,7 @@
   let fields = $state<HTMLDivElement>();
   const errorId = $derived(`detail-error-${row.key}`);
 
+  // Every stop of the row reports where focus goes: the keyboard's way out is through Remove, the last one.
   function left(event: FocusEvent): void {
     const to = event.relatedTarget;
     oncommit({ leaving: !(to instanceof Node && fields?.contains(to)) });
@@ -62,6 +63,7 @@
       class="remove"
       aria-label="Remove {row.saved ?? 'new detail'}"
       title="Remove"
+      onblur={left}
       onclick={() => onremove()}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

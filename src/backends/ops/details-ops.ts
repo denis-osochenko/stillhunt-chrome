@@ -75,13 +75,13 @@ function rowOf(rows: DetailRow[], name: string): DetailRow {
   return found;
 }
 
-/** Duplicate when a row other than `except` already has the name. */
-function refuseTaken(table: Cell[][], name: string, except?: number): void {
-  const taken = table.some(
-    (r, row) =>
-      row > 0 &&
-      row !== except &&
-      sameDetailName(text(r[DETAIL_NAME_COLUMN]), name),
+/**
+ * Duplicate when a row that counts, other than `except`, already has the name. A repeat the reading rules ignore
+ * takes no name: the first row may change its casing beside it, or come back above it.
+ */
+function refuseTaken(rows: DetailRow[], name: string, except?: number): void {
+  const taken = rows.some(
+    (r) => r.row !== except && sameDetailName(r.name, name),
   );
   if (taken) throw new TrackerError("Duplicate", detailTaken(name));
 }
@@ -119,7 +119,7 @@ export function changeDetails(
     case "rename": {
       const to = nameOf(change.to);
       const target = rowOf(rows, change.name);
-      refuseTaken(table, to, target.row);
+      refuseTaken(rows, to, target.row);
       if (target.name !== to) write(target.row, DETAIL_NAME_COLUMN, [to]);
       break;
     }
@@ -133,7 +133,7 @@ export function changeDetails(
     case "add": {
       const name = nameOf(change.name);
       const value = valueOf(change.value);
-      refuseTaken(table, name);
+      refuseTaken(rows, name);
       write(usedRows(table), DETAIL_NAME_COLUMN, [name, value]);
       break;
     }
@@ -148,9 +148,14 @@ export function changeDetails(
       const name = text(change.cells[DETAIL_NAME_COLUMN]);
       if (name === "")
         throw new TrackerError("SchemaInvalid", DETAIL_NAME_REQUIRED);
-      refuseTaken(table, name);
       // Its old place, or the end of the list when the tab is shorter now.
       const row = Math.min(Math.max(1, change.row), usedRows(table));
+      // Only a row above that place would hide the restored one. A same-named row below it is the repeat
+      // that was ignored before the removal, and is ignored again.
+      refuseTaken(
+        rows.filter((r) => r.row < row),
+        name,
+      );
       table.splice(row, 0, []);
       steps.push({ type: "insertRow", row });
       write(row, DETAIL_NAME_COLUMN, [...change.cells]);

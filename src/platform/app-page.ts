@@ -25,28 +25,44 @@ export const SECTION_REQUEST_MS = 15_000;
 interface SectionRequest {
   section: AppSection;
   at: number;
+  /** The tab the request is for; absent when the page is still to be opened. */
+  tabId?: number;
 }
 
-/** Opens the extension page on `view`, or focuses the open one and switches its hash (board HLD §5.3). The focus path changes only the hash, never the query; `?onboarding=1` goes on the new-tab URL only. A `section` is left in storage for the page to take, so the address stays the view's own (my-details HLD §6). */
+/** A page opened to set a tracker up shows set-up whatever its hash says. */
+const inSetUp = (url: string | undefined): boolean =>
+  url !== undefined && new URL(url).searchParams.get("onboarding") === "1";
+
+/**
+ * Opens the extension page on `view`, or focuses the open one and switches its hash (board HLD §5.3). The focus path
+ * changes only the hash, never the query; `?onboarding=1` goes on the new-tab URL only. A `section` is left in storage
+ * for the page to take, so the address stays the view's own (my-details HLD §6.2). It is stored before the page is
+ * touched, because the popup that asks may be closed the moment another tab comes to the front. A page in set-up
+ * cannot show a section and is not reused for one.
+ */
 export async function openAppPage(
   view: AppView,
   opts?: { onboarding?: boolean; section?: AppSection },
 ): Promise<void> {
-  if (opts?.section !== undefined) {
-    const request: SectionRequest = { section: opts.section, at: Date.now() };
-    await writeKey("local", STORAGE_KEYS.goTo, request);
-  }
   const base = browser.runtime.getURL("/options.html");
   const contexts = await browser.runtime.getContexts({
     contextTypes: ["TAB"],
   });
   const pages = contexts.filter((c) => c.documentUrl?.startsWith(base));
-  // A page still in set-up cannot show a section: one past set-up goes first.
+  const section = opts?.section;
   const open =
-    (opts?.section === undefined
-      ? undefined
-      : pages.find((c) => !c.documentUrl?.includes("onboarding=1"))) ??
-    pages[0];
+    section === undefined
+      ? pages[0]
+      : pages.find((c) => !inSetUp(c.documentUrl));
+  if (section !== undefined) {
+    // Named for the page that comes to the front: another open Settings view must leave it alone.
+    const request: SectionRequest = {
+      section,
+      at: Date.now(),
+      ...(open ? { tabId: open.tabId } : {}),
+    };
+    await writeKey("local", STORAGE_KEYS.goTo, request);
+  }
   if (open) {
     const url = new URL(open.documentUrl ?? base);
     url.hash = view;
@@ -62,6 +78,15 @@ export async function openAppPage(
   });
 }
 
+/** The id of the tab this page is in; undefined when it cannot be told. */
+async function ownTabId(): Promise<number | undefined> {
+  try {
+    return (await browser.tabs.getCurrent())?.id;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The section the page was asked to show, once: the request is removed as it is read, and a stale or malformed one counts as none (my-details HLD §6). */
 export async function takeSection(): Promise<AppSection | null> {
   const got = await readKey<Partial<SectionRequest>>(
@@ -69,6 +94,9 @@ export async function takeSection(): Promise<AppSection | null> {
     STORAGE_KEYS.goTo,
   );
   if (got === undefined) return null;
+  // Asked of another page: it stays for that page.
+  if (typeof got?.tabId === "number" && got.tabId !== (await ownTabId()))
+    return null;
   await removeKey("local", STORAGE_KEYS.goTo);
   const fresh =
     typeof got.at === "number" &&

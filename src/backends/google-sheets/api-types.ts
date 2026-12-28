@@ -9,6 +9,16 @@ export const CATEGORY_FILL_FIELDS =
 export const VALIDATION_FIELDS =
   "sheets(properties(sheetId),data(rowData(values(dataValidation))))";
 
+/** What a row's cells hold as entered, for a removed detail's row (my-details HLD §3). */
+export const ENTERED_ROW_FIELDS =
+  "sheets(data(rowData(values(userEnteredValue,userEnteredFormat))))";
+
+export interface EnteredRowResponse {
+  sheets?: Array<{
+    data?: Array<{ rowData?: Array<{ values?: object[] }> }>;
+  }>;
+}
+
 export interface Metadata {
   properties?: { title?: string };
   sheets?: Array<{ properties: SheetProperties }>;

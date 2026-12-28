@@ -1,5 +1,6 @@
 import type { TrackerErrorInfo } from "@/errors";
 import { STORAGE_KEYS, readKey, removeKey, writeKey } from "@/platform/storage";
+import { detailChangeName } from "@/tracker/details";
 import { rowKey } from "@/tracker/keys";
 import { parseStatus } from "@/tracker/status";
 import type { QueueEntry } from "./queue";
@@ -120,13 +121,23 @@ export function publishedQueue(
   };
 }
 
-/** A failed write for `entry`; null for ops that are not row writes. */
+/** A failed write for `entry`; null for ops that are neither row writes nor detail changes. */
 export function toFailedWrite(
   entry: QueueEntry,
   error: TrackerErrorInfo,
   snap: TrackerSnapshot | null,
   at: number,
 ): FailedWrite | null {
+  // my-details HLD §5: a detail change has no row; it is known by the detail's name and reported in Settings.
+  if (entry.op.type === "changeDetail")
+    return {
+      id: entry.id,
+      type: "changeDetail",
+      key: detailChangeName(entry.op.change),
+      company: "",
+      error,
+      at,
+    };
   const p = toPendingWrite(entry, snap);
   if (p === null) return null;
   const company =

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
+import { detailChangeName } from "@/tracker/details";
 import { rowKey } from "@/tracker/keys";
 import type { QueueEntry } from "./queue";
 import {
@@ -158,6 +159,25 @@ describe("toFailedWrite", () => {
       at: 7,
     });
     expect(toFailedWrite(entry(op), error, null, 7)?.company).toBe("");
+  });
+  it("records a change of My details under the detail's name, without a company", () => {
+    const gone = { code: "RowNotFound" as const, message: "gone" };
+    const of = (change: Parameters<typeof detailChangeName>[0]) =>
+      toFailedWrite(entry({ type: "changeDetail", change }), gone, snap, 7);
+    expect(of({ kind: "value", name: "GitHub", value: "g" })).toEqual({
+      id: "e1",
+      type: "changeDetail",
+      key: "GitHub",
+      company: "",
+      error: gone,
+      at: 7,
+    });
+    expect(of({ kind: "rename", name: "GitHub", to: "Git" })?.key).toBe(
+      "GitHub",
+    );
+    expect(of({ kind: "restore", row: 2, cells: ["Email", "e"] })?.key).toBe(
+      "Email",
+    );
   });
 });
 

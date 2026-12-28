@@ -108,6 +108,56 @@ test("Edit opens Settings at My details, with focus on its heading, in the page 
   await expect(options.detailValue("Phone")).toHaveValue(PHONE);
 });
 
+test("with two pages open, the page Edit brings to the front is the one that goes to My details", async ({
+  appTabs,
+  board,
+  options,
+  popup,
+  worker,
+}) => {
+  await worker.seedTracker(SEED);
+  await appTabs.closeAll();
+  // One page on the board, another already on Settings: the request must not go to the page left behind.
+  await board.open();
+  await options.open();
+  await expect(options.section("Tracker")).toBeVisible();
+  await popup.open();
+  await popup.detailsLink("Edit").click();
+  const focusedIn = (tab: typeof board.tab) =>
+    tab.evaluate(() => document.activeElement?.id ?? "");
+  await expect
+    .poll(async () => [
+      await focusedIn(board.tab),
+      await focusedIn(options.tab),
+    ])
+    .toContain("section-my-details");
+  const broughtToFront = board.tab.url().endsWith("#settings")
+    ? board.tab
+    : options.tab;
+  const leftBehind = broughtToFront === board.tab ? options.tab : board.tab;
+  expect(await focusedIn(broughtToFront)).toBe("section-my-details");
+  expect(await focusedIn(leftBehind)).not.toBe("section-my-details");
+  expect(appTabs.count()).toBe(2);
+});
+
+test("Edit opens Settings at My details in a new tab when the only open page is in set-up", async ({
+  appTabs,
+  popup,
+  worker,
+}) => {
+  await worker.seedTracker(SEED);
+  // The install tab stays open on set-up (?onboarding=1): it cannot show the section.
+  expect(appTabs.count()).toBe(1);
+  await popup.open();
+  const opened = appTabs.nextOptions();
+  await popup.detailsLink("Edit").click();
+  const options = await opened;
+  const heading = options.section("My details");
+  await expect.poll(() => options.hasFocus(heading)).toBe(true);
+  expect(options.path()).toBe("options.html#settings");
+  expect(appTabs.count()).toBe(2);
+});
+
 test("Add opens Settings at My details in a new tab when no page is open", async ({
   appTabs,
   popup,
@@ -126,6 +176,29 @@ test("Add opens Settings at My details in a new tab when no page is open", async
   const heading = options.section("My details");
   await expect.poll(() => options.hasFocus(heading)).toBe(true);
   expect(options.path()).toBe("options.html#settings");
+});
+
+test("a new row left with the Tab key is noticed: a value without a name is said, an empty row goes", async ({
+  options,
+  worker,
+}) => {
+  await worker.seedTracker(SEED);
+  await options.open();
+  const rows = await options.detailNames.count();
+  await options.addDetail.click();
+  await expect(options.detailNames).toHaveCount(rows + 1);
+  const keys = options.tab.keyboard;
+  // Name, Value, the row's Remove, then out of the row.
+  await keys.press("Tab");
+  await keys.type("https://typed");
+  await keys.press("Tab");
+  await keys.press("Tab");
+  await expect(options.alert("Give this detail a name.")).toHaveCount(1);
+  await expect(options.detailNames).toHaveCount(rows + 1);
+  await options.newDetailValue.fill("");
+  await keys.press("Tab");
+  await keys.press("Tab");
+  await expect(options.detailNames).toHaveCount(rows);
 });
 
 test("a change that cannot reach Google is reported in the section", async ({

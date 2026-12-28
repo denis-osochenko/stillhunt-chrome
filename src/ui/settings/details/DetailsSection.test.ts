@@ -243,6 +243,41 @@ describe("DetailsSection", () => {
     expect(alerts()).toEqual([]);
   });
 
+  it("a new row left by keyboard goes through its Remove button: left empty it disappears", async () => {
+    const { rpc } = mount();
+    const addButton = screen.getByRole("button", { name: "Add a detail" });
+    await fireEvent.click(addButton);
+    await until(() => expect(names()).toHaveLength(4));
+    const value = screen.getByLabelText("Value");
+    const removeNew = screen.getByRole("button", { name: "Remove new detail" });
+    // Tab from Value lands on the row's Remove, the next Tab leaves the row.
+    await fireEvent.blur(value, { relatedTarget: removeNew });
+    await Promise.resolve();
+    expect(names()).toHaveLength(4);
+    await fireEvent.blur(removeNew, { relatedTarget: addButton });
+    await until(() => expect(names()).toHaveLength(3));
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it("a new row left by keyboard with a value and no name says that it needs a name", async () => {
+    const { rpc } = mount();
+    const addButton = screen.getByRole("button", { name: "Add a detail" });
+    await fireEvent.click(addButton);
+    await until(() => expect(names()).toHaveLength(4));
+    const value = screen.getByLabelText<HTMLInputElement>("Value");
+    const removeNew = screen.getByRole("button", { name: "Remove new detail" });
+    await type(value, "https://typed");
+    await fireEvent.blur(value, { relatedTarget: removeNew });
+    await Promise.resolve();
+    expect(alerts()).toEqual([]);
+    await fireEvent.blur(removeNew, { relatedTarget: addButton });
+    await until(() => expect(alerts()).toEqual(["Give this detail a name."]));
+    expect(names()).toHaveLength(4);
+    expect(rpc).not.toHaveBeenCalled();
+    // Shift+Tab from Remove back to Value stays in the row and says nothing more.
+    await fireEvent.blur(removeNew, { relatedTarget: value });
+    expect(names()).toHaveLength(4);
+  });
+
   it("Remove takes the detail out at once and moves focus to Undo", async () => {
     const removed = { row: 2, cells: ["GitHub", "https://github.com/ada"] };
     const { changes } = mount({}, [done(removed)]);
@@ -320,6 +355,46 @@ describe("DetailsSection", () => {
       expect(status()).toMatch(/^Could not save: Google refused access/),
     );
     expect(valueOf("GitHub").value).toBe("typed");
+  });
+  it("reports a refusal that turns the tracker view-only, after the fields are gone", async () => {
+    // Google refuses the write because the file became view-only: the worker says so and publishes a read-only copy.
+    const m = mount({}, [
+      {
+        status: "failed",
+        error: {
+          code: "ReadOnly",
+          message:
+            "This spreadsheet is view-only. Ask its owner for edit access.",
+        },
+      },
+    ]);
+    await type(valueOf("GitHub"), "typed");
+    await fireEvent.blur(valueOf("GitHub"));
+    await until(() => expect(status()).toMatch(/^Could not save: /));
+    await m.push({ readOnly: true });
+    expect(screen.queryAllByRole("textbox")).toEqual([]);
+    expect(screen.queryAllByRole("button")).toEqual([]);
+    expect(status()).toBe(
+      "Could not save: This spreadsheet is view-only. Ask its owner for edit access.",
+    );
+  });
+  it("keeps Undo, with focus on it, when Undo does not go through", async () => {
+    const removed = { row: 2, cells: ["GitHub", "https://github.com/ada"] };
+    const { changes } = mount({}, [
+      done(removed),
+      { status: "failed", error: { code: "Unknown", message: "HTTP 400" } },
+    ]);
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Remove GitHub" }),
+    );
+    await fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await until(() => expect(status()).toMatch(/^Could not save: /));
+    const undo = await screen.findByRole("button", { name: "Undo" });
+    await until(() => expect(document.activeElement).toBe(undo));
+    expect(names()).toEqual(["Email", "Website"]);
+    await fireEvent.click(undo);
+    await until(() => expect(names()).toEqual(["Email", "GitHub", "Website"]));
+    expect(changes()).toHaveLength(3);
   });
   it("follows the sheet when a new copy of the tracker arrives", async () => {
     const { push } = mount();

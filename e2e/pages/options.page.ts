@@ -1,4 +1,4 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { ExtensionPage } from "./extension-page";
 
 /** The options page: sheet settings and tracker access. */
@@ -8,6 +8,10 @@ export class OptionsPage extends ExtensionPage {
     await super.open("options.html#settings");
   }
 
+  /** The page itself, for a check across pages. */
+  get tab(): Page {
+    return this.page;
+  }
   /** Goes from the Settings view back to the board. */
   get backToBoard(): Locator {
     return this.page.getByRole("button", { name: "← Board" });

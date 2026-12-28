@@ -43,6 +43,29 @@ export interface FakeSheetsApi {
     col0: number,
     id?: string,
   ): object | undefined;
+  /** Marks a cell of the named tab as a formula (zero-based); its stored value stays the computed one. */
+  setFormulaAt(
+    title: string,
+    row0: number,
+    col0: number,
+    formula: string,
+    id?: string,
+  ): void;
+  /** The formula of one cell of the named tab (zero-based), or undefined. */
+  formulaAt(
+    title: string,
+    row0: number,
+    col0: number,
+    id?: string,
+  ): string | undefined;
+  /** Gives one cell of the named tab a number format, as a user formatting it would (zero-based). */
+  setNumberFormatAt(
+    title: string,
+    row0: number,
+    col0: number,
+    format: object,
+    id?: string,
+  ): void;
   /** Sets the text a cell of the named tab shows in the FORMATTED_VALUE render (zero-based). */
   setShownAt(
     title: string,
@@ -385,6 +408,17 @@ export function createFakeSheetsApi(
     },
     numberFormatAt(title, row0, col0, id) {
       return named(title, id).formats[row0]?.[col0];
+    },
+    setFormulaAt(title, row0, col0, formula, id) {
+      named(title, id).formulas[`${row0}:${col0}`] = formula;
+    },
+    formulaAt(title, row0, col0, id) {
+      return named(title, id).formulas[`${row0}:${col0}`];
+    },
+    setNumberFormatAt(title, row0, col0, format, id) {
+      const sheet = named(title, id);
+      ((sheet.formats[row0] ??= []) as Array<object | undefined>)[col0] =
+        format;
     },
     setShownAt(title, row0, col0, shown, id) {
       named(title, id).shown[`${row0}:${col0}`] = shown;

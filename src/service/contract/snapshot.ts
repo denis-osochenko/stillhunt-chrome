@@ -43,10 +43,13 @@ export type PendingWrite =
       fields: NewRow;
     });
 
-/** A write that failed after being queued (board HLD §8.4); newest first, at most 10. */
+/**
+ * A write that failed after being queued (board HLD §8.4); newest first, at most 10. A `changeDetail` is a change of
+ * My details (my-details HLD §5): `key` is the detail's name, `company` is empty, and Settings reports it, not the board.
+ */
 export interface FailedWrite {
   id: string;
-  type: PendingWrite["type"];
+  type: PendingWrite["type"] | "changeDetail";
   key: string;
   company: string;
   error: TrackerErrorInfo;

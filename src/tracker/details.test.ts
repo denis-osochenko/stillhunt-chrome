@@ -13,6 +13,8 @@ import {
   resolveDetails,
   sameDetailName,
   seedDetailsTable,
+  detailChangeName,
+  withDetailChange,
 } from "./details";
 
 const predefined = PREDEFINED_DETAILS.map((name) => ({ name, value: "" }));
@@ -140,5 +142,67 @@ describe("what the pages show", () => {
       { name: "Full name", value: "Alex" },
       { name: "Phone", value: "+48 555" },
     ]);
+  });
+});
+
+describe("a written change laid over a kept list (my-details HLD §5)", () => {
+  const list = [
+    { name: "Email", value: "e" },
+    { name: "GitHub", value: "g" },
+  ];
+  it("changes a value, found by name whatever its casing", () => {
+    expect(
+      withDetailChange(list, { kind: "value", name: "github", value: "new" }),
+    ).toEqual([list[0], { name: "GitHub", value: "new" }]);
+  });
+  it("renames in place", () => {
+    expect(
+      withDetailChange(list, { kind: "rename", name: "Email", to: "Mail" }),
+    ).toEqual([{ name: "Mail", value: "e" }, list[1]]);
+  });
+  it("adds at the end and removes by name", () => {
+    expect(
+      withDetailChange(list, { kind: "add", name: "Phone", value: "1" }),
+    ).toEqual([...list, { name: "Phone", value: "1" }]);
+    expect(withDetailChange(list, { kind: "remove", name: "EMAIL" })).toEqual([
+      list[1],
+    ]);
+  });
+  it("puts a restored detail where its row was, at the end when that is past the list", () => {
+    const back = { name: "Phone", value: "1" };
+    const cells = ["Phone", "1", "extra"];
+    expect(withDetailChange(list, { kind: "restore", row: 1, cells })).toEqual([
+      back,
+      ...list,
+    ]);
+    expect(withDetailChange(list, { kind: "restore", row: 2, cells })).toEqual([
+      list[0],
+      back,
+      list[1],
+    ]);
+    expect(withDetailChange(list, { kind: "restore", row: 9, cells })).toEqual([
+      ...list,
+      back,
+    ]);
+    expect(withDetailChange(list, { kind: "restore", row: 0, cells })).toEqual([
+      back,
+      ...list,
+    ]);
+  });
+  it("leaves the list as it is when the named detail is not in it", () => {
+    expect(
+      withDetailChange(list, { kind: "value", name: "Phone", value: "1" }),
+    ).toEqual(list);
+    expect(withDetailChange(list, { kind: "remove", name: "Phone" })).toEqual(
+      list,
+    );
+  });
+  it("names the detail a change is about", () => {
+    expect(
+      detailChangeName({ kind: "rename", name: "Email", to: "Mail" }),
+    ).toBe("Email");
+    expect(
+      detailChangeName({ kind: "restore", row: 3, cells: [" GitHub ", "g"] }),
+    ).toBe("GitHub");
   });
 });

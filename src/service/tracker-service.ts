@@ -326,6 +326,7 @@ export class TrackerService {
           access === "read-only",
           toErrorInfo(err),
           counts,
+          done.map((e) => e.op),
         );
       }
     }

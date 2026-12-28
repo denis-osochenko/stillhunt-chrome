@@ -27,7 +27,7 @@ The details are name and value pairs in a fifth tab of the tracker's spreadsheet
 | D5 | A change names its row by the detail's name, never by a row number. `restore` alone carries a row number, the place the removed row had. | The sheet may be edited by hand between two changes (PRD §6): the row is found again on a fresh read. |
 | D6 | Loading never writes the tab. A missing or completely blank tab is seeded by the first change, in the same request as that change. | PRD §4: opening or reading writes nothing. |
 | D7 | A value cell is written as a string and formatted as plain text. | PRD §3 and §4: a leading `+` or `0`, a leading `=`, a number or a date comes back as typed, also after a hand edit of the cell. |
-| D8 | Removing a detail deletes its sheet row; Undo inserts a row at the same place and writes the removed cells back, extra columns included. | PRD §9. This is the one place the extension deletes a row; job rows are never deleted (initial LLD rule 6). |
+| D8 | Removing a detail deletes its sheet row; Undo inserts a row at the same place and writes the removed cells back, extra columns included, as they were entered: a formula stays a formula and a date keeps its format. | PRD §9. This is the one place the extension deletes a row; job rows are never deleted (initial LLD rule 6). |
 | D9 | The clipboard is written by the popup page, on the click, with `navigator.clipboard.writeText` looked up at that moment. A refusal is the answer; no second method is tried after it. | A page may write to the clipboard on a user gesture without a permission. The worker has no clipboard, and a fallback after a refusal could report "copied" for a copy the browser refused. |
 | D10 | "Open Settings at My details" keeps the address `options.html#settings`. The section travels in a one-shot `storage.local` key that the Settings view takes. | PRD §13.2 fixes the addresses. A storage key also reaches a page that is already open on `#settings`, where the address would not change. |
 | D11 | The manifest is unchanged: no new permission, no new host. | PRD §5.2. |
@@ -68,8 +68,8 @@ A tab that is missing, or has no cell with content at all, reads as the predefin
 | The first change on a blank tab | The same cells, written in place; no `addSheet`. |
 | A name or a value | One `updateCells` for that one cell. |
 | A detail added | Two `updateCells`, name and value, on the row after the last row that holds anything. `appendDimension` first when the grid ends there. |
-| A detail removed | `deleteDimension` for its row. |
-| Undo | `insertDimension` at the row's old place (`appendDimension` when that is past the grid), then one `updateCells` per cell of the removed row. |
+| A detail removed | `deleteDimension` for its row. When the row holds anything beyond column B, one read of that row as entered (`userEnteredValue`, `userEnteredFormat`) comes first and travels with the removed row. |
+| Undo | `insertDimension` at the row's old place (`appendDimension` when that is past the grid), then one `updateCells` per cell of the removed row; a row that was read as entered goes back in one `updateCells` with the cells exactly as read. |
 
 Every cell is its own `updateCells`, so nothing beside it is touched. A value cell is written with `userEnteredValue.stringValue` and `userEnteredFormat.numberFormat` of type `TEXT`.
 
@@ -87,7 +87,12 @@ Every cell is its own `updateCells`, so nothing beside it is touched. A value ce
 
 The service treats the write like every other: `runOp` dispatches it, the write queue keeps it when the tracker cannot be reached, and the snapshot is read again after the write, whether it was done or refused. The result of a `remove` is the removed row (`RemovedDetail`: its row number and all its cells), which the page hands back in a `restore`.
 
-`tracker.changeDetail` is a page-only RPC: a content script cannot call it. Its validator bounds every string and the removed row's cells before the change reaches the queue.
+Two cases need more than the common path, because the snapshot is the only thing the pages read:
+
+- **The read after a write fails.** The stale copy keeps the last good list, and that list is from before the write. `staleSnapshot` therefore applies the detail changes written in that drain to the kept list (`withDetailChange`), so Settings and the popup show what the sheet holds. The next read that succeeds replaces it.
+- **A queued change is refused later.** When the queue drains and a detail change fails for good, nobody waits for the answer. It is recorded in `snapshot.failed` like a failed row write (board HLD §8.4), with `type: "changeDetail"`, the detail's name as `key` and an empty `company`. Settings reports and acknowledges these; the board leaves them alone.
+
+`tracker.changeDetail` is a page-only RPC: a content script cannot call it. Its validator bounds every string, the removed row's cells and the size of the row as entered before the change reaches the queue.
 
 ## 5. The popup band
 
@@ -125,15 +130,16 @@ The band reads the same snapshot as the form and nothing else: it does not touch
 - A row is committed when a field loses focus or Enter is pressed. The name goes first, then the value. While the name is refused, nothing of the row is written and the typed text stays.
 - A new row is written (`add`) as soon as it has a name. Left without a name and a value, it disappears; left with only a value, it asks for a name.
 - After a write the row takes the written text at once; the list does not wait for the next snapshot.
-- A new snapshot updates every field the user has not changed, adds and drops rows as the sheet has them, and keeps unsaved new rows at the end. While a write runs, or while writes wait in the queue, the list on screen is ahead of the snapshot, so the snapshot waits.
-- `RowNotFound` puts its message in the line under the list and resets the list to the snapshot. `Duplicate` and `SchemaInvalid` go under the row. Any other failure, and a queued write, use the sections' common wording (`describeOutcome`).
-- Undo is kept until the next write of the section.
+- A new snapshot updates every field the user has not changed, adds and drops rows as the sheet has them, and keeps unsaved new rows at the end. A dropped row that held typed, unsaved text is named in the line under the list: "“GitHub” is no longer in your sheet.". While a write runs, or while writes wait in the queue, the list on screen is ahead of the snapshot, so the snapshot waits.
+- `RowNotFound` puts its message in the line under the list and shows the current list at once. Only the row whose write was refused takes the sheet's text; text typed in other rows, and new rows not written yet, stay. `Duplicate` and `SchemaInvalid` go under the row. Any other failure, and a queued write, use the sections' common wording (`describeOutcome`).
+- A failed change in `snapshot.failed` (a queued change refused later) is said once in the line under the list, with the same words as a direct refusal, and acknowledged with `tracker.ackFailed`. It is said even while other writes still wait.
+- Undo is kept until the next write of the section. An Undo that fails or is refused stays on offer, with focus on its button.
 
-Messages under the list are in a `role="status"` line; the **Undo** button sits beside it, not inside it. Errors under a row are in a `role="alert"` paragraph that the Name field names in `aria-describedby`.
+Messages under the list are in a `role="status"` line; the **Undo** button sits beside it, not inside it. The line is rendered for a view-only tracker too, so a refusal that turns the tracker view-only is still read out after the fields are gone. Errors under a row are in a `role="alert"` paragraph that the Name field names in `aria-describedby`.
 
 ### 6.2 Opening at the section
 
-The popup's **Edit** and **Add** call `openAppPage("settings", { section: "details" })`. It stores `{ section, at }` under `sh:goTo` in `storage.local`, then focuses an open extension page or opens a new one, exactly as for any view. Among several open pages it prefers one that is past set-up, because a page in set-up cannot show a section.
+The popup's **Edit** and **Add** call `openAppPage("settings", { section: "details" })`. It stores `{ section, at, tabId? }` under `sh:goTo` in `storage.local`, then focuses an open extension page or opens a new one. The request is stored before any tab is touched, because the popup may close the moment another tab comes to the front. `tabId` names the open page that is focused, and only the page in that tab takes the request; a request without it is for the tab about to be created. A page in set-up cannot show a section, so it is never reused for one: when no other page is open, a new tab opens.
 
 The Settings view takes the request when it mounts and whenever the key changes while it is on screen. Taking removes the key; a request older than 15 seconds, or one that names no known section, is dropped. The view then scrolls the section's heading to the top, where `scroll-margin-top` leaves room for the sticky bar, and focuses the heading (`tabindex="-1"`).
 

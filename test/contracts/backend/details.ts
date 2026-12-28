@@ -196,6 +196,38 @@ export function detailsGroups(ctx: ContractCtx): void {
       expect(err.message).toBe("“Email” is no longer in your sheet.");
     });
 
+    it("Undo puts back the first of two rows with one name, and the repeat is ignored again", async () => {
+      const h = await setup(withDetails(byHand()));
+      const removed = await h.backend.changeDetail({
+        kind: "remove",
+        name: "GitHub",
+      });
+      // The repeat counts while the first row is gone.
+      expect((await h.backend.load()).details).toContainEqual({
+        name: "github",
+        value: "a repeat",
+      });
+      if (removed === null) throw new Error("no removed row");
+      await h.backend.changeDetail({ kind: "restore", ...removed });
+      expect(normTable((await h.read()).details)).toEqual(normTable(byHand()));
+      expect((await h.backend.load()).details).toContainEqual({
+        name: "GitHub",
+        value: "https://github.example/alex",
+      });
+    });
+
+    it("a row takes another casing of its own name beside an ignored repeat", async () => {
+      const h = await setup(withDetails(byHand()));
+      await h.backend.changeDetail({
+        kind: "rename",
+        name: "GitHub",
+        to: "Github",
+      });
+      const want = byHand();
+      (want[3] as Cell[])[0] = "Github";
+      expect(normTable((await h.read()).details)).toEqual(normTable(want));
+    });
+
     it("refuses a taken name with Duplicate and an empty one with SchemaInvalid", async () => {
       const h = await setup(withDetails(byHand()));
       await expectRefused(

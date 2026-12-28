@@ -12,6 +12,7 @@ const getContexts = vi.fn();
 const tabUpdate = vi.fn();
 const tabCreate = vi.fn();
 const windowUpdate = vi.fn();
+const tabCurrent = vi.fn();
 
 function optionsContext(tabId: number, windowId: number) {
   return {
@@ -27,10 +28,13 @@ beforeEach(() => {
   tabUpdate.mockReset();
   tabCreate.mockReset();
   windowUpdate.mockReset();
+  tabCurrent.mockReset();
+  tabCurrent.mockResolvedValue({ id: 7 });
   (browser.runtime as { getContexts: unknown }).getContexts = getContexts;
   (browser as unknown as { tabs: unknown }).tabs = {
     update: tabUpdate,
     create: tabCreate,
+    getCurrent: tabCurrent,
   };
   (browser as unknown as { windows: unknown }).windows = {
     update: windowUpdate,
@@ -173,28 +177,56 @@ describe("asking for a section", () => {
     await openAppPage("settings");
     expect(must(tabUpdate.mock.calls[0])[0]).toBe(5);
   });
-  it("uses a page in set-up when it is the only one open", async () => {
+  it("opens a new page when the only open one is in set-up, which cannot show a section", async () => {
     const base = browser.runtime.getURL("/options.html");
     getContexts.mockResolvedValue([
       {
         contextType: "TAB",
-        documentUrl: base + "?onboarding=1",
+        documentUrl: base + "?onboarding=1#settings",
         tabId: 5,
         windowId: 1,
       },
     ]);
     await openAppPage("settings", { section: "details" });
-    expect(must(tabUpdate.mock.calls[0])[0]).toBe(5);
-    expect(tabCreate).not.toHaveBeenCalled();
+    expect(tabUpdate).not.toHaveBeenCalled();
+    const { url } = must(tabCreate.mock.calls[0])[0] as { url: string };
+    expect(url).toBe(base + "#settings");
+    // No page is named: the new one takes it.
+    tabCurrent.mockResolvedValue({ id: 42 });
+    expect(await takeSection()).toBe("details");
   });
-  it("stores the request before the page is opened", async () => {
-    let stored: unknown;
-    getContexts.mockImplementation(async () => {
-      stored = await readKey("local", STORAGE_KEYS.goTo);
-      return [];
-    });
+  it("names the page it brings to the front, and no other page takes the request", async () => {
+    getContexts.mockResolvedValue([optionsContext(7, 3)]);
     await openAppPage("settings", { section: "details" });
-    expect(stored).toMatchObject({ section: "details" });
+    expect(await readKey("local", STORAGE_KEYS.goTo)).toMatchObject({
+      section: "details",
+      tabId: 7,
+    });
+    // Another Settings view, open in tab 9, sees the key change first.
+    tabCurrent.mockResolvedValue({ id: 9 });
+    expect(await takeSection()).toBeNull();
+    expect(await readKey("local", STORAGE_KEYS.goTo)).toBeDefined();
+    // A page that cannot tell its tab leaves it too.
+    tabCurrent.mockRejectedValue(new Error("no tab"));
+    expect(await takeSection()).toBeNull();
+    tabCurrent.mockResolvedValue({ id: 7 });
+    expect(await takeSection()).toBe("details");
+    expect(await readKey("local", STORAGE_KEYS.goTo)).toBeUndefined();
+  });
+  it("stores the request before the page is opened or brought to the front", async () => {
+    const stored: unknown[] = [];
+    const note = async () => {
+      stored.push(await readKey("local", STORAGE_KEYS.goTo));
+    };
+    tabCreate.mockImplementation(note);
+    tabUpdate.mockImplementation(note);
+    getContexts.mockResolvedValue([]);
+    await openAppPage("settings", { section: "details" });
+    getContexts.mockResolvedValue([optionsContext(7, 3)]);
+    await openAppPage("settings", { section: "details" });
+    expect(stored).toHaveLength(2);
+    expect(stored[0]).toMatchObject({ section: "details" });
+    expect(stored[1]).toMatchObject({ section: "details", tabId: 7 });
   });
   it("stores nothing when no section is asked for", async () => {
     getContexts.mockResolvedValue([]);

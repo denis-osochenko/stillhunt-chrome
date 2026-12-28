@@ -171,6 +171,7 @@ const SHEET_CELL_MAX = 50_000;
 /** Cells of a removed My details row that Undo puts back: the name, the value and the user's extra columns. */
 const DETAIL_ROW_CELLS = 100;
 const DETAIL_ROW_NAME_MAX = 1000;
+const DETAIL_ENTERED_MAX = 200_000;
 
 function sheetCell(v: unknown): Cell {
   if (v === null || typeof v === "boolean") return v;
@@ -201,7 +202,23 @@ function detailChange(v: unknown): DetailChange {
         bad("row");
       if (!Array.isArray(cells) || cells.length > DETAIL_ROW_CELLS)
         bad("cells");
-      return { kind: "restore", row, cells: cells.map(sheetCell) };
+      const entered = o["entered"];
+      if (entered === undefined)
+        return { kind: "restore", row, cells: cells.map(sheetCell) };
+      // Opaque to everything but the backend that made it; bounded as a whole.
+      if (
+        !Array.isArray(entered) ||
+        entered.length > DETAIL_ROW_CELLS ||
+        !entered.every((c) => typeof c === "object" && c !== null) ||
+        JSON.stringify(entered).length > DETAIL_ENTERED_MAX
+      )
+        bad("entered");
+      return {
+        kind: "restore",
+        row,
+        cells: cells.map(sheetCell),
+        entered: entered as unknown[],
+      };
     }
     default:
       return bad("kind");

@@ -41,6 +41,24 @@ describe("toasts (board HLD §7: one at a time)", () => {
     at: 1,
   });
 
+  it("leaves a failed change of My details to Settings: no toast, no acknowledgement", async () => {
+    const t = setup();
+    await t.ctl.init();
+    const detail: FailedWrite = {
+      ...f("d1", ""),
+      type: "changeDetail",
+      key: "GitHub",
+    };
+    t.push(controllerSnap(controllerRows(), { failed: [detail] }));
+    expect(t.ctl.toasts).toHaveLength(0);
+    expect(t.calls("tracker.ackFailed")).toEqual([]);
+    t.push(
+      controllerSnap(controllerRows(), { failed: [f("f1", "Acme"), detail] }),
+    );
+    expect(t.ctl.toasts).toHaveLength(1);
+    expect(t.calls("tracker.ackFailed")).toEqual([{ ids: ["f1"] }]);
+  });
+
   it("several failed writes from one push are shown in turn, 8 s each", async () => {
     const t = setup();
     await t.ctl.init();

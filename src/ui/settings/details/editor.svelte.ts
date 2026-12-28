@@ -4,6 +4,7 @@ import type { WriteOutcome } from "@/service/contract/outcomes";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import {
   cleanDetailText,
+  detailGone,
   detailNameError,
   detailsOrDefault,
   sameDetailName,
@@ -52,6 +53,8 @@ export function createDetailsEditor(deps: {
   let busy = false;
   let synced = false;
   let behind = false;
+  /** Ids of the failed changes already said. */
+  const reported: string[] = [];
   let chain: Promise<unknown> = Promise.resolve();
 
   const rowOf = (d: Detail, saved: string | null): EditRow => ({
@@ -72,14 +75,38 @@ export function createDetailsEditor(deps: {
     );
 
   /**
-   * Takes the list of the current snapshot. A field the user changed keeps
-   * its text, unsaved new rows stay at the end, and `fresh` drops both. While
-   * a write runs or waits in the queue the list on screen is ahead of the
-   * snapshot, so the snapshot waits.
+   * A change that waited in the queue and was refused later has no caller left to tell, so the snapshot carries it
+   * (my-details HLD §6.1). Each is said once in the line under the list, then acknowledged.
    */
-  function sync(fresh = false): void {
+  function report(s: TrackerSnapshot): void {
+    const fresh = (s.failed ?? []).filter(
+      (f) => f.type === "changeDetail" && !reported.includes(f.id),
+    );
+    const newest = fresh[0];
+    if (newest === undefined) return;
+    reported.push(...fresh.map((f) => f.id));
+    const { error } = newest;
+    message =
+      error.code === "RowNotFound"
+        ? error.message
+        : (describeOutcome({ status: "failed", error }) ?? "");
+    deps
+      .rpc("tracker.ackFailed", { ids: fresh.map((f) => f.id) })
+      .catch(() => undefined);
+  }
+
+  /**
+   * Takes the list of the current snapshot. A field the user changed keeps
+   * its text and unsaved new rows stay at the end. While a write runs or
+   * waits in the queue the list on screen is ahead of the snapshot, so the
+   * snapshot waits, unless `force` says the sheet turned out to differ. Then
+   * the row `reset` (the one whose write was refused) takes the sheet's text;
+   * what is typed in every other row stays.
+   */
+  function take(force: boolean, reset: number | null): void {
     const s = deps.snapshot();
-    if (!fresh && synced && (busy || s.pendingWrites > 0)) {
+    report(s);
+    if (!force && synced && (busy || s.pendingWrites > 0)) {
       behind = true;
       return;
     }
@@ -90,6 +117,7 @@ export function createDetailsEditor(deps: {
         (r) => r.saved !== null && sameDetailName(r.saved, d.name),
       );
       if (row === undefined) return rowOf(d, d.name);
+      const fresh = row.key === reset;
       if (fresh || row.name === row.sentName) row.name = d.name;
       if (fresh || row.value === row.sentValue) row.value = d.value;
       if (fresh) row.error = "";
@@ -98,8 +126,18 @@ export function createDetailsEditor(deps: {
       row.sentValue = d.value;
       return row;
     });
-    rows = [...next, ...(fresh ? [] : rows.filter((r) => r.saved === null))];
+    // A detail the user was typing in is gone from the sheet: say so, never drop the text in silence.
+    const lost = rows.find(
+      (r) =>
+        r.saved !== null &&
+        r.key !== reset &&
+        !next.includes(r) &&
+        (r.name !== r.sentName || r.value !== r.sentValue),
+    );
+    if (lost?.saved != null) message = detailGone(lost.saved);
+    rows = [...next, ...rows.filter((r) => r.saved === null)];
   }
+  const sync = (): void => take(false, null);
 
   /** One write at a time, in the order asked: each job sees what the one before it left. */
   function run<T>(job: () => Promise<T>): Promise<T> {
@@ -140,9 +178,9 @@ export function createDetailsEditor(deps: {
     }
     const row = key === null ? undefined : find(key);
     if (out.error.code === "RowNotFound") {
-      // The detail is gone from the sheet: say so and show the current list.
+      // The detail is gone from the sheet: show the current list and say so. Only this row gives way to the sheet.
+      take(true, key);
       message = out.error.message;
-      sync(true);
     } else if (row !== undefined && ROW_ERRORS.has(out.error.code)) {
       row.error = out.error.message;
     } else {
@@ -260,6 +298,8 @@ export function createDetailsEditor(deps: {
     const out = await send({ kind: "restore", ...last.removed });
     if (out.status === "failed") {
       refused(out, null);
+      // Nothing changed: Undo stays on offer, or the removed detail could never be brought back.
+      undo = last;
       return null;
     }
     const row = rowOf({ name: last.name, value: last.value }, last.name);
