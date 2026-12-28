@@ -72,9 +72,8 @@
     // No card when its column is collapsed or a filter hides it: nothing to scroll to.
     cardEl(key)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }
+  const url = $derived(ctl.snapshot === null ? null : sheetUrl(ctl.snapshot));
   function openSheet() {
-    const s = ctl.snapshot;
-    const url = s === null ? null : sheetUrl(s);
     if (url !== null) window.open(url, "_blank", "noreferrer");
   }
 </script>
@@ -112,7 +111,8 @@
       <JobForm
         ctl={form}
         onDone={(o, r) => void done(o, r)}
-        onOpenSheet={openSheet}
+        duplicateHint={ctl.words.duplicateOnBoard}
+        onOpenSheet={url === null ? undefined : openSheet}
       />
     {/if}
   {/if}

@@ -48,6 +48,9 @@ const stubs = [
   "src/sites/linkedin/mod.ts",
   "src/sites/other/mod.ts",
   "src/backends/mod.ts",
+  "src/backends/google-sheets/mod.ts",
+  "src/backends/excel/mod.ts",
+  "src/backends/excel/ooxml/mod.ts",
   "src/service/mod.ts",
   "src/platform/mod.ts",
   "picker/src/protocol.ts",
@@ -130,6 +133,31 @@ describe("import zones", () => {
         "import '../../content/mod';",
       ),
     ).toBe(0);
+  });
+
+  it("the two storage backends may not import each other", async () => {
+    expect(
+      await zoneErrors(
+        "src/backends/excel/a.ts",
+        "import '../google-sheets/mod';",
+      ),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/backends/google-sheets/a.ts",
+        "import '../excel/mod';",
+      ),
+    ).toBe(1);
+    expect(
+      await zoneErrors("src/backends/excel/a.ts", "import './ooxml/mod';"),
+    ).toBe(0);
+  });
+
+  it("the file format code imports nothing from outside its folder", async () => {
+    const file = "src/backends/excel/ooxml/a.ts";
+    expect(await zoneErrors(file, "import './mod';")).toBe(0);
+    expect(await zoneErrors(file, "import '../mod';")).toBe(1);
+    expect(await zoneErrors(file, "import '../../../tracker/b';")).toBe(1);
   });
 
   it("a site may not import another site but may import itself", async () => {

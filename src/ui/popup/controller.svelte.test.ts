@@ -47,6 +47,7 @@ function setup(
       }),
     },
     sites: fakeSiteServices(),
+    files: { ask: vi.fn(async () => true) },
     activeTab: vi.fn(async () => ({ id: 7, url: "https://x.test/job" })),
     drafts: {
       read: vi.fn(async () => null),

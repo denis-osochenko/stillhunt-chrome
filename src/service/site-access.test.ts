@@ -204,6 +204,25 @@ describe("onSnapshot", () => {
     expect(count("remove")).toBe(0);
   });
 
+  it.each(["FileAccess", "FileProblem", "FileNotHere"] as const)(
+    "a copy beside %s decides nothing: the choice waits, access stays",
+    async (code) => {
+      record = {
+        linkedin: { seen: "On", choice: "Off" },
+      };
+      const before = structuredClone(record);
+      const stale = { stale: true, error: { code, message: "" } };
+      await access.onSnapshot({ ...snap("On"), ...stale });
+      expect(record).toEqual(before);
+      record = { linkedin: { seen: "On" } };
+      await access.onSnapshot({ ...snap("Off"), ...stale });
+      expect([record, count("remove")]).toEqual([
+        { linkedin: { seen: "On" } },
+        0,
+      ]);
+    },
+  );
+
   it("no schema is skipped", async () => {
     record = { linkedin: { seen: "On" } };
     grants.granted.add(ORIGIN);

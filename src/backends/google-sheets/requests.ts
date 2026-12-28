@@ -8,7 +8,7 @@ import { localDateToSerial } from "@/tracker/dates";
 import type { Cell } from "@/tracker/parse";
 import { statusesTable } from "@/tracker/tabs";
 import type { LabelDef } from "@/tracker/types";
-import { STATUSES_TITLE } from "./mapping";
+import { STATUSES_TITLE } from "../ops/tabs";
 
 const DATE_FORMAT = { type: "DATE", pattern: "yyyy-mm-dd" } as const;
 /** First data row (1-based) of every tab; row 1 is the header. */

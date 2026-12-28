@@ -1,25 +1,12 @@
-import { CATEGORIES_TITLE } from "@/tracker/categories";
-import { mapHeader } from "@/tracker/columns";
 import { TrackerError } from "@/errors";
+import { previewOf } from "../ops/preview";
+import { sideTabs } from "../ops/tabs";
 import type { TrackerPreview } from "../types";
 import type { Metadata } from "./api-types";
 import { META_FIELDS } from "./api-types";
 import { canEdit } from "./access";
 import type { SheetsClient } from "./client";
-import {
-  findSheet,
-  pickMainSheet,
-  quoteTitle,
-  SETTINGS_TITLE,
-  STATUSES_TITLE,
-  type BatchGetResponse,
-} from "./mapping";
-
-const SIDE_TABS = [
-  ["Statuses", STATUSES_TITLE],
-  ["Categories", CATEGORIES_TITLE],
-  ["Settings", SETTINGS_TITLE],
-] as const;
+import { pickMainSheet, quoteTitle, type BatchGetResponse } from "./mapping";
 
 /**
  * Describes what opening the spreadsheet as a tracker would add. Three reads
@@ -41,20 +28,15 @@ export async function inspectSpreadsheet(
     dateTimeRenderOption: "SERIAL_NUMBER",
   });
   const table = resp.valueRanges?.[0]?.values ?? [];
-  const { columns, missing } = mapHeader(table[0] ?? []);
-  const dataRows = table
-    .slice(1)
-    .filter((row) => row.some((c) => String(c ?? "").trim() !== "")).length;
-  const missingTabs = SIDE_TABS.filter(([, title]) => {
-    const found = findSheet(sheets, title)?.properties;
-    return found === undefined || found.sheetId === main.sheetId;
-  }).map(([name]) => name);
   return {
-    tab: main.title,
-    isTracker: columns.Company !== undefined && columns.Title !== undefined,
-    missingColumns: missing,
-    missingTabs,
-    dataRows,
+    ...previewOf(
+      main.title,
+      table,
+      sideTabs(
+        sheets.map((s) => s.properties),
+        main,
+      ),
+    ),
     canEdit: await canEdit(client, spreadsheetId),
   };
 }

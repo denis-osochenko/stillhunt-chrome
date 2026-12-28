@@ -133,6 +133,17 @@ describe("toPageSnapshot", () => {
     expect(out.error).toEqual({ code: "Unknown", message: "Request failed" });
   });
 
+  it("hands on why a tracker file cannot be used", () => {
+    const error = {
+      code: "FileProblem",
+      message: "Can't use it.",
+      file: { reason: "unsupported", what: "too much data" },
+    } as const;
+    const out = toPageSnapshot(snapshot({ error }));
+    expect(out.error).toEqual(error);
+    expect(JSON.parse(JSON.stringify(out)).error).toEqual(error);
+  });
+
   it("carries only the error code and message", () => {
     const out = toPageSnapshot(
       snapshot({

@@ -1,0 +1,285 @@
+/** A tracker in an Excel file: every method is a shared table operation run through `change` (excel LLD §5). */
+import { TrackerError } from "@/errors";
+import { todayLocal } from "@/tracker/dates";
+import { mapHeader } from "@/tracker/columns";
+import type { Cell } from "@/tracker/parse";
+import { rowToCells, type NewRow } from "@/tracker/rows";
+import type { SettingKey } from "@/tracker/settings";
+import type {
+  LabelDef,
+  LocalDate,
+  RowRef,
+  StatusMode,
+  UndoRecord,
+} from "@/tracker/types";
+import { withFormulas, withTyped } from "../ops/formula-cells";
+import * as rowOps from "../ops/row-ops";
+import { finalRowNumber, orderOf } from "../ops/sorting";
+import * as ops from "../ops/table-ops";
+import type {
+  CellChanges,
+  CellValues,
+  LoadResult,
+  StatusResult,
+  TrackerBackend,
+  TrackerPreview,
+} from "../types";
+import { Book, type Plan } from "./book";
+import { checkContent } from "./content-check";
+import { inspectBook } from "./inspect";
+import { OoxmlError } from "./ooxml/error";
+import { fileProblem } from "./problem";
+import { tidy } from "./tidy";
+import { RETRY_MS, type Sleep, type TrackerFile } from "./tracker-file";
+
+const ATTEMPTS = 3;
+
+/** `op` on the document as read: what to write, the document after it, and the answer. */
+interface Change<T> {
+  plan?: Plan;
+  /** The document with the change; its order is the one the file gets. */
+  after: ops.TrackerDocument;
+  /** `place` gives a row's number after the sort. */
+  result: (place: (ref: RowRef) => RowRef) => T;
+}
+
+export interface ExcelBackendOptions {
+  today?: () => LocalDate;
+  now?: () => Date;
+  sleep: Sleep;
+}
+
+/** The messages of a cell the user must edit in the file itself; the shared ones speak of the sheet. */
+const OWN_MESSAGE: Partial<Record<string, string>> = {
+  FormulaCell: "This cell holds a formula in the file.",
+  TypedCell: "This cell holds a number or a date in the file. Edit it there.",
+};
+
+function ownMessage(e: unknown): unknown {
+  const message = e instanceof TrackerError ? OWN_MESSAGE[e.code] : undefined;
+  return message === undefined
+    ? e
+    : new TrackerError((e as TrackerError).code, message);
+}
+
+/** The side tables of `next`; a tab that is still blank is not made. */
+function sidesOf({ tables }: ops.TrackerDocument): NonNullable<Plan["sides"]> {
+  const sides: NonNullable<Plan["sides"]> = {};
+  for (const tab of ["statuses", "categories", "settings"] as const)
+    if (!ops.isBlankTable(tables[tab])) sides[tab] = tables[tab];
+  return sides;
+}
+
+function isTracker(doc: ops.TrackerDocument): boolean {
+  const { columns } = mapHeader(doc.tables.main[0] ?? []);
+  return columns.Company !== undefined && columns.Title !== undefined;
+}
+
+/** The order the file gets; none for a table that is no tracker, which is not sorted either. */
+const orderIn = (doc: ops.TrackerDocument): number[] | null =>
+  isTracker(doc) ? orderOf(doc) : null;
+
+export class ExcelBackend implements TrackerBackend {
+  private readonly today: () => LocalDate;
+  private readonly now: () => Date;
+
+  constructor(
+    private readonly open: () => Promise<TrackerFile>,
+    private readonly opts: ExcelBackendOptions,
+  ) {
+    this.now = opts.now ?? (() => new Date());
+    this.today = opts.today ?? (() => todayLocal(this.now()));
+  }
+
+  // ---- the file ----
+
+  /** The file as a checked book. One more try when the bytes make no sense: a program may be writing them. */
+  private async read(file: TrackerFile, mode: "read" | "readwrite") {
+    for (let again = true; ; again = false) {
+      const { bytes, stamp, name } = await file.read(mode);
+      try {
+        const book = await Book.open(bytes, this.now());
+        checkContent(book);
+        return { book, stamp };
+      } catch (e) {
+        if (!(e instanceof OoxmlError)) throw e;
+        if (e.kind !== "unreadable" || !again)
+          throw fileProblem(
+            name,
+            e.kind,
+            e.kind === "unsupported" ? e.what : undefined,
+          );
+        await this.opts.sleep(RETRY_MS);
+      }
+    }
+  }
+
+  /** Reads, applies `op`, tidies and saves; starts again when another program was faster. */
+  private async change<T>(
+    op: (doc: ops.TrackerDocument) => Change<T>,
+  ): Promise<{ result: T; book: Book; name: string }> {
+    const file = await this.open();
+    for (let i = 0; i < ATTEMPTS; i++) {
+      const { book, stamp } = await this.read(file, "readwrite");
+      const { plan, after, result } = op(book.doc);
+      if (plan) this.write(book, plan, after);
+      tidy(book);
+      if (!book.changed || (await file.replace(await book.bytes(), stamp))) {
+        const order = orderIn(after);
+        return {
+          book,
+          name: file.name,
+          result: result((ref) => ({
+            ...ref,
+            rowNumber: finalRowNumber(ref.rowNumber, order),
+          })),
+        };
+      }
+    }
+    throw fileProblem(file.name, "locked");
+  }
+
+  private write(book: Book, plan: Plan, after: ops.TrackerDocument): void {
+    book.apply(plan);
+    if (plan.newRow === undefined) return;
+    // The operation puts the job on top, the file gets it last: one move takes it to its place.
+    const count = book.lastRow - 1;
+    const order = orderIn(after) ?? Array.from({ length: count }, (_, i) => i);
+    book.move(order.map((i) => (i === 0 ? count - 1 : i - 1)));
+  }
+
+  async inspect(): Promise<TrackerPreview> {
+    return inspectBook((await this.read(await this.open(), "read")).book);
+  }
+
+  // ---- the operations ----
+
+  async load(): Promise<LoadResult> {
+    const { book, name } = await this.change((doc) => ({
+      after: doc,
+      result: () => undefined,
+    }));
+    const { doc } = book;
+    if (!isTracker(doc)) throw fileProblem(name, "notTracker");
+    const { schema, rows, unknownLabels } = ops.parseDocument(doc);
+    return {
+      schema,
+      rows: withTyped(doc, withFormulas(doc, rows)),
+      unknownLabels,
+    };
+  }
+
+  async insertRow(fields: NewRow): Promise<RowRef> {
+    const { result } = await this.change((doc) => {
+      const {
+        doc: after,
+        ref,
+        fields: filled,
+      } = ops.insertRow(doc, fields, this.today());
+      const { schema } = ops.parseDocument(doc);
+      const width = (doc.tables.main[0] ?? []).length;
+      return {
+        plan: { newRow: rowToCells(filled, schema.columns, width) },
+        after,
+        result: (place) => place(ref),
+      };
+    });
+    return result;
+  }
+
+  async setStatus(
+    ref: RowRef,
+    label: string,
+    expected: string[],
+  ): Promise<StatusResult> {
+    const { result } = await this.change((doc) => {
+      const {
+        doc: after,
+        result: r,
+        edits,
+      } = ops.setStatus(doc, ref, label, expected, this.today());
+      return {
+        plan: { edits },
+        after,
+        result: (place): StatusResult => ({ ...r, ref: place(r.ref) }),
+      };
+    });
+    return result;
+  }
+
+  async updateCells(
+    ref: RowRef,
+    changes: CellChanges,
+    expected: CellValues,
+  ): Promise<RowRef> {
+    const { result } = await this.change((doc) => {
+      try {
+        const {
+          doc: after,
+          edits,
+          ref: next,
+        } = rowOps.updateCells(doc, ref, changes, expected);
+        return { plan: { edits }, after, result: (place) => place(next) };
+      } catch (e) {
+        throw ownMessage(e);
+      }
+    });
+    return result;
+  }
+
+  async undoStatus(
+    ref: RowRef,
+    undo: UndoRecord,
+    updatedOn: LocalDate | "",
+    expected: string[],
+  ): Promise<RowRef> {
+    const { result } = await this.change((doc) => {
+      const {
+        doc: after,
+        edits,
+        ref: row,
+      } = rowOps.undoStatus(doc, ref, undo, updatedOn, expected);
+      return { plan: { edits }, after, result: (place) => place(row) };
+    });
+    return result;
+  }
+
+  ensureSchema(): Promise<void> {
+    return this.tables((doc) => ops.ensureSchema(doc));
+  }
+
+  /** Tidying is all there is to do; the shared operation refuses a tracker without `Status`. */
+  ensureFormatting(): Promise<void> {
+    return this.tables((doc) => {
+      ops.ensureFormatting(doc);
+      return doc;
+    });
+  }
+
+  setStatusMode(mode: StatusMode): Promise<void> {
+    return this.tables((doc) => ops.setStatusMode(doc, mode));
+  }
+
+  addLabels(defs: LabelDef[]): Promise<void> {
+    return this.tables((doc) => ops.addLabels(doc, defs));
+  }
+
+  setSetting(key: SettingKey, value: string): Promise<void> {
+    return this.tables((doc) => ops.setSetting(doc, key, value));
+  }
+
+  /** An operation on the header and the side tables. */
+  private async tables(
+    op: (doc: ops.TrackerDocument) => ops.TrackerDocument,
+  ): Promise<void> {
+    await this.change((doc) => {
+      const next = op(doc);
+      const header: Cell[] = next.tables.main[0] ?? [];
+      return {
+        plan: { header, sides: sidesOf(next) },
+        after: next,
+        result: () => undefined,
+      };
+    });
+  }
+}

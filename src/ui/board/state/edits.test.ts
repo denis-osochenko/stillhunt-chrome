@@ -64,6 +64,7 @@ function makeDeps(opts: {
   });
   const toast = vi.fn((text: string) => void text);
   const reload = vi.fn(async () => {});
+  const reloadAfter = vi.fn<EditDeps["reloadAfter"]>(async () => {});
   const untrack = vi.fn((e: Tracked) => {
     const i = tracked.indexOf(e);
     if (i !== -1) tracked.splice(i, 1);
@@ -83,6 +84,7 @@ function makeDeps(opts: {
     },
     untrack,
     reload,
+    reloadAfter,
     selected: () => selected,
     select,
     toast,
@@ -94,6 +96,7 @@ function makeDeps(opts: {
     select,
     toast,
     reload,
+    reloadAfter,
     untrack,
     tracked,
     seen,
@@ -189,7 +192,7 @@ describe("createEdits", () => {
     });
     expect(h.untrack).toHaveBeenCalledTimes(1);
     expect(h.tracked).toHaveLength(0);
-    expect(h.reload).toHaveBeenCalledTimes(1);
+    expect(h.reloadAfter.mock.calls).toMatchObject([[{ code: "Conflict" }]]);
     expect(await h.edits.useMine(GLOBEX, "Notes", "mine")).toEqual({
       ok: true,
       key: GLOBEX,
@@ -267,7 +270,7 @@ describe("createEdits", () => {
     expect(h.tracked).toHaveLength(0);
     expect(h.selected).toBe(GLOBEX);
     expect(h.toast).not.toHaveBeenCalled();
-    expect(h.reload).toHaveBeenCalledTimes(1);
+    expect(h.reloadAfter.mock.calls).toMatchObject([[{ code: "Offline" }]]);
   });
 
   it("a failed rename restores the selection and stays silent on the same card", async () => {

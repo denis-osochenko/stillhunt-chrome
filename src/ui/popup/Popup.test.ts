@@ -13,7 +13,7 @@ import { PRODUCT_NAME } from "@/config";
 import { must } from "@@/test/helpers/must";
 import { siteNames } from "@/sites/catalog";
 import { toneFromColour } from "@/tracker/tone";
-import { DUPLICATE_HINT } from "./controller.svelte";
+import { wordsFor } from "@/ui/file/words";
 import Popup from "./Popup.svelte";
 import { until } from "@@/test/helpers/until";
 import { fakeSiteServices } from "@@/test/helpers/services";
@@ -59,6 +59,7 @@ function mountPopup(
     rpc: vi.fn(async () => ({ status: "done", result: null })) as never,
     snapshots: { read: vi.fn(async () => s), subscribe: () => () => {} },
     sites: fakeSiteServices(),
+    files: { ask: vi.fn(async () => true) },
     activeTab: async () => ({ id: 1, url: "https://x.test/j" }),
     drafts: {
       read: async () => null,
@@ -466,7 +467,9 @@ describe("Popup form layout", () => {
     // "Applied" has no sheet colour: the neutral pill.
     expect(notice.querySelector(".sh-pill")?.getAttribute("style")).toBeNull();
     expect(within(notice).getByText("added 30 Oct")).toBeTruthy();
-    expect(notice.querySelector(".dup-hint")?.textContent).toBe(DUPLICATE_HINT);
+    expect(notice.querySelector(".dup-hint")?.textContent).toBe(
+      wordsFor("google-sheets").duplicateInPopup,
+    );
     // The form below stays fully readable: no dimming.
     expect(document.querySelector(".body")?.classList.contains("dim")).toBe(
       false,

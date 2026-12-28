@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { PRODUCT_NAME } from "@/config";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import { fileProblem, noAccess } from "@/backends/excel/problem";
+import { toErrorInfo } from "@/errors";
 import { noticeOf } from "./notice";
 
 function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
@@ -47,6 +49,37 @@ describe("noticeOf (PRD §5.2, first that applies)", () => {
       text: "Signed out of Google. Sign in to save changes and see the latest copy.",
       action: "Sign in",
     });
+  });
+
+  it("a file without access offers Allow; one with a problem, Set up again", () => {
+    const file = (e: Error) =>
+      snap({
+        backend: "excel",
+        source: { name: "Jobs.xlsx", id: "f1" },
+        error: toErrorInfo(e),
+        stale: true,
+      });
+    const noted = file(noAccess("Jobs.xlsx"));
+    expect(noticeOf(noted)).toMatchObject({
+      kind: "fileAccess",
+      action: "Allow",
+    });
+    expect(noticeOf(noted, null, true)?.text).toMatch(
+      /Chrome won't ask again\.$/,
+    );
+    expect(noticeOf(file(fileProblem("Jobs.xlsx", "locked")))).toEqual({
+      kind: "fileProblem",
+      text: "Can't use “Jobs.xlsx”: another program is using it. Showing the copy from 14:02.",
+      action: "Set up again",
+    });
+  });
+
+  it("any other failed read of a file speaks of the file", () => {
+    expect(
+      noticeOf(
+        snap({ backend: "excel", error: { code: "Unknown", message: "x" } }),
+      )?.text,
+    ).toBe("Couldn't reach your file. Showing the copy from 14:02.");
   });
 
   it("a failed read names the time of the copy shown", () => {

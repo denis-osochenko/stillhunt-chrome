@@ -1,5 +1,5 @@
 /** Runtime checks for RPC params: nothing malformed reaches the write queue or the backend. */
-import { MAX_NAME_LENGTH } from "@/config";
+import { MAX_FILE_NAME_LENGTH, MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
 import { BACKEND_TYPES, type BackendType } from "@/backends/types";
 import { FIELD_LIMITS, type NewRow } from "@/tracker/rows";
@@ -168,6 +168,8 @@ export const VALIDATORS: Validators = {
   "tracker.discardPending": none,
   "tracker.disconnect": none,
   "ui.openOptions": none,
+  "ui.openBoard": none,
+  "tracker.poll": none,
   "tracker.insertRow": newRow,
   "tracker.setStatus": (p) => {
     const o = obj(p, "params");
@@ -220,14 +222,19 @@ export const VALIDATORS: Validators = {
     if (discard !== undefined) out.discardPending = discard;
     if (o["folderId"] !== undefined)
       out.folderId = id(o["folderId"], "folderId");
+    // Excel writes into the file the page picked; Google Sheets makes its own.
+    if (out.type === "excel" || o["fileId"] !== undefined)
+      out.fileId = id(o["fileId"], "fileId");
     return out;
   },
   "tracker.open": (p) => {
     const o = obj(p, "params");
+    const type = discriminator(o);
+    const max = type === "excel" ? MAX_FILE_NAME_LENGTH : MAX_NAME_LENGTH;
     const out: RpcMap["tracker.open"]["params"] = {
-      type: discriminator(o),
+      type,
       fileId: id(o["fileId"], "fileId"),
-      name: str(o["name"], "name", MAX_NAME_LENGTH),
+      name: str(o["name"], "name", max),
     };
     const discard = optBool(o, "discardPending");
     if (discard !== undefined) out.discardPending = discard;
@@ -242,9 +249,10 @@ export const VALIDATORS: Validators = {
     return { key: key as SettingKey, value: str(o["value"], "value", max) };
   },
   "tracker.reconnect": none,
-  "tracker.inspect": (p) => ({
-    fileId: id(obj(p, "params")["fileId"], "fileId"),
-  }),
+  "tracker.inspect": (p) => {
+    const o = obj(p, "params");
+    return { type: discriminator(o), fileId: id(o["fileId"], "fileId") };
+  },
   "auth.changed": (p) => ({
     signedIn: bool(obj(p, "params")["signedIn"], "signedIn"),
   }),

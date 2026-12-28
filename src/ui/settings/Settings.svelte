@@ -6,6 +6,8 @@
   import Notice from "@/ui/kit/Notice.svelte";
   import { getServices } from "@/ui/shared/services";
   import { goTo } from "@/ui/shared/app-view";
+  import { createFileAccess } from "@/ui/file/access.svelte";
+  import FileNotice from "@/ui/file/FileNotice.svelte";
   import AccountSection from "./sections/AccountSection.svelte";
   import { sheetUrl } from "@/ui/shared/sheet-url";
   import AppearanceSection from "./sections/AppearanceSection.svelte";
@@ -15,6 +17,7 @@
   import LabelsSection from "./sections/LabelsSection.svelte";
   import StatusModeSection from "./sections/StatusModeSection.svelte";
   import StorageSection from "./sections/StorageSection.svelte";
+  import DisconnectSection from "./tracker/DisconnectSection.svelte";
   import AboutFooter from "./AboutFooter.svelte";
 
   type Props = {
@@ -25,7 +28,11 @@
     onDisconnected: (s: TrackerSnapshot) => void;
   };
   let { snapshot, layoutChanged, onSwitch, onDisconnected }: Props = $props();
-  const { about } = getServices();
+  const { about, files, rpc } = getServices();
+  const access = createFileAccess(files);
+  // The answer arrives as a pushed snapshot, also a failed one.
+  const readAgain = () =>
+    void rpc("tracker.refresh", undefined).catch(() => undefined);
 
   // Reconnect, Refresh, Discard or Sign in is running in the Tracker section.
   let trackerWorking = $state(false);
@@ -66,6 +73,14 @@
       </Notice>
     </div>
   {/each}
+  <div class="banner">
+    <FileNotice
+      {snapshot}
+      {access}
+      onAllowed={readAgain}
+      onSetUpAgain={onSwitch}
+    />
+  </div>
   <StorageSection
     {snapshot}
     {onSwitch}
@@ -80,7 +95,11 @@
   <JobSitesSection {snapshot} />
   <!-- board HLD §9.2: Board goes right after Adding jobs. -->
   <BoardSection {snapshot} />
-  <AccountSection {snapshot} disabled={trackerWorking} {onDisconnected} />
+  {#if snapshot.backend === "excel"}
+    <DisconnectSection disabled={trackerWorking} {onDisconnected} />
+  {:else}
+    <AccountSection {snapshot} disabled={trackerWorking} {onDisconnected} />
+  {/if}
 </main>
 <AboutFooter />
 
@@ -95,7 +114,7 @@
     margin: 0 auto;
     padding: var(--sh-space-4) var(--sh-space-5) var(--sh-space-7);
   }
-  .banner {
+  .banner:not(:empty) {
     margin-top: var(--sh-space-4);
   }
   .banner :global(p:not(.title)) {

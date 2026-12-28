@@ -3,15 +3,18 @@
   import { trackingSummary } from "./tracker-stats";
   import Notice from "@/ui/kit/Notice.svelte";
   import Section from "@/ui/kit/Section.svelte";
-  import { sheetUrl as sheetLink } from "@/ui/shared/sheet-url";
+  import { isFileError } from "@/errors";
+  import { wordsFor } from "@/ui/file/words";
   import { canWrite } from "@/ui/shared/can-write";
   import { describeError } from "@/ui/shared/error-text";
   import { getServices } from "@/ui/shared/services";
+  import ExcelTracker from "../tracker/ExcelTracker.svelte";
+  import TrackerName from "../tracker/TrackerName.svelte";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
 
   type Props = {
     snapshot: TrackerSnapshot;
-    /** Re-enters onboarding at sign-in. */
+    /** Re-enters set-up at the storage choice. */
     onSwitch: () => void;
     /** True while Refresh, Reconnect, Discard or Sign in runs; lets the page hold back Sign out. */
     working?: boolean;
@@ -31,7 +34,6 @@
       snapshot.backend === "google-sheets",
   );
 
-  const sheetUrl = $derived(sheetLink(snapshot));
   const waiting = $derived(snapshot.waitingWrites ?? 0);
 
   let busy = $state(false);
@@ -42,7 +44,7 @@
     working = busy || refreshing || reconnecting;
   });
   // add-page HLD §8: one gate for the alert and the Reconnect button.
-  const viewOnly = $derived(snapshot.backend !== null && !canWrite(snapshot));
+  const viewOnly = $derived(snapshot.backend !== null && snapshot.readOnly);
   // A note about the last Reconnect belongs to that tracker only.
   $effect(() => {
     void snapshot.source?.id;
@@ -58,7 +60,8 @@
   });
   const alertText = $derived(
     problem ||
-      (authExpired
+      // The page's notice speaks about a file problem.
+      (authExpired || isFileError(snapshot.error?.code)
         ? ""
         : snapshot.error
           ? describeError(snapshot.error).message
@@ -132,7 +135,7 @@
 
 <Section
   title="Tracker"
-  description="The Google Sheet your jobs are kept in."
+  description={wordsFor(snapshot.backend).trackerDescription}
   id="section-storage"
 >
   {#snippet aside()}
@@ -168,15 +171,14 @@
       </svg>
       <div class="names">
         {#if snapshot.source}
-          {#if sheetUrl}<a href={sheetUrl} target="_blank" rel="noreferrer">
-              <strong>{snapshot.source.name}</strong>
-            </a>{:else}<strong>{snapshot.source.name}</strong>{/if}
+          <TrackerName {snapshot} />
         {/if}
         {#if snapshot.source && summary}
           <span class="muted">{summary}</span>
         {/if}
       </div>
     </div>
+    {#if snapshot.backend === "excel"}<ExcelTracker />{/if}
     {#if waiting > 0}
       <p class="muted">
         {waiting}
@@ -277,6 +279,7 @@
     fill: var(--sh-hover);
   }
   .names {
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: var(--sh-space-1);

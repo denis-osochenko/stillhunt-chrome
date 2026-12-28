@@ -38,6 +38,7 @@ export function toPageSnapshot(s: TrackerSnapshot): PageSnapshot {
       code: s.error.code,
       message:
         s.error.code === "Unknown" ? GENERIC_ERROR_MESSAGE : s.error.message,
+      ...(s.error.file ? { file: { ...s.error.file } } : {}),
     };
   return out;
 }

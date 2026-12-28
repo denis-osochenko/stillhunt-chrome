@@ -15,7 +15,14 @@
   import Toasts from "./Toasts.svelte";
 
   /** Called whenever a load fails because no tracker is connected, so the shell can start set-up. */
-  let { onunconfigured }: { onunconfigured?: () => void } = $props();
+  let {
+    onunconfigured,
+    onsetup,
+  }: {
+    onunconfigured?: () => void;
+    /** Set up again on the notice about a file that cannot be used. */
+    onsetup?: () => void;
+  } = $props();
 
   const ctl = createBoard(getServices());
   let adding = $state(false);
@@ -44,14 +51,16 @@
         {#if url}<a href={url} target="_blank" rel="noreferrer">
             {snapshot.source.name} ↗
           </a>
-        {:else}{snapshot.source.name}{/if}
+        {:else}<span class="file" title={snapshot.source.name}>
+            {snapshot.source.name}
+          </span>{/if}
       {/if}
     {/snippet}
     {#snippet actions()}
       <BoardActions {ctl} {filtered} onadd={() => (adding = true)} />
     {/snippet}
   </AppHeader>
-  <NoticeLine {ctl} />
+  <NoticeLine {ctl} {onsetup} />
   <div class="main">
     <main
       class="board"
@@ -95,6 +104,12 @@
   }
   .page :global(.bar a) {
     color: var(--sh-bar-text);
+  }
+  .file {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   /* Clips the overlay panel while it slides in from off-screen; clip, not hidden, so focus cannot scroll it. */
   .main {

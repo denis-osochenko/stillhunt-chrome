@@ -38,6 +38,28 @@ describe("NoticeLine", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 
+  it("a file notice: Allow asks for the file, Set up again hands over to the app", async () => {
+    const allowFile = vi.fn(async () => {});
+    const onsetup = vi.fn();
+    const notice = (kind: string, action: string) =>
+      renderSection(NoticeLine, {
+        ctl: ctl({
+          notice: { kind, text: "About the file", action },
+          allowFile,
+        }),
+        onsetup,
+        rpc: vi.fn(),
+      });
+    notice("fileAccess", "Allow");
+    await fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    expect(allowFile).toHaveBeenCalledTimes(1);
+    cleanup();
+    notice("fileProblem", "Set up again");
+    await fireEvent.click(screen.getByRole("button", { name: "Set up again" }));
+    expect(onsetup).toHaveBeenCalledTimes(1);
+    expect(allowFile).toHaveBeenCalledTimes(1);
+  });
+
   it("site nudge: Allow grants, Not here dismisses", async () => {
     const allowSite = vi.fn(async () => {});
     const siteNotHere = vi.fn(async () => {});

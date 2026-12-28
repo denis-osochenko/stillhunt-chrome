@@ -8,14 +8,17 @@
   import { FIELD_LIMITS } from "@/tracker/rows";
   import type { RowRef } from "@/tracker/types";
   import { rowRefOf } from "./controller.svelte";
-  import { DUPLICATE_HINT, type Field, type JobFormController } from "./types";
+  import type { Field, JobFormController } from "./types";
 
   let {
     ctl,
+    duplicateHint,
     onDone,
     onOpenSheet,
   }: {
     ctl: JobFormController;
+    /** What to do about a job that is already there: it depends on the place and the storage. */
+    duplicateHint: string;
     /** Called after a row was written or queued. */
     onDone?: (outcome: WriteOutcome, ref: RowRef | null) => void;
     /** Shows "Open sheet" in the duplicate notice. */
@@ -126,7 +129,7 @@
               {/if}
             </div>
           {/if}
-          <p class="dup-hint">{DUPLICATE_HINT}</p>
+          <p class="dup-hint">{duplicateHint}</p>
           {#if onOpenSheet}
             <button type="button" class="link" onclick={() => onOpenSheet()}>
               Open sheet

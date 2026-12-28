@@ -69,6 +69,29 @@ describe("rpc", () => {
     ).toEqual({ ok: true, value: 2 });
   });
 
+  it("a file problem arrives with its reason", async () => {
+    const file = { reason: "locked" } as const;
+    registerRpc({
+      ...handlers,
+      "math.fail": () =>
+        Promise.reject(
+          new TrackerError(
+            "FileProblem",
+            "in use",
+            undefined,
+            undefined,
+            false,
+            file,
+          ),
+        ),
+    });
+    await expect(callRpc("math.fail", undefined)).rejects.toMatchObject({
+      code: "FileProblem",
+      message: "in use",
+      file,
+    });
+  });
+
   it("rethrows a handler TrackerError on the caller side with code and current", async () => {
     registerRpc(handlers);
     const err = await callRpc("math.fail", undefined).catch((e: unknown) => e);

@@ -38,6 +38,10 @@ export interface ContractHarness {
   read: () => Promise<TrackerTables>;
   /** Stored formatting rules. */
   readRules: () => Promise<{ ours: number; user: string[] }>;
+  /** Every operation also puts order, colours and the formatting version right (excel HLD §4.3). */
+  tidies?: true;
+  /** What a file without Company and Title is refused with; default SchemaInvalid. */
+  noColumns?: TrackerErrorCode;
 }
 
 export type ContractFactory = (seed: ContractSeed) => Promise<ContractHarness>;
@@ -76,6 +80,31 @@ export function normTables(t: TrackerTables): {
     settings: normTable(t.settings),
     categories: normTable(t.categories),
   };
+}
+
+/** `normTables`; of a backend that tidies, without the formatting version it may have written. */
+export async function stored(
+  h: ContractHarness,
+): Promise<ReturnType<typeof normTables>> {
+  const t = normTables(await h.read());
+  return h.tidies
+    ? {
+        ...t,
+        settings: t.settings.filter((r) => r[0] !== "Formatting version"),
+      }
+    : t;
+}
+
+/** Main as text with its dates as LocalDate, however they are stored. */
+export function mainWithDates(t: TrackerTables): string[][] {
+  const dates = ["Added on", "Updated on"].map((c) => colIndex(t, c));
+  return normTable(
+    t.main.map((row, r) =>
+      row.map((c, i) =>
+        r > 0 && dates.includes(i) ? (toLocalDate(c) ?? c) : c,
+      ),
+    ),
+  );
 }
 
 export function colIndex(t: TrackerTables, name: string): number {

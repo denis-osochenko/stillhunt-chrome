@@ -4,9 +4,16 @@ import type { TrackerPreview } from "@/backends/types";
 import { describeError } from "@/ui/shared/error-text";
 import { readonlyView } from "@/ui/shared/readonly-view";
 import type { Services } from "@/ui/shared/services";
-import type { Action, OnboardingOptions, PickedFile, Step } from "./types";
+import type {
+  Action,
+  OnboardingOptions,
+  PickedFile,
+  Result,
+  Step,
+} from "./types";
 import { headingOf, loadProblemOf } from "./headings";
 import { initialForm, initialUi } from "./initial-state";
+import { createExcelFlow } from "./excel/flow.svelte";
 import * as google from "./google-steps";
 import { createSitesStep } from "./sites-step.svelte";
 
@@ -21,8 +28,8 @@ export function createOnboarding(
 ) {
   const { rpc, sites } = services;
 
-  // Starts on a silent sign-in check; `checking` hides every step until it settles.
-  const ui = $state(initialUi());
+  const current = opts.current ?? null;
+  const ui = $state(initialUi(opts.start ?? "storage"));
   const form = $state(initialForm());
   const siteStep = createSitesStep(sites);
   // Non-reactive: the action behind Try again, and the one behind "Discard and continue".
@@ -71,6 +78,37 @@ export function createOnboarding(
     discardBack = backTo;
     discardAction = () => again(true);
     go("discard");
+  }
+
+  function connected(result: Result): void {
+    ui.result = result;
+    go("sites");
+    void siteStep.load();
+  }
+
+  const excel = createExcelFlow({
+    services,
+    ui,
+    form,
+    current,
+    go,
+    fail,
+    connected,
+  });
+
+  /** The first moment Google is asked: a silent check; `checking` hides the steps until it settles. */
+  async function chooseGoogle(): Promise<void> {
+    if (ui.checking) return;
+    ui.storage = "google-sheets";
+    ui.checking = true;
+    let next: Step = "newOrExisting"; // already signed in
+    try {
+      await google.checkSession(services);
+    } catch {
+      next = "signIn";
+    }
+    ui.checking = false;
+    go(next);
   }
 
   async function signIn(): Promise<void> {
@@ -137,12 +175,10 @@ export function createOnboarding(
         "tracker.create",
         google.createRequest(form, discardPending),
       );
-      ui.result = {
+      connected({
         snapshot: r.snapshot,
         folderMoveFailed: r.folderMoveFailed,
-      };
-      go("sites");
-      void siteStep.load();
+      });
     } catch (e) {
       await fail(e, create);
     }
@@ -152,9 +188,7 @@ export function createOnboarding(
     go("working");
     try {
       const snapshot = await rpc("tracker.open", google.openRequest(file, d));
-      ui.result = { snapshot, folderMoveFailed: false };
-      go("sites");
-      void siteStep.load();
+      connected({ snapshot, folderMoveFailed: false });
     } catch (e) {
       await fail(e, (again) => openSheet(file, again));
     }
@@ -165,7 +199,10 @@ export function createOnboarding(
     go("working");
     let preview: TrackerPreview;
     try {
-      preview = await rpc("tracker.inspect", { fileId: file.fileId });
+      preview = await rpc("tracker.inspect", {
+        type: "google-sheets",
+        fileId: file.fileId,
+      });
     } catch (e) {
       await fail(e, () => inspectThenOpen(file));
       return;
@@ -203,17 +240,7 @@ export function createOnboarding(
     await inspectThenOpen(file);
   }
 
-  // Already signed in (e.g. opened to switch trackers): skip the sign-in step.
-  google.checkSession(services).then(
-    () => {
-      ui.checking = false;
-      go("newOrExisting");
-    },
-    () => {
-      ui.checking = false;
-      go("signIn"); // title for the first step a new user sees
-    },
-  );
+  go(ui.step); // the tab title of the first step
 
   const api = {
     form,
@@ -232,6 +259,16 @@ export function createOnboarding(
     },
     get sheetUrl() {
       return google.sheetUrlOf(ui.result);
+    },
+    excel,
+    /** True while another tracker is connected: set-up is a switch. */
+    get switchingFrom() {
+      return current !== null;
+    },
+    chooseGoogle,
+    chooseExcel() {
+      ui.storage = "excel";
+      go("excelChoose");
     },
     get canCancel() {
       return opts.onCancel !== undefined;
@@ -260,14 +297,19 @@ export function createOnboarding(
       else if (ui.step === "readOnlyRefused") {
         ui.readOnly = null;
         go("newOrExisting");
-      }
+      } else if (ui.step.startsWith("excel") && ui.step !== "excelChoose")
+        go("excelChoose");
+      else go("storage");
     },
     async confirmOpen() {
       const c = ui.confirm;
-      if (c) await openSheet(c.file, false);
+      if (!c) return;
+      if (ui.storage === "excel") await excel.open(c.file);
+      else await openSheet(c.file, false);
     },
     async pickAnother() {
       ui.confirm = null;
+      if (ui.storage === "excel") return go("excelChoose");
       if (ui.step === "readOnlyRefused") {
         // Keep the file name on screen while the Picker is open; inspectThenOpen resets it.
         await chooseExisting();

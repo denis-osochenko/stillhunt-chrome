@@ -26,6 +26,8 @@ export interface EditDeps {
   track(write: PendingWrite): Tracked;
   untrack(e: Tracked): void;
   reload(): Promise<void>;
+  /** After a failed write: reads again unless the file itself is the problem. */
+  reloadAfter(e: TrackerErrorInfo): Promise<void>;
   selected(): string | null;
   select(key: string | null): void;
   toast(text: string): void;
@@ -94,7 +96,7 @@ export function createEdits(d: EditDeps) {
     // The field that would show the failure is gone (panel closed or on another card): say it here (PRD §3).
     if (d.selected() !== key)
       d.toast(failedSaveText(row.company, outcome.error));
-    await d.reload();
+    await d.reloadAfter(outcome.error);
     if (outcome.error.code === "Conflict") {
       const cur = outcome.error.current ?? {};
       const theirs = Object.hasOwn(cur, header)

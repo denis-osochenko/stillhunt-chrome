@@ -1,4 +1,4 @@
-import type { BrowserContext, Locator } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { ExtensionPage } from "./extension-page";
 
 export const ONBOARDING_PATH = "options.html?onboarding=1";
@@ -10,7 +10,7 @@ export class OnboardingPage extends ExtensionPage {
     await super.open(ONBOARDING_PATH);
   }
 
-  /** Opens the onboarding view with a stubbed silent sign-in, so it lands on the choose step. */
+  /** Opens the onboarding view with a stubbed silent sign-in and takes Google Sheets, so it lands on the choose step. */
   async openSignedIn(): Promise<void> {
     await this.page.addInitScript(() => {
       (
@@ -21,6 +21,39 @@ export class OnboardingPage extends ExtensionPage {
         Promise.resolve({ token: "e2e-token" });
     });
     await this.open();
+    await this.storage("Google Sheets").click();
+    await this.page.getByText("Wrong Google account?").waitFor();
+  }
+
+  /** The browser page itself, for its file dialogs. */
+  get tab(): Page {
+    return this.page;
+  }
+
+  /** One of the two storage cards. */
+  storage(name: "Excel file" | "Google Sheets"): Locator {
+    return this.page.getByRole("button", { name, exact: true });
+  }
+
+  /** A button of the step on screen. */
+  button(name: string): Locator {
+    return this.page.getByRole("button", { name, exact: true });
+  }
+
+  get fileName(): Locator {
+    return this.page.getByLabel("File name");
+  }
+
+  /** The error or notice of the step. */
+  get alert(): Locator {
+    return this.page.getByRole("alert");
+  }
+
+  /** From the choice of a job site to the board. */
+  async finish(): Promise<void> {
+    await this.button("Continue").click();
+    await this.button("Open board").click();
+    await this.page.getByRole("main", { name: "Board" }).waitFor();
   }
 
   /** The choose step's two cards. */
@@ -64,7 +97,7 @@ export class OnboardingPage extends ExtensionPage {
     });
   }
 
-  /** The sign-in button every step shows. */
+  /** The sign-in step's button. */
   get signInButton(): Locator {
     return this.page.getByRole("button", { name: "Sign in with Google" });
   }

@@ -18,5 +18,10 @@ export interface PageSnapshot {
   /** Fresh-post window in minutes (add-page HLD §6); 720 when no schema is stored. */
   freshMinutes: number;
   tones: PageTones;
-  error?: { code: string; message: string };
+  error?: {
+    code: string;
+    message: string;
+    /** Why a tracker file cannot be used (excel HLD §9). */
+    file?: { reason: string; what?: string };
+  };
 }

@@ -71,6 +71,7 @@ async function setup(
     source: { name: "Mem", id: config.id },
   });
   const invalidate = vi.fn();
+  const keepOnly = vi.fn(async (c: BackendConfig | null) => void c);
   const forConfig = vi.fn((c: BackendConfig) => handleFor(c));
   const createBackend = vi.fn(async (...args: [string, unknown]) => {
     void args;
@@ -84,6 +85,10 @@ async function setup(
     moveToFolder: async () => {},
     inspect: () => Promise.reject(new TrackerError("NotConfigured")),
     canEdit: async () => opts.canEdit ?? true,
+    watched: () => false,
+    changed: async () => false,
+    rekey: async () => {},
+    keepOnly,
     invalidate,
   };
   const mem = memoryStores();
@@ -116,6 +121,7 @@ async function setup(
     invalidate,
     forConfig,
     createBackend,
+    keepOnly,
   };
 }
 

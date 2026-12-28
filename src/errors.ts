@@ -32,16 +32,51 @@ export const TRACKER_ERROR_CODES = [
   /** The spreadsheet is view-only for this account (add-page HLD §7); never retried. */
   "ReadOnly",
   "PendingWrites",
+  /** Chrome withdrew the access to the tracker file; one click brings it back (excel HLD §5.3). */
+  "FileAccess",
+  /** The tracker file cannot be read or written; `file` has the reason (excel HLD §5.3). */
+  "FileProblem",
+  /** The tracker is a file this browser has never opened (excel HLD §5.3). */
+  "FileNotHere",
   "Unknown",
 ] as const;
 
 export type TrackerErrorCode = (typeof TRACKER_ERROR_CODES)[number];
+
+/** Why the tracker file cannot be used (excel LLD §9.3). */
+export type FileReason =
+  | "missing"
+  | "locked"
+  | "notWritable"
+  | "unreadable"
+  | "password"
+  | "unsupported"
+  | "notTracker";
+
+export interface FileProblemInfo {
+  reason: FileReason;
+  /** `unsupported` only: completes "it contains …". */
+  what?: string;
+}
+
+const FILE_CODES: ReadonlySet<string> = new Set<TrackerErrorCode>([
+  "FileAccess",
+  "FileProblem",
+  "FileNotHere",
+]);
+
+/** The three states of a tracker file that cannot be used now (excel HLD §5.3). */
+export function isFileError(code: string | undefined): boolean {
+  return code !== undefined && FILE_CODES.has(code);
+}
 
 /** Serializable form of a TrackerError (crosses RPC and storage). */
 export interface TrackerErrorInfo {
   code: TrackerErrorCode;
   message: string;
   current?: CellValues;
+  /** FileProblem only. */
+  file?: FileProblemInfo;
 }
 
 export const RETRYABLE: ReadonlySet<TrackerErrorCode> =
@@ -54,6 +89,8 @@ export class TrackerError extends Error {
   declare readonly status?: number;
   /** True when it was raised before any request was sent (no token, offline); the queue does not count such a try. */
   declare readonly unsent?: boolean;
+  /** FileProblem only. */
+  declare readonly file?: FileProblemInfo;
 
   constructor(
     code: TrackerErrorCode,
@@ -61,6 +98,7 @@ export class TrackerError extends Error {
     current?: CellValues,
     status?: number,
     unsent?: boolean,
+    file?: FileProblemInfo,
   ) {
     super(message ?? code);
     this.name = "TrackerError";
@@ -68,6 +106,7 @@ export class TrackerError extends Error {
     if (current !== undefined) this.current = current;
     if (status !== undefined) this.status = status;
     if (unsent) this.unsent = true;
+    if (file !== undefined) this.file = file;
   }
 }
 
@@ -94,7 +133,12 @@ export function isTrackerErrorCode(v: unknown): v is TrackerErrorCode {
 
 export function toErrorInfo(e: unknown): TrackerErrorInfo {
   if (typeof e === "object" && e !== null) {
-    const o = e as { code?: unknown; message?: unknown; current?: unknown };
+    const o = e as {
+      code?: unknown;
+      message?: unknown;
+      current?: unknown;
+      file?: unknown;
+    };
     const message = typeof o.message === "string" ? o.message : String(e);
     const code = isTrackerErrorCode(o.code) ? o.code : "Unknown";
     const info: TrackerErrorInfo = { code, message };
@@ -104,6 +148,13 @@ export function toErrorInfo(e: unknown): TrackerErrorInfo {
       o.current !== null
     ) {
       info.current = { ...(o.current as CellValues) };
+    }
+    if (
+      code === "FileProblem" &&
+      typeof o.file === "object" &&
+      o.file !== null
+    ) {
+      info.file = { ...(o.file as FileProblemInfo) };
     }
     return info;
   }

@@ -11,6 +11,7 @@ import {
 import { ExtensionWorker } from "./pages/extension-worker";
 import { AppTabs } from "./pages/app-tabs";
 import { BoardPage } from "./pages/board.page";
+import { ExcelFiles } from "./pages/excel-file";
 import { LinkedInJobsPage, SEARCH_URL } from "./pages/linkedin-jobs.page";
 import { ONBOARDING_PATH, OnboardingPage } from "./pages/onboarding.page";
 import { OptionsPage } from "./pages/options.page";
@@ -24,7 +25,13 @@ const EXTENSION_DIR = path.resolve(
 );
 
 interface Fixtures {
+  /** The profile folder of the test's browser. */
+  profile: string;
   context: BrowserContext;
+  /** Every http(s) address anything in the browser asked for, and every Google sign-in call. */
+  requests: string[];
+  /** Tracker files behind replaced file dialogs; ask for it before a page is opened. */
+  files: ExcelFiles;
   serviceWorker: Worker;
   extensionId: string;
   /** Storage reads and background actions, through the service worker. */
@@ -43,30 +50,54 @@ interface Fixtures {
   popup: PopupPage;
 }
 
+/** A browser with the extension; the same profile folder again is the same user after a restart. */
+export async function launch(
+  profile: string,
+  requests: string[] = [],
+): Promise<BrowserContext> {
+  const context = await chromium.launchPersistentContext(profile, {
+    channel: "chromium", // the new headless mode, which loads extensions
+    args: [
+      `--disable-extensions-except=${EXTENSION_DIR}`,
+      `--load-extension=${EXTENSION_DIR}`,
+    ],
+  });
+  const html = readFileSync(FIXTURE, "utf8");
+  // Only the fixture is served; every other http(s) request is aborted, so nothing leaves the machine.
+  await context.route(
+    (url) => url.protocol === "http:" || url.protocol === "https:",
+    (route) => {
+      requests.push(route.request().url());
+      const url = new URL(route.request().url());
+      if (
+        url.origin + url.pathname === SEARCH_URL &&
+        route.request().resourceType() === "document"
+      )
+        return route.fulfill({ contentType: "text/html", body: html });
+      return route.abort();
+    },
+  );
+  return context;
+}
+
+export async function workerOf(context: BrowserContext): Promise<Worker> {
+  return (
+    context.serviceWorkers()[0] ??
+    (await context.waitForEvent("serviceworker", { timeout: 10_000 }))
+  );
+}
+
 export const test = base.extend<Fixtures>({
-  context: async ({}, use) => {
-    const userDataDir = mkdtempSync(path.join(tmpdir(), "stillhunt-e2e-"));
-    const context = await chromium.launchPersistentContext(userDataDir, {
-      channel: "chromium", // the new headless mode, which loads extensions
-      args: [
-        `--disable-extensions-except=${EXTENSION_DIR}`,
-        `--load-extension=${EXTENSION_DIR}`,
-      ],
-    });
-    const html = readFileSync(FIXTURE, "utf8");
-    // Only the fixture is served; every other http(s) request is aborted, so nothing leaves the machine.
-    await context.route(
-      (url) => url.protocol === "http:" || url.protocol === "https:",
-      (route) => {
-        const url = new URL(route.request().url());
-        if (
-          url.origin + url.pathname === SEARCH_URL &&
-          route.request().resourceType() === "document"
-        )
-          return route.fulfill({ contentType: "text/html", body: html });
-        return route.abort();
-      },
-    );
+  profile: async ({}, use) => {
+    const dir = mkdtempSync(path.join(tmpdir(), "stillhunt-e2e-"));
+    await use(dir);
+    rmSync(dir, { recursive: true, force: true });
+  },
+  requests: async ({}, use) => {
+    await use([]);
+  },
+  context: async ({ profile, requests }, use) => {
+    const context = await launch(profile, requests);
     // Install opens the onboarding tab in the one window, as the active tab. Wait for it, so every page a
     // test opens comes later and takes the front; a background tab gets throttled frames (rAF at 1 Hz).
     await baseExpect
@@ -79,19 +110,57 @@ export const test = base.extend<Fixtures>({
       .toBe(true);
     await use(context);
     await context.close();
-    rmSync(userDataDir, { recursive: true, force: true });
   },
   serviceWorker: async ({ context }, use) => {
-    const worker =
-      context.serviceWorkers()[0] ??
-      (await context.waitForEvent("serviceworker", { timeout: 10_000 }));
-    await use(worker);
+    await use(await workerOf(context));
   },
   extensionId: async ({ serviceWorker }, use) => {
     await use(new URL(serviceWorker.url()).host);
   },
   worker: async ({ serviceWorker }, use) => {
     await use(new ExtensionWorker(serviceWorker));
+  },
+  files: async ({ context, extensionId, serviceWorker, requests }, use) => {
+    // The worker's own calls: a route does not see all of them.
+    await serviceWorker.evaluate(() => {
+      const g = globalThis as unknown as {
+        __calls: string[];
+        fetch: typeof fetch;
+        chrome: { identity: Record<string, unknown> };
+      };
+      g.__calls = [];
+      const real = g.fetch;
+      g.fetch = (input, init) => {
+        g.__calls.push(String(input instanceof Request ? input.url : input));
+        return real(input, init);
+      };
+      g.chrome.identity["getAuthToken"] = () => {
+        g.__calls.push("identity.getAuthToken");
+        return Promise.reject(new Error("no Google in this test"));
+      };
+    });
+    await context.exposeFunction("__called", (name: string) => {
+      requests.push(name);
+    });
+    await context.addInitScript(() => {
+      const w = window as unknown as {
+        __called(name: string): void;
+        chrome?: { identity?: Record<string, unknown> };
+      };
+      if (w.chrome?.identity)
+        w.chrome.identity["getAuthToken"] = () => {
+          w.__called("identity.getAuthToken");
+          return Promise.reject(new Error("no Google in this test"));
+        };
+    });
+    await use(
+      await ExcelFiles.install(context, extensionId, () => serviceWorker),
+    );
+    // A test that restarts the browser has closed this one.
+    const calls = await serviceWorker
+      .evaluate(() => (globalThis as unknown as { __calls: string[] }).__calls)
+      .catch(() => []);
+    requests.push(...calls);
   },
   linkedin: async ({ context }, use) => {
     const page = await context.newPage();

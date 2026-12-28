@@ -4,6 +4,11 @@
   import { createOnboarding } from "./controller.svelte";
   import Progress from "./Progress.svelte";
   import { progressStep } from "./progress";
+  import type { OnboardingOptions } from "./types";
+  import ExcelChooseStep from "./excel/ExcelChooseStep.svelte";
+  import FileRefusedStep from "./excel/FileRefusedStep.svelte";
+  import NewFileStep from "./excel/NewFileStep.svelte";
+  import StorageStep from "./excel/StorageStep.svelte";
   import ChooseStep from "./steps/ChooseStep.svelte";
   import ConfirmOpenStep from "./steps/ConfirmOpenStep.svelte";
   import DiscardStep from "./steps/DiscardStep.svelte";
@@ -16,13 +21,13 @@
   import SignInStep from "./steps/SignInStep.svelte";
   import WorkingStep from "./steps/WorkingStep.svelte";
 
-  type Props = {
+  type Props = Pick<OnboardingOptions, "start" | "current"> & {
     /** Shown on the first steps when the page was opened to switch trackers. */
     onCancel?: () => void;
     /** Shown on the done step. */
     onFinished?: () => void;
   };
-  let { onCancel, onFinished }: Props = $props();
+  let { start, current, onCancel, onFinished }: Props = $props();
 
   const previousTitle = document.title;
   onDestroy(() => {
@@ -31,6 +36,11 @@
 
   // Getters: the callbacks are read when used, so a changed prop is seen.
   const ctl = createOnboarding(getServices(), {
+    // Read once: the tracker connected when set-up began, not the one it connects.
+    // svelte-ignore state_referenced_locally
+    start,
+    // svelte-ignore state_referenced_locally
+    current,
     get onCancel() {
       return onCancel;
     },
@@ -48,6 +58,14 @@
 
   {#if ctl.checking}
     <p role="status">Checking sign-in…</p>
+  {:else if ctl.step === "storage"}
+    <StorageStep {ctl} />
+  {:else if ctl.step === "excelChoose"}
+    <ExcelChooseStep {ctl} />
+  {:else if ctl.step === "excelNew"}
+    <NewFileStep {ctl} />
+  {:else if ctl.step === "excelAccess" || ctl.step === "excelRefused"}
+    <FileRefusedStep {ctl} />
   {:else if ctl.step === "signIn"}
     <SignInStep {ctl} />
   {:else if ctl.step === "newOrExisting"}
@@ -97,6 +115,12 @@
 
   main :global(.actions) {
     margin-top: 0;
+  }
+
+  main :global(.choices) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: var(--sh-space-3);
   }
 
   main :global(.actions button) {
