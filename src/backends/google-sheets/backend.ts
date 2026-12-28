@@ -1,6 +1,11 @@
 import { formattingVersion, headerWidth } from "@/tracker/colors";
 import { mapHeader } from "@/tracker/columns";
 import { localDateToSerial, todayLocal } from "@/tracker/dates";
+import {
+  resolveDetails,
+  type DetailChange,
+  type RemovedDetail,
+} from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import type { SettingKey } from "@/tracker/settings";
 import { rowToCells, type NewRow } from "@/tracker/rows";
@@ -24,6 +29,7 @@ import type {
   TrackerBackend,
 } from "../types";
 import type { SheetsClient } from "./client";
+import { changeDetailOnce } from "./details-tab";
 import { format, statusValidation } from "./formatting";
 import { moveRowsRequests } from "./move-rows";
 import {
@@ -136,6 +142,7 @@ export class SheetsBackend implements TrackerBackend {
       rows: withTyped(doc, withFormulas(doc, parsed.rows)),
       unknownLabels: parsed.unknownLabels,
       mainTabId: state.main.sheetId,
+      details: resolveDetails(state.doc.tables.details),
       ...(refused ? { writeRefused: true as const } : {}),
     };
   }
@@ -400,5 +407,12 @@ export class SheetsBackend implements TrackerBackend {
     const next = ops.setSetting(state.doc, key, value); // SchemaInvalid
     const side = sideTabRequests(state, "settings", next.tables.settings);
     await this.session.batchUpdate(side.requests, side.added);
+  }
+
+  /** my-details HLD §4: only the My details tab changes; no sort, no formatting. */
+  changeDetail(change: DetailChange): Promise<RemovedDetail | null> {
+    return this.session.retryStale(() =>
+      changeDetailOnce(this.session, change),
+    );
   }
 }

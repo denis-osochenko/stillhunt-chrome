@@ -1,6 +1,7 @@
 <script lang="ts">
   import { browser } from "wxt/browser";
   import { REPO_URL, SITE_URL } from "@/config";
+  import { onSectionAsked, takeSection } from "@/platform/app-page";
   import { getToken, signOut } from "@/platform/auth";
   import { pickFolder, pickSpreadsheet } from "@/platform/picker-client";
   import { callRpc } from "@/service/contract/tracker-rpc";
@@ -21,6 +22,7 @@
     snapshots: { read: readSnapshot, subscribe: onSnapshot },
     health: { read: readSiteHealths, subscribe: onSiteHealths },
     sites: browserSiteServices(),
+    sections: { take: takeSection, subscribe: onSectionAsked },
     about: {
       version: browser.runtime.getManifest().version,
       privacyUrl: `${SITE_URL}privacy.html`,

@@ -33,4 +33,33 @@ describe("staleSnapshot", () => {
     expect(out.mainTabId).toBeUndefined();
     expect("mainTabId" in out).toBe(false);
   });
+
+  it("keeps the details of a copy of the same tracker, so they can still be copied while signed out", () => {
+    const details = [{ name: "Phone", value: "+48 555" }];
+    const out = staleSnapshot(
+      handle("m"),
+      { ...snap(5), details },
+      false,
+      err,
+      counts,
+    );
+    expect(out.details).toEqual(details);
+  });
+
+  it("drops the details of another tracker, and adds none to a copy that had none", () => {
+    const details = [{ name: "Phone", value: "+48 555" }];
+    expect(
+      "details" in
+        staleSnapshot(
+          handle("other"),
+          { ...snap(5), details },
+          false,
+          err,
+          counts,
+        ),
+    ).toBe(false);
+    expect(
+      "details" in staleSnapshot(handle("m"), snap(5), false, err, counts),
+    ).toBe(false);
+  });
 });

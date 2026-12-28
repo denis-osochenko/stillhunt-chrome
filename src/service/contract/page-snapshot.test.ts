@@ -191,6 +191,20 @@ describe("page snapshot store", () => {
     fakeBrowser.reset();
   });
 
+  it("the user's details never reach sh:page or anything else in session storage", async () => {
+    const details = [{ name: "Phone", value: "+48 555 010 199" }];
+    await writeSnapshot(snapshot({ details }));
+    expect(
+      (await fakeBrowser.storage.local.get("sh:snapshot"))["sh:snapshot"],
+    ).toMatchObject({ details });
+    const session = JSON.stringify(await fakeBrowser.storage.session.get(null));
+    expect(session).toContain("sh:page");
+    expect(session).not.toMatch(/details|Phone|010 199/);
+    expect(JSON.stringify(toPageSnapshot(snapshot({ details })))).not.toMatch(
+      /details|Phone/,
+    );
+  });
+
   it("sh:page holds no notes, salary, link or extra columns", async () => {
     await writeSnapshot(snapshot());
     const raw = (await fakeBrowser.storage.session.get("sh:page"))["sh:page"];

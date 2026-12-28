@@ -1,4 +1,9 @@
 import { todayLocal } from "@/tracker/dates";
+import {
+  resolveDetails,
+  type DetailChange,
+  type RemovedDetail,
+} from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type {
   LabelDef,
@@ -9,6 +14,7 @@ import type {
 } from "@/tracker/types";
 import type { SettingKey } from "@/tracker/settings";
 import { TrackerError, type TrackerErrorCode } from "@/errors";
+import { changeDetails } from "./ops/details-ops";
 import { typedCells, withFormulas, withTyped } from "./ops/formula-cells";
 import * as rowOps from "./ops/row-ops";
 import * as ops from "./ops/table-ops";
@@ -75,6 +81,7 @@ export class MemoryBackend implements TrackerBackend {
       schema,
       rows: withTyped(this.marked(), withFormulas(this.doc, rows)),
       unknownLabels,
+      details: resolveDetails(this.doc.tables.details),
     };
   }
 
@@ -171,5 +178,13 @@ export class MemoryBackend implements TrackerBackend {
   async setSetting(key: SettingKey, value: string): Promise<void> {
     this.check();
     this.doc = ops.setSetting(this.doc, key, value);
+  }
+
+  /** my-details HLD §4: the op's table replaces the stored tab; a first change creates it. */
+  async changeDetail(change: DetailChange): Promise<RemovedDetail | null> {
+    this.check();
+    const { table, removed } = changeDetails(this.doc.tables.details, change);
+    this.doc = { ...this.doc, tables: { ...this.doc.tables, details: table } };
+    return removed ?? null;
   }
 }

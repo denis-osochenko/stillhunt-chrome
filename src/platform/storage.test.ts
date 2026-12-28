@@ -34,6 +34,7 @@ describe("platform storage", () => {
       failed: "sh:failed",
       sites: "sh:sites",
       siteOn: "sh:siteOn",
+      goTo: "sh:goTo",
     });
   });
 

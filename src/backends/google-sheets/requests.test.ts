@@ -7,6 +7,7 @@ import {
   insertRowRequests,
   updateRowCellsRequests,
   writeRowsRequest,
+  writeTextCellRequest,
 } from "./requests";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -112,7 +113,7 @@ describe("updateRowCellsRequests", () => {
 });
 
 describe("createSpreadsheetBody", () => {
-  it("builds four sheets", () => {
+  it("builds five sheets", () => {
     const b = createSpreadsheetBody(
       "Jobs",
       [...P],
@@ -127,6 +128,7 @@ describe("createSpreadsheetBody", () => {
       "Statuses",
       "Categories",
       "Settings",
+      "My details",
     ]);
     expect(b.sheets[0].properties.gridProperties).toEqual({
       frozenRowCount: 1,
@@ -170,14 +172,14 @@ describe("createSpreadsheetBody", () => {
 });
 
 describe("createSpreadsheetBody Categories tab", () => {
-  it("has 4 sheets, the 3rd titled Categories: names only, default fills, no hex text", () => {
+  it("has 5 sheets, the 3rd titled Categories: names only, default fills, no hex text", () => {
     const body = createSpreadsheetBody("T", [], []) as {
       sheets: Array<{
         properties: { title: string };
         data: Array<{ rowData: Array<{ values: object[] }> }>;
       }>;
     };
-    expect(body.sheets).toHaveLength(4);
+    expect(body.sheets).toHaveLength(5);
     const cats = body.sheets[2];
     expect(cats?.properties.title).toBe("Categories");
     const rows = cats?.data[0]?.rowData ?? [];
@@ -238,5 +240,67 @@ describe("template order and header style", () => {
         });
       }
     }
+  });
+});
+
+describe("createSpreadsheetBody My details tab", () => {
+  it("is the last sheet: a styled header, the six predefined names and empty values formatted as plain text", () => {
+    const body = createSpreadsheetBody("T", [], []) as {
+      sheets: Array<{
+        properties: { title: string; gridProperties?: object };
+        data: Array<{ rowData: Array<{ values: Any[] }> }>;
+      }>;
+    };
+    const tab = body.sheets[4];
+    expect(tab?.properties).toEqual({
+      title: "My details",
+      gridProperties: { frozenRowCount: 1 },
+    });
+    const rows = tab?.data[0]?.rowData ?? [];
+    expect(rows.map((r) => r.values[0].userEnteredValue?.stringValue)).toEqual([
+      "Name",
+      "Full name",
+      "Email",
+      "Phone",
+      "LinkedIn",
+      "GitHub",
+      "Website",
+    ]);
+    expect(rows[0]?.values[1]).toMatchObject({
+      userEnteredValue: { stringValue: "Value" },
+      userEnteredFormat: { textFormat: { bold: true } },
+    });
+    for (const row of rows.slice(1))
+      expect(row.values[1]).toEqual({
+        userEnteredFormat: { numberFormat: { type: "TEXT" } },
+      });
+  });
+});
+
+describe("writeTextCellRequest", () => {
+  it("writes one cell as a string with the plain-text format", () => {
+    expect(writeTextCellRequest(7, 3, 1, "+48 555")).toEqual({
+      updateCells: {
+        start: { sheetId: 7, rowIndex: 3, columnIndex: 1 },
+        rows: [
+          {
+            values: [
+              {
+                userEnteredValue: { stringValue: "+48 555" },
+                userEnteredFormat: { numberFormat: { type: "TEXT" } },
+              },
+            ],
+          },
+        ],
+        fields: "userEnteredValue,userEnteredFormat.numberFormat",
+      },
+    });
+  });
+
+  it("an empty value clears the cell and keeps it plain text", () => {
+    const req = writeTextCellRequest(7, 3, 1, "") as Any;
+    expect(req.updateCells.rows[0].values[0]).toEqual({
+      userEnteredFormat: { numberFormat: { type: "TEXT" } },
+    });
   });
 });

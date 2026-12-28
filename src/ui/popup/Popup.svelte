@@ -4,6 +4,7 @@
   import { createPopup } from "./controller.svelte";
   import { DUPLICATE_HINT } from "@/ui/job-form/types";
   import AddedView from "./AddedView.svelte";
+  import DetailsBand from "./DetailsBand.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
   import PopupHeader from "./PopupHeader.svelte";
   import type { PopupServices } from "./services";
@@ -24,10 +25,13 @@
   });
 
   // The one live region: it exists before its text changes, so every outcome is announced once.
+  // The outcome of a copy takes it for its two seconds (my-details HLD §5.2).
   const announce = $derived(
-    ctl.status.kind === "duplicate"
-      ? `${ctl.status.text} ${DUPLICATE_HINT}`
-      : ctl.status.text,
+    ctl.details.text !== ""
+      ? ctl.details.text
+      : ctl.status.kind === "duplicate"
+        ? `${ctl.status.text} ${DUPLICATE_HINT}`
+        : ctl.status.text,
   );
   const showTracker = $derived(ctl.view === "form" || ctl.view === "added");
 </script>
@@ -81,6 +85,8 @@
       <p class="out">{ctl.status.text}</p>
     </div>
   {/if}
+  <!-- Last in the popup and in the tab order, below every view's footer. -->
+  <DetailsBand band={ctl.details} onedit={() => void ctl.editDetails()} />
 </main>
 
 <style>
@@ -90,7 +96,7 @@
     flex-direction: column;
     max-height: 600px;
   }
-  /* Bar and footer keep their size; only the form body gives way. */
+  /* Bar, footer and the My details band keep their size; only the form body gives way. */
   main > :global(header),
   main :global(.pp-footer) {
     flex: none;

@@ -43,6 +43,7 @@ describe("VALIDATORS", () => {
         "tracker.inspect",
         "tracker.disconnect",
         "tracker.setSetting",
+        "tracker.changeDetail",
         "tracker.reconnect",
         "tracker.undoStatus",
         "tracker.cancelPending",
@@ -409,5 +410,94 @@ describe("VALIDATORS", () => {
     rejects("site.health", { siteId: "linkedin", state: "broken" });
     rejects("site.health", { siteId: "", state: "ok" });
     rejects("site.health", { siteId: "nowhere", state: "ok" });
+  });
+
+  describe("tracker.changeDetail (my-details HLD §4)", () => {
+    const check = VALIDATORS["tracker.changeDetail"];
+
+    it("passes each kind of change through, dropping unknown fields", () => {
+      expect(
+        check({
+          change: { kind: "rename", name: "Phone", to: "Mobile", x: 1 },
+        }),
+      ).toEqual({ change: { kind: "rename", name: "Phone", to: "Mobile" } });
+      expect(
+        check({ change: { kind: "value", name: "Phone", value: "+48 555" } }),
+      ).toEqual({ change: { kind: "value", name: "Phone", value: "+48 555" } });
+      expect(
+        check({ change: { kind: "add", name: "Portfolio", value: "" } }),
+      ).toEqual({ change: { kind: "add", name: "Portfolio", value: "" } });
+      expect(check({ change: { kind: "remove", name: "Phone" } })).toEqual({
+        change: { kind: "remove", name: "Phone" },
+      });
+      expect(
+        check({
+          change: {
+            kind: "restore",
+            row: 2,
+            cells: ["Phone", "1", null, 5, true],
+          },
+        }),
+      ).toEqual({
+        change: {
+          kind: "restore",
+          row: 2,
+          cells: ["Phone", "1", null, 5, true],
+        },
+      });
+    });
+
+    it("leaves an empty new name to the op, which answers with its message", () => {
+      expect(check({ change: { kind: "add", name: "", value: "v" } })).toEqual({
+        change: { kind: "add", name: "", value: "v" },
+      });
+    });
+
+    it.each([
+      ["no change", {}],
+      ["an unknown kind", { change: { kind: "clear" } }],
+      ["a change that is not an object", { change: "remove" }],
+      ["a missing name", { change: { kind: "remove" } }],
+      [
+        "an empty current name",
+        { change: { kind: "value", name: "", value: "v" } },
+      ],
+      ["a name that is not text", { change: { kind: "remove", name: 5 } }],
+      [
+        "an over-long new name",
+        { change: { kind: "add", name: "x".repeat(161), value: "" } },
+      ],
+      [
+        "an over-long value",
+        { change: { kind: "value", name: "Phone", value: "x".repeat(2001) } },
+      ],
+      [
+        "a value that is not text",
+        { change: { kind: "value", name: "Phone", value: 5 } },
+      ],
+      [
+        "a restore into the header row",
+        { change: { kind: "restore", row: 0, cells: ["Phone"] } },
+      ],
+      [
+        "a restore with a fractional row",
+        { change: { kind: "restore", row: 1.5, cells: ["Phone"] } },
+      ],
+      ["a restore without cells", { change: { kind: "restore", row: 1 } }],
+      [
+        "a restore with too many cells",
+        { change: { kind: "restore", row: 1, cells: Array(101).fill("x") } },
+      ],
+      [
+        "a restore with an object cell",
+        { change: { kind: "restore", row: 1, cells: [{}] } },
+      ],
+      [
+        "a restore with a non-finite number",
+        { change: { kind: "restore", row: 1, cells: [Infinity] } },
+      ],
+    ])("rejects %s", (_, params) => {
+      rejects("tracker.changeDetail", params);
+    });
   });
 });

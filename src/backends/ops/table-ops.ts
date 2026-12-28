@@ -50,7 +50,9 @@ export interface CellEdit {
 }
 
 export interface TrackerDocument {
-  tables: Required<TrackerTables>;
+  /** `details` (the My details tab) stays optional: absent means the tracker has no such tab. */
+  tables: Required<Omit<TrackerTables, "details">> &
+    Pick<TrackerTables, "details">;
   /** Conditional-format rules in order; a string is a user rule's formula or description. */
   rules: { ours: boolean; spec: RuleSpec | string }[];
   /** "rowIndex:columnIndex" of the formula cells, 0-based, header row 0, main tab only (board HLD §8.3). */

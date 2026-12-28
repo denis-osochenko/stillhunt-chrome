@@ -93,9 +93,11 @@ ui/
   board/       the board feature
   settings/
     Settings.svelte  AboutFooter.svelte
-    sections/  AccountSection.svelte  AppearanceSection.svelte  BoardSection.svelte  LabelsSection.svelte  PreferencesSection.svelte  StatusModeSection.svelte  StorageSection.svelte  setting-picker.svelte.ts  outcome.ts  chain-count.ts  tracker-stats.ts
+    sections/  AccountSection.svelte  AppearanceSection.svelte  BoardSection.svelte  LabelsSection.svelte  PreferencesSection.svelte  StatusModeSection.svelte  StorageSection.svelte  setting-picker.svelte.ts  chain-count.ts  tracker-stats.ts
+    details/   DetailsSection.svelte  DetailRow.svelte  editor.svelte.ts
+    shared/    outcome.ts
   onboarding/  Onboarding.svelte, its controller (the step machine), google-steps.ts (sign-in, account and Picker steps), progress, the sites step state and status-examples.ts; steps/ holds one component per step
-  popup/       the toolbar popup: Popup.svelte, its controller, header and added view
+  popup/       the toolbar popup: Popup.svelte, its controller, header, added view and the My details band
   job-form/    JobForm.svelte and the form logic the popup and the board's add dialog share
   kit/         shared components: BrandBar, IconButton, Mark, Notice, Ripples, Section, StatusPill, StatusSelect, and tone-style.ts
   styles/      tokens, fonts, base and component stylesheets, with their tests

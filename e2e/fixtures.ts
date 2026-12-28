@@ -9,6 +9,7 @@ import {
   type Worker,
 } from "@playwright/test";
 import { ExtensionWorker } from "./pages/extension-worker";
+import { GoogleStandIn } from "./pages/google-stand-in";
 import { AppTabs } from "./pages/app-tabs";
 import { BoardPage } from "./pages/board.page";
 import { LinkedInJobsPage, SEARCH_URL } from "./pages/linkedin-jobs.page";
@@ -29,6 +30,8 @@ interface Fixtures {
   extensionId: string;
   /** Storage reads and background actions, through the service worker. */
   worker: ExtensionWorker;
+  /** A stand-in for Google in the service worker (not in place until a test installs it). */
+  google: GoogleStandIn;
   /** A page for the stubbed LinkedIn results URL (not opened yet), console errors collected. */
   linkedin: LinkedInJobsPage;
   /** The onboarding view, on a fresh page (not opened yet). */
@@ -92,6 +95,9 @@ export const test = base.extend<Fixtures>({
   },
   worker: async ({ serviceWorker }, use) => {
     await use(new ExtensionWorker(serviceWorker));
+  },
+  google: async ({ serviceWorker }, use) => {
+    await use(new GoogleStandIn(serviceWorker));
   },
   linkedin: async ({ context }, use) => {
     const page = await context.newPage();

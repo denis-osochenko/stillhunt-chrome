@@ -43,6 +43,60 @@ export class PopupPage extends ExtensionPage {
   get addAnotherButton(): Locator {
     return this.page.getByRole("button", { name: "Add another" });
   }
+  /** The My details band's copy button of one detail. */
+  copyButton(name: string): Locator {
+    return this.page.getByRole("button", { name: `Copy ${name}`, exact: true });
+  }
+  /** Every copy button of the band, in order. */
+  get copyButtons(): Locator {
+    return this.page.getByRole("button", { name: /^Copy / });
+  }
+  /** The band's way into Settings: Edit, or Add while no detail has a value. */
+  detailsLink(name: "Edit" | "Add"): Locator {
+    return this.page.getByRole("button", { name, exact: true });
+  }
+  /** The live region while it says `text`. */
+  outcome(text: string): Locator {
+    return this.page.getByRole("status").filter({ hasText: text });
+  }
+  /**
+   * Puts a stand-in in place of the clipboard, before the popup opens: a test cannot look into the
+   * system's. `refuse` makes every write fail, as a browser without the permission does.
+   */
+  async standInClipboard(refuse = false): Promise<void> {
+    await this.page.addInitScript((fail) => {
+      const copied: string[] = [];
+      (window as unknown as { copied: string[] }).copied = copied;
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (text: string) => {
+            if (fail) throw new DOMException("refused", "NotAllowedError");
+            copied.push(text);
+          },
+        },
+      });
+    }, refuse);
+  }
+  /** What the stand-in clipboard received, oldest first. */
+  async copied(): Promise<string[]> {
+    return this.page.evaluate(
+      () => (window as unknown as { copied: string[] }).copied,
+    );
+  }
+  /** Whether the band is the last thing in the popup, below the footer. */
+  async bandIsLast(): Promise<boolean> {
+    return this.page.evaluate(() => {
+      const main = document.querySelector("main");
+      const band = main?.lastElementChild;
+      const footer = document.querySelector(".pp-footer");
+      if (!band || !footer) return false;
+      return (
+        band.getBoundingClientRect().top >=
+        footer.getBoundingClientRect().bottom - 1
+      );
+    });
+  }
   /** The setup view's message, shown when no tracker is connected. */
   get setupMessage(): Locator {
     return this.page.getByText("No tracker is set up yet.");

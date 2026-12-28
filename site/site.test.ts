@@ -85,6 +85,40 @@ describe("site pages", () => {
     );
   });
 
+  it("the privacy policy says the stored copy of the tracker includes the saved details", () => {
+    const html = read("privacy.html");
+    const stored = text(
+      html.split("What is stored in your browser")[1]?.split("<h2>")[0] ?? "",
+    );
+    expect(stored).toContain(
+      "The copy of your tracker includes the details you saved under My details",
+    );
+    expect(stored).toContain(
+      "Stillhunt writes one of them to the clipboard only when you click it, and never reads the clipboard.",
+    );
+  });
+
+  it("the privacy policy says the content script does not receive the saved details", () => {
+    const html = read("privacy.html");
+    const receives = text(
+      html
+        .split("Who receives tracker data on LinkedIn pages")[1]
+        ?.split("<h2>")[0] ?? "",
+    );
+    expect(receives).toContain(
+      "The content script does not receive the details you saved under My details. They are never sent to a job site.",
+    );
+  });
+
+  it("the homepage and the README mention My details in the same one line", () => {
+    const line =
+      "Keep what you paste often in your sheet, and copy it from the popup in one click.";
+    expect(text(read("index.html"))).toContain(line);
+    expect(
+      fs.readFileSync(path.join(root, "README.md"), "utf8").split("\n"),
+    ).toContain(`- ${line}`);
+  });
+
   it("the privacy policy carries the effective date in the bar and links home", () => {
     const html = read("privacy.html");
     expect(html).toMatch(/<h1>Privacy policy<\/h1>\s*<p>Effective date: /);

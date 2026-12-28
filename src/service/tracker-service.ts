@@ -279,8 +279,14 @@ export class TrackerService {
       snapshot = emptySnapshot(NOT_CONFIGURED, counts);
     } else {
       try {
-        const { schema, rows, unknownLabels, writeRefused, mainTabId } =
-          await handle.backend.load();
+        const {
+          schema,
+          rows,
+          unknownLabels,
+          writeRefused,
+          mainTabId,
+          details,
+        } = await handle.backend.load();
         // add-page HLD §4.2: a refused cosmetic write may mean view-only.
         const flipped =
           writeRefused === true &&
@@ -309,6 +315,7 @@ export class TrackerService {
           stale: false,
           ...counts,
           ...(mainTabId !== undefined ? { mainTabId } : {}),
+          ...(details !== undefined ? { details } : {}),
         };
       } catch (err) {
         kept = done; // rows still old: overlay stays until a load succeeds

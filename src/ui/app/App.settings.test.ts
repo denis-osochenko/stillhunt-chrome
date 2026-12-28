@@ -40,6 +40,7 @@ function optionsProps(first: TrackerSnapshot | null, over = {}) {
     health: { read: async () => [], subscribe: () => () => {} },
     about: ABOUT,
     sites: fakeSiteServices(),
+    sections: { take: async () => null, subscribe: () => () => {} },
     snapshots: {
       read: vi.fn(async () => first),
       subscribe: vi.fn((cb: (s: TrackerSnapshot) => void) => {

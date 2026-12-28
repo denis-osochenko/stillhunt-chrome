@@ -66,4 +66,38 @@ describe("Section", () => {
     const aside = must(document.querySelector("section.section > .aside"));
     expect(aside.textContent).toBe("X");
   });
+
+  it("shows a second paragraph of the description when given", () => {
+    render(Section, {
+      props: {
+        title: "Privacy",
+        description: "First.",
+        more: "Second.",
+        children: snippet("<span></span>"),
+      },
+    });
+    const paragraphs = [...document.querySelectorAll(".head p")].map(
+      (p) => p.textContent,
+    );
+    expect(paragraphs).toEqual(["First.", "Second."]);
+  });
+
+  it("lets its heading take focus by script only when asked", () => {
+    render(Section, {
+      props: { title: "Plain", children: snippet("<span></span>") },
+    });
+    render(Section, {
+      props: {
+        title: "Asked for",
+        focusable: true,
+        children: snippet("<span></span>"),
+      },
+    });
+    const plain = screen.getByRole("heading", { name: "Plain" });
+    const asked = screen.getByRole("heading", { name: "Asked for" });
+    expect(plain.hasAttribute("tabindex")).toBe(false);
+    expect(asked.getAttribute("tabindex")).toBe("-1");
+    asked.focus();
+    expect(document.activeElement).toBe(asked);
+  });
 });

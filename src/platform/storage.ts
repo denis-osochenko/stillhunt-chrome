@@ -19,6 +19,7 @@ export const STORAGE_KEYS = {
   failed: storageKey("failed"), // storage.local: FailedWrite[], newest first (board HLD §8.4)
   sites: storageKey("sites"), // storage.local: per-site opt-in state, SitesRecord by site id
   siteOn: storageKey("siteOn"), // storage.session: whether each site's grant and script are live
+  goTo: storageKey("goTo"), // storage.local: the section the app page is asked to show next (my-details HLD §6)
 } as const;
 
 export type StorageArea = "local" | "sync" | "session";

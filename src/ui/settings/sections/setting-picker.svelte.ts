@@ -4,7 +4,7 @@ import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { SettingKey } from "@/tracker/settings";
 import { describeError } from "@/ui/shared/error-text";
 import type { Services } from "@/ui/shared/services";
-import { describeOutcome } from "./outcome";
+import { describeOutcome } from "../shared/outcome";
 
 /** The choices with `n` added in order when it is not one of them. */
 export function withCurrent(choices: readonly number[], n: number): number[] {

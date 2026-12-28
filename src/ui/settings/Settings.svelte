@@ -1,6 +1,8 @@
 <!-- The Settings view body (board HLD §5.1); the page shell in src/ui/app/App.svelte owns loading and routing. -->
 <script lang="ts">
+  import { onMount, tick } from "svelte";
   import { PRODUCT_NAME } from "@/config";
+  import type { AppSection } from "@/platform/app-page";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import AppHeader from "@/ui/app/AppHeader.svelte";
   import Notice from "@/ui/kit/Notice.svelte";
@@ -16,6 +18,7 @@
   import StatusModeSection from "./sections/StatusModeSection.svelte";
   import StorageSection from "./sections/StorageSection.svelte";
   import AboutFooter from "./AboutFooter.svelte";
+  import DetailsSection from "./details/DetailsSection.svelte";
 
   type Props = {
     snapshot: TrackerSnapshot;
@@ -25,7 +28,26 @@
     onDisconnected: (s: TrackerSnapshot) => void;
   };
   let { snapshot, layoutChanged, onSwitch, onDisconnected }: Props = $props();
-  const { about } = getServices();
+  const { about, sections } = getServices();
+
+  // my-details HLD §6: the sections another page can ask for, by the id of their heading.
+  const SECTION_HEADINGS: Record<AppSection, string> = {
+    details: "section-my-details",
+  };
+  /** Shows the section that was asked for: its heading just below the bar, with keyboard focus on it. */
+  async function showAsked(): Promise<void> {
+    const section = await sections.take().catch(() => null);
+    if (section === null) return;
+    await tick();
+    const heading = document.getElementById(SECTION_HEADINGS[section]);
+    heading?.scrollIntoView({ block: "start", behavior: "instant" });
+    heading?.focus({ preventScroll: true });
+  }
+  onMount(() => {
+    void showAsked();
+    // The page was open already: the request arrives while it is on screen.
+    return sections.subscribe(() => void showAsked());
+  });
 
   // Reconnect, Refresh, Discard or Sign in is running in the Tracker section.
   let trackerWorking = $state(false);
@@ -74,6 +96,8 @@
   />
   <!-- board HLD §9.2: Appearance goes right after Tracker. -->
   <AppearanceSection />
+  <!-- my-details HLD §6: My details goes right after Appearance, before Statuses. -->
+  <DetailsSection {snapshot} headingId={SECTION_HEADINGS.details} />
   <LabelsSection {snapshot} />
   <StatusModeSection {snapshot} />
   <PreferencesSection {snapshot} />

@@ -109,6 +109,7 @@ describe("startWorker", () => {
       "tracker.inspect",
       "tracker.disconnect",
       "tracker.setSetting",
+      "tracker.changeDetail",
       "tracker.setStatusMode",
       "tracker.reconnect",
       "tracker.undoStatus",
@@ -314,6 +315,18 @@ describe("startWorker", () => {
     });
     expect(await callRpc("tracker.reconnect", undefined)).toEqual(snap);
     expect(service.reconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("tracker.changeDetail writes a changeDetail op with the validated change", async () => {
+    const service = fakeService();
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    await callRpc("tracker.changeDetail", {
+      change: { kind: "value", name: "Phone", value: "+48 555" },
+    });
+    expect(service.write).toHaveBeenCalledWith({
+      type: "changeDetail",
+      change: { kind: "value", name: "Phone", value: "+48 555" },
+    });
   });
 
   it("maps each write RPC to its WriteOp", async () => {

@@ -5,13 +5,19 @@
   let {
     title,
     description,
+    more,
     id,
+    focusable = false,
     aside,
     children,
   }: {
     title: string;
     description?: string;
+    /** A second paragraph of the description. */
+    more?: string;
     id?: string;
+    /** The heading can take focus by script, and stops below the page's sticky bar when scrolled to (my-details HLD §6). */
+    focusable?: boolean;
     /** A control pinned to the section's top-right corner, level with the heading. */
     aside?: Snippet;
     children: Snippet;
@@ -27,9 +33,16 @@
 
 <section class="section" aria-labelledby={headingId}>
   <div class="head">
-    <h2 id={headingId}>{title}</h2>
+    {#if focusable}
+      <h2 id={headingId} tabindex="-1">{title}</h2>
+    {:else}
+      <h2 id={headingId}>{title}</h2>
+    {/if}
     {#if description}
       <p>{description}</p>
+    {/if}
+    {#if more}
+      <p>{more}</p>
     {/if}
   </div>
   <div class="body">{@render children()}</div>
@@ -66,6 +79,10 @@
     font-size: var(--sh-text-lg);
     font-weight: var(--sh-weight-bold);
     color: var(--sh-heading);
+  }
+  /* Scrolled to, the heading rests just below the sticky bar. */
+  h2[tabindex] {
+    scroll-margin-top: calc(var(--sh-header-h) + var(--sh-space-4));
   }
   p {
     margin: var(--sh-space-2) 0 0;

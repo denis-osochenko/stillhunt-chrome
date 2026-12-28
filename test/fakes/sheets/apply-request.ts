@@ -94,6 +94,28 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
       sheet.rowCount += n;
       return {};
     }
+    case "deleteDimension": {
+      const range = r.range as Json;
+      if (range.dimension !== "ROWS")
+        return unsupported(`deleteDimension ${String(range.dimension)}`);
+      const sheet = sheetById(ss, range.sheetId);
+      const start = range.startIndex as number;
+      const end = range.endIndex as number;
+      if (start < 0 || end <= start || end > sheet.rowCount)
+        throw new ApiError(400, "deleteDimension out of range");
+      if (end - start >= sheet.rowCount - sheet.frozenRows)
+        throw new ApiError(
+          400,
+          "Sorry, it is not possible to delete all non-frozen rows.",
+        );
+      // Values, number formats and fills go with their rows.
+      for (const grid of [sheet.values, sheet.formats, sheet.fills] as Array<
+        unknown[]
+      >)
+        grid.splice(start, end - start);
+      sheet.rowCount -= end - start;
+      return {};
+    }
     case "moveDimension": {
       const src = r.source as Json;
       if (src.dimension !== "ROWS")

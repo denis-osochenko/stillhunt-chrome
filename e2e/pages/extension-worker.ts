@@ -74,7 +74,7 @@ export class ExtensionWorker {
 
   /**
    * Seeds a configured tracker: the snapshot into storage.local and a Google
-   * Sheets backend into storage.sync, so the worker accepts writes against it.
+   * Sheets backend for the snapshot's source into storage.sync, so the worker accepts writes against it.
    * Waits first for the two startup writers a seed must not race: the storage
    * migration (stamps sh:version) and the install tab's tracker load, whose
    * NotConfigured snapshot, written last, would replace the seed.
@@ -93,8 +93,8 @@ export class ExtensionWorker {
     await this.set("local", "sh:snapshot", snapshot);
     await this.set("sync", "sh:backend", {
       type: "google-sheets",
-      sheetId: E2E_SHEET_ID,
-      sheetName: E2E_SHEET_NAME,
+      sheetId: snapshot.source?.id ?? E2E_SHEET_ID,
+      sheetName: snapshot.source?.name ?? E2E_SHEET_NAME,
     });
   }
 }

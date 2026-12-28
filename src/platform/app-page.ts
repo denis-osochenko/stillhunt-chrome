@@ -1,4 +1,11 @@
 import { browser } from "wxt/browser";
+import {
+  readKey,
+  removeKey,
+  STORAGE_KEYS,
+  watchKey,
+  writeKey,
+} from "./storage";
 
 /** The page's views and their titles, named in one place (board HLD §5.1). */
 export const APP_VIEWS = [
@@ -9,16 +16,37 @@ export type AppView = (typeof APP_VIEWS)[number]["id"];
 /** The view an address hash that names no view addresses. */
 export const DEFAULT_VIEW: AppView = "settings";
 
-/** Opens the extension page on `view`, or focuses the open one and switches its hash (board HLD §5.3). The focus path changes only the hash, never the query; `?onboarding=1` goes on the new-tab URL only. */
+/** The sections a page can be asked to scroll to and focus (my-details HLD §6). */
+export type AppSection = "details";
+const SECTIONS: readonly string[] = ["details"] satisfies AppSection[];
+/** A request older than this is stale: the page it was meant for never took it. */
+export const SECTION_REQUEST_MS = 15_000;
+
+interface SectionRequest {
+  section: AppSection;
+  at: number;
+}
+
+/** Opens the extension page on `view`, or focuses the open one and switches its hash (board HLD §5.3). The focus path changes only the hash, never the query; `?onboarding=1` goes on the new-tab URL only. A `section` is left in storage for the page to take, so the address stays the view's own (my-details HLD §6). */
 export async function openAppPage(
   view: AppView,
-  opts?: { onboarding?: boolean },
+  opts?: { onboarding?: boolean; section?: AppSection },
 ): Promise<void> {
+  if (opts?.section !== undefined) {
+    const request: SectionRequest = { section: opts.section, at: Date.now() };
+    await writeKey("local", STORAGE_KEYS.goTo, request);
+  }
   const base = browser.runtime.getURL("/options.html");
   const contexts = await browser.runtime.getContexts({
     contextTypes: ["TAB"],
   });
-  const open = contexts.find((c) => c.documentUrl?.startsWith(base));
+  const pages = contexts.filter((c) => c.documentUrl?.startsWith(base));
+  // A page still in set-up cannot show a section: one past set-up goes first.
+  const open =
+    (opts?.section === undefined
+      ? undefined
+      : pages.find((c) => !c.documentUrl?.includes("onboarding=1"))) ??
+    pages[0];
   if (open) {
     const url = new URL(open.documentUrl ?? base);
     url.hash = view;
@@ -31,5 +59,29 @@ export async function openAppPage(
   }
   await browser.tabs.create({
     url: base + (opts?.onboarding === true ? "?onboarding=1" : "") + "#" + view,
+  });
+}
+
+/** The section the page was asked to show, once: the request is removed as it is read, and a stale or malformed one counts as none (my-details HLD §6). */
+export async function takeSection(): Promise<AppSection | null> {
+  const got = await readKey<Partial<SectionRequest>>(
+    "local",
+    STORAGE_KEYS.goTo,
+  );
+  if (got === undefined) return null;
+  await removeKey("local", STORAGE_KEYS.goTo);
+  const fresh =
+    typeof got.at === "number" &&
+    Math.abs(Date.now() - got.at) <= SECTION_REQUEST_MS;
+  return fresh && SECTIONS.includes(got.section ?? "")
+    ? (got.section ?? null)
+    : null;
+}
+
+/** Calls `cb` when a section is asked for while the page is open. Returns an unsubscribe function. */
+export function onSectionAsked(cb: () => void): () => void {
+  return watchKey<unknown>("local", STORAGE_KEYS.goTo, (value) => {
+    // A removal reports no new value; some stores say null.
+    if (value !== undefined && value !== null) cb();
   });
 }

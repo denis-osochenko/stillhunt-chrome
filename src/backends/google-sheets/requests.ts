@@ -4,6 +4,11 @@ import {
   SEED_CATEGORIES,
 } from "@/tracker/categories";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
+import {
+  DETAIL_VALUE_COLUMN,
+  DETAILS_TITLE,
+  seedDetailsTable,
+} from "@/tracker/details";
 import { localDateToSerial } from "@/tracker/dates";
 import type { Cell } from "@/tracker/parse";
 import { statusesTable } from "@/tracker/tabs";
@@ -11,6 +16,8 @@ import type { LabelDef } from "@/tracker/types";
 import { STATUSES_TITLE } from "./mapping";
 
 const DATE_FORMAT = { type: "DATE", pattern: "yyyy-mm-dd" } as const;
+/** Plain text: what is typed into the cell later stays as typed (a leading "+" or "0", "=…"). */
+const TEXT_FORMAT = { type: "TEXT" } as const;
 /** First data row (1-based) of every tab; row 1 is the header. */
 export const FIRST_DATA_ROW = 2;
 /** Column (0-based) of the Statuses tab that holds the Category dropdown: B. */
@@ -106,6 +113,36 @@ export function writeRowsRequest(
       fields: "userEnteredValue",
     },
   };
+}
+
+const textCell = (value: string): Json => ({
+  ...cellData(value, false),
+  userEnteredFormat: { numberFormat: TEXT_FORMAT },
+});
+
+/** One cell written as text and formatted as plain text, so a later hand edit is not turned into a number, a date or a formula (my-details HLD §3). */
+export function writeTextCellRequest(
+  sheetId: number,
+  rowIndex0: number,
+  columnIndex0: number,
+  value: string,
+): object {
+  return {
+    updateCells: {
+      start: { sheetId, rowIndex: rowIndex0, columnIndex: columnIndex0 },
+      rows: [{ values: [textCell(value)] }],
+      fields: "userEnteredValue,userEnteredFormat.numberFormat",
+    },
+  };
+}
+
+/** My details rows for spreadsheets.create: the predefined names, each value cell formatted as plain text. */
+function detailRows(): Json[] {
+  return seedDetailsTable().map((r, i) => ({
+    values: r.map((c, col) =>
+      i > 0 && col === DETAIL_VALUE_COLUMN ? textCell(c) : cellData(c, false),
+    ),
+  }));
 }
 
 export function toRgb(hex: string): {
@@ -217,6 +254,16 @@ export function createSpreadsheetBody(
             startRow: 0,
             startColumn: 0,
             rowData: withHeaderStyle(rowsOf(settings)),
+          },
+        ],
+      },
+      {
+        properties: { title: DETAILS_TITLE, gridProperties: FROZEN },
+        data: [
+          {
+            startRow: 0,
+            startColumn: 0,
+            rowData: withHeaderStyle(detailRows()),
           },
         ],
       },

@@ -16,6 +16,64 @@ export class OptionsPage extends ExtensionPage {
   section(name: string): Locator {
     return this.page.getByRole("heading", { name });
   }
+  /** Every Name field of the My details section, in order. */
+  get detailNames(): Locator {
+    return this.page.getByLabel("Name", { exact: true });
+  }
+  /** The text of every Name field, in order. */
+  async detailNameValues(): Promise<string[]> {
+    return this.detailNames.evaluateAll((fields) =>
+      fields.map((f) => (f as HTMLInputElement).value),
+    );
+  }
+  /** The Value field of one detail. */
+  detailValue(name: string): Locator {
+    return this.page.getByLabel(`${name} value`, { exact: true });
+  }
+  /** The line under the My details list while it says `text`. */
+  detailsMessage(text: string | RegExp): Locator {
+    return this.page.getByRole("status").filter({ hasText: text });
+  }
+  /** An error under a row of the My details list. */
+  alert(text: string): Locator {
+    return this.page.getByRole("alert").filter({ hasText: text });
+  }
+  /** The Remove button of one detail. */
+  removeDetail(name: string): Locator {
+    return this.page.getByRole("button", {
+      name: `Remove ${name}`,
+      exact: true,
+    });
+  }
+  get addDetail(): Locator {
+    return this.page.getByRole("button", { name: "Add a detail" });
+  }
+  get undoDetail(): Locator {
+    return this.page.getByRole("button", { name: "Undo", exact: true });
+  }
+  /** The Value field of a new row that has no saved name yet. */
+  get newDetailValue(): Locator {
+    return this.page.getByLabel("Value", { exact: true });
+  }
+  /** The Tracker section's Refresh: a fresh read of the sheet. */
+  get refresh(): Locator {
+    return this.page.getByRole("button", { name: "Refresh" });
+  }
+  /** Whether keyboard focus is on the control. */
+  async hasFocus(control: Locator): Promise<boolean> {
+    return control.evaluate((el) => el === document.activeElement);
+  }
+  /** How far below the bottom of the sticky bar the top of a section's heading is, in pixels. */
+  async gapBelowBar(name: string): Promise<number> {
+    const bar = await this.page.getByRole("banner").boundingBox();
+    const heading = await this.section(name).boundingBox();
+    return (heading?.y ?? -1) - ((bar?.y ?? 0) + (bar?.height ?? 0));
+  }
+  /** The page's address after the extension's origin. */
+  path(): string {
+    const url = new URL(this.page.url());
+    return url.pathname.slice(1) + url.search + url.hash;
+  }
   /** One of the theme choices of the Appearance section. */
   themeChoice(name: "System" | "Light" | "Dark"): Locator {
     return this.page.getByRole("radio", { name });

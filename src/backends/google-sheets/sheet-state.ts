@@ -1,4 +1,5 @@
 import { CATEGORIES_TITLE, rgbToHex } from "@/tracker/categories";
+import { DETAILS_TITLE } from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { TrackerError } from "@/errors";
 import { typedCells } from "../ops/formula-cells";
@@ -41,6 +42,8 @@ class WriteRejected extends TrackerError {
 export interface State {
   main: SheetProperties;
   tabs: Partial<Record<SideTab, SheetProperties>>;
+  /** The My details tab (my-details HLD §3); absent when the spreadsheet has none. */
+  detailsTab?: SheetProperties;
   sheetIds: Set<number>;
   doc: TrackerDocument;
   /** Categories seed already queued in this batch. */
@@ -96,7 +99,16 @@ export class SheetSession {
     if (settings && settings.sheetId !== main.sheetId) tabs.settings = settings;
     if (categories && categories.sheetId !== main.sheetId)
       tabs.categories = categories;
-    const ranges = [main, tabs.statuses, tabs.settings, tabs.categories]
+    const found = findSheet(sheets, DETAILS_TITLE)?.properties;
+    const detailsTab =
+      found && found.sheetId !== main.sheetId ? found : undefined;
+    const ranges = [
+      main,
+      tabs.statuses,
+      tabs.settings,
+      tabs.categories,
+      detailsTab,
+    ]
       .filter((s): s is SheetProperties => s !== undefined)
       .map((s) => quoteTitle(s.title));
     let resp: BatchGetResponse;
@@ -125,9 +137,12 @@ export class SheetSession {
     const categoryTable = t.categories ?? [];
     if (tabs.categories !== undefined)
       await this.applyCategoryFills(tabs.categories, categoryTable);
+    if (detailsTab !== undefined && t.details !== undefined)
+      await this.readDetailsShown(detailsTab, t.details);
     return {
       main,
       tabs,
+      ...(detailsTab ? { detailsTab } : {}),
       sheetIds: new Set(sheets.map((s) => s.properties.sheetId)),
       doc: {
         tables: {
@@ -135,6 +150,7 @@ export class SheetSession {
           statuses: t.statuses ?? [],
           settings: t.settings ?? [],
           categories: categoryTable,
+          ...(detailsTab ? { details: t.details ?? [] } : {}),
         },
         rules: [],
         ...(formulas ? { formulas } : {}),
@@ -162,6 +178,38 @@ export class SheetSession {
       }
     } catch (e) {
       console.warn("Could not read the sheet's displayed values", e);
+    }
+  }
+
+  /**
+   * A detail typed into the sheet as a number, date or boolean is copied as the sheet shows it (my-details HLD §3):
+   * such cells are read once more (FORMATTED_VALUE) and replaced in `table`. Text cells, the usual case, cost no request.
+   * A failed request keeps the raw value.
+   */
+  private async readDetailsShown(
+    tab: SheetProperties,
+    table: Cell[][],
+  ): Promise<void> {
+    const typed = (c: Cell | undefined): boolean =>
+      typeof c === "number" || typeof c === "boolean";
+    if (!table.some((row, r) => r > 0 && (typed(row[0]) || typed(row[1]))))
+      return;
+    try {
+      const resp = await this.client.get<ValueRange>(
+        `${this.path}/values/${encodeURIComponent(quoteTitle(tab.title))}`,
+        { valueRenderOption: "FORMATTED_VALUE" },
+      );
+      const values = resp.values ?? [];
+      table.forEach((row, r) => {
+        if (r === 0) return;
+        for (const c of [0, 1]) {
+          const shown = values[r]?.[c];
+          if (typed(row[c]) && shown !== undefined && shown !== null)
+            row[c] = String(shown);
+        }
+      });
+    } catch (e) {
+      console.warn("Could not read the displayed details", e);
     }
   }
 

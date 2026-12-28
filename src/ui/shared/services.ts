@@ -1,5 +1,6 @@
 /** The side-effecting dependencies of the options page, passed down through Svelte context. */
 import { getContext, setContext } from "svelte";
+import type { AppSection } from "@/platform/app-page";
 import type { getToken } from "@/platform/auth";
 import type { pickFolder, pickSpreadsheet } from "@/platform/picker-client";
 import type { callRpc } from "@/service/contract/tracker-rpc";
@@ -21,6 +22,11 @@ export interface Services {
     subscribe: (cb: (h: SiteHealth[]) => void) => () => void;
   };
   sites: SiteServices;
+  /** The section another page asked this one to show (my-details HLD §6): taken once; `subscribe` tells when one is asked for while the page is open. */
+  sections: {
+    take: () => Promise<AppSection | null>;
+    subscribe: (cb: () => void) => () => void;
+  };
   about: { version: string; privacyUrl: string; issuesUrl: string };
 }
 

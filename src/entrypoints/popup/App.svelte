@@ -4,6 +4,7 @@
   import { dropDraft, readDraft, writeDraft } from "@/service/contract/drafts";
   import { onSnapshot, readSnapshot } from "@/service/contract/snapshot";
   import { openAppPage } from "@/platform/app-page";
+  import { copyText } from "@/platform/clipboard";
   import Popup from "@/ui/popup/Popup.svelte";
   import type { PopupServices } from "@/ui/popup/services";
   import { browserSiteServices } from "@/ui/shared/site-access";
@@ -27,6 +28,9 @@
     openSheet: async (sheetId) => {
       await browser.tabs.create({ url: sheetUrlOf(sheetId) });
     },
+    // my-details HLD §6: the address stays #settings; the section travels beside it.
+    openDetails: () => openAppPage("settings", { section: "details" }),
+    copy: copyText,
     close: () => window.close(),
   };
 </script>

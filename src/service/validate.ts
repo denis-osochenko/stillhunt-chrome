@@ -2,6 +2,12 @@
 import { MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
 import { BACKEND_TYPES, type BackendType } from "@/backends/types";
+import {
+  DETAIL_NAME_MAX,
+  DETAIL_VALUE_MAX,
+  type DetailChange,
+} from "@/tracker/details";
+import type { Cell } from "@/tracker/parse";
 import { FIELD_LIMITS, type NewRow } from "@/tracker/rows";
 import { SETTING_KEYS, type SettingKey } from "@/tracker/settings";
 import type {
@@ -160,6 +166,48 @@ function labelDefs(v: unknown): LabelDef[] {
   });
 }
 
+/** The most a sheet cell can hold; a restored row carries cells the user typed by hand. */
+const SHEET_CELL_MAX = 50_000;
+/** Cells of a removed My details row that Undo puts back: the name, the value and the user's extra columns. */
+const DETAIL_ROW_CELLS = 100;
+const DETAIL_ROW_NAME_MAX = 1000;
+
+function sheetCell(v: unknown): Cell {
+  if (v === null || typeof v === "boolean") return v;
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  return str(v, "cells", SHEET_CELL_MAX);
+}
+
+/** my-details HLD §4. Names and values are bounded here; the op trims them and checks the rest on a fresh read. */
+function detailChange(v: unknown): DetailChange {
+  const o = obj(v, "change");
+  // A row typed into the sheet by hand may carry a longer name than Settings accepts; it is still addressed by it.
+  const current = (): string => str(o["name"], "name", DETAIL_ROW_NAME_MAX, 1);
+  const fresh = (key: string): string => str(o[key], key, DETAIL_NAME_MAX * 4);
+  const value = (): string => str(o["value"], "value", DETAIL_VALUE_MAX * 4);
+  switch (o["kind"]) {
+    case "rename":
+      return { kind: "rename", name: current(), to: fresh("to") };
+    case "value":
+      return { kind: "value", name: current(), value: value() };
+    case "add":
+      return { kind: "add", name: fresh("name"), value: value() };
+    case "remove":
+      return { kind: "remove", name: current() };
+    case "restore": {
+      const row = o["row"];
+      const cells = o["cells"];
+      if (typeof row !== "number" || !Number.isInteger(row) || row < 1)
+        bad("row");
+      if (!Array.isArray(cells) || cells.length > DETAIL_ROW_CELLS)
+        bad("cells");
+      return { kind: "restore", row, cells: cells.map(sheetCell) };
+    }
+    default:
+      return bad("kind");
+  }
+}
+
 type Validators = { [K in keyof RpcMap]: (p: unknown) => RpcMap[K]["params"] };
 
 export const VALIDATORS: Validators = {
@@ -241,6 +289,9 @@ export const VALIDATORS: Validators = {
     const max = key === "boardColumns" ? 1000 : 100;
     return { key: key as SettingKey, value: str(o["value"], "value", max) };
   },
+  "tracker.changeDetail": (p) => ({
+    change: detailChange(obj(p, "params")["change"]),
+  }),
   "tracker.reconnect": none,
   "tracker.inspect": (p) => ({
     fileId: id(obj(p, "params")["fileId"], "fileId"),

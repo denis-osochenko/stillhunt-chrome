@@ -6,6 +6,7 @@ import type { Tone } from "@/tracker/tone";
 import { createJobForm } from "@/ui/job-form/controller.svelte";
 import type { DraftAdapter } from "@/ui/job-form/types";
 import { createSiteNudge } from "@/ui/shared/site-nudge.svelte";
+import { createDetailsBand } from "./details-band.svelte";
 import type { PopupServices } from "./services";
 
 export { DUPLICATE_HINT } from "@/ui/job-form/types";
@@ -45,6 +46,11 @@ export function createPopup(services: PopupServices) {
   let written = $state<AddedRow | null>(null);
   let unsubscribe: (() => void) | undefined;
   const siteNudge = createSiteNudge(services.sites, () => snapshot);
+  // my-details HLD §5: the band reads the same snapshot; it never touches the form or its draft.
+  const details = createDetailsBand({
+    snapshot: () => (ready ? snapshot : null),
+    copy: services.copy,
+  });
 
   // The popup's draft is per tab; without a tab there is nothing to keep.
   const draft: DraftAdapter = {
@@ -160,7 +166,12 @@ export function createPopup(services: PopupServices) {
     destroy: () => {
       unsubscribe?.();
       siteNudge.stop();
+      details.destroy();
     },
+    /** The My details band below the footer (my-details HLD §5). */
+    details,
+    /** Opens Settings at the My details section and closes the popup. */
+    editDetails: () => open(services.openDetails()),
     /** The site to offer in the form view (PRD §9); null otherwise. */
     get nudge() {
       return view === "form" ? siteNudge.value : null;

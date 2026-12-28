@@ -44,6 +44,10 @@ export function fakeServices(over: Partial<Services> = {}): Services {
       subscribe: vi.fn(() => () => {}),
     },
     sites: fakeSiteServices(),
+    sections: {
+      take: vi.fn(async () => null),
+      subscribe: vi.fn(() => () => {}),
+    },
     about: ABOUT,
     ...over,
   };

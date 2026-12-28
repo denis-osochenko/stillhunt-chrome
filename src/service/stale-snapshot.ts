@@ -21,6 +21,8 @@ export function staleSnapshot(
     ...(keep && prev.mainTabId !== undefined
       ? { mainTabId: prev.mainTabId }
       : {}),
+    // my-details HLD §2.2: the last good copy can still be copied from while signed out.
+    ...(keep && prev.details !== undefined ? { details: prev.details } : {}),
     rows: keep ? prev.rows : [],
     unknownLabels: keep ? prev.unknownLabels : [],
     readOnly,
