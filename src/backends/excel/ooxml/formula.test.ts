@@ -87,6 +87,18 @@ describe("shiftRefs", () => {
     expect(shiftRefs("A1", 0, 0)).toBe("A1");
   });
 
+  it("moves references to other files as well", () => {
+    expect(
+      shiftRefs(
+        "[1]Rates!B2*C2+'[Old.xlsx]My Tab'!$B$2:B2+[1]One:Two!C$3+[1]Rates!Total",
+        2,
+        1,
+      ),
+    ).toBe(
+      "[1]Rates!C4*D4+'[Old.xlsx]My Tab'!$B$2:C4+[1]One:Two!D$3+[1]Rates!Total",
+    );
+  });
+
   it("wraps at the edge, as the format does", () => {
     expect(shiftRefs("$B1048576", 1, 0)).toBe("$B1");
     expect(shiftRefs("$B1", -1, 0)).toBe("$B1048576");

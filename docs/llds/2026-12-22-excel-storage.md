@@ -306,17 +306,17 @@ A single reference that is one side of `:` with something other than a reference
 | Main tab: `mergeCell`, `hyperlink`, `autoFilter`, `sortState` and its conditions, `cellWatch` | Area |
 | Main tab: `conditionalFormatting`, `dataValidation`, `ignoredError`, `protectedRange`, and in `extLst` the 2010 forms of the first two and sparklines | `sqref`, with formulas |
 | Main tab: `f` with `t="array"` (its `ref`); shared formulas are first written out per cell | Area |
-| All tabs: cell formulas, validation and formatting formulas, hyperlink `location`, sparkline sources | Formula |
+| All tabs: cell formulas, validation and formatting formulas, `location` of a hyperlink without a relationship (with one it is the `#fragment` of an address elsewhere), sparkline sources | Formula |
 | Workbook: `definedName` | Formula |
 | Tables on the main tab: `table@ref`, its filter and sort | Area |
 | Pivot sources `worksheetSource@ref` with our tab | Area |
-| Charts `c:f` and chart extensions `cx:f` | Formula |
+| Charts `c:f`, `c15:sqref` (the full ranges of a filtered chart) and chart extensions `cx:f` | Formula |
 | Comments `comment@ref`, threaded comments `@ref` | Cell |
 | Comment shapes (VML) `x:Row` | Row, counted from 0 |
 
 - **Formulas in `sqref` elements** are relative to the top left cell of all areas together. Areas are written from top to bottom, so that this is also the first area. When that cell moves, relative rows in the formula move by the same number; absolute rows go through the map.
 - **Hyperlinks** over several jobs are split into one element per run of rows; a new job does not get the link.
-- **Formula tokens:** strings, quoted tab names (`''` inside), structured references in brackets, external books (`[1]`), errors and names are never touched. A reference without a tab name belongs to the tab the formula stands in.
+- **Formula tokens:** strings, quoted tab names (`''` inside), structured references in brackets, errors and names are never touched. References to external books (`[1]Tab!B2`) do not move with the jobs, but shift like any other where a formula is written for another cell: a shared formula written out, a rule whose first cell moves. A reference without a tab name belongs to the tab the formula stands in.
 
 ## 7. Content that refuses a file
 
@@ -329,12 +329,12 @@ A single reference that is one side of `:` with something other than a reference
 | A pivot table or table over some of the jobs; a filter that starts among them | "a table that covers only some of the jobs" |
 | A merge over several rows that touches a job | "cells merged across several jobs" |
 | An array formula, spill range or data table over several rows that touches a job | "a formula that fills several jobs" |
-| A reference across several tabs (`First:Last!A5`) that includes the main tab and touches the jobs | "a formula across several tabs" |
+| A reference across several tabs (`First:Last!A5`) that includes the main tab, named or between the ends, and touches the jobs | "a formula across several tabs" |
 | A table with a totals row on the main tab | "a table with a totals row" |
 | Scenarios that change a job, data consolidation that reads jobs, form controls linked to a job | "a scenario or form control tied to a job" |
 | `_xmlsignatures` | "a digital signature" |
 | More than §4.1 allows | "too much data" |
-| Any other XML part, also a drawing, with a reference to the jobs by the main tab's name in an attribute or text; an extension of the main tab (`extLst`) not named in §6.3 whose `ref` or `sqref` lies in the data rows | "content that points at the jobs in a way it doesn't know" |
+| Any other XML part, also a drawing, with a reference to the jobs by the main tab's name in an attribute or text; a text box or picture of the main tab that shows a job without naming the tab (`textlink`, `cellRange`); a relationship to a job (`Target="#Tracker!A3"`), of a cell or a shape; an extension of the main tab (`extLst`) not named in §6.3 whose `ref` or `sqref` lies in the data rows | "content that points at the jobs in a way it doesn't know" |
 
 Accepted without a look: images, themes, printer settings, document properties, custom XML, external links, sheet protection, and all other tabs apart from their references.
 

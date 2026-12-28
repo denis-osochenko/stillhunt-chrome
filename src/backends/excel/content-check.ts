@@ -35,6 +35,8 @@ const KNOWN_EXT = new Set([
   "dataValidations",
   "sparklineGroups",
 ]);
+/** Attributes of drawings that show a cell: a linked text box, a linked picture. */
+const SHOWN = ["textlink", "cellRange"];
 const LINKS = ["fmlaLink", "fmlaRange", "fmlaGroup", "fmlaTxbx"];
 
 class ContentCheck {
@@ -58,7 +60,10 @@ class ContentCheck {
       throw unsupported(WHAT.signature);
     new RowMover(wb, this.main, this.map).run();
     for (const { title, path } of wb.tabs)
-      if (path !== null) this.controls(title, path);
+      if (path !== null) {
+        this.controls(title, path);
+        this.attached(title, path, new Set([path]));
+      }
     this.mainFrame(wb.sheet(this.main.path).frame);
     this.otherParts();
   }
@@ -102,6 +107,25 @@ class ContentCheck {
           .matchAll(/<(?:\w+:)?Fmla(?:Link|Range|Group|Txbx|Pict)>([^<]*)</g))
           this.tied(unescape(m[1] as string), title);
     }
+  }
+
+  // ---- what hangs on a tab: a reference without a tab name is to that tab ----
+
+  private attached(title: string, from: string, seen: Set<string>): void {
+    const { pkg } = this.book.wb;
+    for (const { target, external, place } of pkg.rels(from)) {
+      if (place !== undefined) this.shows(place, title);
+      if (external || !pkg.has(target) || seen.has(target)) continue;
+      seen.add(target);
+      if (/\.xml$/i.test(target) && /textlink|cellRange/.test(pkg.text(target)))
+        for (const el of pkg.xml(target).descendants())
+          for (const name of SHOWN) this.shows(el.attr(name) ?? "", title);
+      this.attached(title, target, seen);
+    }
+  }
+
+  private shows(formula: string, title: string): void {
+    if (this.formulas.reads(formula, title)) throw unsupported(WHAT.unknown);
   }
 
   // ---- the main tab ----

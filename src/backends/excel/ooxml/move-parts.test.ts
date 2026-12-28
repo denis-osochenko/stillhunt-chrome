@@ -203,6 +203,27 @@ describe("moved rows: the main tab", () => {
     expect(xml).toContain(`<formula>$A$2:$A$6=&quot;x&quot;</formula>`);
   });
 
+  it("a link to elsewhere keeps its address, also when the fragment looks like a cell", async () => {
+    const link = (ref: string, fragment: string): string =>
+      `<hyperlink ref="${ref}" r:id="rId9" location="${fragment}"/>`;
+    const get = await moved({
+      main: {
+        after: `<hyperlinks>${link("A2", "job2")}${link("A3", "/job/JR3")}${link("A4", "t3:t4")}</hyperlinks>`,
+        rels: [
+          {
+            id: "rId9",
+            kind: "hyperlink",
+            target: "https://jobs.example/",
+            external: true,
+          },
+        ],
+      },
+    });
+    expect(get(MAIN)).toContain(
+      `<hyperlinks>${link("A3", "job2")}${link("A5", "/job/JR3")}${link("A2", "t3:t4")}</hyperlinks>`,
+    );
+  });
+
   it("a filter that ends before the last job is stretched when rows move", async () => {
     const opts = {
       main: { after: `<autoFilter ref="A1:B3"/>` },
@@ -372,6 +393,30 @@ describe("moved rows: everything else", () => {
     expect(await refused(CHART("Tracker!$B$2:$B$3"))).toBe(
       "a chart that covers only some of the jobs",
     );
+  });
+
+  it("the full ranges of a filtered chart move with the shown ones", async () => {
+    const c15 = (name: string, ref: string): string =>
+      `<c15:${name} xmlns:c15="d"><c15:sqref>${ref}</c15:sqref></c15:${name}>`;
+    const chart: Opts = {
+      book: {
+        parts: [
+          {
+            path: "xl/charts/chart1.xml",
+            type: "application/vnd.openxmlformats-officedocument.drawingml.chart+xml",
+            data: `<c:chartSpace xmlns:c="c"><c:f>Tracker!$B$2:$B$5</c:f>${c15("fullRef", "Tracker!$B$2:$B$5")}${c15("formulaRef", "Tracker!$B$3")}</c:chartSpace>`,
+          },
+        ],
+      },
+    };
+    const xml = (await moved({ ...chart, order: [...SORT, "new"] }))(
+      "xl/charts/chart1.xml",
+    );
+    expect([...xml.matchAll(/<c15:sqref>([^<]+)/g)].map((m) => m[1])).toEqual([
+      "Tracker!$B$2:$B$6",
+      "Tracker!$B$5",
+    ]);
+    expect(xml).toContain("<c:f>Tracker!$B$2:$B$6</c:f>");
   });
 
   it("notes, threaded comments and their shapes", async () => {

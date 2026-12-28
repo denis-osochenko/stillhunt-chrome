@@ -1,6 +1,6 @@
 /**
  * References inside formula text (excel LLD §6.3). Texts, numbers, errors, names, structured
- * references in brackets and references to other files are never touched.
+ * references in brackets are never touched; references to other files never move with the jobs.
  */
 import { columnLetters, columnNumber, MAX_COL, MAX_ROW } from "./refs";
 
@@ -24,6 +24,8 @@ export interface RefToken {
   b?: End;
   /** One side of `:` is something else, such as `A2:INDEX(…)`. */
   open: boolean;
+  /** In another file, as in `[1]Tab!A1`. */
+  external: boolean;
 }
 
 /** Rows of a reference: 1 to the last row for whole columns. */
@@ -113,8 +115,8 @@ function refAt(
   return { end: first.end, a: first.value };
 }
 
-/** The references of a formula, in order. */
-export function references(formula: string): RefToken[] {
+/** The references of a formula, in order, also those to other files. */
+function allReferences(formula: string): RefToken[] {
   const out: RefToken[] = [];
   let i = 0;
   // Whether the text before `i` ends with a `:` that belongs to something else than a reference.
@@ -125,18 +127,17 @@ export function references(formula: string): RefToken[] {
     ref: Pick<RefToken, "a" | "b" | "end">,
   ): void => {
     const open = afterColon || at(COLON, formula, ref.end) !== null;
-    if (!tab?.external) {
-      const [first, last] = tab?.names ?? [];
-      out.push({
-        start,
-        ...ref,
-        sheet: first ?? null,
-        ...(first !== undefined && last !== undefined
-          ? { sheets: [first, last] }
-          : {}),
-        open,
-      });
-    }
+    const [first, last] = tab?.names ?? [];
+    out.push({
+      start,
+      ...ref,
+      sheet: first ?? null,
+      ...(first !== undefined && last !== undefined
+        ? { sheets: [first, last] }
+        : {}),
+      open,
+      external: tab?.external ?? false,
+    });
     i = ref.end;
   };
   while (i < formula.length) {
@@ -154,10 +155,15 @@ export function references(formula: string): RefToken[] {
       // `[1]Tab!A1` is another file; anything else is a structured reference.
       const end = bracketEnd(formula, i);
       const tab = at(UNQUOTED_TAB, formula, end);
-      if (tab) {
-        i = end + tab[0].length;
-        i = refAt(formula, i)?.end ?? i;
-      } else i = end;
+      const start = i;
+      i = end + (tab?.[0].length ?? 0);
+      const ref = tab && refAt(formula, i);
+      if (ref)
+        push(
+          start,
+          { external: true, names: [formula.slice(start, i - 1)] },
+          ref,
+        );
       afterColon = false;
       continue;
     }
@@ -194,6 +200,10 @@ export function references(formula: string): RefToken[] {
   return out;
 }
 
+/** The references of a formula to tabs of its own file, in order. */
+export const references = (formula: string): RefToken[] =>
+  allReferences(formula).filter((ref) => !ref.external);
+
 export function rowsOf(ref: RefToken): Rows {
   if (ref.a.row === 0) return { top: 1, bottom: MAX_ROW };
   const other = ref.b?.row ?? ref.a.row;
@@ -213,7 +223,7 @@ function rewrite(
 ): string {
   let out = "";
   let from = 0;
-  for (const ref of references(formula)) {
+  for (const ref of allReferences(formula)) {
     const next = change(ref);
     if (next === null) continue;
     const text = formula.slice(ref.start, ref.end);
@@ -229,13 +239,13 @@ function rewrite(
   return out + formula.slice(from);
 }
 
-/** `fn` gives the new rows of a reference, or null to leave it as it is. */
+/** `fn` gives the new rows of a reference to this file, or null to leave it as it is. */
 export function mapRefs(
   formula: string,
   fn: (ref: RefToken, rows: Rows) => Rows | null,
 ): string {
   return rewrite(formula, (ref) => {
-    if (ref.a.row === 0) return null;
+    if (ref.external || ref.a.row === 0) return null;
     const rows = rowsOf(ref);
     const next = fn(ref, rows);
     if (next === null || (next.top === rows.top && next.bottom === rows.bottom))
@@ -252,7 +262,10 @@ export function mapRefs(
 const wrap = (n: number, max: number): number =>
   ((((n - 1) % max) + max) % max) + 1;
 
-/** The formula as it reads `rows` further down and `cols` to the right: parts without `$` move. */
+/**
+ * The formula as it reads `rows` further down and `cols` to the right: parts without `$` move,
+ * in references to other files too.
+ */
 export function shiftRefs(formula: string, rows: number, cols: number): string {
   if (rows === 0 && cols === 0) return formula;
   const move = (e: End): End => ({

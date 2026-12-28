@@ -169,8 +169,21 @@ export class ExcelFiles {
   async read(name: string): Promise<{ bytes: Buffer; modified: number }> {
     const { b64, modified } = await this.outside.evaluate(async (n) => {
       const dir = await navigator.storage.getDirectory();
-      const f = await (await dir.getFileHandle(n)).getFile();
-      const u = new Uint8Array(await f.arrayBuffer());
+      const open = async () => {
+        const f = await (await dir.getFileHandle(n)).getFile();
+        return [f, new Uint8Array(await f.arrayBuffer())] as const;
+      };
+      // A save that replaces the file at this moment ends the read of the old one: look again.
+      const again = async (left: number): ReturnType<typeof open> => {
+        try {
+          return await open();
+        } catch (e) {
+          if (left === 0) throw e;
+          await new Promise((r) => setTimeout(r, 50));
+          return again(left - 1);
+        }
+      };
+      const [f, u] = await again(5);
       let s = "";
       for (const b of u) s += String.fromCharCode(b);
       return { b64: btoa(s), modified: f.lastModified };

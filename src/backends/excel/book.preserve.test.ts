@@ -132,6 +132,33 @@ const KINDS: [string, TrackerOptions, string[], [string, ...string[]][]][] = [
     ],
   ],
   [
+    "a shared formula that reads another file",
+    {
+      extra: [
+        {
+          name: "Rate",
+          cell: (r) => ({
+            f:
+              r === 2
+                ? `<f t="shared" ref="I2:I5" si="0">[1]Rates!B2*F2</f>`
+                : `<f t="shared" si="0"/>`,
+            v: 1,
+          }),
+        },
+      ],
+    },
+    [],
+    [
+      [
+        MAIN,
+        "[1]Rates!B2*F",
+        "[1]Rates!B3*F",
+        "[1]Rates!B4*F",
+        "[1]Rates!B5*F",
+      ],
+    ],
+  ],
+  [
     "formulas of another tab",
     mine({
       rows: [
@@ -186,8 +213,14 @@ const KINDS: [string, TrackerOptions, string[], [string, ...string[]][]][] = [
     "own rules, validations, merges, links and protection",
     {
       main: {
-        after: `<sheetProtection sheet="0"/><protectedRanges><protectedRange name="p" sqref="G3"/></protectedRanges><autoFilter ref="A1:H5"/><mergeCells count="1"><mergeCell ref="G4:H4"/></mergeCells><conditionalFormatting sqref="A3:A4"><cfRule type="expression" priority="1"><formula>$B3="x"</formula></cfRule></conditionalFormatting><dataValidations count="1"><dataValidation type="whole" sqref="G5"><formula1>$G$2</formula1></dataValidation></dataValidations><hyperlinks><hyperlink ref="A3" r:id="rId1"/><hyperlink ref="A4" location="Tracker!A5"/></hyperlinks>`,
+        after: `<sheetProtection sheet="0"/><protectedRanges><protectedRange name="p" sqref="G3"/></protectedRanges><autoFilter ref="A1:H5"/><mergeCells count="1"><mergeCell ref="G4:H4"/></mergeCells><conditionalFormatting sqref="A3:A4"><cfRule type="expression" priority="1"><formula>$B3="x"</formula></cfRule></conditionalFormatting><dataValidations count="1"><dataValidation type="whole" sqref="G5"><formula1>$G$2</formula1></dataValidation></dataValidations><hyperlinks><hyperlink ref="A3" r:id="rId1"/><hyperlink ref="A4" location="Tracker!A5"/><hyperlink ref="A5" r:id="rId2" location="job5"/></hyperlinks>`,
         rels: [
+          {
+            id: "rId2",
+            kind: "hyperlink",
+            target: "https://jobs.example/",
+            external: true,
+          },
           {
             id: "rId1",
             kind: "hyperlink",
@@ -208,6 +241,7 @@ const KINDS: [string, TrackerOptions, string[], [string, ...string[]][]][] = [
         `<formula>$B4=`,
         `sqref="G6"><formula1>$G$3</formula1>`,
         `<hyperlink ref="A5" r:id="rId1"/><hyperlink ref="A4" location="Tracker!A6"/>`,
+        `r:id="rId2" location="job5"/>`,
       ],
     ],
   ],

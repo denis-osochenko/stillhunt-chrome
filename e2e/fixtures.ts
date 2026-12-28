@@ -91,7 +91,7 @@ export const test = base.extend<Fixtures>({
   profile: async ({}, use) => {
     const dir = mkdtempSync(path.join(tmpdir(), "stillhunt-e2e-"));
     await use(dir);
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
   },
   requests: async ({}, use) => {
     await use([]);

@@ -29,6 +29,8 @@ export interface Relationship {
   /** The part's path, or the address as written when `external`. */
   target: string;
   external: boolean;
+  /** A place in this file, `Tab!A1` of a target written as `#Tab!A1`. */
+  place?: string;
 }
 
 interface Part {
@@ -50,6 +52,16 @@ export function resolveTarget(from: string, target: string): string {
     else if (step !== "" && step !== ".") base.push(step);
   }
   return base.join("/");
+}
+
+/** The place behind `#` of a target inside the file. */
+function placeOf(target: string): string | undefined {
+  if (!target.startsWith("#")) return undefined;
+  try {
+    return decodeURIComponent(target.slice(1));
+  } catch {
+    return target.slice(1);
+  }
 }
 
 const relsPath = (part: string): string => {
@@ -173,11 +185,13 @@ export class Package {
       .map((r) => {
         const target = r.attr("Target") ?? "";
         const external = r.attr("TargetMode") === "External";
+        const place = placeOf(target);
         return {
           id: r.attr("Id") ?? "",
           kind: (r.attr("Type") ?? "").split("/").pop() ?? "",
           target: external ? target : this.known(resolveTarget(part, target)),
           external,
+          ...(place === undefined ? {} : { place }),
         };
       });
   }

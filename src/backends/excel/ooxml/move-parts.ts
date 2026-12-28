@@ -141,8 +141,9 @@ export class RowMover {
   private moveCharts(): void {
     for (const path of this.partsWith("chartSpace"))
       this.editPart(path, (root, edits) => {
+        // `c15:sqref`: the full ranges of a chart with filtered series or categories.
         for (const el of root.descendants())
-          if (el.name === "f")
+          if (el.name === "f" || el.name === "sqref")
             this.edits.formulaText(el, edits, (f) =>
               this.formulas.absolute(f, null, WHAT.chart),
             );

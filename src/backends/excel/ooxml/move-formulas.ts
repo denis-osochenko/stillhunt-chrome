@@ -24,6 +24,9 @@ export const WHAT = {
   unknown: "content that points at the jobs in a way it doesn't know",
 } as const;
 
+/** `First:Last!`, which holds the tabs between its ends without naming them. No tab name has these characters. */
+const ACROSS_TABS = /:[^<:\\/?*[\]]+!/;
+
 const lower = (s: string | null | undefined): string => (s ?? "").toLowerCase();
 
 export class FormulaMover {
@@ -43,10 +46,14 @@ export class FormulaMover {
     return lower(title) === this.main;
   }
 
-  /** Whether a part's text can name the main tab in a formula. */
+  /** Whether a formula in a part's text can point at the main tab. */
   mentioned(text: string): boolean {
     // Quotes and the characters XML escapes have more than one spelling: look closer then.
-    return /[&<>'"]/.test(this.main) || text.toLowerCase().includes(this.main);
+    return (
+      /[&<>'"]/.test(this.main) ||
+      text.toLowerCase().includes(this.main) ||
+      ACROSS_TABS.test(text)
+    );
   }
 
   /** Whether the reference is to the main tab's jobs; over several tabs with it: refused. */

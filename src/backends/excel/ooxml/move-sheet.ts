@@ -166,9 +166,11 @@ export class SheetMover {
 
   private link(el: El, host: string, isMain: boolean, edits: Edit[]): void {
     const own: Edit[] = [];
-    this.edits.formulaAttr(el, "location", own, (f) =>
-      this.formulas.absolute(f, host, WHAT.formula),
-    );
+    // With a relationship, `location` is the `#fragment` of an address elsewhere, not a cell.
+    if (el.nsAttr("id") === undefined)
+      this.edits.formulaAttr(el, "location", own, (f) =>
+        this.formulas.absolute(f, host, WHAT.formula),
+      );
     const area = isMain ? parseArea(el.attr("ref") ?? "") : null;
     const spans = area ? this.map.splitSpan(area, false) : [];
     const [first, ...more] = spans;

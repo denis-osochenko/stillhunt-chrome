@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { BookSpec, SheetSpec } from "@@/test/fakes/excel/make-book";
+import {
+  makeBook,
+  type BookSpec,
+  type SheetSpec,
+} from "@@/test/fakes/excel/make-book";
 import {
   googleDownload,
   trackerBook,
+  trackerSpec,
   type TrackerOptions,
 } from "@@/test/fakes/excel/tracker-book";
 import { Book } from "./book";
@@ -105,6 +110,33 @@ const shape = (textlink: string, text = "") =>
     "xl/drawings/d.xml",
     `<xdr:wsDr xmlns:xdr="x" xmlns:a="a"><xdr:sp textlink="${textlink}"><a:t>${text}</a:t></xdr:sp></xdr:wsDr>`,
   );
+/** A drawing that hangs on a tab, with its own relationships. */
+const drawing = (data: string, main: boolean, link = ""): TrackerOptions => {
+  const o = onTab(
+    "drawing",
+    "drawings/d1.xml",
+    `<xdr:wsDr xmlns:xdr="x" xmlns:a14="y">${data}</xdr:wsDr>`,
+    main,
+  );
+  o.book?.parts?.push({
+    path: "xl/drawings/_rels/d1.xml.rels",
+    data: `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${link}</Relationships>`,
+  });
+  return o;
+};
+const shapeLink = (target: string, mode = "") =>
+  drawing(
+    "",
+    false,
+    `<Relationship Id="rId1" Type="r/hyperlink" Target="${target}" ${mode}/>`,
+  );
+/** A link of a cell of the main tab. */
+const cellLink = (target: string, attrs = ""): TrackerOptions => ({
+  main: {
+    after: `<hyperlinks><hyperlink ref="C4" r:id="rId1" ${attrs}/></hyperlinks>`,
+    rels: [{ id: "rId1", kind: "hyperlink", target, external: true }],
+  },
+});
 const consolidated = (ref: string): TrackerOptions => ({
   tabs: [
     {
@@ -189,6 +221,43 @@ const ROWS: [string, TrackerOptions, TrackerOptions][] = [
     ),
     ext(`<x14:slicerList><x14:slicer r:id="rId9"/></x14:slicerList>`),
   ],
+  [
+    UNKNOWN,
+    drawing(`<xdr:sp textlink="$A$3"/>`, true),
+    drawing(`<xdr:sp textlink="$A$1"/>`, true),
+  ],
+  [
+    UNKNOWN,
+    drawing(`<xdr:pic><a14:cameraTool cellRange="$A$1:$C$3"/></xdr:pic>`, true),
+    drawing(
+      `<xdr:pic><a14:cameraTool cellRange="$A$1:$C$3"/></xdr:pic>`,
+      false,
+    ),
+  ],
+  [UNKNOWN, shapeLink("#Tracker!A3"), shapeLink("#Tracker!A1")],
+  [
+    UNKNOWN,
+    shapeLink("#'Tracker'!A3", `TargetMode="External"`),
+    shapeLink("https://a.example/#Tracker!A3", `TargetMode="External"`),
+  ],
+  [UNKNOWN, cellLink("#Tracker!A3"), cellLink("#Statuses!A3")],
+  [UNKNOWN, cellLink("#%54racker!A3"), cellLink("#100%")],
+  [
+    UNKNOWN,
+    cellLink("#A3"),
+    cellLink("https://a.example/", `location="t3:t4"`),
+  ],
+  [
+    "a chart that covers only some of the jobs",
+    part(
+      "xl/charts/chart1.xml",
+      `<c:chartSpace xmlns:c="c" xmlns:c15="d"><c15:sqref>Tracker!$A$2:$A$4</c15:sqref></c:chartSpace>`,
+    ),
+    part(
+      "xl/charts/chart1.xml",
+      `<c:chartSpace xmlns:c="c" xmlns:c15="d"><c15:sqref>Tracker!$A$2:$A$5</c15:sqref></c:chartSpace>`,
+    ),
+  ],
 ];
 
 describe("checkContent", () => {
@@ -206,6 +275,42 @@ describe("checkContent", () => {
     expect(await check(googleDownload())).toBe("accepted");
     expect(await check(await newTrackerBytes("single"))).toBe("accepted");
   });
+
+  it.each<[string, (ref: string) => TrackerOptions]>([
+    ["a cell", (f) => formula(`<f>SUM(${f})</f>`)],
+    [
+      "a colour rule",
+      (f) => ({
+        tabs: [
+          {
+            name: "Mine",
+            rows: [["x"]],
+            after: `<conditionalFormatting sqref="A1"><cfRule type="expression" priority="1"><formula>SUM(${f})&gt;1</formula></cfRule></conditionalFormatting>`,
+          },
+        ],
+      }),
+    ],
+    ["a name", (f) => name(`SUM(${f})`)],
+    ["a part nobody knows", (f) => part("xl/new/t.xml", `<t2 at="${f}"/>`)],
+  ])(
+    "%s: a reference across tabs that has the main tab between its ends",
+    async (_, place) => {
+      const among = (f: string): Uint8Array => {
+        const spec = trackerSpec(place(f));
+        spec.sheets.unshift({ name: "First", rows: [["x"]] });
+        spec.sheets.push({ name: "My last > one", rows: [["x"]] });
+        return makeBook(spec);
+      };
+      const TABS = "a formula across several tabs";
+      expect(await check(among("First:Settings!A5"))).toBe(TABS);
+      expect(await check(among("'First:My last > one'!A5"))).toBe(TABS);
+      expect(
+        await check(among("&apos;First:My last &gt; one&apos;!A2:A3")),
+      ).toBe(TABS);
+      expect(await check(among("First:Settings!A1"))).toBe("accepted");
+      expect(await check(among("Statuses:Settings!A5"))).toBe("accepted");
+    },
+  );
 
   it("finds a tab whose name needs quotes and escapes", async () => {
     const o = (f: string): TrackerOptions => ({
