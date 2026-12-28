@@ -5,6 +5,7 @@ import {
   deleteDetailRowRequest,
   insertDetailRowRequest,
   writeDetailCellsRequest,
+  writeOwnCellsRequest,
 } from "./detail-requests";
 import { detailRequests } from "./details-tab";
 import { headerStyleRequests } from "./format-requests";
@@ -133,7 +134,7 @@ describe("detailRequests", () => {
   });
 
   it("widens the grid for the extra cells of a restored row, also in a tab it adds", () => {
-    const extra = Array.from({ length: 30 }, (_, i) => `x${i}`);
+    const extra = Array.from({ length: 30 }, (_, i) => ({ value: `x${i}` }));
     const change = {
       kind: "restore",
       name: "Blog",
@@ -146,8 +147,9 @@ describe("detailRequests", () => {
       detailRequests(stateOf(WIDE), changeDetails(TABLE, change)).requests,
     ).toEqual([
       insertDetailRowRequest(ID, 1),
+      writeDetailCellsRequest(ID, 1, 0, ["Blog", "v"]),
       append("COLUMNS", 6),
-      writeDetailCellsRequest(ID, 1, 0, ["Blog", "v", ...extra]),
+      writeOwnCellsRequest(ID, 1, 2, extra),
     ]);
     const added = detailRequests(
       { sheetIds: new Set([0]) },
@@ -155,6 +157,7 @@ describe("detailRequests", () => {
     ).requests;
     expect(must(added[0])).toHaveProperty("addSheet");
     expect(added).toContainEqual(append("COLUMNS", 6, 1));
+    expect(added).toContainEqual(writeOwnCellsRequest(1, 1, 2, extra));
   });
 
   it("a row restored below blank rows into a missing tab sends nothing for the blank ones", () => {

@@ -8,8 +8,10 @@ import type { SheetsClient } from "./client";
 import {
   CATEGORY_FILL_FIELDS,
   META_FIELDS,
+  ROW_CELLS_FIELDS,
   type CategoryFillsResponse,
   type Metadata,
+  type RowCellsResponse,
 } from "./api-types";
 import {
   findSheet,
@@ -203,6 +205,18 @@ export class SheetSession {
     if (tab === undefined) return { sheetIds };
     const table = await this.readValues(tab, "UNFORMATTED_VALUE");
     return { tab, table: await this.detailTexts(tab, table), sheetIds };
+  }
+
+  /** One row (1-based) as Google stores it, column A first; what `readDetails` returns has only the texts. */
+  async readRowCells(
+    tab: SheetProperties,
+    row: number,
+  ): Promise<Array<Record<string, unknown>>> {
+    const resp = await this.client.get<RowCellsResponse>(this.path, {
+      ranges: `${quoteTitle(tab.title)}!${row}:${row}`,
+      fields: ROW_CELLS_FIELDS,
+    });
+    return resp.sheets?.[0]?.data?.[0]?.rowData?.[0]?.values ?? [];
   }
 
   private async readValues(

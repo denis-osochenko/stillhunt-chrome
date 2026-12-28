@@ -36,6 +36,8 @@ export interface FakeSheet {
   formulas: Record<string, string>;
   /** Text the sheet shows by "row0:col0" (a date or number format); the FORMATTED_VALUE render uses it, else the value as text. */
   shown: Record<string, string>;
+  /** What else a cell carries by "row0:col0": its whole format, note, rich text and own validation rule. */
+  props: Record<string, Json>;
 }
 
 export interface FakeSpreadsheet {
@@ -184,6 +186,7 @@ export function newSheet(
     frozenRows: 0,
     formulas: {},
     shown: {},
+    props: {},
   };
 }
 
@@ -266,6 +269,47 @@ export function setFill(
   (sheet.fills[r] as Array<string | undefined>)[c] = hex;
 }
 
+/** The fields of a cell that updateCells can write back; a read asks for all of them or none. */
+export const CELL_PROPS = [
+  "userEnteredFormat",
+  "textFormatRuns",
+  "dataValidation",
+  "note",
+];
+const WHOLE_CELLS = `sheets(data(rowData(values(userEnteredValue,${CELL_PROPS.join(",")}))))`;
+
+/** One cell as `spreadsheets.get` returns it; `{}` for a cell with nothing in it. */
+export function cellData(sheet: FakeSheet, r: number, c: number): Json {
+  const key = `${r}:${c}`;
+  const v = sheet.values[r]?.[c] ?? null;
+  const formula = sheet.formulas[key];
+  const type =
+    typeof v === "number"
+      ? "numberValue"
+      : typeof v === "boolean"
+        ? "boolValue"
+        : "stringValue";
+  const { userEnteredFormat, ...rest } = structuredClone(
+    sheet.props[key] ?? {},
+  );
+  const numberFormat = sheet.formats[r]?.[c];
+  const fill = sheet.fills[r]?.[c];
+  const format = {
+    ...(userEnteredFormat as Json | undefined),
+    ...(numberFormat ? { numberFormat } : {}),
+    ...(fill ? { backgroundColor: hexToRgb(fill) } : {}),
+  };
+  return {
+    ...(formula !== undefined
+      ? { userEnteredValue: { formulaValue: formula } }
+      : v === null || v === ""
+        ? {}
+        : { userEnteredValue: { [type]: v } }),
+    ...(Object.keys(format).length > 0 ? { userEnteredFormat: format } : {}),
+    ...rest,
+  };
+}
+
 export function getSpreadsheet(
   ss: FakeSpreadsheet,
   query: Record<string, string[]>,
@@ -279,7 +323,8 @@ export function getSpreadsheet(
   const withGrid = fields.includes("gridProperties");
   const withFrozen = fields.includes("frozenRowCount");
   const withFormats = fields.includes("conditionalFormats");
-  const withValidation = fields.includes("dataValidation");
+  const withCells = fields === WHOLE_CELLS;
+  const withValidation = !withCells && fields.includes("dataValidation");
   const withEffective = fields.includes("effectiveFormat.backgroundColor");
   const picked =
     ranges.length > 0
@@ -329,6 +374,17 @@ export function getSpreadsheet(
             ],
           },
         ];
+      }
+      if (withCells && range !== undefined) {
+        const m = /^(\d+):(\d+)$/.exec(parseRange(range).a1 ?? "");
+        if (!m || m[1] !== m[2]) return unsupported(`cells of ${range}`);
+        const row0 = Number(m[1]) - 1;
+        if (row0 >= sheet.rowCount)
+          throw new ApiError(400, `Range (${range}) exceeds grid limits.`);
+        const values = Array.from({ length: sheet.columnCount }, (_, c) =>
+          cellData(sheet, row0, c),
+        );
+        out.data = [{ startRow: row0, rowData: [{ values }] }];
       }
       if (withEffective && range !== undefined) {
         const m = /^([A-Z]+)(\d+):([A-Z]+)$/.exec(parseRange(range).a1 ?? "");

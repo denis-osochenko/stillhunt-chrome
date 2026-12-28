@@ -9,7 +9,11 @@ import {
   setup,
   TODAY,
 } from "@@/test/helpers/sheets-backend";
-import { DETAILS_TITLE, SEED_DETAIL_NAMES } from "@/tracker/details";
+import {
+  DETAILS_TITLE,
+  SEED_DETAIL_NAMES,
+  type RemovedDetail,
+} from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { SheetsBackend } from "./backend";
 import { inspectSpreadsheet } from "./inspect";
@@ -384,6 +388,93 @@ describe("SheetsBackend My details: grid size", () => {
   });
 });
 
+describe("SheetsBackend My details: Remove, then Undo, with the user's own columns", () => {
+  /** What a user can keep next to a detail, column C on. */
+  const OWN = [
+    { userEnteredValue: { numberValue: 5 } },
+    {
+      userEnteredValue: { numberValue: 46381 },
+      userEnteredFormat: {
+        numberFormat: { type: "DATE", pattern: "yyyy-mm-dd" },
+      },
+    },
+    { userEnteredValue: { boolValue: true } },
+    {
+      userEnteredValue: { formulaValue: "=C2*2" },
+      userEnteredFormat: {
+        backgroundColor: { green: 1 },
+        textFormat: { bold: true },
+      },
+    },
+    {},
+    {
+      userEnteredValue: { stringValue: "on a list" },
+      note: "mine",
+      dataValidation: { condition: { type: "BOOLEAN" } },
+    },
+    // Nothing to read in it, but still the user's.
+    { userEnteredFormat: { backgroundColor: { red: 1 } } },
+  ];
+  const withOwn = () => {
+    const s = withTab([["Name", "Value"], ["GitHub", "one"], ["Phone"]]);
+    OWN.forEach((data, i) => {
+      s.api.setCell(DETAILS_TITLE, 1, i + 2, data);
+    });
+    s.api.setShownAt(DETAILS_TITLE, 1, 3, "2026-12-25");
+    const own = (row0: number) =>
+      OWN.map((_, i) => s.api.cell(DETAILS_TITLE, row0, i + 2));
+    return { ...s, own };
+  };
+
+  it("gives numbers, dates, booleans, formulas, formats, notes and rules back as they were", async () => {
+    const { backend, own } = withOwn();
+    expect(own(1)).toEqual(OWN);
+    const { removed } = await backend.changeDetails({
+      kind: "remove",
+      name: "GitHub",
+    });
+    expect(own(1)).toEqual(OWN.map(() => ({})));
+    await backend.changeDetails({ kind: "restore", ...must(removed) });
+    expect(own(1)).toEqual(OWN);
+  });
+
+  it("gives them back also through the worker's queue, which stores JSON, and in a tab made anew", async () => {
+    const { api, backend, own } = withOwn();
+    const { removed } = await backend.changeDetails({
+      kind: "remove",
+      name: "GitHub",
+    });
+    api.deleteSheet(DETAILS_TITLE);
+    await backend.changeDetails({
+      kind: "restore",
+      ...(JSON.parse(
+        JSON.stringify({ ...must(removed), others: 1 }),
+      ) as RemovedDetail),
+    });
+    expect(own(1)).toEqual(OWN);
+  });
+
+  it("deletes nothing when the row's cells cannot be read first", async () => {
+    const { api, own, stored } = withOwn();
+    const before = stored();
+    const offline = clientFor((async (input, init) => {
+      if (String(input).includes("userEnteredValue"))
+        throw new TypeError("Failed to fetch");
+      return api.fetch(input, init);
+    }) as typeof fetch);
+    const error = await rejection(
+      new SheetsBackend(offline.client, api.spreadsheetId).changeDetails({
+        kind: "remove",
+        name: "GitHub",
+      }),
+    );
+    expect(error.code).toBe("Offline"); // retried by the queue
+    expect(batches(api)).toEqual([]);
+    expect(stored()).toEqual(before);
+    expect(own(1)).toEqual(OWN);
+  });
+});
+
 describe("SheetsBackend My details: cells that are not text", () => {
   const typed = () => {
     const s = withTab([
@@ -424,6 +515,7 @@ describe("SheetsBackend My details: cells that are not text", () => {
       "metadata",
       "tab UNFORMATTED_VALUE",
       "tab FORMATTED_VALUE",
+      "metadata", // the row's own cells
       "batchUpdate",
     ]);
     // The other rows keep their own cells: nothing is converted.

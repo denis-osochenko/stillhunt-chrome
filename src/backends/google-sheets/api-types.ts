@@ -6,6 +6,10 @@ export const FORMAT_FIELDS =
   "properties(locale),sheets(properties(sheetId,title),conditionalFormats)";
 export const CATEGORY_FILL_FIELDS =
   "sheets(data(rowData(values(effectiveFormat.backgroundColor))))";
+/** Everything of a cell that can be written back (my-details HLD §4). */
+export const OWN_CELL_FIELDS =
+  "userEnteredValue,userEnteredFormat,textFormatRuns,dataValidation,note";
+export const ROW_CELLS_FIELDS = `sheets(data(rowData(values(${OWN_CELL_FIELDS}))))`;
 export const VALIDATION_FIELDS =
   "sheets(properties(sheetId),data(rowData(values(dataValidation))))";
 
@@ -39,6 +43,14 @@ export interface CategoryFillsResponse {
           };
         }>;
       }>;
+    }>;
+  }>;
+}
+
+export interface RowCellsResponse {
+  sheets?: Array<{
+    data?: Array<{
+      rowData?: Array<{ values?: Array<Record<string, unknown>> }>;
     }>;
   }>;
 }

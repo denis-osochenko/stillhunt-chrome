@@ -45,9 +45,9 @@ function expectRestUntouched(
     else if (e.type === "deleteRow") rows.splice(e.row, 1);
     else {
       while (rows.length <= e.row) rows.push(blank());
-      e.values.forEach((v, i) =>
-        must(rows[e.row]).written.set(e.column + i, v),
-      );
+      const values =
+        e.type === "write" ? e.values : e.cells.map((c) => c.value);
+      values.forEach((v, i) => must(rows[e.row]).written.set(e.column + i, v));
     }
   }
   expect(table).toHaveLength(rows.length);
@@ -232,7 +232,7 @@ describe("remove", () => {
       value: "https://github.com/alex",
       row: 4,
       after: "Full name",
-      extra: ["work"],
+      extra: [{ value: "work" }],
       others: 1,
     });
   });
@@ -254,7 +254,7 @@ describe("remove", () => {
     ).toBeNull();
   });
 
-  it("keeps the value untrimmed, the other cells as text, and drops trailing blanks", () => {
+  it("keeps the value untrimmed, the other cells as they are, and drops trailing blanks", () => {
     const table: Cell[][] = [
       HEADER,
       [" GitHub ", " a\nb ", "", 7, true, "", null],
@@ -264,7 +264,7 @@ describe("remove", () => {
       value: " a\nb ",
       row: 2,
       after: null,
-      extra: ["", "7", "true"],
+      extra: [{ value: "" }, { value: 7 }, { value: true }],
     });
     expect(
       removeFrom([HEADER, ["GitHub", "x", "", null]], "GitHub").removed,
@@ -292,8 +292,9 @@ describe("restore", () => {
         type: "write",
         row: 3,
         column: 0,
-        values: ["GitHub", "https://github.com/alex", "work"],
+        values: ["GitHub", "https://github.com/alex"],
       },
+      { type: "writeCells", row: 3, column: 2, cells: [{ value: "work" }] },
     ]);
     expect(restored.result).toEqual({});
     refused(
@@ -313,7 +314,7 @@ describe("restore", () => {
         ["First", "1"],
         ["", "no name"],
         [],
-        ["Middle", "2", "", "extra"],
+        ["Middle", "2", "", 7, true],
         ["first", "repeated"],
         ["Last", "3"],
       ];

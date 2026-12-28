@@ -4,6 +4,7 @@
  */
 import { TrackerError } from "@/errors";
 import {
+  DETAILS_HEADER,
   DETAIL_TEXT,
   findDetailRow,
   isBlankDetails,
@@ -13,6 +14,7 @@ import {
   valueProblem,
   type DetailChange,
   type DetailResult,
+  type ExtraCell,
   type RemovedDetail,
 } from "@/tracker/details";
 import { fold } from "@/tracker/keys";
@@ -22,6 +24,8 @@ import type { Cell } from "@/tracker/parse";
 export type DetailEdit =
   /** Text cells from `column` on. */
   | { type: "write"; row: number; column: number; values: string[] }
+  /** The user's own cells, from `column` on. */
+  | { type: "writeCells"; row: number; column: number; cells: ExtraCell[] }
   /** A blank row at this index; rows from it on move down. */
   | { type: "insertRow"; row: number }
   | { type: "deleteRow"; row: number };
@@ -37,6 +41,8 @@ export interface DetailsOutcome {
 }
 
 const raw = (c: Cell | undefined): string => String(c ?? "");
+/** Columns from this index on are the user's. */
+const OWN = DETAILS_HEADER.length;
 const text = (c: Cell | undefined): string => raw(c).trim();
 
 /** The index after the last row that holds anything in any column, below the header at the least. */
@@ -62,7 +68,8 @@ export function applyDetailEdits(
     }
     const cells = next[e.row] ?? [];
     while (cells.length < e.column) cells.push("");
-    cells.splice(e.column, e.values.length, ...e.values);
+    const values = e.type === "write" ? e.values : e.cells.map((c) => c.value);
+    cells.splice(e.column, values.length, ...values);
     next[e.row] = cells;
   }
   return next;
@@ -133,8 +140,8 @@ function removedDetail(
 ): RemovedDetail {
   const name = text(cells[0]);
   const above = parseDetails(table).filter((d) => d.row - 1 < row);
-  const extra = cells.slice(2).map(raw);
-  while (extra.at(-1) === "") extra.pop();
+  const extra = cells.slice(OWN).map((c): ExtraCell => ({ value: c }));
+  while (extra.length > 0 && raw(extra.at(-1)?.value) === "") extra.pop();
   const others = rowsNamed(table, name) - 1;
   return {
     name,
@@ -188,7 +195,10 @@ function editsFor(
       return {
         edits: [
           { type: "insertRow", row },
-          { type: "write", row, column: 0, values: [name, value, ...extra] },
+          { type: "write", row, column: 0, values: [name, value] },
+          ...(extra.length > 0
+            ? [{ type: "writeCells", row, column: OWN, cells: extra } as const]
+            : []),
         ],
         result: {},
       };
@@ -219,14 +229,15 @@ export function changeDetails(
   if (!seeded)
     return { table: applyDetailEdits(stored, edits), edits, seeded, result };
   // The tab holds none of the predefined rows yet, so all of them are written with the change in them.
-  const whole = applyDetailEdits(current, edits).map(
-    (cells, row): DetailEdit => ({
+  const whole: DetailEdit[] = [
+    ...applyDetailEdits(current, edits).map((cells, row): DetailEdit => ({
       type: "write",
       row,
       column: 0,
-      values: cells.map(raw),
-    }),
-  );
+      values: cells.slice(0, OWN).map(raw),
+    })),
+    ...edits.filter((e) => e.type === "writeCells"),
+  ];
   return {
     table: applyDetailEdits(stored, whole),
     edits: whole,

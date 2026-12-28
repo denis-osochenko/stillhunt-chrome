@@ -22,7 +22,7 @@ const DELETED = {
   value: "edited in the sheet",
   row: 6,
   after: "LinkedIn",
-  extra: ["work"],
+  extra: [{ value: 5, source: { note: "work" } }],
 };
 const ALL = ["LinkedIn", "GitHub", "Website"];
 const WITHOUT = ["LinkedIn", "Website"];

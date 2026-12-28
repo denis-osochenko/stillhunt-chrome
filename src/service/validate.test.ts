@@ -294,7 +294,12 @@ describe("VALIDATORS", () => {
     value: "1",
     row: 4,
     after: "Email",
-    extra: ["note"],
+    extra: [
+      { value: "note" },
+      { value: 5, source: { userEnteredValue: { formulaValue: "=1" } } },
+      { value: true },
+      { value: null },
+    ],
     others: 1,
   };
   const detail = (change: unknown) =>
@@ -315,7 +320,7 @@ describe("VALIDATORS", () => {
     ).toStrictEqual({ change });
   });
 
-  it("tracker.changeDetails refuses an unknown kind, a missing key, an empty name, a 50001-character string, a negative row, a non-array extra, 501 extra cells", () => {
+  it("tracker.changeDetails refuses an unknown kind, a missing key, an empty name, a 50001-character string, a negative row, a non-array extra, too many extra cells, one that is no cell", () => {
     const restore = { kind: "restore", ...removed };
     const long = "x".repeat(50_001);
     for (const change of [
@@ -330,12 +335,19 @@ describe("VALIDATORS", () => {
       { kind: "rename", name: "Phone", to: "" },
       { kind: "setValue", name: "Phone", value: long },
       { ...restore, after: long },
-      { ...restore, extra: [long] },
+      { ...restore, extra: [{ value: long }] },
+      { ...restore, extra: ["note"] },
+      { ...restore, extra: [{}] },
+      { ...restore, extra: [{ value: "", source: "x" }] },
+      {
+        ...restore,
+        extra: [{ value: "", source: { note: "x".repeat(1_000_000) } }],
+      },
       { ...restore, row: -1 },
       { ...restore, row: 1.5 },
       { ...restore, row: 100_001 },
       { ...restore, extra: "note" },
-      { ...restore, extra: Array<string>(501).fill("") },
+      { ...restore, extra: Array(18_279).fill({ value: "" }) },
       { ...restore, others: -1 },
       { ...restore, others: 1001 },
     ])

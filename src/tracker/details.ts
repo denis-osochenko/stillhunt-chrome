@@ -34,6 +34,13 @@ export interface Detail {
   row: number;
 }
 
+/** A cell of the user's own columns. */
+export interface ExtraCell {
+  value: Cell;
+  /** The whole cell as its backend stores it (formula, format, note); that backend writes it back instead of `value`. */
+  source?: Record<string, unknown>;
+}
+
 /** A row as a remove deleted it; a restore puts exactly this back. */
 export interface RemovedDetail {
   name: string;
@@ -43,8 +50,8 @@ export interface RemovedDetail {
   row: number;
   /** The name of the detail listed before it; null = it was the first. */
   after: string | null;
-  /** Its cells from column C on, as text. */
-  extra?: string[];
+  /** Its cells from column C on. */
+  extra?: ExtraCell[];
   /** Rows with the same name that stayed in the tab; absent = none. */
   others?: number;
 }

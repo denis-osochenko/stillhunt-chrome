@@ -5,6 +5,7 @@ import {
   SEED_DETAIL_NAMES,
   seedDetailsTable,
   type DetailChange,
+  type DetailResult,
 } from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { must } from "../../helpers/must";
@@ -40,7 +41,7 @@ const CHANGES: DetailChange[] = [
     value: " two\nlines ",
     row: 5,
     after: "GitHub",
-    extra: ["", "mine"],
+    extra: [{ value: "" }, { value: "mine" }],
   },
 ];
 
@@ -51,6 +52,19 @@ const PREDEFINED = SEED_DETAIL_NAMES.map((name, i) => ({
   value: "",
   row: i + 2,
 }));
+
+/** An answer without the backend's own records of the user's cells. */
+const plain = ({ removed }: DetailResult): DetailResult =>
+  removed
+    ? {
+        removed: {
+          ...removed,
+          ...(removed.extra
+            ? { extra: removed.extra.map(({ value }) => ({ value })) }
+            : {}),
+        },
+      }
+    : {};
 
 export function detailsGroups(ctx: ContractCtx): void {
   const seeded = (details?: Cell[][]): Promise<ContractHarness> =>
@@ -112,7 +126,9 @@ export function detailsGroups(ctx: ContractCtx): void {
       async (_kind, change) => {
         const h = await seeded(TAB);
         const expected = changeDetails(TAB, change);
-        expect(await h.backend.changeDetails(change)).toEqual(expected.result);
+        expect(plain(await h.backend.changeDetails(change))).toEqual(
+          expected.result,
+        );
         const after = await storedIn(h);
         expect(after).toEqual(normTable(expected.table));
         expect(after).not.toEqual(normTable(TAB));
@@ -151,13 +167,13 @@ export function detailsGroups(ctx: ContractCtx): void {
         kind: "remove",
         name: "GitHub",
       });
-      expect(repeated).toEqual({
+      expect(plain(repeated)).toEqual({
         removed: {
           name: "GitHub",
           value: "one",
           row: 2,
           after: null,
-          extra: ["a", "", "b"],
+          extra: [{ value: "a" }, { value: "" }, { value: "b" }],
           others: 1,
         },
       });
@@ -180,6 +196,21 @@ export function detailsGroups(ctx: ContractCtx): void {
       expect(await storedIn(h)).toEqual(normTable(tab.slice(0, 4)));
       await h.backend.changeDetails({ kind: "restore", ...must(last.removed) });
       expect(await storedIn(h)).toEqual(normTable(tab));
+    });
+
+    it("Remove, then Undo keeps the type of the cells in the user's columns", async () => {
+      const own: Cell[] = [5, "", true, 46381, "12"];
+      const h = await seeded([
+        ["Name", "Value", "Mine"],
+        ["GitHub", "one", ...own],
+      ]);
+      const { removed } = await h.backend.changeDetails({
+        kind: "remove",
+        name: "GitHub",
+      });
+      await h.backend.changeDetails({ kind: "restore", ...must(removed) });
+      const row = must(must(await h.readDetails())[1]);
+      expect(row.slice(2).map((c) => c ?? "")).toEqual(own);
     });
 
     it("a refused change leaves the stored tab unchanged", async () => {

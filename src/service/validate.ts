@@ -2,7 +2,7 @@
 import { MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
 import { BACKEND_TYPES, type BackendType } from "@/backends/types";
-import type { DetailChange, RemovedDetail } from "@/tracker/details";
+import type { DetailChange, ExtraCell, RemovedDetail } from "@/tracker/details";
 import { FIELD_LIMITS, type NewRow } from "@/tracker/rows";
 import { SETTING_KEYS, type SettingKey } from "@/tracker/settings";
 import type {
@@ -26,6 +26,10 @@ const CELL_MAX = Math.max(...Object.values(FIELD_LIMITS));
 const STATUS_CELL_MAX = 5000;
 /** Google's limit for one cell; the PRD's limits are the pure op's (my-details HLD §7). */
 const SHEET_CELL_MAX = 50_000;
+/** Google's limit for the columns of a sheet. */
+const SHEET_COLUMNS_MAX = 18_278;
+/** One whole cell as JSON: its text, rich text runs, note and validation list. */
+const CELL_SOURCE_MAX = 1_000_000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function bad(what: string): never {
@@ -128,6 +132,22 @@ function int(v: unknown, what: string, max: number): number {
   return v;
 }
 
+/** A cell of the user's own columns, as a remove answered it. */
+function extraCell(v: unknown): ExtraCell {
+  const { value, source } = obj(v, "extra");
+  const out: ExtraCell = {
+    value:
+      value === null || typeof value === "number" || typeof value === "boolean"
+        ? value
+        : str(value, "extra", SHEET_CELL_MAX),
+  };
+  if (source !== undefined) {
+    out.source = obj(source, "extra");
+    if (JSON.stringify(source).length > CELL_SOURCE_MAX) bad("extra");
+  }
+  return out;
+}
+
 function removedDetail(o: Record<string, unknown>): RemovedDetail {
   const out: RemovedDetail = {
     name: str(o["name"], "name", SHEET_CELL_MAX, 1),
@@ -138,8 +158,8 @@ function removedDetail(o: Record<string, unknown>): RemovedDetail {
   };
   const extra = o["extra"];
   if (extra !== undefined) {
-    if (!Array.isArray(extra) || extra.length > 500) bad("extra");
-    out.extra = extra.map((x) => str(x, "extra", SHEET_CELL_MAX));
+    if (!Array.isArray(extra) || extra.length > SHEET_COLUMNS_MAX) bad("extra");
+    out.extra = extra.map(extraCell);
   }
   if (o["others"] !== undefined) out.others = int(o["others"], "others", 1000);
   return out;

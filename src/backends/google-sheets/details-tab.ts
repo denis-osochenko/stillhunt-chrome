@@ -4,12 +4,14 @@ import {
   DETAILS_TITLE,
   type DetailChange,
   type DetailResult,
+  type RemovedDetail,
 } from "@/tracker/details";
 import { changeDetails, type DetailsOutcome } from "../ops/detail-ops";
 import {
   deleteDetailRowRequest,
   insertDetailRowRequest,
   writeDetailCellsRequest,
+  writeOwnCellsRequest,
 } from "./detail-requests";
 import { headerStyleRequests } from "./format-requests";
 import type { SheetProperties } from "./mapping";
@@ -91,7 +93,7 @@ export function detailRequests(
     });
   if (tab === undefined || seeded) {
     // Google refuses to style cells outside the grid and to freeze its only row.
-    reshape(...grid.fit(edits.length, width));
+    reshape(...grid.fit(Math.max(...edits.map((e) => e.row)) + 1, width));
     requests.push(...headerStyleRequests(sheetId, width));
   }
   for (const e of edits) {
@@ -99,7 +101,10 @@ export function detailRequests(
       reshape(...grid.insert(e.row), insertDetailRowRequest(sheetId, e.row));
     else if (e.type === "deleteRow")
       reshape(...grid.delete(), deleteDetailRowRequest(sheetId, e.row));
-    else if (e.values.length > 0) {
+    else if (e.type === "writeCells") {
+      reshape(...grid.fit(e.row + 1, e.column + e.cells.length));
+      requests.push(writeOwnCellsRequest(sheetId, e.row, e.column, e.cells));
+    } else if (e.values.length > 0) {
       reshape(...grid.fit(e.row + 1, e.column + e.values.length));
       requests.push(
         writeDetailCellsRequest(sheetId, e.row, e.column, e.values),
@@ -107,6 +112,31 @@ export function detailRequests(
     }
   }
   return { requests, structural };
+}
+
+/**
+ * `removed` with the user's own cells as Google stores them, so that Undo gives back formulas, numbers and formats.
+ * Read before the row is deleted: when that fails, so does the change.
+ */
+async function withOwnCells(
+  session: SheetSession,
+  tab: SheetProperties,
+  removed: RemovedDetail,
+): Promise<RemovedDetail> {
+  const { extra = [], ...rest } = removed;
+  const cells = (await session.readRowCells(tab, removed.row)).slice(
+    DETAILS_HEADER.length,
+  );
+  while (cells.length > 0 && Object.keys(cells.at(-1) ?? {}).length === 0)
+    cells.pop();
+  if (cells.length === 0) return rest;
+  return {
+    ...rest,
+    extra: cells.map((source, i) => ({
+      value: extra[i]?.value ?? "",
+      source,
+    })),
+  };
 }
 
 /** DetailNotFound / DetailExists / SchemaInvalid are thrown before anything is written. */
@@ -117,6 +147,12 @@ export async function changeDetailsOnce(
   const state = await session.readDetails();
   const outcome = changeDetails(state.table, change);
   const { requests, structural } = detailRequests(state, outcome);
+  const { removed } = outcome.result;
+  // The rows of a missing or blank tab are ours: there are no cells of the user to keep.
+  const result =
+    removed && state.tab && !outcome.seeded
+      ? { removed: await withOwnCells(session, state.tab, removed) }
+      : outcome.result;
   await session.batchUpdate(requests, structural);
-  return outcome.result;
+  return result;
 }

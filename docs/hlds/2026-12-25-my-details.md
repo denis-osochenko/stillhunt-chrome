@@ -107,11 +107,11 @@ The PRD fixes where details live (a tab of their own) and where they show (a ban
 
 **A row is addressed by its name on a fresh read.** Names compare through `fold` (initial LLD §3): case and extra spaces do not matter. The first row with the name is the detail; later rows with the same name are ignored on read and never targeted.
 
-**Every cell the extension writes in this tab is text.** A cell is written as a string value with the number format `TEXT`. A leading `+` or `0` stays, `=1+1` is not a formula, and a later hand edit of that cell stays text as well.
+**Every name and value the extension writes in this tab is text.** A cell is written as a string value with the number format `TEXT`. A leading `+` or `0` stays, `=1+1` is not a formula, and a later hand edit of that cell stays text as well.
 
 **One request per change.** Each change is one atomic `batchUpdate` (or none when nothing differs): one cell for a rename or a value, one row for an add, one row deletion for a remove, one row insertion with its cells for a restore. Creating the tab and writing the first change share one batch, so a failure never leaves a tab without the change or a change without the tab.
 
-**Remove deletes the sheet row; Undo is a second write.** The removal answers with the row as it was deleted: its name, value, place and the cells it held in other columns. Undo sends that back, so it restores what the sheet had, not what the page last read. A removal that is still waiting is first cancelled in the queue (board §8.2); the restore that follows writes nothing when the row never left the sheet.
+**Remove deletes the sheet row; Undo is a second write.** The removal answers with the row as it was deleted: its name, value, place and the cells it held in other columns. Undo sends that back, so it restores what the sheet had, not what the page last read. The cells of other columns are read whole just before the row is deleted (what was typed, a formula included, the format, rich text, the note and the validation rule) and written back the same, so PRD §4 holds for them too. When that read fails, the removal fails like any change and nothing is deleted. Rejected: keeping their shown text, which turns a number into text and a formula into its result. A removal that is still waiting is first cancelled in the queue (board §8.2); the restore that follows writes nothing when the row never left the sheet.
 
 **The popup does not load the tracker to show details.** It shows the stored snapshot, like the rest of the popup (add-page §2). This is what makes the last good copy usable after the sign-in lapsed and offline. A copy stored before this feature has no details yet; the popup treats it as a list without values until the next read (§8).
 
@@ -138,8 +138,14 @@ interface RemovedDetail {
   value: string; // as the cell held it: not trimmed, any length, line breaks kept
   row: number; // the 1-based sheet row it had; 0 = unknown
   after: string | null; // the name of the detail listed before it; null = it was the first
-  extra?: string[]; // its cells from column C on, as text
+  extra?: ExtraCell[]; // its cells from column C on
   others?: number; // rows with the same name that stayed in the tab; absent = none
+}
+
+/** A cell of the user's own columns. */
+interface ExtraCell {
+  value: Cell;
+  source?: Record<string, unknown>; // the whole cell as its backend stores it; written back instead of `value`
 }
 
 /** What a change answers: after a remove, the row as deleted. */
@@ -175,14 +181,14 @@ details?: Detail[]; // in sheet order; absent in a copy stored before this featu
 | `setValue` | The first row named `name` | Column B of that row | No such row: `DetailNotFound` |
 | `add` | None | Name and value in the row after the last row that holds anything | A row has the name: `DetailExists` |
 | `remove` | The first row named `name` | That sheet row is deleted; the answer carries the row as deleted | No such row: `DetailNotFound` |
-| `restore` | None | A row is inserted at its place and gets the name, the value and `extra` | More rows have the name than `others`: `DetailExists` |
+| `restore` | None | A row is inserted at its place and gets the name and the value as text, and `extra` as it was | More rows have the name than `others`: `DetailExists` |
 
 - **Nothing to write.** A rename or value equal to what the cell holds writes nothing and succeeds.
 - **Refusals** write nothing. `DetailNotFound` carries the text "“GitHub” is no longer in your sheet." and `DetailExists` "“GitHub” is already in the list." (the name as the list spells it). Neither is retried.
 - **A missing or blank tab.** The function first takes the predefined table (header and six names) as the tab, applies the change to it, and returns edits that write the whole resulting table. The Sheets backend puts `addSheet` and the header style in front of them when the tab does not exist. A target that is not one of the predefined names is `DetailNotFound`, and the tab is not created.
 - **Restoring.** A removal on a tab where the name was repeated leaves the repeated row behind, and it becomes the detail. `others` counts those rows, so the restore knows the name is expected: it is refused only when more rows have the name than that, so a restore that runs twice is refused the second time.
 - **The place of a restored row.** `row` is the sheet row the detail had and `after` the name of the detail listed before it (`null` for the first), both as the removal found them. The row goes back to `row` when the detail named `after` (or the header) is still above it with no other detail between them, which is always the case when the tab did not change. Otherwise it goes directly below the detail named `after`, and at the end of the tab when that one is gone.
-- **Reads on the Sheets backend.** A load adds the tab to its one `values:batchGet`. A change reads the list of tabs, always fresh so that a tab renamed since is never written to, and this tab only. Cells that are not text are resolved with one `FORMATTED_VALUE` read of the tab, made only when such cells exist, in loads and in changes alike, so a name is matched as the page saw it. While the cached metadata lists no `My details` tab, the metadata is read fresh, so a tab the user added by hand is found on the next load at the cost of one request per load for trackers without the tab.
+- **Reads on the Sheets backend.** A load adds the tab to its one `values:batchGet`. A change reads the list of tabs, always fresh so that a tab renamed since is never written to, and this tab only. Cells that are not text are resolved with one `FORMATTED_VALUE` read of the tab, made only when such cells exist, in loads and in changes alike, so a name is matched as the page saw it. A remove also reads the whole cells of its row (§4). While the cached metadata lists no `My details` tab, the metadata is read fresh, so a tab the user added by hand is found on the next load at the cost of one request per load for trackers without the tab.
 - **Create.** `spreadsheets.create` carries a fifth tab, `My details`, with the styled, frozen header and the six predefined names as text cells.
 
 ```mermaid
@@ -402,7 +408,7 @@ The actions that change data: **a name or value changed**, **a detail added**, *
 | 3 | A value change does not check what the cell held. A value typed in the sheet into the same cell since the last read is replaced without a notice. | **Can lose data:** the value typed in the sheet. |
 | 4 | A waiting change that later fails for good (the row was renamed in the sheet, the sheet became view-only, the retry cap) is dropped without a message in the section, like a waiting change of any Settings section (initial LLD §12). Settings then shows the sheet's list. | **Can lose data:** the text the user typed. |
 | 5 | Text typed in a field is saved when the field is left or Enter is pressed. Closing the page first discards it. | **Can lose data:** the unsaved text. |
-| 6 | Undo puts the cells of other columns back as text: a formula there comes back as the text it showed, and more than 500 such cells are not accepted. The Undo of a removal that was never confirmed (it was waiting, or its answer was lost) works from the page's copy: the value and place as last read, no other columns. Whatever row has the name by then counts as restored: one added in the meantime, or the second row of a repeated name when the removal did reach Google. The section then says "GitHub restored." although the removed row is not back. | **Can lose data:** the removed row's cells in columns from C on; for an unconfirmed removal also a value edited in the sheet since the last read, and in the case just described the removed value itself. |
+| 6 | Undo puts the cells of other columns back as they were, a formula with the text it had. A formula elsewhere in the spreadsheet that pointed at the deleted row keeps the `#REF!` Google gave it, and a restored formula that names its own row is off when the row goes back to another place. A smart chip is not kept as a chip. The Undo of a removal that was never confirmed (it was waiting, or its answer was lost) works from the page's copy: the value and place as last read, no other columns. Whatever row has the name by then counts as restored: one added in the meantime, or the second row of a repeated name when the removal did reach Google. The section then says "GitHub restored." although the removed row is not back. | **Can lose data:** for an unconfirmed removal the removed row's cells in columns from C on, a value edited in the sheet since the last read, and in the case just described the removed value itself. **Can damage data:** a formula that pointed at the removed row. |
 | 7 | A waiting change is shown only by the Settings page that made it. After a reload of that page, and in the popup, the detail shows its old state until the change is written. The popup can copy the old value meanwhile, and an edit made on the reloaded page to a detail with a waiting rename is addressed to the old name and refused once the rename lands (limitation 4). | **Can lose data:** the text of that later edit. |
 | 8 | The outcome line can say "Not saved yet" for a change that was saved (§13.1). | None. |
 | 9 | When the spreadsheet's first tab is itself titled `My details` and there is no `Tracker` tab, that tab is the job table and details cannot be stored. | None. |

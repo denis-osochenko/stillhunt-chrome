@@ -4,7 +4,9 @@ import { applyRequest } from "./apply-request";
 import type { FakeSheetsOptions, FakeSpreadsheet, Json } from "./model";
 import {
   ApiError,
+  CELL_PROPS,
   batchGet,
+  cellData,
   cellFromData,
   cfRule,
   getSpreadsheet,
@@ -106,6 +108,16 @@ export interface FakeSheetsApi {
     shown: string,
     id?: string,
   ): void;
+  /** Fills one cell of any tab as a user would, from the API's CellData; what `data` leaves out is cleared (zero-based). */
+  setCell(
+    title: string,
+    row0: number,
+    col0: number,
+    data: Json,
+    id?: string,
+  ): void;
+  /** One cell of any tab as the API's CellData (zero-based). */
+  cell(title: string, row0: number, col0: number, id?: string): Json;
   calls: FakeCall[];
 }
 
@@ -494,6 +506,25 @@ export function createFakeSheetsApi(
       const s = get(id).sheets.find((x) => x.title === title);
       if (!s) throw new Error(`fake Sheets API: no sheet ${title}`);
       s.shown[`${row0}:${col0}`] = shown;
+    },
+    setCell(title, row0, col0, data, id) {
+      const ss = get(id);
+      applyRequest(ss, {
+        updateCells: {
+          start: {
+            sheetId: ss.sheets.find((x) => x.title === title)?.sheetId,
+            rowIndex: row0,
+            columnIndex: col0,
+          },
+          rows: [{ values: [data] }],
+          fields: ["userEnteredValue", ...CELL_PROPS].join(","),
+        },
+      });
+    },
+    cell(title, row0, col0, id) {
+      const s = get(id).sheets.find((x) => x.title === title);
+      if (!s) throw new Error(`fake Sheets API: no sheet ${title}`);
+      return cellData(s, row0, col0);
     },
     sheetId(title, id) {
       const s = get(id).sheets.find((x) => x.title === title);

@@ -8,8 +8,8 @@ All rules of the earlier LLDs hold. In addition:
 
 1. **A read never makes the tab.** `load`, `ensureSchema`, `open`, `inspect` and the formatting pass neither add nor write the `My details` tab. Only `createSheetsTracker` and `changeDetails` do.
 2. **A row is found by name on a fresh read.** A change never uses a position from the snapshot. `Detail.row` exists only so Undo can put a row back in its place.
-3. **Only the target is written.** A rename writes column A of one row, a value column B of one row, an add one new row. No other cell of the tab is written, read into the snapshot or cleared; ignored rows (no name, repeated name) are never a target. The one exception is `restore`, which writes back the row its own `remove` returned.
-4. **Every cell written in this tab is text:** a string value plus the number format `TEXT` (`textCell` in `detail-requests.ts`). Never write a detail through `writeRowsRequest` or with `USER_ENTERED` input.
+3. **Only the target is written.** A rename writes column A of one row, a value column B of one row, an add one new row. No other cell of the tab is written, read into the snapshot or cleared; ignored rows (no name, repeated name) are never a target. The one exception is `restore`, which writes back the row its own `remove` returned, the cells from column C on exactly as they were (`writeCells`), never as text.
+4. **Every name and value written in this tab is text:** a string value plus the number format `TEXT` (`textCell` in `detail-requests.ts`). Never write a detail through `writeRowsRequest` or with `USER_ENTERED` input.
 5. **Details stay in trusted contexts.** They are never added to `PageSnapshot`, `sh:page`, `storage.session` or the result of an RPC that a `content` caller may make. `tracker.changeDetails` is page-only.
 6. **The clipboard is written in one place,** `copyText` in `src/platform/clipboard.ts`, called only from a click handler. It looks `navigator.clipboard` up when called, has no fallback, and nothing reads the clipboard.
 7. **The popup makes no details RPC.** The band comes from the snapshot through `bandOf`; whether **Edit** shows comes from `canWrite` inside it (add-page LLD rule 1). A snapshot without `details` is shown as a list without values; the popup starts no load for it.
@@ -68,7 +68,8 @@ export const DETAIL_TEXT = {
 
 export interface Detail { name: string; value: string; row: number }
 export type DetailChange = /* HLD §5 */;
-export interface RemovedDetail { name: string; value: string; row: number; after: string | null; extra?: string[]; others?: number }
+export interface RemovedDetail { name: string; value: string; row: number; after: string | null; extra?: ExtraCell[]; others?: number }
+export interface ExtraCell { value: Cell; source?: Record<string, unknown> } // source: the whole cell as the backend stores it
 export interface DetailResult { removed?: RemovedDetail }
 
 export function seedDetailsTable(): string[][]; // header, then [name, ""] per predefined name
@@ -91,6 +92,7 @@ export function valueProblem(value: string): string | null;
 ```ts
 export type DetailEdit =
   | { type: "write"; row: number; column: number; values: string[] } // 0-based, header = row 0; text cells from `column` on
+  | { type: "writeCells"; row: number; column: number; cells: ExtraCell[] } // the user's own cells of a restored row
   | { type: "insertRow"; row: number } // a blank row at this index; rows from it on move down
   | { type: "deleteRow"; row: number };
 
@@ -112,9 +114,9 @@ Order inside `changeDetails`:
 2. `seeded = isBlankDetails(table)`; the working table is `seedDetailsTable()` when seeded, else a copy of `table`.
 3. Apply the kind (HLD §6). `DetailNotFound` carries `DETAIL_TEXT.gone(name)` with the name as sent; `DetailExists` carries `DETAIL_TEXT.taken(<the existing row's spelling>)`. A rename's uniqueness check skips the target row itself, so changing only the case of a name is allowed.
 4. `add` writes at the index after the last row that holds any non-empty cell in any column, and at 1 at the least.
-5. `remove` returns `result.removed`, the row as deleted: `name` (trimmed text of column A), `value` (`String(cell ?? "")` of column B, not trimmed), `row` (its index plus one), `after` (the name of the nearest row above it that `parseDetails` would return, else `null`), `extra` (its cells from column C on as text, trailing empty ones dropped; the key is absent when there are none) and `others` (how many of the remaining rows have its name; the key is absent when none).
-6. `restore` counts the rows whose name folds to `name`. More than `others ?? 0` throws `DetailExists`. Otherwise it inserts at `restorePlace(table, row, after)` and writes `[name, value, ...extra]` from column A. So `changeDetails(removed.table, { kind: "restore", ...removed.result.removed })` gives back the table as it was before the remove, and a second run of the same restore is refused.
-7. When `seeded`, the returned `edits` are replaced by one `write` per row of the final table (column 0, the row's cells as text), so a backend creates the whole tab from them. A refusal (step 3) is thrown before this, so a refused change never creates the tab.
+5. `remove` returns `result.removed`, the row as deleted: `name` (trimmed text of column A), `value` (`String(cell ?? "")` of column B, not trimmed), `row` (its index plus one), `after` (the name of the nearest row above it that `parseDetails` would return, else `null`), `extra` (its cells from column C on as `{ value }`, a number or boolean kept as such, trailing empty ones dropped; the key is absent when there are none; the Sheets backend adds each `source`, §4.3) and `others` (how many of the remaining rows have its name; the key is absent when none).
+6. `restore` counts the rows whose name folds to `name`. More than `others ?? 0` throws `DetailExists`. Otherwise it inserts at `restorePlace(table, row, after)` and writes `[name, value]` as text from column A and, when there is an `extra`, one `writeCells` from column C. So `changeDetails(removed.table, { kind: "restore", ...removed.result.removed })` gives back the table as it was before the remove, and a second run of the same restore is refused.
+7. When `seeded`, the returned `edits` are replaced by one `write` per row of the final table (column 0, name and value as text), followed by the `writeCells` of a restore, so a backend creates the whole tab from them. A refusal (step 3) is thrown before this, so a refused change never creates the tab.
 8. `table` is built with `applyDetailEdits`, so it and `edits` cannot disagree.
 
 `restorePlace` (0-based index to insert at; `row` is the 1-based sheet row the detail had, 0 when unknown):
@@ -146,6 +148,7 @@ type WriteOp = /* … */ | { type: "changeDetails"; change: DetailChange };
 
 - `textCell(value)`: `{ userEnteredValue: { stringValue: value }, userEnteredFormat: { numberFormat: { type: "TEXT" } } }`; for `""` the `userEnteredValue` key is left out, which clears the value and keeps the format.
 - `writeDetailCellsRequest(sheetId, row, column, values)`: one `updateCells` with `fields: "userEnteredValue,userEnteredFormat.numberFormat"`.
+- `writeOwnCellsRequest(sheetId, row, column, cells)`: one `updateCells` of the user's own cells with `fields: OWN_CELL_FIELDS` (`userEnteredValue,userEnteredFormat,textFormatRuns,dataValidation,note`: everything of a cell that can be read and written back). It writes `source`, or `textCell` of the value for a cell without one.
 - `insertDetailRowRequest(sheetId, row)`: `insertDimension`, `ROWS`, `[row, row + 1)`, `inheritFromBefore: row > 1` (a row below the header must not take the header's style).
 - `deleteDetailRowRequest(sheetId, row)`: `deleteDimension`, `ROWS`, `[row, row + 1)`.
 - `detailsSheet()`: `{ properties: { title: "My details", gridProperties: { frozenRowCount: 1 } }, data: [{ startRow: 0, startColumn: 0, rowData }] }`; row 1 holds `Name` and `Value` as string values with `headerFormat()` plus the `TEXT` number format, each following row a `textCell(name)` and a `textCell("")`.
@@ -155,7 +158,8 @@ type WriteOp = /* … */ | { type: "changeDetails"; change: DetailChange };
 - The tab is `findSheet(sheets, DETAILS_TITLE)`, unless it is the main tab (then details read as missing; HLD §13.6, limitation 9).
 - `read(freshMeta, { details: true })` (used by `load`) adds the tab's range to the `values:batchGet` when the tab exists and sets `State.detailsTab` and `doc.details`.
 - `readDetails(): Promise<{ tab?: SheetProperties; table?: Cell[][]; sheetIds: Set<number> }>` (used by a change) reads the metadata fresh, every time, and, when the tab exists, one `values.get` of the tab with `UNFORMATTED_VALUE`. It does not read the other tabs. The tab is read by title and written by sheet id, so a cached id could belong to a tab renamed since, and the change would land in that one.
-- Both resolve non-text cells the same way: when any cell of the table is a number or a boolean, one `values.get` of the tab with `FORMATTED_VALUE` replaces those cells with the shown text; when that request fails, the cells become `String(raw)` and a warning is logged.
+- `readRowCells(tab, row)` (used by a remove): one `spreadsheets.get` of the row with `OWN_CELL_FIELDS`. The range is the whole row (`6:6`), which is valid for a tab of any width.
+- `read` and `readDetails` resolve non-text cells the same way: when any cell of the table is a number or a boolean, one `values.get` of the tab with `FORMATTED_VALUE` replaces those cells with the shown text; when that request fails, the cells become `String(raw)` and a warning is logged.
 - With `details` asked for and the cached metadata listing no `My details` tab, the metadata is read fresh. With the tab cached and then deleted in the sheet, the values read fails and the existing "refresh once" path of `read` applies.
 
 **Write** (`details-tab.ts`):
@@ -168,7 +172,7 @@ export function detailRequests(
 export function changeDetailsOnce(session: SheetSession, change: DetailChange): Promise<DetailResult>;
 ```
 
-- `changeDetailsOnce`: `readDetails()` → `changeDetails(table, change)` → `detailRequests` → `session.batchUpdate(requests, structural)` → `outcome.result`. No edits: no request.
+- `changeDetailsOnce`: `readDetails()` → `changeDetails(table, change)` → `detailRequests` → `session.batchUpdate(requests, structural)` → `outcome.result`. No edits: no request. A remove from a tab that was not seeded calls `readRowCells` before the `batchUpdate` and answers with those cells from column C on as `extra`, trailing `{}` dropped; a cell that only has a format or a note counts. A failure of that read fails the change before anything is deleted.
 - `detailRequests`: when `state.tab` is undefined, the first requests are `addSheet` with `sheetId = max(sheetIds) + 1` and the title, then `headerStyleRequests(sheetId, 2)`. When the tab exists and the outcome is `seeded`, `headerStyleRequests` comes first as well, after the appends a small grid needs: cells outside the grid cannot be styled. Each edit becomes its request, in order.
 - **Grid size.** With the tab's `gridProperties` known, `detailRequests` tracks the row count through the inserts and deletes and puts an `appendDimension` (`ROWS` or `COLUMNS`) in front of a write or an insert that would fall outside the grid, and a row append in front of a delete that would leave only frozen rows, which Google refuses. A tab added in the same batch has Google's default grid, 1000 by 26. The metadata mask asks for `frozenRowCount` for this.
 - `structural` is true when the batch adds a sheet or changes the grid (append, insert, delete), so the metadata cache is dropped.
@@ -176,15 +180,15 @@ export function changeDetailsOnce(session: SheetSession, change: DetailChange): 
 
 **Create and open.** `createSpreadsheetBody` appends `detailsSheet()` after `Settings`. `ensureSchema` and `inspect` are unchanged: `TrackerPreview.missingTabs` never names `My details`.
 
-**Quota.** A load is unchanged in request count when the tab exists and holds text (the range rides in the `batchGet`), one more with non-text cells, and one more (fresh metadata) while the tab does not exist. A change is two reads (metadata and the tab; one more with non-text cells) and one `batchUpdate`, then the reload every write gets.
+**Quota.** A load is unchanged in request count when the tab exists and holds text (the range rides in the `batchGet`), one more with non-text cells, and one more (fresh metadata) while the tab does not exist. A change is two reads (metadata and the tab; one more with non-text cells, and one more for the row of a remove) and one `batchUpdate`, then the reload every write gets.
 
-**Fake Sheets API** (`test/fakes/sheets/`): supports `deleteDimension` (rows), the `My details` tab as a seed option and in `spreadsheets.create`, a reader for any tab's stored values and number formats by title, `FORMATTED_VALUE` reads of any tab with a per-cell shown text, and adding a tab as a user would. It still throws on any request it does not know.
+**Fake Sheets API** (`test/fakes/sheets/`): keeps the whole cell (formula, format, note, rich text, own validation rule; it does not compute formulas), read by row and written by `updateCells`; supports `deleteDimension` (rows), the `My details` tab as a seed option and in `spreadsheets.create`, a reader for any tab's stored values and number formats by title, `FORMATTED_VALUE` reads of any tab with a per-cell shown text, and adding a tab as a user would. It still throws on any request it does not know.
 
 ## 5. Service (`src/service`)
 
 - `tracker-service.ts` `loadNow`: `details: loaded.details ?? parseDetails(undefined)` in the built snapshot. `stale-snapshot.ts`: `details` is carried over under the same `keep` test as `rows`, and is absent otherwise. `emptySnapshot` has none.
 - `contract/tracker-rpc.ts`: `"tracker.changeDetails": rpc<{ change: DetailChange }, WriteOutcome>(PAGE_ONLY)`. `worker.ts`: `"tracker.changeDetails": forward("changeDetails")` in `WRITE_METHODS`.
-- `validate.ts`, `tracker.changeDetails`: `change` is an object whose `kind` is one of the five. Every string has at most 50000 characters (Google's limit for a cell); `name` and `to` have at least 1. `after` is `null` or a string, `row` an integer from 0 to 100000, `extra` (optional) an array of at most 500 strings, `others` (optional) an integer from 0 to 1000. Only the keys of the kind are copied to the sanitized result. These caps keep garbage out; the PRD's limits are enforced by the pure op, which answers with a message the section can show.
+- `validate.ts`, `tracker.changeDetails`: `change` is an object whose `kind` is one of the five. Every string has at most 50000 characters (Google's limit for a cell); `name` and `to` have at least 1. `after` is `null` or a string, `row` an integer from 0 to 100000, `extra` (optional) an array of at most 18278 cells (Google's column limit), each with a `value` (a string, number, boolean or `null`) and an optional `source` object of at most 1000000 characters as JSON, `others` (optional) an integer from 0 to 1000. Only the keys of the kind are copied to the sanitized result. These caps keep garbage out; the PRD's limits are enforced by the pure op, which answers with a message the section can show.
 - `published.ts` is unchanged: `toPendingWrite` returns `null` for the op, so it is counted but not listed (HLD §7).
 - `drain.ts` is unchanged: `done` carries the backend's `DetailResult` as `result`.
 - `contract/page-snapshot.ts` is unchanged, and its test pins that the output has no `details` key.
@@ -352,8 +356,8 @@ Each behaviour is proven at the lowest level that can prove it (initial LLD §11
 - `rename`: to another spelling of itself (`github` → `GitHub`) is allowed; to another row's name is `DetailExists` quoting that row's spelling; a missing target is `DetailNotFound`; the same text gives no edits; with two rows of the name only the first changes.
 - `setValue`: `+48 555 010 199`, `0123`, `=1+1`, `2026-12-25` and `""` are written as given; a missing target is `DetailNotFound`; the same text gives no edits; on a row of one cell (`["GitHub"]`) the write goes to column B of that row.
 - `add`: lands after the last row that holds anything, also when that row only has a third-column cell or no name; on a header-only tab at index 1; an existing name is `DetailExists`.
-- `remove`: deletes the first row of the name; `result.removed` holds the name, the untrimmed value, the row number, `after` (skipping ignored rows, `null` for the first detail), `extra` (the cells from column C with trailing blanks dropped, absent when there are none) and `others` (absent without a repeated name); a missing target is `DetailNotFound`.
-- `restore`: an unchanged table gets the row back at its index, so remove followed by restore gives the original table, also with an ignored row directly above the detail; with a row added above meanwhile it lands directly below `after`; with `after` gone it lands at the end; `after: null` and `row: 0` land at index 1; `extra` is written from column C; an existing name is `DetailExists`; with a repeated name, remove followed by restore gives the original table and the same restore run again is `DetailExists`; a 600-character value, a value with a line break and a 60-character name are restored as they were; an empty name is `SchemaInvalid`.
+- `remove`: deletes the first row of the name; `result.removed` holds the name, the untrimmed value, the row number, `after` (skipping ignored rows, `null` for the first detail), `extra` (the cells from column C with their type, trailing blanks dropped, absent when there are none) and `others` (absent without a repeated name); a missing target is `DetailNotFound`.
+- `restore`: an unchanged table gets the row back at its index, so remove followed by restore gives the original table, also with an ignored row directly above the detail; with a row added above meanwhile it lands directly below `after`; with `after` gone it lands at the end; `after: null` and `row: 0` land at index 1; `extra` is written from column C as its own edit; an existing name is `DetailExists`; with a repeated name, remove followed by restore gives the original table and the same restore run again is `DetailExists`; a 600-character value, a value with a line break and a 60-character name are restored as they were; an empty name is `SchemaInvalid`.
 - Missing (`undefined`) and blank tabs: `seeded` is true and the edits write the header and all rows of the predefined table with the change applied, for a rename, a value, an add and a remove of a predefined name; a target outside the predefined names is `DetailNotFound`.
 - Limits: a new name of 41 characters, an empty new name, a value of 501 characters and a value with a line break are `SchemaInvalid` with the `DETAIL_TEXT` message; a 60-character target name is accepted.
 - Inputs are never mutated.
@@ -369,14 +373,14 @@ Each behaviour is proven at the lowest level that can prove it (initial LLD §11
 
 - `textCell`, the three row requests and `detailsSheet()` have the shapes of §4.3.
 - `detailRequests`: a missing tab starts with `addSheet` (next free id) and the header style; a blank existing tab gets the header style and no `addSheet`; a write outside a small grid is preceded by `appendDimension`; `structural` is true exactly for add-sheet and grid changes.
-- Over the fake API: a rename sends one `batchUpdate` with one `updateCells` of one cell, whose stored number format is `TEXT`; a change reads only the metadata and the tab; the first change sends `addSheet` and the cells in one batch; a `batchUpdate` failure leaves no tab behind; a tab added by hand after the metadata was cached is found by the next load and by the next change; a deleted and re-created tab is written at once; a change after the tab was renamed and another took its title goes to the new tab only; a hand-typed date is read as its shown text with exactly one extra request, and a text-only tab causes none; a failed display read falls back to the raw text.
+- Over the fake API: Remove, then Undo gives numbers, dates, booleans, formulas, formats, notes and validation rules from column C on back exactly, also after a trip through JSON and in a tab made anew; a remove whose read of the row's cells fails deletes nothing; a rename sends one `batchUpdate` with one `updateCells` of one cell, whose stored number format is `TEXT`; a change reads only the metadata and the tab; the first change sends `addSheet` and the cells in one batch; a `batchUpdate` failure leaves no tab behind; a tab added by hand after the metadata was cached is found by the next load and by the next change; a deleted and re-created tab is written at once; a change after the tab was renamed and another took its title goes to the new tab only; a hand-typed date is read as its shown text with exactly one extra request, and a text-only tab causes none; a failed display read falls back to the raw text.
 - Create: the body's fifth sheet is `My details` with a frozen styled header and the six names (`requests.test.ts` pins five sheets); open and load of a tracker without the tab send no write that names it.
 - `backend.test.ts`: the metadata is cached across loads when the tab exists, and read once per load while it does not.
 
 **`src/service`**
 
 - `tracker-service.details.test.ts`: `details` in the stored snapshot after a load; kept after a failed load of the same tracker and absent after a switch or disconnect; `changeDetails` answers `done` with the result and the reloaded snapshot shows the change; `queued` on `Offline` and applied by the next retry; `failed` with `DetailNotFound` followed by a reload; refused with `ReadOnly` on a view-only tracker without a queue entry; the snapshot survives a JSON round trip.
-- `validate.test.ts`: each kind passes with its keys only; an unknown kind, a missing key, a string of 50001 characters, an empty name, a negative row, a non-array `extra` and 501 `extra` cells are `BadRequest`; a restore with a 600-character multi-line value passes.
+- `validate.test.ts`: each kind passes with its keys only; an unknown kind, a missing key, a string of 50001 characters, an empty name, a negative row, a non-array `extra`, an `extra` cell without a valid `value` or `source` and 18279 `extra` cells are `BadRequest`; a restore with a 600-character multi-line value passes.
 - `contract/tracker-rpc.test.ts`: `tracker.changeDetails` is page-only. `worker.test.ts`: a `content` caller is refused; a page call reaches `service.write` with `{ type: "changeDetails", change }`.
 - `contract/page-snapshot.test.ts`: a snapshot with details gives a page snapshot whose JSON holds neither the key nor any detail value.
 

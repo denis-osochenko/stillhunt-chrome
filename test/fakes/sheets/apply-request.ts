@@ -2,6 +2,7 @@ import type { Cell } from "@/tracker/parse";
 import type { FakeSheet, FakeSpreadsheet, Json } from "./model";
 import {
   ApiError,
+  CELL_PROPS,
   cellFromData,
   headerCellOf,
   letters,
@@ -61,11 +62,11 @@ function setCell(sheet: FakeSheet, r: number, c: number, v: Cell): void {
 }
 
 /** Moves the "row0:col0" entries from row `from` on by `by` rows. */
-function shiftKeys(
-  cells: Record<string, string>,
+function shiftKeys<T>(
+  cells: Record<string, T>,
   from: number,
   by: number,
-): Record<string, string> {
+): Record<string, T> {
   return Object.fromEntries(
     Object.entries(cells).map(([key, v]) => {
       const [row, col] = key.split(":").map(Number) as [number, number];
@@ -95,6 +96,7 @@ function insertRows(
   open(sheet.fills, () => structuredClone(fills));
   sheet.formulas = shiftKeys(sheet.formulas, start, n);
   sheet.shown = shiftKeys(sheet.shown, start, n);
+  sheet.props = shiftKeys(sheet.props, start, n);
   sheet.rowCount += n;
 }
 
@@ -103,13 +105,14 @@ function deleteRows(sheet: FakeSheet, start: number, end: number): void {
     unknown[]
   >)
     grid.splice(start, end - start);
-  for (const cells of [sheet.formulas, sheet.shown])
+  for (const cells of [sheet.formulas, sheet.shown, sheet.props])
     for (const key of Object.keys(cells)) {
       const row = Number(key.split(":")[0]);
       if (row >= start && row < end) Reflect.deleteProperty(cells, key);
     }
   sheet.formulas = shiftKeys(sheet.formulas, end, start - end);
   sheet.shown = shiftKeys(sheet.shown, end, start - end);
+  sheet.props = shiftKeys(sheet.props, end, start - end);
   sheet.rowCount -= end - start;
 }
 
@@ -117,6 +120,7 @@ const UPDATE_FIELDS = new Set([
   "userEnteredValue",
   "userEnteredFormat.numberFormat",
   "userEnteredFormat.backgroundColor",
+  ...CELL_PROPS,
 ]);
 
 export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
@@ -197,8 +201,12 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
       if (!fields.every((f) => UPDATE_FIELDS.has(f)))
         return unsupported(`updateCells fields ${String(r.fields)}`);
       const withValue = fields.includes("userEnteredValue");
-      const withFormat = fields.includes("userEnteredFormat.numberFormat");
-      const withFill = fields.includes("userEnteredFormat.backgroundColor");
+      const whole = fields.includes("userEnteredFormat");
+      const withFormat =
+        whole || fields.includes("userEnteredFormat.numberFormat");
+      const withFill =
+        whole || fields.includes("userEnteredFormat.backgroundColor");
+      const props = CELL_PROPS.filter((f) => fields.includes(f));
       const rows = r.rows as Array<{ values?: Json[] }>;
       rows.forEach((row, dr) => {
         (row.values ?? []).forEach((v, dc) => {
@@ -210,8 +218,26 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
               `Range (${sheet.title}!${letters(ci)}${ri + 1}) exceeds grid limits.`,
             );
           if (withValue) {
-            setCell(sheet, ri, ci, cellFromData(v));
+            const formula = (v.userEnteredValue as Json | undefined)
+              ?.formulaValue as string | undefined;
+            // The fake does not compute: a formula written here has no value.
+            setCell(
+              sheet,
+              ri,
+              ci,
+              formula === undefined ? cellFromData(v) : null,
+            );
             Reflect.deleteProperty(sheet.shown, `${ri}:${ci}`);
+            Reflect.deleteProperty(sheet.formulas, `${ri}:${ci}`);
+            if (formula !== undefined) sheet.formulas[`${ri}:${ci}`] = formula;
+          }
+          if (props.length > 0) {
+            const cell = { ...sheet.props[`${ri}:${ci}`] };
+            for (const f of props) {
+              Reflect.deleteProperty(cell, f);
+              if (v[f] !== undefined) cell[f] = structuredClone(v[f]);
+            }
+            sheet.props[`${ri}:${ci}`] = cell;
           }
           if (withFill)
             setFill(

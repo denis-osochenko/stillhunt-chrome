@@ -233,6 +233,47 @@ describe.skipIf(TOKEN === "")("live Google Sheets", () => {
     expect(details?.find((d) => d.name === "Phone")?.value).toBe(phone);
     expect(details?.at(-1)?.value).toBe("=1+1");
 
+    // The user's own columns, next to Phone.
+    const range = `'${DETAILS_TITLE}'!C4:E4`;
+    const own = () =>
+      client.get<unknown>(sheetPath(), {
+        ranges: range,
+        fields:
+          "sheets(data(rowData(values(userEnteredValue,userEnteredFormat,note))))",
+      });
+    const made = await client.get<{
+      sheets?: Array<{ properties: { sheetId: number; title: string } }>;
+    }>(sheetPath(), { fields: "sheets(properties(sheetId,title))" });
+    await batch([
+      {
+        updateCells: {
+          start: {
+            sheetId: made.sheets?.find(
+              (s) => s.properties.title === DETAILS_TITLE,
+            )?.properties.sheetId,
+            rowIndex: 3,
+            columnIndex: 2,
+          },
+          rows: [
+            {
+              values: [
+                { userEnteredValue: { numberValue: 5 }, note: "mine" },
+                {
+                  userEnteredValue: { numberValue: 46381 },
+                  userEnteredFormat: {
+                    numberFormat: { type: "DATE", pattern: "yyyy-mm-dd" },
+                  },
+                },
+                { userEnteredValue: { formulaValue: "=C4*2" } },
+              ],
+            },
+          ],
+          fields: "userEnteredValue,userEnteredFormat,note",
+        },
+      },
+    ]);
+    const before = await own();
+
     const { removed } = await tracker().changeDetails({
       kind: "remove",
       name: "Phone",
@@ -244,6 +285,7 @@ describe.skipIf(TOKEN === "")("live Google Sheets", () => {
     );
     await tracker().changeDetails({ kind: "restore", ...removed });
     expect((await tracker().load()).details).toEqual(details);
+    expect(await own()).toEqual(before);
   });
 });
 

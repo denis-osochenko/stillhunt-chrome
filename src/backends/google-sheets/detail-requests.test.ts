@@ -7,6 +7,7 @@ import {
   TEXT_FORMAT,
   textCell,
   writeDetailCellsRequest,
+  writeOwnCellsRequest,
 } from "./detail-requests";
 import { headerFormat } from "./requests";
 
@@ -33,6 +34,20 @@ describe("detail row requests", () => {
         start: { sheetId: 7, rowIndex: 3, columnIndex: 1 },
         rows: [{ values: [textCell("=1+1")] }],
         fields: "userEnteredValue,userEnteredFormat.numberFormat",
+      },
+    });
+  });
+
+  it("writes the user's own cells back as they were stored, or their value when that is all there is", () => {
+    const source = { userEnteredValue: { formulaValue: "=1" }, note: "n" };
+    expect(
+      writeOwnCellsRequest(7, 3, 2, [{ value: "1", source }, { value: "x" }]),
+    ).toEqual({
+      updateCells: {
+        start: { sheetId: 7, rowIndex: 3, columnIndex: 2 },
+        rows: [{ values: [source, textCell("x")] }],
+        fields:
+          "userEnteredValue,userEnteredFormat,textFormatRuns,dataValidation,note",
       },
     });
   });

@@ -2,7 +2,9 @@ import {
   DETAILS_HEADER,
   DETAILS_TITLE,
   seedDetailsTable,
+  type ExtraCell,
 } from "@/tracker/details";
+import { OWN_CELL_FIELDS } from "./api-types";
 import { headerFormat } from "./requests";
 
 /** Every cell of the tab is text, so nothing typed there is read as a number or formula (my-details HLD §5). */
@@ -28,6 +30,23 @@ export function writeDetailCellsRequest(
       start: { sheetId, rowIndex: row, columnIndex: column },
       rows: [{ values: values.map(textCell) }],
       fields: "userEnteredValue,userEnteredFormat.numberFormat",
+    },
+  };
+}
+
+/** The user's own cells of a restored row, as they were read before the row was deleted. */
+export function writeOwnCellsRequest(
+  sheetId: number,
+  row: number,
+  column: number,
+  cells: readonly ExtraCell[],
+): object {
+  const values = cells.map((c) => c.source ?? textCell(String(c.value ?? "")));
+  return {
+    updateCells: {
+      start: { sheetId, rowIndex: row, columnIndex: column },
+      rows: [{ values }],
+      fields: OWN_CELL_FIELDS,
     },
   };
 }
