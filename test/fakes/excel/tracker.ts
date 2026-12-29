@@ -6,11 +6,13 @@ import { categoriesOf, findTabs } from "@/backends/excel/document";
 import type { Sheet } from "@/backends/excel/ooxml/sheet";
 import { Workbook } from "@/backends/excel/ooxml/workbook";
 import {
+  attr,
   child,
   childrenOf,
   make,
   setText,
   textOf,
+  type XmlElement,
 } from "@/backends/excel/ooxml/xml";
 
 export interface FileSeed {
@@ -122,4 +124,53 @@ export async function readRules(
     ours: formulas.filter(isOurFormula).length,
     user: formulas.filter((f) => !isOurFormula(f)),
   };
+}
+
+const X14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
+const XM = "http://schemas.microsoft.com/office/excel/2006/main";
+
+/**
+ * Stores the dropdowns whose source is another tab as Excel 2010 and later
+ * do: as x14 elements in the sheet's extLst.
+ */
+export function dropdownsAsExcelSaves(sheet: Sheet): void {
+  const root = sheet.root();
+  const list = child(root, "dataValidations");
+  const sourceOf = (el: XmlElement) => {
+    const formula = child(el, "formula1");
+    return formula ? textOf(formula) : "";
+  };
+  const moving = (list ? childrenOf(list, "dataValidation") : []).filter((el) =>
+    sourceOf(el).includes("!"),
+  );
+  if (!list || moving.length === 0) return;
+  const target = make(root, "x14:dataValidations", {
+    count: String(moving.length),
+    "xmlns:xm": XM,
+  });
+  for (const el of moving) {
+    const f = make(root, "xm:f");
+    setText(f, sourceOf(el));
+    const sqref = make(root, "xm:sqref");
+    setText(sqref, attr(el, "sqref") ?? "");
+    const copy = make(root, "x14:dataValidation");
+    copy.attrs = el.attrs.filter(([name]) => name !== "sqref");
+    copy.children = [make(root, "x14:formula1", {}, [f]), sqref];
+    target.children.push(copy);
+  }
+  list.children = list.children.filter(
+    (el) => el.kind !== "element" || !moving.includes(el),
+  );
+  if (list.children.length === 0)
+    root.children = root.children.filter((el) => el !== list);
+  sheet
+    .section("extLst")
+    .children.push(
+      make(
+        root,
+        "ext",
+        { uri: "{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}", "xmlns:x14": X14 },
+        [target],
+      ),
+    );
 }

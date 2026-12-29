@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { simpleXlsx, MAIN_NS } from "@@/test/helpers/xlsx";
+import { dropdownsAsExcelSaves } from "@@/test/fakes/excel/tracker";
 import { SEED_CATEGORIES } from "@/tracker/categories";
 import { ruleSpecs } from "@/tracker/colors";
 import { isOurFormula, ruleFormula } from "@/tracker/formulas";
@@ -280,6 +281,88 @@ describe("applyLayout", () => {
     ]);
   });
 
+  describe("dropdowns as Excel saves them, in extLst", () => {
+    const EXT =
+      '<extLst><ext uri="{y}" xmlns:x14="x14"><x14:slicerList/></ext></extLst>';
+    const history: Layout = { ...layout, statusMode: "history" };
+    const inExt = (sheet: Sheet) => {
+      const ext = child(sheet.peek(), "extLst");
+      return (ext ? descendants(ext, "dataValidation") : []).map((el) => ({
+        sqref: textOf(part(el, "sqref")),
+        source: textOf(part(part(el, "formula1"), "f")),
+      }));
+    };
+    const saved = async (tail = "") => {
+      const wb = await bare(tail);
+      apply(wb);
+      for (const sheet of wb.sheets) dropdownsAsExcelSaves(sheet);
+      return reopen(wb);
+    };
+
+    it("are ours: a tracker saved by Excel is in place", async () => {
+      const wb = await saved();
+      const { main, statuses } = sheetsOf(wb);
+      expect(inExt(main)).toEqual([
+        { sqref: "D2:D1048576", source: "Statuses!$A$2:$A$3" },
+      ]);
+      expect(inExt(statuses)).toHaveLength(1);
+      expect(inPlace(wb)).toBe(true);
+      expect(wb.parts.changed).toBe(false);
+    });
+
+    it("follow a new label, and leave the rest of extLst", async () => {
+      const wb = await saved(EXT);
+      const { main, statuses } = sheetsOf(wb);
+      statuses.set(4, 0, "Ghosted");
+      expect(inPlace(wb)).toBe(false);
+      apply(wb);
+      expect(validationsOf(main)).toEqual([
+        { sqref: "D2:D1048576", source: "Statuses!$A$2:$A$4" },
+      ]);
+      expect(inExt(main)).toEqual([]);
+      expect(childrenOf(part(main.peek(), "extLst"))).toHaveLength(1);
+      expect(descendants(main.peek(), "slicerList")).toHaveLength(1);
+      expect(inPlace(await reopen(wb))).toBe(true);
+    });
+
+    it("go in history mode, with the extLst they leave empty", async () => {
+      const wb = await saved();
+      expect(inPlace(wb, history)).toBe(false);
+      apply(wb, history);
+      const root = sheetsOf(wb).main.peek();
+      expect(child(root, "extLst")).toBeUndefined();
+      expect(child(root, "dataValidations")).toBeUndefined();
+      expect(inPlace(wb, history)).toBe(true);
+    });
+
+    it("keep their other columns, as the user's own", async () => {
+      const wb = await saved();
+      const { main } = sheetsOf(wb);
+      const [own] = descendants(part(main.root(), "extLst"), "dataValidation");
+      setText(part(the(own), "sqref"), "D2:D9 J2:J9");
+      apply(wb, history);
+      expect(inExt(main)).toEqual([
+        { sqref: "J2:J9", source: "Statuses!$A$2:$A$3" },
+      ]);
+    });
+
+    it("with another source are the user's and are gone around", async () => {
+      const wb = await bare(
+        validations(validation("D5:D6", "Other!$A$2:$A$3")),
+      );
+      dropdownsAsExcelSaves(sheetsOf(wb).main);
+      apply(wb);
+      const { main } = sheetsOf(wb);
+      expect(inExt(main)).toEqual([
+        { sqref: "D5:D6", source: "Other!$A$2:$A$3" },
+      ]);
+      expect(validationsOf(main)).toEqual([
+        { sqref: "D2:D4 D7:D1048576", source: "Statuses!$A$2:$A$3" },
+      ]);
+      expect(inPlace(wb)).toBe(true);
+    });
+  });
+
   it("keeps a user's filter, and adds none beside a table", async () => {
     const wb = await bare('<autoFilter ref="A1:B4"/>');
     apply(wb);
@@ -291,17 +374,60 @@ describe("applyLayout", () => {
     expect(child(sheetsOf(table).main.peek(), "autoFilter")).toBeUndefined();
   });
 
-  it("leaves the colour rules of extLst", async () => {
-    const ext =
-      '<extLst><ext uri="{x}"><x14:conditionalFormattings xmlns:x14="x14"><x14:conditionalFormatting><x14:cfRule type="expression" priority="1"/></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>';
-    const wb = await bare(ext);
-    apply(wb);
-    const [rule] = descendants(
-      part(sheetsOf(wb).main.peek(), "extLst"),
-      "cfRule",
-    );
-    expect(attr(the(rule), "priority")).toBe("1");
-    expect(inPlace(wb)).toBe(true);
+  describe("the user's colour rules in extLst", () => {
+    /** x14 rules as Excel writes them; a data bar only names its plain twin, without a priority. */
+    const x14 = (...priorities: (number | null)[]) =>
+      `<extLst><ext uri="{x}"><x14:conditionalFormattings xmlns:x14="x14"><x14:conditionalFormatting>${priorities
+        .map((p) =>
+          p === null
+            ? '<x14:cfRule type="dataBar" id="{b}"/>'
+            : `<x14:cfRule type="expression" priority="${p}"/>`,
+        )
+        .join(
+          "",
+        )}</x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>`;
+    const plain = (priority: number) =>
+      userRule.replace('priority="1"', `priority="${priority}"`);
+    const x14Priorities = (wb: Workbook) =>
+      descendants(part(sheetsOf(wb).main.peek(), "extLst"), "cfRule").map(
+        (rule) => attr(rule, "priority"),
+      );
+    const plainPriority = (wb: Workbook) =>
+      the(rulesOf(sheetsOf(wb).main).find((r) => r.formula === '$A2="x"'))
+        .priority;
+    const ours = specs.length;
+
+    it("come after ours, in the user's own order", async () => {
+      const wb = await bare(plain(2) + x14(1, 3, null));
+      expect(inPlace(wb)).toBe(false);
+      apply(wb);
+      expect(rulesOf(sheetsOf(wb).main).at(-1)?.priority).toBe(ours + 2);
+      expect(plainPriority(wb)).toBe(ours + 2);
+      expect(x14Priorities(wb)).toEqual([
+        String(ours + 1),
+        String(ours + 3),
+        undefined,
+      ]);
+      const again = await reopen(wb);
+      expect(inPlace(again)).toBe(true);
+      expect(again.parts.changed).toBe(false);
+    });
+
+    it("that share a priority with ours are out of place", async () => {
+      const wb = await bare(x14(ours + 1));
+      apply(wb);
+      expect(x14Priorities(wb)).toEqual([String(ours + 1)]);
+      expect(inPlace(wb)).toBe(true);
+      const [rule] = descendants(
+        part(sheetsOf(wb).main.root(), "extLst"),
+        "cfRule",
+      );
+      setAttr(the(rule), "priority", String(ours));
+      expect(inPlace(wb)).toBe(false);
+      apply(wb);
+      expect(x14Priorities(wb)).toEqual([String(ours + 1)]);
+      expect(inPlace(wb)).toBe(true);
+    });
   });
 
   it("works on a file with prefixed names and no stylesheet", async () => {

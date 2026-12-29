@@ -10,8 +10,9 @@ import {
 } from "@@/test/helpers/tracker-xlsx";
 import { MAIN_NS } from "@@/test/helpers/xlsx";
 import { checkKept } from "./checks";
-import { moveRows } from "./moves";
+import { moveRows, stretchFilter } from "./moves";
 import { Workbook } from "./workbook";
+import { serializeXml, setAttr } from "./xml";
 
 async function refusal(of: Tracker): Promise<string> {
   const { wb, main } = await tracker(of);
@@ -251,6 +252,22 @@ describe("a file written by exceljs", () => {
     const [main, notes] = again.sheets;
     if (!main || !notes) throw new Error("No sheets.");
     expect(content({ wb: again, main, notes })).toEqual(before);
+  });
+
+  it("changes nothing but the filter when that is stretched", async () => {
+    const { wb, main } = await load();
+    setAttr(main.section("autoFilter"), "ref", "A1:H2");
+    const texts = () =>
+      wb.parts
+        .names()
+        .filter((name) => /\.(xml|vml|rels)$/.test(name))
+        .map((name) => serializeXml(wb.parts.xml(name)));
+    const before = texts();
+    expect(stretchFilter(wb, main, 6)).toBe(true);
+    expect(texts()).toEqual(
+      before.map((xml) => xml.replace('ref="A1:H2"', 'ref="A1:H6"')),
+    );
+    expect(stretchFilter(wb, main, 6)).toBe(false);
   });
 
   it("keeps the formulas, comments, links and names on their jobs", async () => {

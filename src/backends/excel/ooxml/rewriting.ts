@@ -163,7 +163,6 @@ export class Rewriting {
     const { top, bottom } = range;
     const grown = Math.min(MAX_ROW, bottom + inserted);
     if (kind === "view") {
-      if (bottom === 1) return range;
       if (top > lastJob)
         return { ...range, top: top + inserted, bottom: grown };
       return {

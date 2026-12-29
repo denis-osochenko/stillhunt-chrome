@@ -6,9 +6,11 @@ import { CATEGORIES_TITLE } from "@/tracker/categories";
 import { ruleSpecs } from "@/tracker/colors";
 import { columnLetter, isOurFormula } from "@/tracker/formulas";
 import type { CategoryDef, LabelDef, StatusMode } from "@/tracker/types";
+import { areaOf, sqrefParts } from "./areas";
+import { type Dropdown, dropdownInPlace, putDropdown } from "./dropdowns";
 import { MAX_ROW } from "./ooxml/formula-tokens";
 import { ensureChild } from "./ooxml/parts";
-import { type CellRange, formatRange, parseRange } from "./ooxml/refs";
+import { formatRange } from "./ooxml/refs";
 import type { Sheet } from "./ooxml/sheet";
 import type { Workbook } from "./ooxml/workbook";
 import {
@@ -39,20 +41,6 @@ export interface TrackerSheets {
 }
 
 const HEADER_FILL = "#F1F3F4";
-
-const sqrefParts = (el: XmlElement | string): string[] =>
-  (typeof el === "string" ? el : (attr(el, "sqref") ?? ""))
-    .split(/\s+/)
-    .filter(Boolean);
-
-/** Also whole columns ("D:D") and rows ("2:3"), which `parseRange` leaves out. */
-function areaOf(ref: string): CellRange | null {
-  const columns = /^\$?([A-Z]+):\$?([A-Z]+)$/i.exec(ref);
-  if (columns) return parseRange(`${columns[1]}1:${columns[2]}${MAX_ROW}`);
-  const rows = /^\$?(\d+):\$?(\d+)$/.exec(ref);
-  if (rows) return parseRange(`A${rows[1]}:XFD${rows[2]}`);
-  return parseRange(ref);
-}
 
 // Colour rules.
 
@@ -101,12 +89,21 @@ const canonical = (sqref: string) =>
     .join(" ");
 
 /**
+ * The user's rules in extLst, where Excel keeps the newer kinds and those that
+ * look at another tab. They share one row of priorities with the plain ones.
+ */
+function extRules(main: Sheet): XmlElement[] {
+  const ext = child(main.peek(), "extLst");
+  return ext ? descendants(ext, "cfRule") : [];
+}
+
+/**
  * Ours, by meaning: another program may split or merge the elements, renumber
  * the dxf ids and the priorities.
  */
 function rulesInPlace(wb: Workbook, main: Sheet, l: Layout): boolean {
   const ours: (Rule & { priority: number })[] = [];
-  let firstUser = Infinity;
+  let firstUser = Math.min(...extRules(main).map(priorityOf));
   for (const element of childrenOf(main.peek(), "conditionalFormatting")) {
     for (const rule of childrenOf(element, "cfRule")) {
       const priority = priorityOf(rule);
@@ -153,6 +150,7 @@ function putRules(wb: Workbook, main: Sheet, l: Layout): void {
     users.push(...left);
     return left.length > 0;
   });
+  users.push(...extRules(main));
   const wanted = wantedRules(l);
   const shift = wanted.length + 1 - Math.min(...users.map(priorityOf));
   if (shift > 0)
@@ -181,171 +179,6 @@ function putRules(wb: Workbook, main: Sheet, l: Layout): void {
   });
 }
 
-// Dropdowns. Each is about one column; rows are intervals [top, bottom].
-
-type Rows = [number, number][];
-
-function union(rows: Rows): Rows {
-  const out: Rows = [];
-  for (const [top, bottom] of [...rows].sort((a, b) => a[0] - b[0])) {
-    const last = out.at(-1);
-    if (last && top <= last[1] + 1) last[1] = Math.max(last[1], bottom);
-    else out.push([top, bottom]);
-  }
-  return out;
-}
-
-/** The data rows of column `col` that `refs` cover. */
-function rowsIn(refs: string[], col: number): Rows {
-  return union(
-    refs.flatMap((ref): Rows => {
-      const area = areaOf(ref);
-      if (!area || area.left > col || area.right < col || area.bottom < 2)
-        return [];
-      return [[Math.max(2, area.top), area.bottom]];
-    }),
-  );
-}
-
-function without(taken: Rows): Rows {
-  const out: Rows = [];
-  let next = 2;
-  for (const [top, bottom] of taken) {
-    if (top > next) out.push([next, top - 1]);
-    next = bottom + 1;
-  }
-  if (next <= MAX_ROW) out.push([next, MAX_ROW]);
-  return out;
-}
-
-interface Dropdown {
-  sheet: Sheet;
-  col: number;
-  /** The tab whose column A is suggested. */
-  source: Sheet;
-  sourceTitle: string;
-  on: boolean;
-}
-
-/** The first and last row of a source in column A of `title`, or null. */
-function sourceRows(validation: XmlElement, title: string) {
-  const formula = child(validation, "formula1");
-  const m = /^=?'?(.+?)'?!\$?A(?:\$?(\d+))?:\$?A(?:\$?(\d+))?$/i.exec(
-    formula ? textOf(formula) : "",
-  );
-  return m && m[1]?.toLowerCase() === title.toLowerCase()
-    ? { from: Number(m[2]), to: Number(m[3]) }
-    : null;
-}
-
-const isOn = (el: XmlElement, name: string) =>
-  ["1", "true"].includes(attr(el, name) ?? "");
-
-function lastRow(sheet: Sheet): number {
-  const rows = sheet.values();
-  let last = rows.length;
-  while (last > 2 && String(rows[last - 1]?.[0] ?? "").trim() === "") last--;
-  return Math.max(2, last);
-}
-
-/**
- * The rows our dropdown should cover, and what is there. A dropdown is ours
- * when its source is that column; every other one is the user's and is never
- * covered.
- */
-function dropdownState(d: Dropdown) {
-  const root = d.sheet.peek();
-  const list = child(root, "dataValidations");
-  const title = d.sourceTitle;
-  const ours: XmlElement[] = [];
-  const users: string[] = [];
-  for (const el of list ? childrenOf(list, "dataValidation") : []) {
-    if (!sourceRows(el, title)) users.push(...sqrefParts(el));
-    else if (rowsIn(sqrefParts(el), d.col).length > 0) ours.push(el);
-  }
-  // Newer kinds live in extLst, with the range as text.
-  const ext = child(root, "extLst");
-  for (const el of ext ? descendants(ext, "dataValidation") : []) {
-    const sqref = child(el, "sqref");
-    if (sqref) users.push(...sqrefParts(textOf(sqref)));
-  }
-  const taken = rowsIn(users, d.col);
-  // The user's own dropdown holds the column: ours is neither added nor changed.
-  const theirs = d.on && taken[0]?.[0] === 2;
-  return { ours, theirs, wanted: d.on ? without(taken) : [] };
-}
-
-const sourceFormula = (d: Dropdown) => {
-  const { title } = d.source;
-  const name = /^[A-Za-z_]\w*$/.test(title)
-    ? title
-    : `'${title.replace(/'/g, "''")}'`;
-  return `${name}!$A$2:$A$${lastRow(d.source)}`;
-};
-
-function dropdownInPlace(d: Dropdown): boolean {
-  const { ours, theirs, wanted } = dropdownState(d);
-  if (theirs) return true;
-  const covered = rowsIn(ours.flatMap(sqrefParts), d.col);
-  if (String(covered) !== String(wanted)) return false;
-  if (ours.length === 0) return true;
-  const to = lastRow(d.source);
-  return ours.every((el) => {
-    const source = sourceRows(el, d.sourceTitle);
-    return (
-      source?.from === 2 &&
-      source.to === to &&
-      attr(el, "type") === "list" &&
-      !isOn(el, "showErrorMessage") &&
-      !isOn(el, "showDropDown")
-    );
-  });
-}
-
-function putDropdown(d: Dropdown): void {
-  const { ours, wanted } = dropdownState(d);
-  const list = d.sheet.section("dataValidations");
-  const column = columnLetter(d.col);
-  for (const el of ours) {
-    const kept = sqrefParts(el).flatMap((ref) => {
-      const area = areaOf(ref);
-      if (!area || area.left > d.col || area.right < d.col) return [ref];
-      const rest: string[] = [];
-      if (area.left < d.col)
-        rest.push(formatRange({ ...area, right: d.col - 1 }));
-      if (area.right > d.col)
-        rest.push(formatRange({ ...area, left: d.col + 1 }));
-      return rest;
-    });
-    if (kept.length > 0) setAttr(el, "sqref", kept.join(" "));
-    else list.children.splice(list.children.indexOf(el), 1);
-  }
-  if (wanted.length > 0) {
-    const el = make(list, "dataValidation", {
-      type: "list",
-      allowBlank: "1",
-      sqref: wanted
-        .map(([top, bottom]) =>
-          top === bottom
-            ? `${column}${top}`
-            : `${column}${top}:${column}${bottom}`,
-        )
-        .join(" "),
-    });
-    const formula = make(list, "formula1");
-    setText(formula, sourceFormula(d));
-    el.children.push(formula);
-    list.children.push(el);
-  }
-  const count = childrenOf(list, "dataValidation").length;
-  if (count > 0) setAttr(list, "count", String(count));
-  else {
-    // Excel does not open an empty list.
-    const root = d.sheet.root();
-    root.children.splice(root.children.indexOf(list), 1);
-  }
-}
-
 function dropdowns(s: TrackerSheets, l: Layout): Dropdown[] {
   return [
     {
@@ -367,8 +200,8 @@ function dropdowns(s: TrackerSheets, l: Layout): Dropdown[] {
 
 /**
  * Whether the colour rules and dropdowns are as `applyLayout` leaves them.
- * Reads only. The filter is not looked at: a user who turns it off keeps it
- * off until something else needs a write.
+ * Reads only. A missing filter is not looked at: a user who turns it off keeps
+ * it off until something else needs a write.
  */
 export function layoutInPlace(
   wb: Workbook,
@@ -378,7 +211,7 @@ export function layoutInPlace(
   return rulesInPlace(wb, s.main, l) && dropdowns(s, l).every(dropdownInPlace);
 }
 
-/** Changes only what is out of place; a user's filter or table stays. */
+/** Changes only what is out of place; a user's filter or table stays. A new filter is on the header; `stretchFilter` puts it over the jobs. */
 export function applyLayout(wb: Workbook, s: TrackerSheets, l: Layout): void {
   if (!rulesInPlace(wb, s.main, l)) putRules(wb, s.main, l);
   for (const d of dropdowns(s, l)) if (!dropdownInPlace(d)) putDropdown(d);

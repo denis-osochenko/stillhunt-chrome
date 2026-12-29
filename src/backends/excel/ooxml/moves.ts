@@ -1,7 +1,7 @@
 /** Rows of the tracker tab change places, and every reference follows (excel LLD §4). */
 import { columnLetters, columnIndex, tokenize } from "./formula-tokens";
 import { partReferences } from "./part-references";
-import type { RowMove } from "./refs";
+import { parseRange, type RowMove } from "./refs";
 import { Rewriting } from "./rewriting";
 import { expandShared, expandSharedFormulas } from "./shared-formulas";
 import { sheetReferences } from "./sheet-references";
@@ -77,4 +77,23 @@ export function moveRows(wb: Workbook, sheet: Sheet, move: RowMove): void {
     else expandShared(other, (text) => reaches(text, move.sheet));
   walkReferences(new Rewriting(wb, move, false));
   reorder(sheet, new Rewriting(wb, move, false).move);
+}
+
+/** Stretches a filter on the header that stops short of the last job, with its sort state and hidden name; answers whether it did. */
+export function stretchFilter(
+  wb: Workbook,
+  sheet: Sheet,
+  lastJob: number,
+): boolean {
+  const filter = child(sheet.peek(), "autoFilter");
+  const range = filter && parseRange(attr(filter, "ref") ?? "");
+  if (!range || range.top !== 1 || range.bottom >= lastJob) return false;
+  const still = {
+    sheet: sheet.title,
+    lastJob,
+    inserted: 0 as const,
+    to: (row: number) => row,
+  };
+  walkReferences(new Rewriting(wb, still, false));
+  return true;
 }

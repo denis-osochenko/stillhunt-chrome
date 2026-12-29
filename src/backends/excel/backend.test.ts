@@ -15,7 +15,11 @@ import {
 import { REL_NS } from "@@/test/helpers/xlsx";
 import { must } from "@@/test/helpers/must";
 import { FakeFile } from "@@/test/fakes/excel/file";
-import { readTables, seedWorkbook } from "@@/test/fakes/excel/tracker";
+import {
+  dropdownsAsExcelSaves,
+  readTables,
+  seedWorkbook,
+} from "@@/test/fakes/excel/tracker";
 import { findTabs } from "./document";
 import { Workbook } from "./ooxml/workbook";
 import {
@@ -174,6 +178,103 @@ describe("load", () => {
     const { rows } = await backend.load();
     expect(rows.map((r) => r.extra.Rate)).toEqual(["1,234.50", "2 Mar 2026"]);
     expect(rows[0]?.typed).toEqual(["Rate"]);
+  });
+});
+
+it("a dropdown Excel saved in extLst follows new labels, and goes in history mode", async () => {
+  const { disk, backend } = await kit();
+  disk.change(
+    await edited(disk, (wb) => wb.sheets.forEach(dropdownsAsExcelSaves)),
+  );
+  const trackerXml = async () => {
+    const { main } = findTabs(await Workbook.open(disk.bytes));
+    return serializeXml({ before: "", root: main.peek(), after: "" });
+  };
+  expect(await trackerXml()).toContain("<x14:dataValidation ");
+  await backend.load();
+  expect(disk.writes).toBe(0);
+  await backend.addLabels([{ label: "Ghosted", category: "Closed" }]);
+  await backend.load();
+  const last = must((await readTables(disk.bytes)).statuses).length;
+  expect(await trackerXml()).toContain(`Statuses!$A$2:$A$${last}<`);
+  expect(await trackerXml()).not.toContain("x14:dataValidation");
+  await backend.setStatusMode("history");
+  await backend.load();
+  expect(await trackerXml()).not.toContain("dataValidation");
+});
+
+describe("the filter of the tracker tab", () => {
+  const filterOf = async (disk: FakeFile) => {
+    const { main } = findTabs(await Workbook.open(disk.bytes));
+    const filter = child(main.peek(), "autoFilter");
+    return filter && attr(filter, "ref");
+  };
+  const setFilter = (ref: string) => (wb: Workbook) =>
+    setAttr(findTabs(wb).main.section("autoFilter"), "ref", ref);
+
+  it("of a new tracker grows with every job", async () => {
+    const disk = new FakeFile();
+    const provider = excelProvider({ handle: async () => disk });
+    const backend = provider.build(
+      await provider.create({ title: "", statusMode: "history", id: "f1" }),
+    );
+    expect(await filterOf(disk)).toBe("A1:H1");
+    for (const [i, company] of ["A", "B", "C"].entries()) {
+      await backend.insertRow({ company, title: "Engineer" });
+      expect(await filterOf(disk)).toBe(`A1:H${i + 2}`);
+    }
+  });
+
+  it("added to a file that has jobs covers them", async () => {
+    const { disk } = await kit();
+    expect(await filterOf(disk)).toBe("A1:G3");
+  });
+
+  it.each(["A1:G1", "A1:G2"])(
+    "that stops at %s is stretched by a load, once",
+    async (ref) => {
+      const { disk, backend } = await kit();
+      disk.change(
+        await edited(disk, (wb) => {
+          setFilter(ref)(wb);
+          const names = make(wb.parts.change(wb.path).root, "definedNames");
+          const name = make(names, "definedName", {
+            name: "_xlnm._FilterDatabase",
+            localSheetId: "0",
+            hidden: "1",
+          });
+          setText(name, `Tracker!$A$1:$G$${ref.slice(-1)}`);
+          names.children.push(name);
+          wb.parts.xml(wb.path).root.children.push(names);
+        }),
+      );
+      await backend.load();
+      expect(await filterOf(disk)).toBe("A1:G3");
+      const wb = await Workbook.open(disk.bytes);
+      expect(serializeXml(wb.parts.xml(wb.path))).toContain(
+        ">Tracker!$A$1:$G$3<",
+      );
+      await backend.load();
+      expect(disk.writes).toBe(1);
+    },
+  );
+
+  it("the user turned off, or stretched further, is left alone", async () => {
+    const { disk, backend } = await kit();
+    disk.change(await edited(disk, setFilter("A1:G99")));
+    await backend.load();
+    expect(await filterOf(disk)).toBe("A1:G99");
+    disk.change(
+      await edited(disk, (wb) => {
+        const root = findTabs(wb).main.root();
+        root.children = root.children.filter(
+          (el) => el !== child(root, "autoFilter"),
+        );
+      }),
+    );
+    await backend.load();
+    expect(await filterOf(disk)).toBeUndefined();
+    expect(disk.writes).toBe(0);
   });
 });
 

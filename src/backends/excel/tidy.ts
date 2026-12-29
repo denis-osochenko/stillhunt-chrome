@@ -27,7 +27,7 @@ import {
   styleHeader,
 } from "./layout";
 import { checkKept } from "./ooxml/checks";
-import { moveRows } from "./ooxml/moves";
+import { moveRows, stretchFilter } from "./ooxml/moves";
 import { Workbook } from "./ooxml/workbook";
 
 /** A tracker file opened for one read or one change; thrown away afterwards. */
@@ -145,7 +145,8 @@ export function tidy(t: OpenTracker, opts?: { sortOnly?: boolean }): boolean {
   const sortOnly = opts?.sortOnly === true;
   const seeded = !sortOnly && seedSideTabs(t);
   const laidOut = !sortOnly && layOut(t);
+  const stretched = !sortOnly && stretchFilter(t.wb, t.tabs.main, t.lastJob);
   const move = rowMove(t.tabs.main.title, t.lastJob, orderOf(t.doc));
   if (move) moveRows(t.wb, t.tabs.main, move);
-  return seeded || laidOut || move !== null;
+  return seeded || laidOut || stretched || move !== null;
 }
