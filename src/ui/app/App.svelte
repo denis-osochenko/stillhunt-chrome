@@ -11,7 +11,7 @@
   import BrandBar from "@/ui/kit/BrandBar.svelte";
   import Onboarding from "@/ui/onboarding/Onboarding.svelte";
   import Settings from "@/ui/settings/Settings.svelte";
-  import { goTo, hashOf } from "@/ui/shared/app-view";
+  import { goTo, hashOf, sectionOfHash } from "@/ui/shared/app-view";
   import { setServices, type Services } from "@/ui/shared/services";
   import { titleFor, unconfigured, viewFor } from "./router";
 
@@ -59,6 +59,7 @@
   let switching = $state(false);
   let loadError = $state("");
   let hash = $state(location.hash);
+  const section = $derived(sectionOfHash(hash));
 
   /** One markup branch per view-table row: a new APP_VIEWS entry fails typecheck here until the markup grows a branch for it. */
   const RENDERED: Record<AppView, true> = { board: true, settings: true };
@@ -79,6 +80,12 @@
       onboarding !== true &&
       !switching,
   );
+
+  // my-details HLD D9: Edit in the popup opens Settings, also from set-up once a tracker is connected.
+  $effect(() => {
+    if (section !== null && view === "setup" && !unconfigured(snapshot))
+      leaveSetUp();
+  });
 
   $effect(() => {
     document.title = titleFor(boardFirstLoad ? "board" : view);
@@ -156,10 +163,20 @@
     onboarding = true;
   }
 
-  function finished() {
+  function leaveSetUp() {
     switching = false;
     onboarding = false;
     onOnboardingFinished?.();
+  }
+
+  /** The section is on screen: the address goes back to the view's own, so the next Edit is a change again. */
+  function sectionShown() {
+    history.replaceState(history.state, "", hashOf("settings"));
+    hash = location.hash;
+  }
+
+  function finished() {
+    leaveSetUp();
     goTo("board");
     hash = location.hash;
   }
@@ -196,6 +213,8 @@
     {layoutChanged}
     onSwitch={() => (switching = true)}
     onDisconnected={disconnected}
+    {section}
+    onSectionShown={sectionShown}
   />
 {/if}
 

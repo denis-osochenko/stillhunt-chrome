@@ -34,6 +34,10 @@ export interface FakeSheet {
   frozenRows: number;
   /** Formula text by "row0:col0"; `values` keeps the computed value (the FORMULA render swaps it in). */
   formulas: Record<string, string>;
+  /** Everything else a cell holds, by "row0:col0", as the API returns it: note, dataValidation, textFormatRuns and the format without its number format. */
+  extras: Record<string, Json>;
+  /** Number format of whole columns below the header (a `repeatCell` over the column). */
+  columnFormats: Record<number, object | undefined>;
   /** Text the sheet shows by "row0:col0" (a date or number format); the FORMATTED_VALUE render uses it, else the value as text. */
   shown: Record<string, string>;
 }
@@ -176,6 +180,8 @@ export function newSheet(
     header: [],
     frozenRows: 0,
     formulas: {},
+    extras: {},
+    columnFormats: {},
     shown: {},
   };
 }
@@ -217,10 +223,11 @@ function sheetByTitle(ss: FakeSpreadsheet, range: string): FakeSheet {
   return s;
 }
 
+/** A formula is stored as its text; the fake computes nothing. */
 export function cellFromData(v: Json): Cell {
   const uev = v.userEnteredValue as Json | undefined;
   if (uev === undefined) return null;
-  if ("formulaValue" in uev) return unsupported("formulaValue");
+  if ("formulaValue" in uev) return uev.formulaValue as string;
   if ("stringValue" in uev) return uev.stringValue as string;
   if ("numberValue" in uev) return uev.numberValue as number;
   if ("boolValue" in uev) return uev.boolValue as boolean;
@@ -256,6 +263,65 @@ export function setFill(
   (sheet.fills[r] as Array<string | undefined>)[c] = hex;
 }
 
+/** Moves the "row:col" keys of the per-cell maps when rows are inserted (n > 0) or deleted (n < 0) at `start`. */
+export function shiftCells(sheet: FakeSheet, start: number, n: number): void {
+  const shift = <T>(map: Record<string, T>): Record<string, T> =>
+    Object.fromEntries(
+      Object.entries(map).flatMap(([key, v]) => {
+        const [r = 0, c = 0] = key.split(":").map(Number);
+        if (r < start) return [[key, v]];
+        return r < start - n ? [] : [[`${r + n}:${c}`, v]];
+      }),
+    );
+  sheet.formulas = shift(sheet.formulas);
+  sheet.extras = shift(sheet.extras);
+  sheet.shown = shift(sheet.shown);
+}
+
+/** One row as `sheets.data.rowData` with the fields a copy of the row needs. */
+function wholeRow(sheet: FakeSheet, row0: number): Json {
+  const width = Math.max(
+    sheet.values[row0]?.length ?? 0,
+    sheet.formats[row0]?.length ?? 0,
+    ...Object.keys(sheet.extras)
+      .filter((k) => k.startsWith(`${row0}:`))
+      .map((k) => Number(k.split(":")[1]) + 1),
+  );
+  return {
+    values: Array.from({ length: width }, (_, c) => {
+      const key = `${row0}:${c}`;
+      const v = sheet.values[row0]?.[c] ?? null;
+      const formula = sheet.formulas[key];
+      const { userEnteredFormat, ...extras } = structuredClone(
+        sheet.extras[key] ?? {},
+      ) as { userEnteredFormat?: Json };
+      const numberFormat = sheet.formats[row0]?.[c];
+      const value =
+        formula !== undefined
+          ? { formulaValue: formula }
+          : typeof v === "number"
+            ? { numberValue: v }
+            : typeof v === "boolean"
+              ? { boolValue: v }
+              : v === null || v === ""
+                ? undefined
+                : { stringValue: v };
+      return {
+        ...(value ? { userEnteredValue: value } : {}),
+        ...(numberFormat || userEnteredFormat
+          ? {
+              userEnteredFormat: {
+                ...userEnteredFormat,
+                ...(numberFormat ? { numberFormat } : {}),
+              },
+            }
+          : {}),
+        ...extras,
+      };
+    }),
+  };
+}
+
 export function getSpreadsheet(
   ss: FakeSpreadsheet,
   query: Record<string, string[]>,
@@ -266,6 +332,17 @@ export function getSpreadsheet(
   if (fields === undefined)
     return unsupported("GET spreadsheet without fields");
   const ranges = query.ranges ?? [];
+  if (fields.includes("userEnteredValue")) {
+    const range = ranges[0] ?? "";
+    const m = /^A(\d+):[A-Z]+(\d+)$/.exec(parseRange(range).a1 ?? "");
+    if (!m || m[1] !== m[2] || ranges.length !== 1)
+      return unsupported(`whole-row range ${range}`);
+    const sheet = sheetByTitle(ss, range);
+    const row0 = Number(m[1]) - 1;
+    if (row0 >= sheet.rowCount)
+      throw new ApiError(400, `Range (${range}) exceeds grid limits.`);
+    return { sheets: [{ data: [{ rowData: [wholeRow(sheet, row0)] }] }] };
+  }
   const withGrid = fields.includes("gridProperties");
   const withFormats = fields.includes("conditionalFormats");
   const withValidation = fields.includes("dataValidation");

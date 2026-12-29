@@ -27,6 +27,7 @@ export interface WorkerDeps {
     | "reconnect"
     | "cancelPending"
     | "ackFailed"
+    | "undoRemoveDetail"
   >;
   /** Drops the cached backend (account switch). */
   invalidate?: () => void;
@@ -159,6 +160,8 @@ export function startWorker({
     "tracker.insertRow": (fields) =>
       service.write({ type: "insertRow", fields }),
     ...WRITE_METHODS,
+    "tracker.changeDetail": (change) => service.write(change),
+    "tracker.undoRemoveDetail": (params) => service.undoRemoveDetail(params),
     "tracker.cancelPending": (params) => service.cancelPending(params),
     "tracker.ackFailed": async (params) => {
       await service.ackFailed(params);

@@ -28,6 +28,18 @@ export class OnboardingPage extends ExtensionPage {
     return this.page.locator("button.choice");
   }
 
+  /** From the choose step: creates a tracker with the suggested name and settings. */
+  async createTracker(): Promise<void> {
+    await this.page
+      .getByRole("button", { name: /Create a new tracker/ })
+      .click();
+    await this.page.getByRole("button", { name: "Create tracker" }).click();
+  }
+  /** Shown once the tracker is there. */
+  get continueButton(): Locator {
+    return this.page.getByRole("button", { name: "Continue" });
+  }
+
   /** The gap between the choose step's grid columns, and the cards' side margins and edges. */
   async choiceGeometry(): Promise<{
     gap: number;

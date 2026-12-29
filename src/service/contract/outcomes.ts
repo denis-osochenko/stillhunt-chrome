@@ -5,7 +5,8 @@ import type { StatusMode } from "@/tracker/types";
 
 export type WriteOutcome =
   | { status: "done"; result: unknown }
-  | { status: "failed"; error: TrackerErrorInfo }
+  /** With an `id` the failure is in `sh:failed` too, until the page that shows it acknowledges it. */
+  | { status: "failed"; error: TrackerErrorInfo; id?: string }
   | { status: "queued"; error: TrackerErrorInfo; id: string };
 
 export type CreateParams = {
@@ -40,6 +41,11 @@ export const DISCARDED: TrackerErrorInfo = {
 export const SWITCHED: TrackerErrorInfo = {
   code: "Conflict",
   message: "The tracker was changed before this edit could be saved.",
+};
+/** Undo of a removal of which nothing is known any more (my-details HLD D5). */
+export const NOTHING_TO_UNDO: TrackerErrorInfo = {
+  code: "RowNotFound",
+  message: "This removal can no longer be undone.",
 };
 /** A retryable failure drops its entry after this many attempts or this age. */
 export const MAX_ATTEMPTS = 20;

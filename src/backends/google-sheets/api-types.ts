@@ -9,6 +9,24 @@ export const CATEGORY_FILL_FIELDS =
 export const VALIDATION_FIELDS =
   "sheets(properties(sheetId),data(rowData(values(dataValidation))))";
 
+/** Everything of a row that the API can write back (my-details HLD D5). */
+export const ROW_CELL_FIELDS = [
+  "userEnteredValue",
+  "userEnteredFormat",
+  "dataValidation",
+  "note",
+  "textFormatRuns",
+] as const;
+export const WHOLE_ROW_FIELDS = `sheets(data(rowData(values(${ROW_CELL_FIELDS.join(",")}))))`;
+
+export type RowCell = Partial<
+  Record<(typeof ROW_CELL_FIELDS)[number], unknown>
+>;
+
+export interface WholeRowResponse {
+  sheets?: Array<{ data?: Array<{ rowData?: Array<{ values?: RowCell[] }> }> }>;
+}
+
 export interface Metadata {
   properties?: { title?: string };
   sheets?: Array<{ properties: SheetProperties }>;

@@ -42,6 +42,7 @@ function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
       categories: [],
     },
     rows: [],
+    details: [],
     unknownLabels: [],
     readOnly: false,
     loadedAt: 1,
@@ -68,6 +69,8 @@ function mountPopup(
     openOptions: vi.fn(async () => {}),
     openBoard: vi.fn(async () => {}),
     openSheet: vi.fn(async () => {}),
+    openDetails: vi.fn(async () => {}),
+    copyText: vi.fn(async () => {}),
     close: vi.fn(),
     ...over,
   };

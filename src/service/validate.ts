@@ -2,6 +2,8 @@
 import { MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
 import { BACKEND_TYPES, type BackendType } from "@/backends/types";
+import { DETAIL_LIMITS, type DetailChange } from "@/tracker/details";
+import { fold } from "@/tracker/keys";
 import { FIELD_LIMITS, type NewRow } from "@/tracker/rows";
 import { SETTING_KEYS, type SettingKey } from "@/tracker/settings";
 import type {
@@ -23,6 +25,8 @@ const QUEUE_ID =
 const CELL_MAX = Math.max(...Object.values(FIELD_LIMITS));
 /** The whole prior Status cell (a label chain), not a job field. */
 const STATUS_CELL_MAX = 5000;
+/** The name a change is for may be longer than the pages allow: it was typed in the sheet, where a cell holds this much. */
+const SHEET_CELL_MAX = 50_000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function bad(what: string): never {
@@ -52,7 +56,7 @@ function id(v: unknown, what: string): string {
   return v;
 }
 
-/** The queue's entry id: a `crypto.randomUUID()` (board HLD §11). */
+/** A queue entry's id or a removal's token: a `crypto.randomUUID()` (board HLD §11). */
 function queueId(v: unknown, what: string): string {
   if (typeof v !== "string" || !QUEUE_ID.test(v)) bad(what);
   return v;
@@ -160,6 +164,29 @@ function labelDefs(v: unknown): LabelDef[] {
   });
 }
 
+/** A name as the pages may write it (my-details PRD §3). */
+function detailName(v: unknown): string {
+  const name = str(v, "name", DETAIL_LIMITS.name);
+  if (fold(name) === "") bad("name");
+  return name;
+}
+
+function detailChange(v: unknown): DetailChange {
+  const o = obj(v, "change");
+  const value = (x: unknown): string => str(x, "value", DETAIL_LIMITS.value);
+  const type = o["type"];
+  if (type === "addDetail")
+    return { type, name: detailName(o["name"]), value: value(o["value"]) };
+  const name = str(o["name"], "name", SHEET_CELL_MAX, 1);
+  if (type === "removeDetail")
+    return { type, name, token: queueId(o["token"], "token") };
+  if (type !== "editDetail") return bad("change");
+  const field = o["field"];
+  if (field !== "name" && field !== "value") bad("field");
+  const text = field === "name" ? detailName(o["text"]) : value(o["text"]);
+  return { type, name, field, text };
+}
+
 type Validators = { [K in keyof RpcMap]: (p: unknown) => RpcMap[K]["params"] };
 
 export const VALIDATORS: Validators = {
@@ -241,6 +268,10 @@ export const VALIDATORS: Validators = {
     const max = key === "boardColumns" ? 1000 : 100;
     return { key: key as SettingKey, value: str(o["value"], "value", max) };
   },
+  "tracker.changeDetail": detailChange,
+  "tracker.undoRemoveDetail": (p) => ({
+    token: queueId(obj(p, "params")["token"], "token"),
+  }),
   "tracker.reconnect": none,
   "tracker.inspect": (p) => ({
     fileId: id(obj(p, "params")["fileId"], "fileId"),

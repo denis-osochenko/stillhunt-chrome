@@ -58,10 +58,32 @@ describe("site pages", () => {
       "The unfinished add-job form, with the company, title, link, salary and notes you typed. It stays on this device until you save or discard it.",
     );
     expect(stored).toContain(
-      "A list of changes that failed to save to the sheet, with the company name, the error and the time. It stays on this device.",
+      "A list of changes that failed to save to the sheet, with the company name or the name of the detail, the error and the time. It stays on this device.",
     );
     expect(stored).toContain(
       "Your light or dark theme choice. It syncs through your Chrome profile, and a copy stays in this device's page storage so pages paint in the right colours at once.",
+    );
+  });
+
+  it("the privacy policy says where My details are kept, and that the content script does not receive them", () => {
+    const t = text(read("privacy.html"));
+    const [, stored = "", received = ""] = t.split(
+      /What is stored in your browser|Who receives tracker data on LinkedIn pages/,
+    );
+    expect(stored).toContain(
+      "The copy of your tracker includes the details you saved under My details",
+    );
+    expect(received).toContain(
+      "The content script does not receive the details you saved under My details",
+    );
+  });
+
+  it("the homepage and the README mention My details in one line", () => {
+    const line =
+      "Keep what you paste often in your sheet, and copy it from the popup in one click.";
+    expect(text(read("index.html"))).toContain(line);
+    expect(fs.readFileSync(path.join(root, "README.md"), "utf8")).toContain(
+      line,
     );
   });
 

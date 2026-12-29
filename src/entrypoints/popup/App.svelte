@@ -27,6 +27,8 @@
     openSheet: async (sheetId) => {
       await browser.tabs.create({ url: sheetUrlOf(sheetId) });
     },
+    openDetails: () => openAppPage("settings", { section: "my-details" }),
+    copyText: (text) => navigator.clipboard.writeText(text),
     close: () => window.close(),
   };
 </script>

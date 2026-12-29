@@ -4,6 +4,7 @@ import {
   toErrorInfo,
   type TrackerErrorInfo,
 } from "@/errors";
+import { isDetailOp, type DetailContext } from "@/backends/ops/detail-ops";
 import { runOp } from "@/backends/types";
 import { READ_ONLY_ERROR, demoteIfViewOnly, type Access } from "./access";
 import { configKey } from "./backend-config";
@@ -65,6 +66,23 @@ async function discard(
   await ctx.publishNow(done);
 }
 
+/** my-details HLD D5, D6: what a change to My details knows of its earlier tries, and stores before it writes. */
+async function detailContext(
+  { stores, queue }: DrainContext,
+  { id, op, target = "", started, copies }: QueueEntry,
+): Promise<DetailContext> {
+  const token = op.type === "removeDetail" ? op.token : null;
+  return {
+    started: started === true,
+    ...(copies === undefined ? {} : { copies }),
+    removed: token === null ? null : await stores.removed.read(token, target),
+    starting: async (row, before) => {
+      if (token !== null && row) await stores.removed.keep(token, target, row);
+      await queue.start(id, before);
+    },
+  };
+}
+
 /**
  * Runs persisted entries in order. Stops at the first retryable failure: that
  * entry stays (attempts bumped, or held when the try sent no request) and it
@@ -91,7 +109,11 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
   const written: QueueEntry[] = [];
   let held = false;
   let readOnly = (await ctx.access()) === "read-only";
-  for (const e of entries) {
+  // Followers of a refused change to My details: null, dropped with it.
+  const followers = new Map<string, QueueEntry | null>();
+  for (const listed of entries) {
+    const e = followers.has(listed.id) ? followers.get(listed.id) : listed;
+    if (!e) continue;
     // Conflict (not NotConfigured): a tracker exists, this edit was meant for another.
     if (
       e.target !== undefined &&
@@ -113,7 +135,11 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       continue;
     }
     try {
-      const result = await runOp(handle.backend, e.op);
+      const result = await runOp(
+        handle.backend,
+        e.op,
+        isDetailOp(e.op) ? await detailContext(ctx, e) : undefined,
+      );
       await ctx.queue.remove(e.id);
       // Stored at once: a worker that dies from here on leaves the mark for the
       // next instance. Only the gap between the remove and this publish is open.
@@ -148,8 +174,15 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
         ctx.settle(e.id, { status: "queued", error, id: e.id });
         await ctx.publishNow(written);
       } else {
+        // Before the entry leaves the queue: a worker that stops in between refuses it again.
+        const { dropped, changed } = isDetailOp(e.op)
+          ? await ctx.queue.refuse(e, e.op)
+          : { dropped: [], changed: [] };
+        for (const c of changed) followers.set(c.id, c);
+        for (const d of dropped) followers.set(d.id, null);
         // Counted when a retryable failure ends at the cap; the snapshot reports it.
         await discard(ctx, e, error, retryable ? "drop" : "remove", written);
+        for (const d of dropped) await ctx.fail(d, error);
       }
     }
   }

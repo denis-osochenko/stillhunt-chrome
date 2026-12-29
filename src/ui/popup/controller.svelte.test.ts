@@ -23,6 +23,7 @@ export function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
       categories: [],
     },
     rows: [],
+    details: [],
     unknownLabels: [],
     readOnly: false,
     loadedAt: 1,
@@ -56,6 +57,8 @@ function setup(
     openOptions: vi.fn(async () => {}),
     openBoard: vi.fn(async () => {}),
     openSheet: vi.fn(async () => {}),
+    openDetails: vi.fn(async () => {}),
+    copyText: vi.fn(async () => {}),
     close: vi.fn(),
     ...over,
   };
@@ -319,5 +322,169 @@ describe("confirmation and notes", () => {
       hosts.push(ctl.added?.host ?? "?");
     }
     expect(hosts).toEqual(["localhost", "jobs.test", "jobs.test", ""]);
+  });
+});
+
+const FILLED = [
+  { name: "Full name", value: "Alex" },
+  { name: "Email", value: "" },
+  { name: "Phone", value: " +48 555 " },
+];
+const SHOWN = [FILLED[0], FILLED[2]];
+const EMPTY = [{ name: "Email", value: "" }];
+const lapsed = { error: { code: "AuthExpired" as const, message: "x" } };
+
+describe("My details band (PRD §5.3)", () => {
+  const bandOf = async (s: TrackerSnapshot | null) => {
+    const { ctl } = setup(
+      { rpc: vi.fn(async () => ({ status: "done", result: null })) as never },
+      s,
+    );
+    await ctl.init();
+    return ctl.band;
+  };
+
+  it("is absent while loading", () => {
+    expect(setup().ctl.band).toBeNull();
+  });
+
+  it("is absent without a tracker", async () => {
+    expect(await bandOf(snap({ backend: null, details: FILLED }))).toBeNull();
+  });
+
+  it("connected: the details with a value, in order, and Edit", async () => {
+    expect(await bandOf(snap({ details: FILLED }))).toEqual({
+      details: SHOWN,
+      action: "edit",
+    });
+  });
+
+  it("connected with nothing filled in: Add", async () => {
+    expect(await bandOf(snap({ details: EMPTY }))).toEqual({
+      details: [],
+      action: "add",
+    });
+  });
+
+  it.each([
+    ["signed out", lapsed],
+    ["read-only", { readOnly: true }],
+  ])("%s: the last copy's details without Edit", async (_, over) => {
+    expect(await bandOf(snap({ ...over, details: FILLED }))).toEqual({
+      details: SHOWN,
+      action: null,
+    });
+    expect(await bandOf(snap({ ...over, details: EMPTY }))).toBeNull();
+  });
+
+  it("connected, but the tab was never read: absent, rather than nothing filled in", async () => {
+    expect(await bandOf(snap({ details: undefined }))).toBeNull();
+  });
+
+  it("signed out with a copy that holds no details: absent", async () => {
+    expect(await bandOf(snap({ ...lapsed, details: undefined }))).toBeNull();
+  });
+
+  it("applies waiting changes", async () => {
+    const s = snap({
+      details: EMPTY,
+      pendingDetails: [
+        {
+          id: "1",
+          change: {
+            type: "editDetail",
+            name: "Email",
+            field: "value",
+            text: "a@x.test",
+          },
+        },
+      ],
+    });
+    expect((await bandOf(s))?.details).toEqual([
+      { name: "Email", value: "a@x.test" },
+    ]);
+  });
+
+  it("follows snapshot updates", async () => {
+    const { ctl, push } = setup({}, snap({ details: EMPTY }));
+    await ctl.init();
+    push(snap({ details: FILLED }));
+    expect(ctl.band?.action).toBe("edit");
+  });
+
+  it("after an add is as connected, even signed out, but not read-only", async () => {
+    const { ctl, push } = setup({}, snap({ details: FILLED }));
+    await ctl.init();
+    ctl.setField("company", "Acme");
+    await ctl.submit();
+    expect(ctl.view).toBe("added");
+    expect(ctl.band?.action).toBe("edit");
+    push(snap({ ...lapsed, details: FILLED }));
+    expect(ctl.band?.action).toBe("edit");
+    push(snap({ details: EMPTY }));
+    expect(ctl.band?.action).toBe("add");
+    push(snap({ readOnly: true, details: FILLED }));
+    expect(ctl.band).toEqual({ details: SHOWN, action: null });
+    push(snap({ readOnly: true, details: EMPTY }));
+    expect(ctl.band).toBeNull();
+  });
+
+  it("openDetails opens the section and closes the popup", async () => {
+    const { ctl, services } = setup();
+    await ctl.init();
+    await ctl.openDetails();
+    expect(services.openDetails).toHaveBeenCalled();
+    expect(services.close).toHaveBeenCalled();
+  });
+
+  it("a copy writes the value and leaves the draft alone", async () => {
+    const { ctl, services } = setup({}, snap({ details: FILLED }));
+    await ctl.init();
+    ctl.setField("company", "Acme");
+    vi.advanceTimersByTime(200);
+    vi.mocked(services.drafts.write).mockClear();
+    await ctl.copier.copy({ name: "Phone", value: " +48 555 " });
+    vi.advanceTimersByTime(2000);
+    expect(services.copyText).toHaveBeenCalledWith(" +48 555 ");
+    expect(ctl.form.company).toBe("Acme");
+    expect(services.drafts.write).not.toHaveBeenCalled();
+    expect(services.drafts.drop).not.toHaveBeenCalled();
+  });
+});
+
+describe("a copy stored without details", () => {
+  const old = () => snap({ details: undefined });
+
+  it("asks for one load without waiting for it", async () => {
+    const rpc = vi.fn(() => new Promise(() => {}));
+    const { ctl } = setup({ rpc: rpc as never }, old());
+    await ctl.init();
+    expect(ctl.view).toBe("form");
+    expect(rpc.mock.calls).toEqual([["tracker.load", undefined]]);
+  });
+
+  it("survives a load that fails", async () => {
+    const rpc = vi.fn(async () => {
+      throw new Error("x");
+    });
+    const { ctl } = setup({ rpc: rpc as never }, old());
+    await ctl.init();
+    expect(ctl.view).toBe("form");
+  });
+
+  it.each([
+    ["details are stored", snap({ details: [] })],
+    ["no tracker is connected", snap({ backend: null, details: undefined })],
+  ])("asks for none when %s", async (_, s) => {
+    const { ctl, services } = setup({}, s);
+    await ctl.init();
+    expect(services.rpc).not.toHaveBeenCalled();
+  });
+
+  it("with no stored copy loads only once", async () => {
+    const rpc = vi.fn(async () => old());
+    const { ctl } = setup({ rpc: rpc as never }, null);
+    await ctl.init();
+    expect(rpc).toHaveBeenCalledTimes(1);
   });
 });

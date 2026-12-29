@@ -1,3 +1,4 @@
+import type { Detail } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type { SettingKey } from "@/tracker/settings";
 import type {
@@ -12,6 +13,8 @@ import type {
   TrackerSchema,
   UndoRecord,
 } from "@/tracker/types";
+
+import type { DetailContext, DetailOp } from "./ops/detail-ops";
 
 export type { CellValues };
 
@@ -37,6 +40,8 @@ export interface LoadResult {
   schema: TrackerSchema;
   rows: TrackerRow[];
   unknownLabels: string[];
+  /** The My details tab; the predefined names while it is missing or blank (my-details HLD §2). */
+  details: Detail[];
   /** Formatting or sort got Forbidden: the service checks whether the sheet is view-only (add-page HLD §4.2). */
   writeRefused?: true;
   /** The backend-specific id of the main tab (board HLD §11); absent when the backend has none. */
@@ -97,6 +102,8 @@ export interface TrackerBackend {
   addLabels(defs: LabelDef[]): Promise<void>;
   /** Writes one Settings row (add-page HLD §6); SchemaInvalid on a bad value. */
   setSetting(key: SettingKey, value: string): Promise<void>;
+  /** One change to the My details tab (my-details HLD §4): RowNotFound, Duplicate or SchemaInvalid write nothing. */
+  changeDetails(op: DetailOp, ctx?: DetailContext): Promise<void>;
 }
 
 export type WriteOp =
@@ -117,9 +124,15 @@ export type WriteOp =
     }
   | { type: "setStatusMode"; mode: StatusMode }
   | { type: "addLabels"; defs: LabelDef[] }
-  | { type: "setSetting"; key: SettingKey; value: string };
+  | { type: "setSetting"; key: SettingKey; value: string }
+  | DetailOp;
 
-export function runOp(backend: TrackerBackend, op: WriteOp): Promise<unknown> {
+/** `ctx` is for the changes to My details only. */
+export function runOp(
+  backend: TrackerBackend,
+  op: WriteOp,
+  ctx?: DetailContext,
+): Promise<unknown> {
   switch (op.type) {
     case "insertRow":
       return backend.insertRow(op.fields);
@@ -135,5 +148,10 @@ export function runOp(backend: TrackerBackend, op: WriteOp): Promise<unknown> {
       return backend.addLabels(op.defs);
     case "setSetting":
       return backend.setSetting(op.key, op.value);
+    case "editDetail":
+    case "addDetail":
+    case "removeDetail":
+    case "restoreDetail":
+      return backend.changeDetails(op, ctx);
   }
 }

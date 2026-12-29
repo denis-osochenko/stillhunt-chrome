@@ -8,6 +8,7 @@ import {
 } from "@/platform/storage";
 import { toPageSnapshot } from "./page-snapshot";
 import type { BackendType } from "@/backends/types";
+import type { Detail, ShownDetailChange } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type { LocalDate, TrackerRow, TrackerSchema } from "@/tracker/types";
 
@@ -42,10 +43,21 @@ export type PendingWrite =
       fields: NewRow;
     });
 
-/** A write that failed after being queued (board HLD §8.4); newest first, at most 10. */
+/** A queued change to a detail, or one written since the last successful load (my-details HLD §2). */
+export interface PendingDetail {
+  id: string;
+  change: ShownDetailChange;
+  /** As `PendingWrite.written`. */
+  written?: true;
+}
+
+/**
+ * A write that failed after being queued (board HLD §8.4); newest first, at most 10.
+ * A `detail` is a change to My details: `key` and `company` hold its name.
+ */
 export interface FailedWrite {
   id: string;
-  type: PendingWrite["type"];
+  type: PendingWrite["type"] | "detail";
   key: string;
   company: string;
   error: TrackerErrorInfo;
@@ -72,6 +84,10 @@ export interface TrackerSnapshot {
   droppedWrites?: number;
   /** The writes the pages see, in order: those written since the last successful load (`written: true`), then the queue entries for the current tracker (board HLD §8.4). Absent in copies stored before this field existed. */
   pending?: PendingWrite[];
+  /** The My details tab as last read, in sheet order (my-details HLD §2). Absent in copies stored before this field existed. */
+  details?: Detail[];
+  /** Changes to details that `details` does not show yet, in order. */
+  pendingDetails?: PendingDetail[];
   /** Writes that failed after being queued, newest first, at most 10 (board HLD §8.4). */
   failed?: FailedWrite[];
   /** The Sheets sheetId of the main tab (board HLD §11); absent for the memory backend. */

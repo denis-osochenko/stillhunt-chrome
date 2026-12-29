@@ -1,9 +1,10 @@
 <!-- add-page HLD §5: the toolbar popup. Rendering only; the rules live in the controller. -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { createPopup } from "./controller.svelte";
   import { DUPLICATE_HINT } from "@/ui/job-form/types";
   import AddedView from "./AddedView.svelte";
+  import DetailsBand from "./DetailsBand.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
   import PopupHeader from "./PopupHeader.svelte";
   import type { PopupServices } from "./services";
@@ -24,11 +25,22 @@
   });
 
   // The one live region: it exists before its text changes, so every outcome is announced once.
-  const announce = $derived(
+  const formText = $derived(
     ctl.status.kind === "duplicate"
       ? `${ctl.status.text} ${DUPLICATE_HINT}`
       : ctl.status.text,
   );
+  // A copy outcome takes the region over. Afterwards it stays empty until the
+  // form has something new to say, so nothing is announced twice.
+  let spoken = $state(false);
+  $effect.pre(() => {
+    void formText;
+    untrack(() => (spoken = false));
+  });
+  $effect.pre(() => {
+    if (ctl.copier.outcome !== null) spoken = true;
+  });
+  const announce = $derived(ctl.copier.text || (spoken ? "" : formText));
   const showTracker = $derived(ctl.view === "form" || ctl.view === "added");
 </script>
 
@@ -81,6 +93,16 @@
       <p class="out">{ctl.status.text}</p>
     </div>
   {/if}
+
+  {#if ctl.band}
+    <DetailsBand
+      band={ctl.band}
+      outcome={ctl.copier.outcome}
+      text={ctl.copier.text}
+      oncopy={(d) => void ctl.copier.copy(d)}
+      onopen={() => void ctl.openDetails()}
+    />
+  {/if}
 </main>
 
 <style>
@@ -90,7 +112,7 @@
     flex-direction: column;
     max-height: 600px;
   }
-  /* Bar and footer keep their size; only the form body gives way. */
+  /* Bar, footer and the My details band keep their size; only the form body gives way. */
   main > :global(header),
   main :global(.pp-footer) {
     flex: none;

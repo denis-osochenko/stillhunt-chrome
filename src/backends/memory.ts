@@ -1,4 +1,5 @@
 import { todayLocal } from "@/tracker/dates";
+import { parseDetails } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type {
   LabelDef,
@@ -7,8 +8,17 @@ import type {
   StatusMode,
   UndoRecord,
 } from "@/tracker/types";
+import type { Cell } from "@/tracker/parse";
 import type { SettingKey } from "@/tracker/settings";
 import { TrackerError, type TrackerErrorCode } from "@/errors";
+import {
+  applyDetailPlan,
+  cellsUnderHeader,
+  FIRST_TRY,
+  planDetailOp,
+  type DetailContext,
+  type DetailOp,
+} from "./ops/detail-ops";
 import { typedCells, withFormulas, withTyped } from "./ops/formula-cells";
 import * as rowOps from "./ops/row-ops";
 import * as ops from "./ops/table-ops";
@@ -75,6 +85,7 @@ export class MemoryBackend implements TrackerBackend {
       schema,
       rows: withTyped(this.marked(), withFormulas(this.doc, rows)),
       unknownLabels,
+      details: parseDetails(this.doc.tables.details),
     };
   }
 
@@ -171,5 +182,36 @@ export class MemoryBackend implements TrackerBackend {
   async setSetting(key: SettingKey, value: string): Promise<void> {
     this.check();
     this.doc = ops.setSetting(this.doc, key, value);
+  }
+
+  async changeDetails(
+    op: DetailOp,
+    ctx: DetailContext = FIRST_TRY,
+  ): Promise<void> {
+    this.check();
+    const table = this.doc.tables.details ?? [];
+    const plan = planDetailOp(table, op, ctx);
+    if (plan.kind === "none") return;
+    let restored: Cell[] | undefined;
+    if (plan.kind === "insert" && plan.removed.cells)
+      restored = cellsUnderHeader(
+        table,
+        plan.removed,
+        plan.removed.cells as Cell[],
+      ).map((c) => c ?? "");
+    if (plan.kind === "delete")
+      await ctx.starting({ ...plan.removed, cells: table[plan.row] ?? [] });
+    else
+      await ctx.starting(
+        plan.kind === "create" ? plan.removed : undefined,
+        plan.kind === "cell" ? plan.copies : undefined,
+      );
+    this.doc = {
+      ...this.doc,
+      tables: {
+        ...this.doc.tables,
+        details: applyDetailPlan(table, plan, restored),
+      },
+    };
   }
 }

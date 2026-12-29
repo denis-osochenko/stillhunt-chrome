@@ -17,6 +17,7 @@ function memoryStores() {
   let access: { target: string; access: Access } | null = null;
   let snapshot: TrackerSnapshot | null = null;
   const failedClear = vi.fn(async () => {});
+  const removedClear = vi.fn(async () => {});
   const stores: ServiceStores = {
     config: {
       read: async () => config,
@@ -46,8 +47,18 @@ function memoryStores() {
       ack: async () => {},
       clear: failedClear,
     },
+    removed: {
+      read: async () => null,
+      keep: async () => {},
+      clear: removedClear,
+    },
   };
-  return { stores, failedClear, state: () => ({ config, access, snapshot }) };
+  return {
+    stores,
+    failedClear,
+    removedClear,
+    state: () => ({ config, access, snapshot }),
+  };
 }
 
 function fakeQueue(length = 0) {
@@ -136,6 +147,7 @@ describe("TrackerConnection", () => {
     expect(t.dropInflight).toHaveBeenCalled();
     expect(t.q.clearDropped).toHaveBeenCalled();
     expect(t.mem.failedClear).toHaveBeenCalled();
+    expect(t.mem.removedClear).toHaveBeenCalled();
   });
 
   it("create passes the requested backend type to the factory", async () => {

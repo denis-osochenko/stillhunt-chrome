@@ -6,12 +6,16 @@
     title,
     description,
     id,
+    focusable = false,
     aside,
     children,
   }: {
     title: string;
-    description?: string;
+    /** One paragraph, or several. */
+    description?: string | readonly string[];
     id?: string;
+    /** Script may put the focus on the heading. */
+    focusable?: boolean;
     /** A control pinned to the section's top-right corner, level with the heading. */
     aside?: Snippet;
     children: Snippet;
@@ -22,15 +26,16 @@
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "");
+  const paragraphs = $derived(description ? [description].flat() : []);
   const headingId = $derived(id ?? "section-" + slug(title));
 </script>
 
 <section class="section" aria-labelledby={headingId}>
   <div class="head">
-    <h2 id={headingId}>{title}</h2>
-    {#if description}
-      <p>{description}</p>
-    {/if}
+    <h2 id={headingId} {...focusable ? { tabindex: -1 } : {}}>{title}</h2>
+    {#each paragraphs as text (text)}
+      <p>{text}</p>
+    {/each}
   </div>
   <div class="body">{@render children()}</div>
   {#if aside}
@@ -63,6 +68,8 @@
   }
   h2 {
     margin: 0;
+    /* Scrolled to, it stops just below the sticky header. */
+    scroll-margin-top: calc(var(--sh-header-h) + var(--sh-space-4));
     font-size: var(--sh-text-lg);
     font-weight: var(--sh-weight-bold);
     color: var(--sh-heading);

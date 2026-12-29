@@ -1,8 +1,12 @@
 import type { Locator } from "@playwright/test";
 import { ExtensionPage } from "./extension-page";
+import { DetailsBand } from "./my-details";
 
 /** The toolbar popup: add the current job to the tracker. Opened as a tab, not by a toolbar click. */
 export class PopupPage extends ExtensionPage {
+  /** The band with the details to copy. */
+  readonly details = new DetailsBand(this.page);
+
   /** Opens the popup. */
   override async open(): Promise<void> {
     await super.open("popup.html");
@@ -15,7 +19,7 @@ export class PopupPage extends ExtensionPage {
     return this.page.getByLabel("Title");
   }
   get link(): Locator {
-    return this.page.getByLabel("Link");
+    return this.page.getByLabel("Link", { exact: true });
   }
   get status(): Locator {
     return this.page.getByLabel("Status");
@@ -46,6 +50,10 @@ export class PopupPage extends ExtensionPage {
   /** The setup view's message, shown when no tracker is connected. */
   get setupMessage(): Locator {
     return this.page.getByText("No tracker is set up yet.");
+  }
+  /** The sign-in view's message, shown when Google gives no token. */
+  get signInMessage(): Locator {
+    return this.page.getByText("Sign in to Google to add jobs.");
   }
   /**
    * The rendered height of each boxed control of the add form, by name. The band's Company, Title and

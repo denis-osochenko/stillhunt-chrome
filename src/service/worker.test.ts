@@ -45,6 +45,9 @@ function fakeService() {
     reconnect: vi.fn(async () => snap),
     cancelPending: vi.fn(async () => "cancelled" as const),
     ackFailed: vi.fn(async () => {}),
+    undoRemoveDetail: vi.fn(
+      async () => ({ status: "done", result: null }) as const,
+    ),
   };
 }
 
@@ -114,6 +117,8 @@ describe("startWorker", () => {
       "tracker.undoStatus",
       "tracker.cancelPending",
       "tracker.ackFailed",
+      "tracker.changeDetail",
+      "tracker.undoRemoveDetail",
       "auth.changed",
     ])
       expect(await sendAs(CONTENT_SENDER, { rpc, params: {} })).toMatchObject({
@@ -364,6 +369,23 @@ describe("startWorker", () => {
     expect(service.write.mock.calls).toEqual([
       [{ type: "undoStatus", ...params }],
     ]);
+  });
+
+  it("tracker.changeDetail and tracker.undoRemoveDetail route to the service", async () => {
+    const service = fakeService();
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    const change = {
+      type: "removeDetail",
+      name: "GitHub",
+      token: "11111111-1111-4111-8111-111111111111",
+    } as const;
+    await callRpc("tracker.changeDetail", change);
+    expect(service.write).toHaveBeenCalledWith(change);
+    const { token } = change;
+    expect(await callRpc("tracker.undoRemoveDetail", { token })).toMatchObject({
+      status: "done",
+    });
+    expect(service.undoRemoveDetail).toHaveBeenCalledWith({ token });
   });
 
   it("tracker.cancelPending and tracker.ackFailed route to the service", async () => {

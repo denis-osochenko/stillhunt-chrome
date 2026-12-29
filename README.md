@@ -1,11 +1,12 @@
 # Stillhunt
 
-Stillhunt is a Chrome extension that organises your job search in a Google Sheet and brings that data to the job sites you browse. It does four things:
+Stillhunt is a Chrome extension that organises your job search in a Google Sheet and brings that data to the job sites you browse. It does five things:
 
 - **A tracker you own.** It creates, formats and colours a Google Sheet in your own Drive: one row per job, your own statuses and categories, rows coloured and sorted by status.
 - **A board.** See every application on a board and move it along in a click; the sheet stays yours.
 - **Optional: job sites that know your search.** Turn it on per site and each job shows its current status from your tracker; jobs you have already dealt with are dimmed. Off until you turn it on.
 - Add any job page to your tracker from the toolbar: paste the company and title, and Stillhunt adds the row.
+- Keep what you paste often in your sheet, and copy it from the popup in one click.
 
 LinkedIn is the first supported site. After you turn LinkedIn on, the LinkedIn Jobs results list answers three questions at a glance:
 
@@ -47,9 +48,9 @@ After you turn LinkedIn on, open a LinkedIn job search (for example <https://www
 
 - The **Tracker** button (bottom left) re-reads your tracker. Hover it to see when it was last loaded and how many rows it has.
 - If the button turns red it tells you why: **Set up tracker**, **Sign in again**, **Tracker error**, **Can't read this page** (LinkedIn changed its layout, so Stillhunt needs an update), **English only** (see below) or **Reload page** (Stillhunt was updated while the tab was open).
-- Your tracker is a Google Sheet with four tabs: `Tracker` (one row per job), `Statuses` (your status labels and their categories), `Categories` (paint a category's `Color` cell to set its row colour) and `Settings`. Rows are coloured and kept sorted by the category of their latest status. Add jobs and change statuses on the board, from the toolbar popup or in the sheet itself.
+- Your tracker is a Google Sheet with five tabs: `Tracker` (one row per job), `Statuses` (your status labels and their categories), `Categories` (paint a category's `Color` cell to set its row colour), `Settings` and `My details` (the names and values you copy from the popup; an older tracker gets it with your first change to them). Rows are coloured and kept sorted by the category of their latest status. Add jobs and change statuses on the board, from the toolbar popup or in the sheet itself.
 - The **board** (the board icon in the toolbar popup) shows each job as a card in a column per status category. Drag a card to another status or use its ⋮ menu, search, filter by date, open a card to edit its fields, and add jobs with **+ Add job**. Changes go straight to your sheet.
-- The settings view (⚙ on the board, or Chrome's Options menu) shows your tracker, lets you change the status mode, add labels, switch or disconnect the tracker, and discard changes that could not be saved.
+- The settings view (⚙ on the board, or Chrome's Options menu) shows your tracker, lets you edit My details, change the status mode, add labels, switch or disconnect the tracker, and discard changes that could not be saved.
 
 ### Matching rules
 

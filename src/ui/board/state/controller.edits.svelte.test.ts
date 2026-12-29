@@ -150,6 +150,20 @@ describe("failed writes", () => {
     expect(t.calls("tracker.ackFailed")).toHaveLength(1);
   });
 
+  it("leaves a failed change to My details to Settings (my-details HLD D8)", async () => {
+    const t = setup();
+    await t.ctl.init();
+    t.push(
+      controllerSnap(controllerRows(), {
+        failed: [
+          { ...f("f3", "RowNotFound", "gone"), type: "detail", key: "GitHub" },
+        ],
+      }),
+    );
+    expect(t.ctl.toasts).toEqual([]);
+    expect(t.calls("tracker.ackFailed")).toEqual([]);
+  });
+
   it("a queued write that met a conflict reads as a conflict", async () => {
     const t = setup();
     await t.ctl.init();

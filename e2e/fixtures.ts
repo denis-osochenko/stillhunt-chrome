@@ -10,6 +10,7 @@ import {
 } from "@playwright/test";
 import { ExtensionWorker } from "./pages/extension-worker";
 import { AppTabs } from "./pages/app-tabs";
+import { Google } from "./pages/google";
 import { BoardPage } from "./pages/board.page";
 import { LinkedInJobsPage, SEARCH_URL } from "./pages/linkedin-jobs.page";
 import { ONBOARDING_PATH, OnboardingPage } from "./pages/onboarding.page";
@@ -29,6 +30,8 @@ interface Fixtures {
   extensionId: string;
   /** Storage reads and background actions, through the service worker. */
   worker: ExtensionWorker;
+  /** The fake Google behind the extension: `connect` a tracker before opening pages. */
+  google: Google;
   /** A page for the stubbed LinkedIn results URL (not opened yet), console errors collected. */
   linkedin: LinkedInJobsPage;
   /** The onboarding view, on a fresh page (not opened yet). */
@@ -92,6 +95,14 @@ export const test = base.extend<Fixtures>({
   },
   worker: async ({ serviceWorker }, use) => {
     await use(new ExtensionWorker(serviceWorker));
+  },
+  google: async ({ context, serviceWorker, worker }, use) => {
+    const google = await Google.install(context, serviceWorker, worker);
+    await use(google);
+    if (google.failures.length > 0)
+      throw new Error(
+        `The fake Google could not answer:\n${google.failures.join("\n")}`,
+      );
   },
   linkedin: async ({ context }, use) => {
     const page = await context.newPage();

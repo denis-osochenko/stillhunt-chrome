@@ -1,11 +1,14 @@
 /** add-page HLD §5: the toolbar popup as a controller; the component only renders it. */
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import { shownDetails } from "@/service/contract/details";
+import type { Detail } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import { canWrite } from "@/ui/shared/can-write";
 import type { Tone } from "@/tracker/tone";
 import { createJobForm } from "@/ui/job-form/controller.svelte";
 import type { DraftAdapter } from "@/ui/job-form/types";
 import { createSiteNudge } from "@/ui/shared/site-nudge.svelte";
+import { createCopier } from "./copy-details.svelte";
 import type { PopupServices } from "./services";
 
 export { DUPLICATE_HINT } from "@/ui/job-form/types";
@@ -13,6 +16,11 @@ export type { Field, StatusKind } from "@/ui/job-form/types";
 
 export type View =
   "loading" | "setup" | "signin" | "readonly" | "form" | "added";
+/** The My details band: what it lists and the button it offers. */
+export interface Band {
+  details: Detail[];
+  action: "edit" | "add" | null;
+}
 /** The row just written, for the confirmation view. */
 export interface AddedRow {
   company: string;
@@ -45,6 +53,7 @@ export function createPopup(services: PopupServices) {
   let written = $state<AddedRow | null>(null);
   let unsubscribe: (() => void) | undefined;
   const siteNudge = createSiteNudge(services.sites, () => snapshot);
+  const copier = createCopier((text) => services.copyText(text));
 
   // The popup's draft is per tab; without a tab there is nothing to keep.
   const draft: DraftAdapter = {
@@ -87,6 +96,19 @@ export function createPopup(services: PopupServices) {
               : "form",
   );
 
+  // my-details PRD §5.3.
+  const band = $derived.by<Band | null>(() => {
+    if (view === "loading" || view === "setup" || !snapshot?.backend)
+      return null;
+    const all = shownDetails(snapshot);
+    if (all === null) return null;
+    const details = all.filter((d) => d.value !== "");
+    const editable =
+      view === "form" || (view === "added" && canWrite(snapshot));
+    if (editable) return { details, action: details.length ? "edit" : "add" };
+    return details.length ? { details, action: null } : null;
+  });
+
   async function init(): Promise<void> {
     siteNudge.start();
     unsubscribe = services.snapshots.subscribe((s) => {
@@ -99,6 +121,9 @@ export function createPopup(services: PopupServices) {
     // A push that arrived during the read is newer. No stored copy: ask the worker once.
     snapshot ??=
       snap ?? (await rpc("tracker.load", undefined).catch(() => null));
+    // A copy stored without details gets them from one load; the popup does not wait (my-details HLD §2).
+    if (snap !== null && snapshot?.backend && snapshot.details === undefined)
+      void rpc("tracker.load", undefined).catch(() => {});
     tab = t;
     prefill.link = pageUrl(t?.url);
     await jobForm.init();
@@ -160,6 +185,7 @@ export function createPopup(services: PopupServices) {
     destroy: () => {
       unsubscribe?.();
       siteNudge.stop();
+      copier.destroy();
     },
     /** The site to offer in the form view (PRD §9); null otherwise. */
     get nudge() {
@@ -170,6 +196,12 @@ export function createPopup(services: PopupServices) {
     setUp: () => open(services.openOptions(true)),
     signIn: () => open(services.openOptions(false)),
     openSettings: () => open(services.openOptions(false)),
+    get band() {
+      return band;
+    },
+    copier,
+    /** Opens Settings at My details and closes the popup. */
+    openDetails: () => open(services.openDetails()),
     /** Opens the Board view and closes the popup (board HLD §10). */
     openBoard: () => open(services.openBoard()),
     openSheet: async () => {

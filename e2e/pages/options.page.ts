@@ -1,16 +1,53 @@
 import type { Locator } from "@playwright/test";
 import { ExtensionPage } from "./extension-page";
+import { DetailsSection } from "./my-details";
 
 /** The options page: sheet settings and tracker access. */
 export class OptionsPage extends ExtensionPage {
+  readonly details = new DetailsSection(this.page);
+
   /** Opens the options page (`#settings` by default, the Settings view). */
   override async open(): Promise<void> {
     await super.open("options.html#settings");
   }
 
+  /** Loads the page anew; opening the address it already has would only move within it. */
+  async reload(): Promise<void> {
+    await this.page.reload();
+  }
+  /** Reads the sheet now; opening the page may show a copy that is up to 30 seconds old. */
+  async refresh(): Promise<void> {
+    await this.page.getByRole("button", { name: "Refresh" }).click();
+  }
+
+  /** From the board, which shares this page, to the Settings view. */
+  async openSettings(): Promise<void> {
+    await this.page.getByRole("button", { name: "Settings" }).click();
+  }
+
   /** Goes from the Settings view back to the board. */
   get backToBoard(): Locator {
     return this.page.getByRole("button", { name: "← Board" });
+  }
+  /** Discards the changes that wait, as the Tracker section offers. */
+  async discardWaiting(): Promise<void> {
+    await this.page.getByRole("button", { name: /^Discard/ }).click();
+    await this.page
+      .getByRole("button", { name: /^Discard/ })
+      .last()
+      .click();
+  }
+  /** Goes to another page, as a user who leaves the tab for a website. */
+  async leave(): Promise<void> {
+    await this.page.goto("about:blank");
+  }
+  /** The Tracker section's message after a lapsed sign-in. */
+  get signedOutMessage(): Locator {
+    return this.page.getByText("Signed out of Google.", { exact: true });
+  }
+  /** The connected tracker's name in the Tracker section, a link to the sheet. */
+  trackerLink(name: string): Locator {
+    return this.page.getByRole("link", { name });
   }
   /** A Settings section by its heading. */
   section(name: string): Locator {

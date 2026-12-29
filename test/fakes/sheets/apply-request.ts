@@ -9,6 +9,7 @@ import {
   parseRange,
   rgbToHex,
   setFill,
+  shiftCells,
   stripFalse,
   unsupported,
 } from "./model";
@@ -63,7 +64,12 @@ const UPDATE_FIELDS = new Set([
   "userEnteredValue",
   "userEnteredFormat.numberFormat",
   "userEnteredFormat.backgroundColor",
+  "userEnteredFormat",
+  "dataValidation",
+  "note",
+  "textFormatRuns",
 ]);
+const EXTRA_FIELDS = ["dataValidation", "note", "textFormatRuns"] as const;
 
 export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
   const kinds = Object.keys(req);
@@ -80,6 +86,14 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
       const n = (range.endIndex as number) - start;
       if (start > sheet.rowCount || n <= 0)
         throw new ApiError(400, "insertDimension out of range");
+      if (start === sheet.rowCount && r.inheritFromBefore !== true)
+        throw new ApiError(
+          400,
+          `range.startIndex[${start}] must be less than the grid size (${sheet.rowCount}) if inheritFromBefore is false.`,
+        );
+      if (start === 0 && r.inheritFromBefore === true)
+        throw new ApiError(400, "inheritFromBefore cannot be true at index 0");
+      shiftCells(sheet, start, n);
       if (start <= sheet.values.length) {
         // New rows inherit formats from the row after (or before, with inheritFromBefore).
         const from = r.inheritFromBefore === true ? start - 1 : start;
@@ -92,6 +106,28 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
         );
       }
       sheet.rowCount += n;
+      return {};
+    }
+    case "deleteDimension": {
+      const range = r.range as Json;
+      if (range.dimension !== "ROWS")
+        return unsupported(`deleteDimension ${String(range.dimension)}`);
+      const sheet = sheetById(ss, range.sheetId);
+      const start = range.startIndex as number;
+      const n = (range.endIndex as number) - start;
+      if (start < 0 || n <= 0 || start + n > sheet.rowCount)
+        throw new ApiError(400, "deleteDimension out of range");
+      if (sheet.rowCount - n <= sheet.frozenRows)
+        throw new ApiError(
+          400,
+          "Sorry, it is not possible to delete all non-frozen rows.",
+        );
+      for (const grid of [sheet.values, sheet.formats, sheet.fills] as Array<
+        unknown[]
+      >)
+        grid.splice(start, n);
+      shiftCells(sheet, start, -n);
+      sheet.rowCount -= n;
       return {};
     }
     case "moveDimension": {
@@ -136,7 +172,9 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
       if (!fields.every((f) => UPDATE_FIELDS.has(f)))
         return unsupported(`updateCells fields ${String(r.fields)}`);
       const withValue = fields.includes("userEnteredValue");
-      const withFormat = fields.includes("userEnteredFormat.numberFormat");
+      const wholeFormat = fields.includes("userEnteredFormat");
+      const withFormat =
+        wholeFormat || fields.includes("userEnteredFormat.numberFormat");
       const withFill = fields.includes("userEnteredFormat.backgroundColor");
       const rows = r.rows as Array<{ values?: Json[] }>;
       rows.forEach((row, dr) => {
@@ -148,7 +186,32 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
               400,
               `Range (${sheet.title}!${letters(ci)}${ri + 1}) exceeds grid limits.`,
             );
-          if (withValue) setCell(sheet, ri, ci, cellFromData(v));
+          const key = `${ri}:${ci}`;
+          if (withValue) {
+            setCell(sheet, ri, ci, cellFromData(v));
+            Reflect.deleteProperty(sheet.shown, key);
+            const formula = (v.userEnteredValue as Json | undefined)
+              ?.formulaValue as string | undefined;
+            if (formula === undefined)
+              Reflect.deleteProperty(sheet.formulas, key);
+            else sheet.formulas[key] = formula;
+          }
+          const extra = { ...sheet.extras[key] };
+          for (const f of EXTRA_FIELDS)
+            if (fields.includes(f)) {
+              if (v[f] === undefined) Reflect.deleteProperty(extra, f);
+              else extra[f] = v[f];
+            }
+          if (wholeFormat) {
+            const rest = { ...(v.userEnteredFormat as Json | undefined) };
+            Reflect.deleteProperty(rest, "numberFormat");
+            if (Object.keys(rest).length === 0)
+              Reflect.deleteProperty(extra, "userEnteredFormat");
+            else extra.userEnteredFormat = rest;
+          }
+          if (Object.keys(extra).length === 0)
+            Reflect.deleteProperty(sheet.extras, key);
+          else sheet.extras[key] = extra;
           if (withFill)
             setFill(
               sheet,
@@ -201,6 +264,22 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
     case "repeatCell": {
       const range = r.range as Json;
       const sheet = sheetById(ss, range.sheetId);
+      if (String(r.fields) === "userEnteredFormat.numberFormat") {
+        const col = range.startColumnIndex as number;
+        if (
+          range.startRowIndex !== 1 ||
+          range.endRowIndex !== undefined ||
+          range.endColumnIndex !== col + 1
+        )
+          return unsupported(`repeatCell range ${JSON.stringify(range)}`);
+        const format = ((r.cell as Json).userEnteredFormat as Json)
+          .numberFormat as object;
+        sheet.columnFormats[col] = format;
+        sheet.formats.forEach((row, i) => {
+          if (i > 0) row[col] = format;
+        });
+        return {};
+      }
       if (
         range.startRowIndex !== 0 ||
         range.endRowIndex !== 1 ||

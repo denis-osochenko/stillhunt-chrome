@@ -47,6 +47,8 @@ describe("VALIDATORS", () => {
         "tracker.undoStatus",
         "tracker.cancelPending",
         "tracker.ackFailed",
+        "tracker.changeDetail",
+        "tracker.undoRemoveDetail",
       ].sort(),
     );
   });
@@ -210,6 +212,47 @@ describe("VALIDATORS", () => {
     rejects("tracker.cancelPending", { id: "../../etc/passwd/../../xx" });
     rejects("tracker.cancelPending", { id: 5 });
     rejects("tracker.cancelPending", null);
+  });
+
+  describe("tracker.changeDetail and tracker.undoRemoveDetail (my-details HLD §4)", () => {
+    const token = "11111111-1111-4111-8111-111111111111";
+    const ok = VALIDATORS["tracker.changeDetail"];
+
+    it.each([
+      { type: "editDetail", name: "GitHub", field: "name", text: "Code" },
+      { type: "editDetail", name: "GitHub", field: "value", text: "" },
+      { type: "editDetail", name: "x".repeat(300), field: "value", text: "1" },
+      { type: "addDetail", name: "x".repeat(40), value: "y".repeat(500) },
+      { type: "removeDetail", name: "GitHub", token },
+    ])("passes $type and drops anything else on it", (change) => {
+      expect(ok({ ...change, row: 3 })).toEqual(change);
+    });
+
+    it.each([
+      null,
+      { type: "restoreDetail", name: "A", value: "", after: null },
+      { type: "insertRow", name: "A" },
+      { type: "editDetail", name: "", field: "value", text: "1" },
+      { type: "editDetail", name: "A", field: "row", text: "1" },
+      { type: "editDetail", name: "A", field: "name", text: " " },
+      { type: "editDetail", name: "A", field: "name", text: "x".repeat(41) },
+      { type: "editDetail", name: "A", field: "value", text: "x".repeat(501) },
+      { type: "editDetail", name: "A", field: "value", text: 7 },
+      { type: "addDetail", name: "\u200B", value: "" },
+      { type: "addDetail", name: "A" },
+      { type: "removeDetail", name: "A", token: "t" },
+    ])("refuses %j", (change) => {
+      expect(() => ok(change)).toThrow(TrackerError);
+    });
+
+    it("Undo takes a token only", () => {
+      expect(
+        VALIDATORS["tracker.undoRemoveDetail"]({ token, row: {} }),
+      ).toEqual({ token });
+      expect(() => VALIDATORS["tracker.undoRemoveDetail"]({})).toThrow(
+        TrackerError,
+      );
+    });
   });
 
   it("tracker.ackFailed takes up to 10 ids", () => {

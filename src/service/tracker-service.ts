@@ -14,6 +14,7 @@ import {
 import { TrackerConnection } from "./connection";
 import {
   DISCARDED,
+  NOTHING_TO_UNDO,
   NOT_CONFIGURED,
   STILL_QUEUED,
   type CreateParams,
@@ -21,6 +22,7 @@ import {
   type OpenParams,
   type WriteOutcome,
 } from "./contract/outcomes";
+import { isDetailOp } from "@/backends/ops/detail-ops";
 import { runDrain, type DrainContext } from "./drain";
 import { WriteQueue, type QueueEntry } from "./queue";
 import { publishedQueue, toFailedWrite } from "./published";
@@ -161,6 +163,11 @@ export class TrackerService {
           await this.queue.remove(entry.id);
           return { status: "failed", error: NOT_CONFIGURED } as WriteOutcome;
         }
+        // my-details HLD D5: the stored row takes over from a removal that still waits.
+        if (op.type === "restoreDetail") {
+          const removal = await this.waitingRemoval(op.token);
+          if (removal) await this.queue.remove(removal.id);
+        }
         // An earlier drain may already have run (or held back) this entry.
         if (!this.outcomes.has(entry.id)) {
           await this.publishNow(); // board HLD §8.4: shown before the first attempt
@@ -183,6 +190,40 @@ export class TrackerService {
     }
   }
 
+  private async waitingRemoval(token: string): Promise<QueueEntry | undefined> {
+    return (await this.queue.load()).find(
+      ({ op }) => op.type === "removeDetail" && op.token === token,
+    );
+  }
+
+  /**
+   * my-details HLD D5: Undo of a removal. With a stored row its delete may have
+   * reached the sheet, so the row is written back; without one the removal was
+   * never sent and is only taken out of the queue.
+   */
+  async undoRemoveDetail({ token }: { token: string }): Promise<WriteOutcome> {
+    const row = await this.serial(async () => {
+      const target = configKey(await this.stores.config.read()) ?? "";
+      const kept = await this.stores.removed.read(token, target);
+      if (kept) return kept;
+      const removal = await this.waitingRemoval(token);
+      if (removal === undefined) return null;
+      await this.queue.remove(removal.id);
+      await this.publishNow();
+      return "withdrawn";
+    });
+    if (row === null) return { status: "failed", error: NOTHING_TO_UNDO };
+    if (row === "withdrawn") return { status: "done", result: null };
+    return this.write({
+      type: "restoreDetail",
+      token,
+      name: row.name,
+      value: row.value,
+      after: row.above?.name ?? null,
+      row,
+    });
+  }
+
   /** board HLD §8.4: removes a waiting entry; `notFound` once it ran or was dropped. */
   cancelPending(params: { id: string }): Promise<"cancelled" | "notFound"> {
     return this.serial(async () => {
@@ -202,13 +243,21 @@ export class TrackerService {
     });
   }
 
-  /** Settles `failed`; an entry nobody waits for (answered `queued`, or left by an earlier worker) is recorded in `sh:failed`. */
+  /**
+   * Settles `failed`; an entry nobody waits for (answered `queued`, or left by an earlier worker) is recorded in `sh:failed`.
+   * A change to My details always is, since the section that sent it may be closed: the one that hears of it acknowledges it (my-details HLD D8).
+   */
   private async fail(
     entry: QueueEntry,
     error: TrackerErrorInfo,
   ): Promise<void> {
-    this.settle(entry.id, { status: "failed", error });
-    if (this.waiters.has(entry.id)) return;
+    const kept = isDetailOp(entry.op) || !this.waiters.has(entry.id);
+    this.settle(entry.id, {
+      status: "failed",
+      error,
+      ...(isDetailOp(entry.op) ? { id: entry.id } : {}),
+    });
+    if (!kept) return;
     const w = toFailedWrite(
       entry,
       error,
@@ -279,8 +328,14 @@ export class TrackerService {
       snapshot = emptySnapshot(NOT_CONFIGURED, counts);
     } else {
       try {
-        const { schema, rows, unknownLabels, writeRefused, mainTabId } =
-          await handle.backend.load();
+        const {
+          schema,
+          rows,
+          unknownLabels,
+          details,
+          writeRefused,
+          mainTabId,
+        } = await handle.backend.load();
         // add-page HLD §4.2: a refused cosmetic write may mean view-only.
         const flipped =
           writeRefused === true &&
@@ -304,6 +359,7 @@ export class TrackerService {
           schema,
           rows,
           unknownLabels,
+          details,
           readOnly: flipped || access === "read-only",
           loadedAt: this.deps.now(),
           stale: false,

@@ -112,7 +112,7 @@ describe("updateRowCellsRequests", () => {
 });
 
 describe("createSpreadsheetBody", () => {
-  it("builds four sheets", () => {
+  it("builds five sheets", () => {
     const b = createSpreadsheetBody(
       "Jobs",
       [...P],
@@ -127,6 +127,15 @@ describe("createSpreadsheetBody", () => {
       "Statuses",
       "Categories",
       "Settings",
+      "My details",
+    ]);
+    expect(b.sheets[4].properties.gridProperties).toEqual({
+      frozenRowCount: 1,
+    });
+    // my-details HLD D3: names without values, the value cells already plain text.
+    expect(b.sheets[4].data[0].rowData[3].values).toEqual([
+      { userEnteredValue: { stringValue: "Phone" } },
+      { userEnteredFormat: { numberFormat: { type: "TEXT" } } },
     ]);
     expect(b.sheets[0].properties.gridProperties).toEqual({
       frozenRowCount: 1,
@@ -170,14 +179,14 @@ describe("createSpreadsheetBody", () => {
 });
 
 describe("createSpreadsheetBody Categories tab", () => {
-  it("has 4 sheets, the 3rd titled Categories: names only, default fills, no hex text", () => {
+  it("has 5 sheets, the 3rd titled Categories: names only, default fills, no hex text", () => {
     const body = createSpreadsheetBody("T", [], []) as {
       sheets: Array<{
         properties: { title: string };
         data: Array<{ rowData: Array<{ values: object[] }> }>;
       }>;
     };
-    expect(body.sheets).toHaveLength(4);
+    expect(body.sheets).toHaveLength(5);
     const cats = body.sheets[2];
     expect(cats?.properties.title).toBe("Categories");
     const rows = cats?.data[0]?.rowData ?? [];

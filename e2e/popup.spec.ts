@@ -39,6 +39,7 @@ const SEED: TrackerSnapshot = {
       extra: {},
     },
   ],
+  details: [],
   unknownLabels: [],
   readOnly: false,
   loadedAt: Date.now(),

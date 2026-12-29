@@ -1,6 +1,7 @@
 /** The tracker's RPC map: one shared request/response type map for every context. */
 import type { CellChanges, CellValues, TrackerPreview } from "@/backends/types";
 import { createRpc, type Caller } from "@/platform/rpc";
+import type { DetailChange } from "@/tracker/details";
 import type { PageSnapshot } from "@/tracker/page-view";
 import type { NewRow } from "@/tracker/rows";
 import type { SettingKey } from "@/tracker/settings";
@@ -71,6 +72,10 @@ export const RPC = {
   "tracker.setSetting": rpc<{ key: SettingKey; value: string }, WriteOutcome>(
     PAGE_ONLY,
   ),
+  /** my-details HLD §4: one change to the My details tab. */
+  "tracker.changeDetail": rpc<DetailChange, WriteOutcome>(PAGE_ONLY),
+  /** my-details HLD D5: puts a removed detail back, by the token of its removal. */
+  "tracker.undoRemoveDetail": rpc<{ token: string }, WriteOutcome>(PAGE_ONLY),
   /** add-page HLD §4.2: re-checks access (Switch or Reconnect), then reloads. */
   "tracker.reconnect": rpc<undefined, TrackerSnapshot>(PAGE_ONLY),
   /** The options page calls this after an interactive sign-in or sign-out. */

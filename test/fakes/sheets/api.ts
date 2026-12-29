@@ -1,7 +1,12 @@
 import type { TrackerTables } from "@/tracker/parse";
 import { must } from "../../helpers/must";
 import { applyRequest } from "./apply-request";
-import type { FakeSheetsOptions, FakeSpreadsheet, Json } from "./model";
+import type {
+  FakeSheet,
+  FakeSheetsOptions,
+  FakeSpreadsheet,
+  Json,
+} from "./model";
 import {
   ApiError,
   batchGet,
@@ -29,7 +34,9 @@ export interface FakeCall {
 export interface FakeSheetsApi {
   spreadsheetId: string;
   fetch: typeof fetch;
-  /** Stored values (raw, cleared cells are null) of the main, Statuses, Settings and Categories tabs; missing tabs are absent. */
+  /** The named tab itself, live: read or change what a user could in the sheet. Requests replace it, so ask again after one. */
+  sheet(title: string, id?: string): FakeSheet;
+  /** Stored values (raw, cleared cells are null) of the main, Statuses, Settings, Categories and My details tabs; missing tabs are absent. */
   tables(id?: string): TrackerTables;
   /** Stored background colours (`#RRGGBB` or null) of column `col0` from row 2 down, for the named tab. */
   fills(title: string, col0: number, id?: string): Array<string | null>;
@@ -113,6 +120,8 @@ export function createFakeSheetsApi(
     seeded.sheets.push(newSheet(1003, "Settings", seed.settings));
   if (seed.categories !== undefined)
     seeded.sheets.push(newSheet(1004, "Categories", seed.categories));
+  if (seed.details !== undefined)
+    seeded.sheets.push(newSheet(1005, "My details", seed.details));
   for (const f of [...(opts.userRules ?? []), ...(opts.ourRules ?? [])])
     main.conditionalFormats.push(cfRule(main.sheetId, f));
   if (opts.validation !== undefined) {
@@ -152,17 +161,18 @@ export function createFakeSheetsApi(
         rows,
       );
       ((data?.rowData as Json[] | undefined) ?? []).forEach((r, ri) =>
-        ((r.values as Json[] | undefined) ?? []).forEach((v, ci) =>
+        ((r.values as Json[] | undefined) ?? []).forEach((v, ci) => {
+          const fmt = v.userEnteredFormat as Json | undefined;
           setFill(
             sheet,
             ri,
             ci,
-            rgbToHex(
-              (v.userEnteredFormat as Json | undefined)?.backgroundColor as
-                Json | undefined,
-            ),
-          ),
-        ),
+            rgbToHex(fmt?.backgroundColor as Json | undefined),
+          );
+          if (fmt?.numberFormat !== undefined)
+            (sheet.formats[ri] as Array<object | undefined>)[ci] =
+              fmt.numberFormat as object;
+        }),
       );
       const firstRow = (data?.rowData as Json[] | undefined)?.[0];
       ((firstRow?.values as Json[] | undefined) ?? []).forEach((v, ci) => {
@@ -345,7 +355,14 @@ export function createFakeSheetsApi(
       if (se) out.settings = structuredClone(se.values);
       const ca = tab("Categories");
       if (ca) out.categories = structuredClone(ca.values);
+      const de = tab("My details");
+      if (de) out.details = structuredClone(de.values);
       return out;
+    },
+    sheet(title, id) {
+      const s = get(id).sheets.find((x) => x.title === title);
+      if (!s) throw new Error(`fake Sheets API: no sheet ${title}`);
+      return s;
     },
     fills(title, col0, id) {
       const s = get(id).sheets.find((x) => x.title === title);

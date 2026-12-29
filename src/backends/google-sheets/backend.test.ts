@@ -120,7 +120,7 @@ describe("A1 sheet titles", () => {
 
 describe("SheetsBackend load", () => {
   it("caches metadata per instance and reads all tabs in one batchGet", async () => {
-    const { api, backend } = setup();
+    const { api, backend } = setup({ ...seedTables(), details: [] });
     await backend.load();
     await backend.load();
     const meta = api.calls.filter(

@@ -1,5 +1,7 @@
 import type { WriteOp } from "@/backends/types";
+import { isDetailOp, type DetailOp } from "@/backends/ops/detail-ops";
 import { STORAGE_KEYS, readKey, writeKey } from "@/platform/storage";
+import { afterRefusal } from "./detail-followers";
 
 export interface QueueEntry {
   id: string;
@@ -10,6 +12,10 @@ export interface QueueEntry {
   target?: string;
   /** board HLD §8.4: the write is not being written: its try sent no request (signed out; `attempts` stayed put) or it waits behind a failed entry. A later `bump` never clears it. Absent: not held. */
   held?: true;
+  /** my-details HLD D6: a try of this change to My details got as far as sending its write. */
+  started?: true;
+  /** For a new name: how many rows had the old one before that try. */
+  copies?: number;
 }
 
 function isEntry(v: unknown): v is QueueEntry {
@@ -20,6 +26,8 @@ function isEntry(v: unknown): v is QueueEntry {
     createdAt?: unknown;
     attempts?: unknown;
     held?: unknown;
+    started?: unknown;
+    copies?: unknown;
   };
   return (
     typeof e.id === "string" &&
@@ -28,6 +36,8 @@ function isEntry(v: unknown): v is QueueEntry {
     Number.isInteger(e.attempts) &&
     e.attempts >= 0 &&
     (e.held === undefined || e.held === true) &&
+    (e.started === undefined || e.started === true) &&
+    (e.copies === undefined || typeof e.copies === "number") &&
     typeof e.op === "object" &&
     e.op !== null &&
     typeof (e.op as { type?: unknown }).type === "string"
@@ -126,6 +136,50 @@ export class WriteQueue {
       entries: entries.map((e) => (e.id === id ? { ...e, held: true } : e)),
       value: undefined,
     }));
+  }
+
+  /** my-details HLD D6: marks an entry whose write is about to be sent. */
+  start(id: string, copies?: number): Promise<void> {
+    return this.update((entries) => ({
+      entries: entries.map((e) =>
+        e.id === id
+          ? { ...e, started: true, ...(copies === undefined ? {} : { copies }) }
+          : e,
+      ),
+      value: undefined,
+    }));
+  }
+
+  /**
+   * my-details HLD §5: a change to My details was refused. In one update, so a
+   * worker that stops here leaves no follower behind: the entry's followers are
+   * dropped, or go to the detail under its old name. Returns both kinds.
+   */
+  refuse(
+    { id, target }: QueueEntry,
+    op: DetailOp,
+  ): Promise<{ dropped: QueueEntry[]; changed: QueueEntry[] }> {
+    return this.update((entries) => {
+      const from = entries.findIndex((e) => e.id === id) + 1;
+      const later = entries
+        .slice(from)
+        .filter((e) => isDetailOp(e.op) && e.target === target);
+      const fates = afterRefusal(
+        op,
+        later.map((e) => e.op as DetailOp),
+      );
+      const dropped = later.filter((_, i) => fates[i] === "drop");
+      const changed = later.flatMap((e, i) => {
+        const fate = fates[i];
+        return typeof fate === "object" ? [{ ...e, op: fate }] : [];
+      });
+      return {
+        entries: entries.flatMap((e) =>
+          dropped.includes(e) ? [] : (changed.find((c) => c.id === e.id) ?? e),
+        ),
+        value: { dropped, changed },
+      };
+    });
   }
 
   private async read(): Promise<QueueEntry[]> {

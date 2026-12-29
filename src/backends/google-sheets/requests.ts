@@ -5,11 +5,14 @@ import {
 } from "@/tracker/categories";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { localDateToSerial } from "@/tracker/dates";
+import { DETAILS_TITLE, seedDetailsTable } from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { statusesTable } from "@/tracker/tabs";
 import type { LabelDef } from "@/tracker/types";
 import { STATUSES_TITLE } from "./mapping";
 
+/** Sheets keeps what is typed into such a cell: `+48…`, `007`, `=…` (my-details HLD D3). */
+const TEXT_FORMAT = { numberFormat: { type: "TEXT" } } as const;
 const DATE_FORMAT = { type: "DATE", pattern: "yyyy-mm-dd" } as const;
 /** First data row (1-based) of every tab; row 1 is the header. */
 export const FIRST_DATA_ROW = 2;
@@ -90,6 +93,43 @@ export function updateRowCellsRequests(
       },
     };
   });
+}
+
+/** A string cell formatted as plain text; "" clears the text and keeps the format. */
+export function textCell(value: string): Json {
+  return { ...cellData(value, false), userEnteredFormat: TEXT_FORMAT };
+}
+
+/** One updateCells writing a column of plain-text cells from (rowIndex0, columnIndex0) down. */
+export function writeTextRequest(
+  sheetId: number,
+  rowIndex0: number,
+  columnIndex0: number,
+  values: string[],
+): object {
+  return {
+    updateCells: {
+      start: { sheetId, rowIndex: rowIndex0, columnIndex: columnIndex0 },
+      rows: values.map((v) => ({ values: [textCell(v)] })),
+      fields: "userEnteredValue,userEnteredFormat.numberFormat",
+    },
+  };
+}
+
+/** Plain text for a whole column below the header, also for rows the user adds in the sheet. */
+export function textColumnRequest(sheetId: number, column: number): object {
+  return {
+    repeatCell: {
+      range: {
+        sheetId,
+        startRowIndex: 1,
+        startColumnIndex: column,
+        endColumnIndex: column + 1,
+      },
+      cell: { userEnteredFormat: TEXT_FORMAT },
+      fields: "userEnteredFormat.numberFormat",
+    },
+  };
 }
 
 /** One updateCells writing a block of plain values (no date formats) from (rowIndex0, columnIndex0). */
@@ -217,6 +257,20 @@ export function createSpreadsheetBody(
             startRow: 0,
             startColumn: 0,
             rowData: withHeaderStyle(rowsOf(settings)),
+          },
+        ],
+      },
+      {
+        properties: { title: DETAILS_TITLE, gridProperties: FROZEN },
+        data: [
+          {
+            startRow: 0,
+            startColumn: 0,
+            rowData: withHeaderStyle(
+              seedDetailsTable().map(([name = "", value = ""]) => ({
+                values: [cellData(name, false), textCell(value)],
+              })),
+            ),
           },
         ],
       },

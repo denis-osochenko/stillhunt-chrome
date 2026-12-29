@@ -104,6 +104,24 @@ describe("openAppPage", () => {
       url: base + "?onboarding=1#board",
     });
   });
+  it("opens a new tab at a section", async () => {
+    getContexts.mockResolvedValue([]);
+    await openAppPage("settings", { section: "my-details" });
+    const { url } = must(tabCreate.mock.calls[0])[0] as { url: string };
+    expect(url).toBe(
+      browser.runtime.getURL("/options.html") + "#settings/my-details",
+    );
+  });
+  it("sends an open page to a section", async () => {
+    getContexts.mockResolvedValue([optionsContext(7, 3)]);
+    await openAppPage("settings", { section: "my-details" });
+    expect(tabUpdate).toHaveBeenCalledWith(7, {
+      active: true,
+      url: browser.runtime.getURL("/options.html") + "#settings/my-details",
+    });
+    expect(windowUpdate).toHaveBeenCalledWith(3, { focused: true });
+    expect(tabCreate).not.toHaveBeenCalled();
+  });
   it("ignores contexts of other extension pages", async () => {
     getContexts.mockResolvedValue([
       {
