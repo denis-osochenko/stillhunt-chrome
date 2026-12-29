@@ -5,6 +5,7 @@ import type { WriteOutcome } from "@/service/contract/outcomes";
 import { createJobForm } from "./controller.svelte";
 import JobForm from "./JobForm.svelte";
 import { until } from "@@/test/helpers/until";
+import { fakeFileServices } from "@@/test/helpers/services";
 
 afterEach(cleanup);
 
@@ -18,6 +19,7 @@ async function submitWith(outcome: WriteOutcome) {
       drop: async () => {},
     },
     prefill: { link: "", status: "" },
+    files: fakeFileServices(),
   });
   await ctl.init();
   const onDone = vi.fn();
@@ -41,6 +43,7 @@ describe("JobForm maxlength", () => {
         drop: async () => {},
       },
       prefill: { link: "", status: "" },
+      files: fakeFileServices(),
     });
     await ctl.init();
     render(JobForm, { props: { ctl } });
@@ -94,6 +97,7 @@ describe("JobForm onDone", () => {
         drop: async () => {},
       },
       prefill: { link: "", status: "" },
+      files: fakeFileServices(),
     });
     const onDone = vi.fn();
     render(JobForm, { props: { ctl, onDone } });

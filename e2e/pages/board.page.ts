@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator } from "@playwright/test";
 import { ExtensionPage } from "./extension-page";
 import { OptionsPage } from "./options.page";
 
@@ -12,11 +12,6 @@ export class BoardPage extends ExtensionPage {
   /** The Settings view of this same tab (the gear switches views in place). */
   get settings(): OptionsPage {
     return new OptionsPage(this.page, this.extensionId);
-  }
-
-  /** The browser page itself, for waiting on navigation events. */
-  get tab(): Page {
-    return this.page;
   }
 
   get search(): Locator {
@@ -220,6 +215,66 @@ export class BoardPage extends ExtensionPage {
         left: l.left - (c.left - reach),
       };
     });
+  }
+
+  // Writing
+
+  get alert(): Locator {
+    return this.page.getByRole("alert");
+  }
+  /** The toast and the other status messages. */
+  message(text: string | RegExp): Locator {
+    return this.page.getByRole("status").filter({ hasText: text });
+  }
+  button(name: string): Locator {
+    return this.page.getByRole("button", { name, exact: true });
+  }
+  /** Adds a job through the Add job dialog. */
+  async addJob(company: string, title: string): Promise<void> {
+    await this.addJobButton.click();
+    const dialog = this.page.getByRole("dialog");
+    await dialog.getByLabel("Company").fill(company);
+    await dialog.getByLabel("Title").fill(title);
+    await dialog.getByRole("button", { name: "Add to tracker" }).click();
+  }
+  /** Moves a card through the menu's "All statuses" list. */
+  async moveTo(company: string, label: string): Promise<void> {
+    await this.menuButton(company).click();
+    await this.menuItem("All statuses").click();
+    // The whole name: "Offer" is also the start of "Offer declined".
+    await this.page
+      .getByRole("menuitem", { name: new RegExp(`^${label}\\s*$`) })
+      .click();
+  }
+  /** Changes one field in the card's panel, then closes the panel. */
+  async editField(
+    company: string,
+    field: string,
+    value: string,
+  ): Promise<void> {
+    await this.cardBody(company).click();
+    const panel = this.page.getByRole("dialog", { name: "Job details" });
+    await panel.getByLabel(field).fill(value);
+    await panel.getByLabel(field).blur();
+    await panel.getByText("✓ Saved").waitFor();
+    await panel.getByRole("button", { name: "Close" }).click();
+  }
+  get undoButton(): Locator {
+    return this.page.getByRole("button", { name: "Undo" });
+  }
+  /**
+   * Stops this tab's file watch from seeing anything, as if it had not looked yet. The watch looks
+   * once at a time, so when one look hangs, none that began earlier can still see a change.
+   */
+  async blindFileWatch(): Promise<void> {
+    await this.page.evaluate(() => {
+      (globalThis as unknown as Record<string, unknown>)["e2eBlind"] = true;
+    });
+    await this.page.waitForFunction(
+      () =>
+        (globalThis as unknown as Record<string, unknown>)["e2eBlinded"] ===
+        true,
+    );
   }
 
   // The card menu

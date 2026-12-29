@@ -21,6 +21,9 @@ export function staleSnapshot(
     ...(keep && prev.mainTabId !== undefined
       ? { mainTabId: prev.mainTabId }
       : {}),
+    ...(keep && prev.fileStamp !== undefined
+      ? { fileStamp: prev.fileStamp }
+      : {}),
     rows: keep ? prev.rows : [],
     unknownLabels: keep ? prev.unknownLabels : [],
     readOnly,
@@ -31,7 +34,7 @@ export function staleSnapshot(
   };
 }
 
-/** The stored snapshot when it can stand in for a fetch (fresh, error-free, same tracker, nothing queued); null otherwise. */
+/** The stored snapshot when it can stand in for a fetch (fresh, error-free, same tracker, nothing queued); null otherwise, and always for a direct backend. */
 export function freshSnapshot(
   snap: TrackerSnapshot | null,
   handle: BackendHandle,
@@ -40,6 +43,7 @@ export function freshSnapshot(
   queued: number,
 ): TrackerSnapshot | null {
   if (
+    handle.direct === true ||
     snap === null ||
     snap.stale ||
     snap.error !== undefined ||

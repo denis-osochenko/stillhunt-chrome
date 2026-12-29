@@ -26,11 +26,21 @@ export interface ConnectionCore {
   dropInflight(): void;
   handle(): Promise<BackendHandle | null>;
   loadNow(handle: BackendHandle | null): Promise<TrackerSnapshot>;
+  connected?(config: BackendConfig | null): Promise<void>;
 }
 
 /** Which tracker the extension is connected to: create, open, reconnect, disconnect. */
 export class TrackerConnection {
   constructor(private readonly core: ConnectionCore) {}
+
+  /** Clean-up after the connection changed; its failure is not the connection's. */
+  private async tell(config: BackendConfig | null): Promise<void> {
+    try {
+      await this.core.connected?.(config);
+    } catch (e) {
+      console.warn("Could not tidy up after a tracker change", e);
+    }
+  }
 
   /** Forgets the tracker: empties the queue, removes the config, stores the empty snapshot. */
   disconnect(): Promise<TrackerSnapshot> {
@@ -42,6 +52,7 @@ export class TrackerConnection {
       await c.stores.config.write(null);
       await c.stores.access.clear();
       c.backends.invalidate();
+      await this.tell(null);
       return c.loadNow(null);
     });
   }
@@ -70,11 +81,13 @@ export class TrackerConnection {
       const config = await c.backends.create(params.type, {
         title: params.title ?? trackerTitle(new Date(c.now())),
         statusMode: params.statusMode,
+        ...(params.fileId !== undefined ? { id: params.fileId } : {}),
       });
       if (discard) await c.queue.clear(); // a failed create keeps the old writes
       // Stored before anything else can fail: the spreadsheet exists now.
       await c.stores.access.write(configKey(config) ?? "", "edit", c.now());
       await c.stores.config.write(config);
+      await this.tell(config);
       await c.queue.clearDropped(); // a count about the previous tracker
       await c.stores.failed.clear();
       let folderMoveFailed = false;
@@ -120,6 +133,7 @@ export class TrackerConnection {
       const access = editable ? "edit" : "read-only";
       await c.stores.access.write(target, access, c.now()); // before the config: a crash between the two leaves the old tracker reading as `edit`, which the Forbidden check corrects
       await c.stores.config.write(config);
+      await this.tell(config);
       await c.queue.clearDropped(); // a count about the previous tracker
       await c.stores.failed.clear();
       if (editable) await formatQuietly(handle);

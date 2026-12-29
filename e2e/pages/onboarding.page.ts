@@ -21,9 +21,24 @@ export class OnboardingPage extends ExtensionPage {
         Promise.resolve({ token: "e2e-token" });
     });
     await this.open();
+    await this.chooseGoogleSheets();
   }
 
-  /** The choose step's two cards. */
+  /** The first screen's card for a tracker in an Excel file. */
+  get excelCard(): Locator {
+    return this.page.getByRole("button", { name: /^Excel file/ });
+  }
+
+  /** The first screen's card for a tracker in Google Sheets. */
+  get googleCard(): Locator {
+    return this.page.getByRole("button", { name: /^Google Sheets/ });
+  }
+
+  async chooseGoogleSheets(): Promise<void> {
+    await this.googleCard.click();
+  }
+
+  /** The two cards of the storage step and of the Create or open step. */
   get choiceCards(): Locator {
     return this.page.locator("button.choice");
   }
@@ -62,6 +77,36 @@ export class OnboardingPage extends ExtensionPage {
       const r = m.getBoundingClientRect();
       return { left: r.left, width: r.width };
     });
+  }
+
+  /** A button of the current step, by its exact text. */
+  button(name: string): Locator {
+    return this.page.getByRole("button", { name, exact: true });
+  }
+  /** A step's heading. */
+  stepHeading(name: string): Locator {
+    return this.page.getByRole("heading", { name });
+  }
+  /** "Create a new tracker" and "Open an existing tracker". */
+  get createNewCard(): Locator {
+    return this.page.getByRole("button", { name: "Create a new tracker" });
+  }
+  get openExistingCard(): Locator {
+    return this.page.getByRole("button", { name: "Open an existing tracker" });
+  }
+  statusMode(name: RegExp): Locator {
+    return this.page.getByRole("radio", { name });
+  }
+  get fileName(): Locator {
+    return this.page.getByLabel("File name");
+  }
+  get alert(): Locator {
+    return this.page.getByRole("alert");
+  }
+  /** Passes the job sites step and the Done step; the tab then shows the board. */
+  async finish(): Promise<void> {
+    await this.button("Continue").click();
+    await this.button("Open board").click();
   }
 
   /** The sign-in button every step shows. */

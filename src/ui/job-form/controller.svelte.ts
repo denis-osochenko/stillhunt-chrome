@@ -1,4 +1,5 @@
 /** add-page HLD §5, board HLD §8.5, §10: the add form's state, validation, duplicate check, draft and submit. */
+import type { FileServices } from "@/platform/file-access";
 import type { callRpc } from "@/service/contract/tracker-rpc";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { WriteOutcome } from "@/service/contract/outcomes";
@@ -13,6 +14,7 @@ import {
 } from "@/tracker/tone";
 import type { RowRef } from "@/tracker/types";
 import { describeError } from "@/ui/shared/error-text";
+import { fileStateOf, isFile } from "@/ui/shared/file-state";
 import { formatDate } from "./date";
 import {
   type DraftAdapter,
@@ -31,6 +33,8 @@ export interface JobFormDeps {
   draft: DraftAdapter;
   /** Link for an empty form; status "" means the sheet's default status. */
   prefill: { link: string; status: string };
+  /** Asks Chrome for access to a tracker file (excel HLD §5). */
+  files: Pick<FileServices, "allow">;
   /** Called with the row sent, once it was written or queued. */
   onSubmitted?: (row: NewRow) => void;
 }
@@ -122,10 +126,11 @@ export function createJobForm(deps: JobFormDeps) {
     !adding && form.company.trim() !== "" && duplicate === undefined,
   );
 
-  function writeDraft() {
+  /** Resolves once the draft is stored; at once when there is nothing to store. */
+  function writeDraft(): Promise<void> {
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
-    if (adding || !dirty) return;
+    if (adding || !dirty) return Promise.resolve();
     dirty = false;
     const d: Draft = {
       company: form.company,
@@ -137,7 +142,18 @@ export function createJobForm(deps: JobFormDeps) {
       notes: form.notes,
       updatedAt: Date.now(),
     };
-    void draft.write(d).catch(() => {});
+    return draft.write(d).catch(() => {});
+  }
+
+  const refusedText = () =>
+    `Chrome didn't allow access to “${snap()?.source?.name ?? ""}”. Nothing was added.`;
+
+  /** Chrome's question for a file without access; null when there is nothing to ask. Call it inside the click. */
+  function askAccess(): Promise<boolean> | null {
+    const s = snap();
+    const id = s?.source?.id;
+    if (id === undefined || fileStateOf(s)?.kind !== "access") return null;
+    return deps.files.allow(id).catch(() => false);
   }
 
   /** Back to an empty form: Link and Status from the prefill. */
@@ -181,7 +197,7 @@ export function createJobForm(deps: JobFormDeps) {
     dirty = true;
     result = null;
     if (timer !== undefined) clearTimeout(timer);
-    timer = setTimeout(writeDraft, DRAFT_DELAY_MS);
+    timer = setTimeout(() => void writeDraft(), DRAFT_DELAY_MS);
   }
 
   /** Adds the row. Resolves with the outcome when it was written or queued, else null (the form stays). */
@@ -195,7 +211,10 @@ export function createJobForm(deps: JobFormDeps) {
       const v = form[k].trim();
       if (v !== "") row[k] = v;
     }
-    // Drop the draft first: a popup closed during the add must not bring it back.
+    // Before any other await: the click is what lets Chrome ask (excel HLD §5).
+    const asked = askAccess();
+    // The popup may close while the question is open: store what was typed.
+    const saved = asked === null ? null : writeDraft();
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
     let keep = false;
@@ -203,6 +222,17 @@ export function createJobForm(deps: JobFormDeps) {
     adding = true;
     result = null;
     try {
+      if (asked !== null) {
+        if (!(await asked)) {
+          adding = false;
+          result = { kind: "failed", text: refusedText() };
+          dirty = true;
+          void writeDraft();
+          return null;
+        }
+        await saved;
+      }
+      // Drop the draft first: a popup closed during the add must not bring it back.
       await dropDraft();
       const out = await rpc("tracker.insertRow", row);
       if (out.status === "done") {
@@ -222,19 +252,25 @@ export function createJobForm(deps: JobFormDeps) {
         result = { kind: "duplicate", text: duplicateText() };
         keep = true;
       } else {
-        result = { kind: "failed", text: describeError(out.error).message };
+        const text =
+          out.error.code === "FileAccess"
+            ? refusedText()
+            : describeError(out.error).message;
+        result = { kind: "failed", text };
         keep = true;
       }
     } catch (e) {
       result = { kind: "failed", text: describeError(e).message };
       keep = true;
+      // The row may be in the file: read it, so a retry meets the duplicate notice (excel HLD §4).
+      if (isFile(snap())) void rpc("tracker.load", undefined).catch(() => {});
     } finally {
       adding = false;
     }
     // The form stays, so its draft comes back.
     if (keep) {
       dirty = true;
-      writeDraft();
+      void writeDraft();
     }
     return submitted;
   }
@@ -288,6 +324,6 @@ export function createJobForm(deps: JobFormDeps) {
     clear,
     addAnother,
     /** Writes the draft now (the host is closing). */
-    flush: writeDraft,
+    flush: () => void writeDraft(),
   };
 }

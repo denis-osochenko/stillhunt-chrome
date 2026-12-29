@@ -4,7 +4,8 @@ import { TrackerError } from "@/errors";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { trackerTitle } from "@/tracker/title";
 import type { SiteServices } from "@/ui/shared/site-access";
-import { fakeSiteServices } from "@@/test/helpers/services";
+import { fakeFileServices, fakeSiteServices } from "@@/test/helpers/services";
+import { flushSync } from "svelte";
 import { SERVICES_KEY } from "@/ui/shared/services";
 import Onboarding from "@/ui/onboarding/Onboarding.svelte";
 
@@ -80,11 +81,15 @@ export function setup(over: Setup = {}) {
     auth: { getToken, signOut },
     pick: { spreadsheet, folder },
     snapshots: { read: vi.fn(), subscribe: vi.fn() },
+    files: fakeFileServices(),
   };
   const { unmount } = render(Onboarding, {
     props: { ...over.extra },
     context: new Map([[SERVICES_KEY, services]]),
   } as never);
+  // These tests are about Google Sheets: its card is pressed on the first screen.
+  void fireEvent.click(screen.getByRole("button", { name: /^Google Sheets/ }));
+  flushSync();
   return { rpc, getToken, spreadsheet, folder, signOut, sites, unmount };
 }
 

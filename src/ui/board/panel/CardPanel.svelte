@@ -3,6 +3,7 @@
   import { onDestroy, tick, untrack } from "svelte";
   import { currentLabel } from "@/tracker/status";
   import { rowUrl } from "@/ui/shared/sheet-url";
+  import { isFile } from "@/ui/shared/file-state";
   import StatusSelect from "@/ui/kit/StatusSelect.svelte";
   import type { BoardController } from "../state/controller.svelte";
   import PanelBand from "./PanelBand.svelte";
@@ -11,7 +12,7 @@
   import { createFocusReturn } from "./focus-return";
   import PanelHistory from "./PanelHistory.svelte";
   import UpdatedOn from "./UpdatedOn.svelte";
-  import { CONFLICT_NOTE, LIMITS, NO_LONGER, footerText } from "./panel-text";
+  import { LIMITS, cellNotes, NO_LONGER, footerText } from "./panel-text";
   import {
     isFormula,
     isTyped,
@@ -38,6 +39,7 @@
   const row = $derived(ctl.selectedRow);
   const snapshot = $derived(ctl.snapshot);
   const readOnly = $derived(snapshot?.readOnly === true);
+  const file = $derived(isFile(snapshot));
   const history = $derived(row !== undefined && row.status.length > 1);
   const current = $derived(
     row === undefined ? "" : (currentLabel(row.status) ?? ""),
@@ -139,7 +141,7 @@
     if (row === undefined) return;
     const s = session;
     const r = await edit("Updated on", s)(date, row.updatedOn ?? "");
-    if ("conflict" in r && s === session) failure = CONFLICT_NOTE;
+    if ("conflict" in r && s === session) failure = cellNotes(file).conflict;
   }
   /** A drag is on: the overlay or full panel steps aside so the board shows; docked covers nothing and stays (PRD §7.3). */
   const away = $derived(ctl.drag !== null && size.mode !== "docked");
@@ -176,6 +178,7 @@
           url={snapshot ? rowUrl(snapshot, row.ref.rowNumber) : null}
           {row}
           {readOnly}
+          {file}
           {duplicateOf}
           save={(h) => edit(h, s)}
           useMine={(h) => mine(h, s)}
@@ -204,6 +207,7 @@
               label="Salary"
               value={row.salary ?? ""}
               limit={LIMITS.Salary}
+              {file}
               readonly={readOnly}
               formula={isFormula(row, "Salary")}
               save={edit("Salary", s)}
@@ -215,6 +219,7 @@
             label="Notes"
             value={row.notes ?? ""}
             limit={LIMITS.Notes}
+            {file}
             readonly={readOnly}
             formula={isFormula(row, "Notes")}
             save={edit("Notes", s)}
@@ -226,6 +231,7 @@
               note="your column"
               value={row.extra[header] ?? ""}
               limit={LIMITS.extra}
+              {file}
               readonly={readOnly}
               formula={isFormula(row, header)}
               typed={isTyped(row, header)}

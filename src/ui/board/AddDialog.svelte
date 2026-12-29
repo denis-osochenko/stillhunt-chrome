@@ -7,6 +7,8 @@
   import { rowKey } from "@/tracker/keys";
   import { createJobForm } from "@/ui/job-form/controller.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
+  import { FILE_BOARD_HINT } from "@/ui/job-form/types";
+  import { isFile } from "@/ui/shared/file-state";
   import { getServices } from "@/ui/shared/services";
   import { sheetUrl } from "@/ui/shared/sheet-url";
   import { boardDraft } from "./board-draft";
@@ -21,7 +23,7 @@
   }
   let { ctl, open, onclose }: Props = $props();
 
-  const { rpc } = getServices();
+  const { rpc, files } = getServices();
   let sent: NewRow | null = null;
   const form = createJobForm({
     rpc,
@@ -31,6 +33,7 @@
     draft: boardDraft,
     // The board has no current tab; an empty status means the Default status setting.
     prefill: { link: "", status: "" },
+    files,
     onSubmitted: (row) => (sent = row),
   });
 
@@ -112,7 +115,8 @@
       <JobForm
         ctl={form}
         onDone={(o, r) => void done(o, r)}
-        onOpenSheet={openSheet}
+        onOpenSheet={isFile(ctl.snapshot) ? undefined : openSheet}
+        duplicateHint={isFile(ctl.snapshot) ? FILE_BOARD_HINT : undefined}
       />
     {/if}
   {/if}

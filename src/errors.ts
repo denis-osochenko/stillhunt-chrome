@@ -1,3 +1,4 @@
+import { reasonOf, type FileProblem } from "@/tracker/file-problem";
 import type { CellValues } from "@/tracker/types";
 
 /** What a web page (content script) is told when the real error is not ours to show. */
@@ -32,6 +33,12 @@ export const TRACKER_ERROR_CODES = [
   /** The spreadsheet is view-only for this account (add-page HLD §7); never retried. */
   "ReadOnly",
   "PendingWrites",
+  /** Chrome withdrew access to the tracker file; one click gives it back (excel HLD §5). */
+  "FileAccess",
+  /** The tracker file cannot be read or written; `problem` says why (excel HLD §3 X7). */
+  "FileProblem",
+  /** The tracker is a file this browser never opened (excel HLD §2). */
+  "FileElsewhere",
   "Unknown",
 ] as const;
 
@@ -42,6 +49,8 @@ export interface TrackerErrorInfo {
   code: TrackerErrorCode;
   message: string;
   current?: CellValues;
+  /** Set with the code FileProblem. */
+  problem?: FileProblem;
 }
 
 export const RETRYABLE: ReadonlySet<TrackerErrorCode> =
@@ -54,6 +63,8 @@ export class TrackerError extends Error {
   declare readonly status?: number;
   /** True when it was raised before any request was sent (no token, offline); the queue does not count such a try. */
   declare readonly unsent?: boolean;
+  /** What is wrong with the tracker file (code FileProblem). */
+  declare problem?: FileProblem;
 
   constructor(
     code: TrackerErrorCode,
@@ -69,6 +80,17 @@ export class TrackerError extends Error {
     if (status !== undefined) this.status = status;
     if (unsent) this.unsent = true;
   }
+}
+
+/** The FileProblem error; its message is the reason shown to the user. */
+export function fileProblem(
+  kind: FileProblem["kind"],
+  what?: string,
+): TrackerError {
+  const problem: FileProblem = what === undefined ? { kind } : { kind, what };
+  const e = new TrackerError("FileProblem", reasonOf(problem));
+  e.problem = problem;
+  return e;
 }
 
 /** A TrackerError raised before any request was sent. */
@@ -94,7 +116,12 @@ export function isTrackerErrorCode(v: unknown): v is TrackerErrorCode {
 
 export function toErrorInfo(e: unknown): TrackerErrorInfo {
   if (typeof e === "object" && e !== null) {
-    const o = e as { code?: unknown; message?: unknown; current?: unknown };
+    const o = e as {
+      code?: unknown;
+      message?: unknown;
+      current?: unknown;
+      problem?: FileProblem;
+    };
     const message = typeof o.message === "string" ? o.message : String(e);
     const code = isTrackerErrorCode(o.code) ? o.code : "Unknown";
     const info: TrackerErrorInfo = { code, message };
@@ -105,6 +132,7 @@ export function toErrorInfo(e: unknown): TrackerErrorInfo {
     ) {
       info.current = { ...(o.current as CellValues) };
     }
+    if (code === "FileProblem" && o.problem) info.problem = { ...o.problem };
     return info;
   }
   return { code: "Unknown", message: String(e) };

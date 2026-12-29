@@ -10,6 +10,8 @@ export interface QueueEntry {
   target?: string;
   /** board HLD §8.4: the write is not being written: its try sent no request (signed out; `attempts` stayed put) or it waits behind a failed entry. A later `bump` never clears it. Absent: not held. */
   held?: true;
+  /** The write is for a tracker whose writes are never stored: it lives in this worker's memory only (excel HLD §3 X4). */
+  volatile?: true;
 }
 
 function isEntry(v: unknown): v is QueueEntry {
@@ -37,11 +39,13 @@ function isEntry(v: unknown): v is QueueEntry {
 /**
  * The write queue, persisted under sh:queue in storage.local. Every method
  * re-reads storage, so a new instance (after a worker restart) sees what an
- * earlier one stored. Updates within one instance are serialized.
+ * earlier one stored. Updates within one instance are serialized. Volatile
+ * entries are the exception: they follow the stored ones and die with the instance.
  */
 export class WriteQueue {
   private readonly now: () => number;
   private lock: Promise<unknown> = Promise.resolve();
+  private volatile: QueueEntry[] = [];
 
   constructor(deps: { now: () => number }) {
     this.now = deps.now;
@@ -56,7 +60,11 @@ export class WriteQueue {
     return (await this.load()).length;
   }
 
-  push(op: WriteOp, target?: string): Promise<QueueEntry> {
+  push(
+    op: WriteOp,
+    target?: string,
+    opts?: { volatile?: boolean },
+  ): Promise<QueueEntry> {
     return this.update((entries) => {
       const entry: QueueEntry = {
         id: crypto.randomUUID(),
@@ -64,6 +72,7 @@ export class WriteQueue {
         createdAt: this.now(),
         attempts: 0,
         ...(target !== undefined ? { target } : {}),
+        ...(opts?.volatile === true ? { volatile: true as const } : {}),
       };
       return { entries: [...entries, entry], value: entry };
     });
@@ -130,15 +139,21 @@ export class WriteQueue {
 
   private async read(): Promise<QueueEntry[]> {
     const v = await readKey<unknown>("local", STORAGE_KEYS.queue);
-    return Array.isArray(v) ? v.filter(isEntry) : [];
+    const stored = Array.isArray(v) ? v.filter(isEntry) : [];
+    return [...stored, ...this.volatile];
   }
 
   private update<T>(
     fn: (entries: QueueEntry[]) => { entries: QueueEntry[]; value: T },
   ): Promise<T> {
     const run = this.lock.then(async () => {
-      const { entries, value } = fn(await this.read());
-      await writeKey("local", STORAGE_KEYS.queue, entries);
+      const before = await this.read();
+      const { entries, value } = fn(before);
+      const stored = entries.filter((e) => e.volatile !== true);
+      // A tracker without stored writes leaves storage alone.
+      if (stored.length > 0 || before.some((e) => e.volatile !== true))
+        await writeKey("local", STORAGE_KEYS.queue, stored);
+      this.volatile = entries.filter((e) => e.volatile === true);
       return value;
     });
     this.lock = run.catch(() => undefined);

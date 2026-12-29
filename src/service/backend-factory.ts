@@ -28,6 +28,7 @@ export function createBackendFactory(deps: {
       backend: p.build(config, { readOnly }),
       kind: p.type,
       config,
+      ...(p.direct === true ? { direct: true as const } : {}),
       source: { id: config.id, name: config.name ?? "" },
     };
   };

@@ -143,6 +143,7 @@ describe("site pages", () => {
       "Work from the board",
       "The sheet stays yours",
       "Optional: your tracker on LinkedIn",
+      "Set up",
       "Is it safe?",
     ]);
   });
@@ -185,7 +186,7 @@ describe("site pages", () => {
     );
     expect(hero).toContain("<h1>");
     expect(text(hero)).toContain(
-      "Stillhunt keeps your tracker in your own Google Sheet and shows it as a board you work from.",
+      "Stillhunt keeps your tracker in your own spreadsheet, an Excel file or a Google Sheet, and shows it as a board you work from.",
     );
     const cta = hero.slice(hero.indexOf('<div class="cta">'));
     expect(cta).toMatch(/<span class="pond" aria-hidden="true"/);
@@ -212,7 +213,7 @@ describe("site pages", () => {
   it("the homepage says there are no servers and links the source and the policy", () => {
     const t = text(read("index.html"));
     expect(t).toContain(
-      "There are no servers: the extension runs entirely in your browser and talks only to your own Google Sheet.",
+      "There are no servers: the extension runs entirely in your browser and talks only to your own Google Sheet, or to nothing at all when your tracker is an Excel file.",
     );
     expect(t).toContain("Dimmed cards stay readable and clickable");
   });
@@ -249,6 +250,24 @@ describe("site pages", () => {
     expect(html).not.toMatch(/<title>[^<]*for LinkedIn/i);
   });
 
+  it("the homepage title is the store listing name", () => {
+    expect(read("index.html")).toContain(
+      "<title>Stillhunt – job search tracker in Excel or Google Sheets</title>",
+    );
+  });
+
+  it("the homepage set-up starts with the storage choice and states the Google account rule", () => {
+    const html = read("index.html");
+    const sec = html.slice(html.indexOf("<h2>Set up</h2>"));
+    const first = sec.slice(0, sec.indexOf("</section>"));
+    const t = text(first);
+    expect(t.indexOf("Excel file")).toBeGreaterThan(-1);
+    expect(t.indexOf("Excel file")).toBeLessThan(t.indexOf("Google Sheets"));
+    expect(t).toContain("Excel file (recommended)");
+    expect(t).toContain("A Google account is needed only for Google Sheets.");
+    expect(t).toContain("Backing up and syncing an Excel file is up to you.");
+  });
+
   it("the homepage store button links to the published listing", () => {
     expect(read("index.html").replace(/\s+/g, " ")).toContain(
       `<a id="store-link" href="${STORE_URL}"`,
@@ -278,7 +297,7 @@ describe("site pages", () => {
     const html = read("privacy.html");
     const sections = html.split('<section class="section">').slice(1);
     const noted = sections.filter((s) => s.includes('<p class="in-short">'));
-    expect(noted.length).toBe(7);
+    expect(noted.length).toBe(8);
     for (const s of noted) {
       // The note is the section's last child, after the policy text.
       expect(s.indexOf('<p class="in-short">')).toBeGreaterThan(
@@ -294,6 +313,41 @@ describe("site pages", () => {
       );
     expect(text(html)).toContain(
       "Read only on sites you turn on, and never sent anywhere.",
+    );
+  });
+
+  it("the privacy policy states what an Excel tracker sends and keeps, and dates the policy", () => {
+    const html = read("privacy.html");
+    const t = text(html);
+    expect(t).toContain("Effective date: 22 December 2026.");
+    for (const statement of [
+      "With an Excel tracker Stillhunt reads and writes only the file you choose and sends nothing to Google or anyone else.",
+      "If you keep the file in a folder your cloud storage syncs, that service uploads it under your agreement with it.",
+      "The browser keeps a copy and a reference to the file; the file's name and the storage type sync through your Chrome profile.",
+      "The Google sections apply to Google Sheets only.",
+    ])
+      expect(t, statement).toContain(statement);
+  });
+
+  it("the homepage says an Excel file is not edited while Stillhunt is in use", () => {
+    expect(text(read("index.html"))).toContain(
+      "but not while you use Stillhunt: changes made in both at the same time can be lost.",
+    );
+  });
+
+  it("the privacy policy names the disconnect buttons and scopes the Google account removal to Google Sheets", () => {
+    const t = text(read("privacy.html"));
+    expect(t).toContain("click Disconnect in the settings page");
+    expect(t).toContain("Sign out and disconnect");
+    expect(t).toContain("For Google Sheets, remove Stillhunt's access at");
+    expect(t).not.toContain('Click "Disconnect tracker"');
+  });
+
+  it("the privacy margin note says that only the record of the connected file syncs", () => {
+    const html = read("privacy.html");
+    const note = html.slice(html.search(/<p class="in-short">\s*It stays/));
+    expect(text(note.slice(0, note.indexOf("</p>")))).toMatch(
+      /which spreadsheet or\s+Excel file is connected/,
     );
   });
 

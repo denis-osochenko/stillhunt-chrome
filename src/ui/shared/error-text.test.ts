@@ -154,3 +154,27 @@ describe("describeError", () => {
     expect(() => describeError(Object.create(null))).not.toThrow();
   });
 });
+
+describe("describeError for a tracker file", () => {
+  it("gives the file problem's reason", () => {
+    expect(
+      describeError({
+        code: "FileProblem",
+        message: "it can't be changed",
+      }).message,
+    ).toBe("Can't use the file: it can't be changed.");
+    expect(
+      describeError({
+        code: "FileProblem",
+        message: "x",
+        problem: { kind: "busy" },
+      }).message,
+    ).toBe("Can't use the file: another program is using it.");
+  });
+
+  it("asks for access when Chrome withdrew it", () => {
+    expect(describeError({ code: "FileAccess", message: "x" }).message).toBe(
+      "Allow access to the file to make changes.",
+    );
+  });
+});

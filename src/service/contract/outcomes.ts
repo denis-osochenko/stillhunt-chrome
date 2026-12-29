@@ -15,6 +15,8 @@ export type CreateParams = {
   discardPending?: boolean;
   /** Drive folder picked by the user; the new file is moved there, best effort. */
   folderId?: string;
+  /** The file picked for a new Excel tracker (excel LLD §3). */
+  fileId?: string;
 };
 
 export type CreateResult = {

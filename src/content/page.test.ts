@@ -51,6 +51,7 @@ function setup(
     disconnects: 0,
     unsubs: 0,
     opened: 0,
+    boards: 0,
     health: [] as PageHealth[],
     mutation: null as null | ((r: unknown[]) => void),
   };
@@ -82,6 +83,9 @@ function setup(
     },
     openOptions: () => {
       state.opened++;
+    },
+    openBoard: () => {
+      state.boards++;
     },
     reportHealth: (h) => {
       state.health.push(h);
@@ -696,4 +700,53 @@ it("a failing page extension does not stop the decorations", async () => {
     must(document.querySelector(ALTEN)).classList.contains("sh-dim-strong"),
   ).toBe(true);
   warn.mockRestore();
+});
+
+it("without access to the file: the normal button, the copy's time, a click opens the board", async () => {
+  const { env, state, emit, document } = setup(
+    snap([altenRow("Other")], { access: "missing" }),
+  );
+  await startPage(env).ready;
+  expect(label(document)).toContain("Tracker");
+  expect(label(document)).not.toContain("error");
+  expect(descr(document)).toBe(
+    `Showing the copy from 14:02. Open ${PRODUCT_NAME} to update it.`,
+  );
+  expect(must(btn(document)).classList.contains("sh-refresh-error")).toBe(
+    false,
+  );
+  const loads = state.loads.length;
+  inner(document).click();
+  must(btn(document)).click();
+  await flush();
+  expect(state.boards).toBeGreaterThan(0);
+  expect(state.loads.length).toBe(loads);
+  // Access is back: the button reloads again.
+  emit(snap([], { loadedAt: 2 }));
+  state.boards = 0;
+  must(btn(document)).click();
+  await flush();
+  expect(state.boards).toBe(0);
+  expect(state.loads.length).toBe(loads + 1);
+});
+
+it("without access and no copy yet, it names no time", async () => {
+  const { env, document } = setup(
+    snap([], { access: "missing", loadedAt: null }),
+  );
+  await startPage(env).ready;
+  expect(descr(document)).toBe(`Open ${PRODUCT_NAME} to update the tracker.`);
+});
+
+it("a file problem shows Tracker error with the reason", async () => {
+  const { env, document } = setup(
+    snap([], {
+      error: { code: "FileProblem", message: "another program is using it" },
+    }),
+  );
+  await startPage(env).ready;
+  expect(label(document)).toContain("Tracker error");
+  expect(descr(document)).toBe(
+    "Tracker error: another program is using it. Click to try again.",
+  );
 });

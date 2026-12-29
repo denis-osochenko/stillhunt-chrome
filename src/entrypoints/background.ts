@@ -1,7 +1,9 @@
+import { excelProvider } from "@/backends/excel/provider";
 import { googleSheetsProvider } from "@/backends/google-sheets/provider";
 import { SheetsClient } from "@/backends/google-sheets/client";
 import { openAppPage } from "@/platform/app-page";
 import { dropToken, getToken } from "@/platform/auth";
+import { getHandle, keepOnlyHandle } from "@/platform/file-handles";
 import { onInstalled } from "@/platform/install";
 import { browserSiteGrants } from "@/platform/site-grants";
 import { onSnapshot } from "@/service/contract/snapshot";
@@ -20,9 +22,17 @@ function defaultSheetsClient(): SheetsClient {
 export default defineBackground(() => {
   const ready = createStorageInit();
   const backends = createBackendFactory({
-    providers: [googleSheetsProvider(defaultSheetsClient())],
+    providers: [
+      excelProvider({ handle: getHandle }),
+      googleSheetsProvider(defaultSheetsClient()),
+    ],
   });
-  const service = new TrackerService({ backends, now: Date.now });
+  const service = new TrackerService({
+    backends,
+    now: Date.now,
+    connected: (config) =>
+      keepOnlyHandle(config?.type === "excel" ? config.id : null),
+  });
   const grants = browserSiteGrants();
   const siteAccess = createSiteAccess({
     grants,
@@ -40,10 +50,12 @@ export default defineBackground(() => {
     startup: browser.runtime.onStartup,
   });
   const openOptions = () => openAppPage("settings");
+  const openBoard = () => openAppPage("board");
   startWorker({
     invalidate: backends.invalidate,
     service,
     openOptions,
+    openBoard,
     ready,
     siteAccess,
     grants,

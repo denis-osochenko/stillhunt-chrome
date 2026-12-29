@@ -84,7 +84,37 @@ describe("repository licence and community files", () => {
     const desc = m?.[1] ?? "";
     expect(desc).not.toBe("");
     expect(desc.length).toBeLessThanOrEqual(132);
-    expect(desc).toMatch(/google sheet/i);
+    expect(desc).toBe(
+      "Organise your job search in an Excel file or Google Sheet you own. Optionally, see each job's status on job sites like LinkedIn.",
+    );
+  });
+
+  it("README set-up starts with the storage choice, Excel file first, and says a Google account is needed only for Google Sheets", () => {
+    const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+    const setUp = readme.split("## Set up")[1]?.split("\n## ")[0] ?? "";
+    const firstStep = setUp.split("\n1. ")[1]?.split("\n2. ")[0] ?? "";
+    expect(firstStep).toMatch(/storage/i);
+    expect(firstStep.indexOf("Excel file")).toBeGreaterThanOrEqual(0);
+    expect(firstStep.indexOf("Excel file")).toBeLessThan(
+      firstStep.indexOf("Google Sheets"),
+    );
+    const googleStep = setUp.split("\n2. ")[1]?.split("\n3. ")[0] ?? "";
+    expect(googleStep).toMatch(/sign in with Google/i);
+    expect(googleStep).toContain("only for Google Sheets");
+    expect(setUp).toContain("recommended");
+    expect(setUp).toContain(
+      "A Google account is needed only for Google Sheets.",
+    );
+    expect(setUp).toContain(
+      "Backing up and syncing an Excel file is up to you.",
+    );
+  });
+
+  it("README says an Excel file is not edited while Stillhunt is in use", () => {
+    const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+    expect(readme).toContain(
+      "but not while you use Stillhunt: changes made in both at the same time can be lost.",
+    );
   });
 
   it("the owner's release runbook stays out of the repository", () => {

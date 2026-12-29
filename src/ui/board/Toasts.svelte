@@ -1,9 +1,14 @@
 <!-- board HLD §7: one message at a time, with Undo for a move; always mounted, so it is the polite live region of every move outcome. -->
 <script lang="ts">
+  import { isFile } from "@/ui/shared/file-state";
   import type { BoardController } from "./state/controller.svelte";
 
   let { ctl }: { ctl: BoardController } = $props();
   const toast = $derived(ctl.toast);
+  // A file that cannot be used makes the board read-only: nothing to undo there.
+  const locked = $derived(
+    isFile(ctl.snapshot ?? null) && ctl.snapshot?.readOnly === true,
+  );
 </script>
 
 <div class="toasts" role="status" aria-live="polite">
@@ -11,7 +16,7 @@
     <div class="toast">
       <span>{toast.text}</span>
       <span class="acts">
-        {#if toast.undo}
+        {#if toast.undo && !locked}
           <button class="undo" onclick={() => void ctl.undo()}>Undo</button>
         {/if}
         <button

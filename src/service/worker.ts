@@ -31,6 +31,7 @@ export interface WorkerDeps {
   /** Drops the cached backend (account switch). */
   invalidate?: () => void;
   openOptions: () => Promise<void>;
+  openBoard: () => Promise<void>;
   /** Subscribes to the `online` event. */
   onOnline: (cb: () => void) => void;
   /** Storage setup (idempotent, never throws); resolves false while storage is not restricted: then every tracker call fails and the stored snapshot is dropped. */
@@ -59,6 +60,7 @@ export function startWorker({
   service,
   invalidate,
   openOptions,
+  openBoard,
   onOnline,
   ready,
   now = Date.now,
@@ -176,11 +178,14 @@ export function startWorker({
     "ui.openOptions": async () => {
       await openOptions();
     },
+    "ui.openBoard": async () => {
+      await openBoard();
+    },
   };
   const gated = Object.fromEntries(
     Object.entries(handlers).map(([name, fn]) => [
       name,
-      name === "ui.openOptions"
+      name === "ui.openOptions" || name === "ui.openBoard"
         ? fn
         : async (params: unknown, ctx: unknown) => {
             await gate();

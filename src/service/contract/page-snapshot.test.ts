@@ -232,6 +232,24 @@ describe("page snapshot store", () => {
     });
   });
 
+  it("lost access to the file is a flag, not an error; a file problem is an error with its reason", () => {
+    const lost = toPageSnapshot(
+      snapshot({ error: { code: "FileAccess", message: "FileAccess" } }),
+    );
+    expect(lost.access).toBe("missing");
+    expect(lost.error).toBeUndefined();
+    const broken = toPageSnapshot(
+      snapshot({
+        error: { code: "FileProblem", message: "another program is using it" },
+      }),
+    );
+    expect(broken.access).toBeUndefined();
+    expect(broken.error).toEqual({
+      code: "FileProblem",
+      message: "another program is using it",
+    });
+  });
+
   it("onPageSnapshot watches session sh:page only", async () => {
     const cb = vi.fn();
     const off = onPageSnapshot(cb);

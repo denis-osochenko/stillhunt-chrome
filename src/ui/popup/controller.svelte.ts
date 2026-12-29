@@ -2,17 +2,30 @@
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { NewRow } from "@/tracker/rows";
 import { canWrite } from "@/ui/shared/can-write";
+import { fileStateOf } from "@/ui/shared/file-state";
+import { watchFile } from "@/ui/shared/file-watch";
 import type { Tone } from "@/tracker/tone";
 import { createJobForm } from "@/ui/job-form/controller.svelte";
-import type { DraftAdapter } from "@/ui/job-form/types";
+import {
+  DUPLICATE_HINT,
+  FILE_POPUP_HINT,
+  type DraftAdapter,
+} from "@/ui/job-form/types";
 import { createSiteNudge } from "@/ui/shared/site-nudge.svelte";
 import type { PopupServices } from "./services";
 
-export { DUPLICATE_HINT } from "@/ui/job-form/types";
+export { DUPLICATE_HINT };
 export type { Field, StatusKind } from "@/ui/job-form/types";
 
 export type View =
-  "loading" | "setup" | "signin" | "readonly" | "form" | "added";
+  | "loading"
+  | "setup"
+  | "signin"
+  | "readonly"
+  | "problem"
+  | "elsewhere"
+  | "form"
+  | "added";
 /** The row just written, for the confirmation view. */
 export interface AddedRow {
   company: string;
@@ -44,6 +57,9 @@ export function createPopup(services: PopupServices) {
   let tab: { id: number; url: string } | null = null;
   let written = $state<AddedRow | null>(null);
   let unsubscribe: (() => void) | undefined;
+  let stopWatch: (() => void) | undefined;
+  let destroyed = false;
+  const file = $derived(fileStateOf(snapshot));
   const siteNudge = createSiteNudge(services.sites, () => snapshot);
 
   // The popup's draft is per tab; without a tab there is nothing to keep.
@@ -62,6 +78,7 @@ export function createPopup(services: PopupServices) {
     snapshot: () => snapshot,
     draft,
     prefill,
+    files: services.files,
     onSubmitted: (row: NewRow) => {
       written = {
         company: row.company,
@@ -82,9 +99,14 @@ export function createPopup(services: PopupServices) {
           ? "setup"
           : snapshot.error?.code === "AuthExpired"
             ? "signin"
-            : !canWrite(snapshot)
-              ? "readonly"
-              : "form",
+            : file !== null
+              ? // Without access the form stays: adding asks for it (excel HLD §5).
+                file.kind === "problem" || file.kind === "elsewhere"
+                ? file.kind
+                : "form"
+              : !canWrite(snapshot)
+                ? "readonly"
+                : "form",
   );
 
   async function init(): Promise<void> {
@@ -97,8 +119,18 @@ export function createPopup(services: PopupServices) {
       services.activeTab().catch(() => null),
     ]);
     // A push that arrived during the read is newer. No stored copy: ask the worker once.
-    snapshot ??=
-      snap ?? (await rpc("tracker.load", undefined).catch(() => null));
+    const load = () => rpc("tracker.load", undefined);
+    const stored = snapshot ?? snap;
+    snapshot ??= snap ?? (await load().catch(() => null));
+    // excel LLD §5: a file may have changed since the stored copy; the new one arrives as a push.
+    if (fileStateOf(snapshot) !== null && !destroyed) {
+      if (stored !== null) void load().catch(() => {});
+      stopWatch = watchFile({
+        files: services.files,
+        snapshot: () => snapshot,
+        load,
+      });
+    }
     tab = t;
     prefill.link = pageUrl(t?.url);
     await jobForm.init();
@@ -109,6 +141,18 @@ export function createPopup(services: PopupServices) {
   function addAnother() {
     written = null;
     jobForm.addAnother();
+  }
+
+  /** Asks for access inside the click; the board opens whatever the answer (Excel storage PRD §7.1). */
+  async function openBoard(): Promise<void> {
+    const id = snapshot?.source?.id;
+    const asked =
+      file?.kind === "access" && id !== undefined
+        ? services.files.allow(id).catch(() => false)
+        : null;
+    if (asked !== null && (await asked))
+      void rpc("tracker.refresh", undefined).catch(() => {});
+    await open(services.openBoard());
   }
 
   async function open(p: Promise<void>) {
@@ -149,6 +193,13 @@ export function createPopup(services: PopupServices) {
     get sheetName() {
       return snapshot?.source?.name ?? "";
     },
+    /** What to show for a tracker that is a file; null for a Google sheet. */
+    get file() {
+      return file;
+    },
+    get duplicateHint() {
+      return file === null ? DUPLICATE_HINT : FILE_POPUP_HINT;
+    },
     init,
     setField: jobForm.setField,
     submit: async (): Promise<void> => {
@@ -158,6 +209,8 @@ export function createPopup(services: PopupServices) {
     /** Writes the draft now (the popup is closing). */
     flush: jobForm.flush,
     destroy: () => {
+      destroyed = true;
+      stopWatch?.();
       unsubscribe?.();
       siteNudge.stop();
     },
@@ -171,7 +224,7 @@ export function createPopup(services: PopupServices) {
     signIn: () => open(services.openOptions(false)),
     openSettings: () => open(services.openOptions(false)),
     /** Opens the Board view and closes the popup (board HLD §10). */
-    openBoard: () => open(services.openBoard()),
+    openBoard,
     openSheet: async () => {
       if (snapshot?.source) await open(services.openSheet(snapshot.source.id));
     },

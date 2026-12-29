@@ -5,6 +5,12 @@ import type { PendingWrite } from "@/service/contract/snapshot";
 
 type Mark = "saving" | "waiting";
 
+/**
+ * A write as the board overlays it. A move made in this tab also holds the chain it results in, so
+ * that it gives the same status over a snapshot that already holds it and the moves before it.
+ */
+export type OverlayWrite = PendingWrite & { chain?: string[] };
+
 /** board HLD §6: `saving` until the first try ends: no attempt counted and not held (an unsent try holds the entry). A written entry is still saving: the rows are not reloaded yet. */
 const markOf = (p: PendingWrite): Mark =>
   p.written === true || (p.attempts === 0 && p.held !== true)
@@ -64,7 +70,7 @@ function setField(row: TrackerRow, header: string, value: string): void {
  */
 export function applyPending(
   rows: TrackerRow[],
-  pending: PendingWrite[],
+  pending: OverlayWrite[],
   mode: StatusMode,
   today: LocalDate,
 ): { rows: TrackerRow[]; marks: Map<string, Mark> } {
@@ -112,7 +118,7 @@ export function applyPending(
     const row: TrackerRow = { ...cur.row };
     if (p.type === "setStatus") {
       // The run: setStatus entries on this key, entries on other keys in between do not break it.
-      const run: Array<PendingWrite & { type: "setStatus" }> = [];
+      const run: Array<OverlayWrite & { type: "setStatus" }> = [];
       let last = n;
       for (let m = n; m < pending.length; m++) {
         const q = pending[m];
@@ -127,10 +133,12 @@ export function applyPending(
       if (mode === "single") {
         row.status = [run[run.length - 1]?.label ?? p.label];
       } else {
-        row.status = appendRun(
-          row.status,
-          run.map((q) => q.label),
-        );
+        row.status =
+          run[run.length - 1]?.chain ??
+          appendRun(
+            row.status,
+            run.map((q) => q.label),
+          );
       }
       row.updatedOn = today;
       cur.row = row;

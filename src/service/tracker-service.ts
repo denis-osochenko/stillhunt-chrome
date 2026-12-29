@@ -1,9 +1,5 @@
 import { toErrorInfo, type TrackerErrorInfo } from "@/errors";
-import {
-  DEFAULT_BACKEND,
-  type TrackerPreview,
-  type WriteOp,
-} from "@/backends/types";
+import type { BackendType, TrackerPreview, WriteOp } from "@/backends/types";
 import { configKey } from "./backend-config";
 import {
   READ_ONLY_ERROR,
@@ -62,6 +58,7 @@ export class TrackerService {
       },
       handle: () => this.handle(),
       loadNow: (handle) => this.loadNow(handle),
+      ...(deps.connected ? { connected: deps.connected } : {}),
     });
   }
 
@@ -109,8 +106,11 @@ export class TrackerService {
   }
 
   /** What opening the file as a tracker would add; reads only. */
-  inspect(params: { fileId: string }): Promise<TrackerPreview> {
-    return this.deps.backends.inspect(DEFAULT_BACKEND, params.fileId);
+  inspect(params: {
+    type: BackendType;
+    fileId: string;
+  }): Promise<TrackerPreview> {
+    return this.deps.backends.inspect(params.type, params.fileId);
   }
 
   disconnect(): Promise<TrackerSnapshot> {
@@ -145,14 +145,17 @@ export class TrackerService {
   }
 
   async write(op: WriteOp): Promise<WriteOutcome> {
-    if ((await this.handle()) === null)
-      return { status: "failed", error: NOT_CONFIGURED };
+    const handle = await this.handle();
+    if (handle === null) return { status: "failed", error: NOT_CONFIGURED };
     // add-page HLD §4.3: nothing is queued for a view-only tracker.
     if ((await this.access()) === "read-only")
       return { status: "failed", error: READ_ONLY_ERROR };
     // Stamped with the tracker it was made for, so a switch cannot redirect it.
     const target = configKey(await this.stores.config.read());
-    const entry = await this.queue.push(op, target); // persisted before any attempt
+    // Persisted before any attempt, but never for a direct backend: it is saved now or not at all.
+    const entry = await this.queue.push(op, target, {
+      volatile: handle.direct === true,
+    });
     this.waiters.add(entry.id);
     try {
       return await this.serial(async () => {
@@ -234,7 +237,8 @@ export class TrackerService {
       handle: () => this.handle(),
       access: () => this.access(),
       settle: (id, outcome) => this.settle(id, outcome),
-      loadNow: (handle, done) => this.loadNow(handle, done),
+      loadNow: (handle, done, fileError) =>
+        this.loadNow(handle, done, fileError),
       fail: (entry, error) => this.fail(entry, error),
       publishNow: (done) => this.publishNow(done),
     };
@@ -267,6 +271,7 @@ export class TrackerService {
   private async loadNow(
     handle: BackendHandle | null,
     done: readonly QueueEntry[] = [],
+    fileError?: TrackerErrorInfo,
   ): Promise<TrackerSnapshot> {
     const pendingWrites = await this.queue.length();
     const droppedWrites = await this.queue.dropped();
@@ -279,8 +284,14 @@ export class TrackerService {
       snapshot = emptySnapshot(NOT_CONFIGURED, counts);
     } else {
       try {
-        const { schema, rows, unknownLabels, writeRefused, mainTabId } =
-          await handle.backend.load();
+        const {
+          schema,
+          rows,
+          unknownLabels,
+          writeRefused,
+          mainTabId,
+          fileStamp,
+        } = await handle.backend.load();
         // add-page HLD §4.2: a refused cosmetic write may mean view-only.
         const flipped =
           writeRefused === true &&
@@ -309,6 +320,11 @@ export class TrackerService {
           stale: false,
           ...counts,
           ...(mainTabId !== undefined ? { mainTabId } : {}),
+          ...(fileStamp !== undefined ? { fileStamp } : {}),
+          // A write failed on the file: read-only until the next read succeeds.
+          ...(fileError
+            ? { error: fileError, stale: true, readOnly: true }
+            : {}),
         };
       } catch (err) {
         kept = done; // rows still old: overlay stays until a load succeeds
@@ -316,7 +332,8 @@ export class TrackerService {
         snapshot = staleSnapshot(
           handle,
           prev,
-          access === "read-only",
+          // Any problem with the file makes it read-only (excel LLD §3).
+          access === "read-only" || handle.direct === true,
           toErrorInfo(err),
           counts,
         );

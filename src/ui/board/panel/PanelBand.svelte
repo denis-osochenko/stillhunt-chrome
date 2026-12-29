@@ -18,6 +18,7 @@
     url,
     row,
     readOnly,
+    file = false,
     duplicateOf,
     save,
     useMine,
@@ -27,6 +28,7 @@
     url: string | null;
     row: TrackerRow;
     readOnly: boolean;
+    file?: boolean;
     duplicateOf: (field: "company" | "title") => (text: string) => CheckResult;
     save: (header: string) => Save;
     useMine: (header: string) => (text: string) => Promise<EditResult>;
@@ -62,6 +64,7 @@
       label="Company"
       value={row.company}
       limit={LIMITS.Company}
+      {file}
       readonly={readOnly}
       formula={isFormula(row, "Company")}
       check={checkCompany}
@@ -74,6 +77,7 @@
     label="Title"
     value={row.title}
     limit={LIMITS.Title}
+    {file}
     readonly={readOnly}
     formula={isFormula(row, "Title")}
     check={duplicateOf("title")}
@@ -86,6 +90,7 @@
     label="Link"
     value={row.link ?? ""}
     limit={LIMITS.Link}
+    {file}
     readonly={readOnly}
     formula={isFormula(row, "Link")}
     save={save("Link")}

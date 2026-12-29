@@ -15,9 +15,9 @@ import type {
 
 export type { CellValues };
 
-export const BACKEND_TYPES = ["google-sheets"] as const;
+/** The first is the default the user is offered (Excel storage PRD §1). */
+export const BACKEND_TYPES = ["excel", "google-sheets"] as const;
 export type BackendType = (typeof BACKEND_TYPES)[number];
-export const DEFAULT_BACKEND: BackendType = "google-sheets";
 
 /** Which tracker file a backend works on: its kind, the file's id and its display name. */
 export interface BackendConfig {
@@ -41,6 +41,8 @@ export interface LoadResult {
   writeRefused?: true;
   /** The backend-specific id of the main tab (board HLD §11); absent when the backend has none. */
   mainTabId?: number;
+  /** `<lastModified>:<size>` of the tracker file as read (excel LLD §3); only for a backend that is a file. */
+  fileStamp?: string;
 }
 
 /** What `tracker.inspect` tells the user about a file before it is connected. */
@@ -57,10 +59,14 @@ export interface TrackerPreview {
 /** What the service needs from one kind of storage; the factory picks the provider by `BackendConfig.type`. */
 export interface BackendProvider {
   readonly type: BackendType;
+  /** A write is done at once or fails: it is never stored, and a load never comes from the cache (excel HLD §3 X4). */
+  readonly direct?: true;
   build(config: BackendConfig, opts?: { readOnly?: boolean }): TrackerBackend;
   create(opts: {
     title: string;
     statusMode: StatusMode;
+    /** The file the user picked for the new tracker, for a backend that needs one. */
+    id?: string;
   }): Promise<BackendConfig>;
   inspect(id: string): Promise<TrackerPreview>;
   /** Absent: every tracker is editable. */

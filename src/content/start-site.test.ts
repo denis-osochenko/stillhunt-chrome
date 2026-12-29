@@ -39,6 +39,7 @@ function services(over: Partial<SiteServices> = {}): SiteServices {
       tones: {},
     })),
     openOptions: vi.fn(async () => {}),
+    openBoard: vi.fn(async () => {}),
     reportHealth: vi.fn(async () => {}),
     readSiteOn: vi.fn(async () => ({})),
     watchSiteOn: vi.fn(() => () => {}),
@@ -147,5 +148,17 @@ describe("startSite", () => {
     await env().load(true);
     expect(s.openOptions).toHaveBeenCalled();
     expect(s.load).toHaveBeenCalledWith(true);
+  });
+});
+
+describe("startSite board", () => {
+  it("passes the click that opens the board to the service", async () => {
+    delete (globalThis as { __shPage?: boolean }).__shPage;
+    const openBoard = vi.fn(async () => {});
+    startSite({ adapter, ctx, services: services({ openBoard }) });
+    await flush();
+    env().openBoard();
+    await flush();
+    expect(openBoard).toHaveBeenCalledTimes(1);
   });
 });

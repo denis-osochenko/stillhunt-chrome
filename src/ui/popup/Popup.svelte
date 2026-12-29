@@ -2,7 +2,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { createPopup } from "./controller.svelte";
-  import { DUPLICATE_HINT } from "@/ui/job-form/types";
   import AddedView from "./AddedView.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
   import PopupHeader from "./PopupHeader.svelte";
@@ -26,7 +25,7 @@
   // The one live region: it exists before its text changes, so every outcome is announced once.
   const announce = $derived(
     ctl.status.kind === "duplicate"
-      ? `${ctl.status.text} ${DUPLICATE_HINT}`
+      ? `${ctl.status.text} ${ctl.duplicateHint}`
       : ctl.status.text,
   );
   const showTracker = $derived(ctl.view === "form" || ctl.view === "added");
@@ -53,7 +52,11 @@
         </button>
       </div>
     {/if}
-    <JobForm ctl={ctl.jobForm} onOpenSheet={() => void ctl.openSheet()} />
+    <JobForm
+      ctl={ctl.jobForm}
+      duplicateHint={ctl.duplicateHint}
+      onOpenSheet={ctl.file === null ? () => void ctl.openSheet() : undefined}
+    />
   {:else if ctl.view === "added"}
     <AddedView {ctl} />
   {:else}
@@ -77,8 +80,24 @@
         >
           Open sheet
         </button>
+      {:else if ctl.view === "problem" && ctl.file}
+        <div class="sh-notice" role="alert">
+          Can't use “{ctl.file.name}”: {ctl.file.reason}.
+          {#if ctl.file.at !== ""}Showing the copy from {ctl.file.at}.{/if}
+        </div>
+        <button type="button" class="primary" onclick={() => void ctl.setUp()}>
+          Set up again
+        </button>
+      {:else if ctl.view === "elsewhere" && ctl.file}
+        <p>
+          Your tracker is the Excel file “{ctl.file.name}”. Open it on this
+          computer.
+        </p>
+        <button type="button" class="primary" onclick={() => void ctl.setUp()}>
+          Set up tracker
+        </button>
       {/if}
-      <p class="out">{ctl.status.text}</p>
+      <p class="out">{ctl.file === null ? ctl.status.text : ""}</p>
     </div>
   {/if}
 </main>
@@ -112,8 +131,10 @@
   .body {
     padding: var(--sh-space-5) var(--sh-space-4) var(--sh-space-4);
   }
-  .body p {
+  .body p,
+  .body .sh-notice {
     margin: 0 0 var(--sh-space-3);
+    overflow-wrap: anywhere;
   }
   .body p.out:empty {
     margin: 0;

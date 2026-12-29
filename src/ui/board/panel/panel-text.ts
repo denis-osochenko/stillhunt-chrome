@@ -17,6 +17,17 @@ export const COMPANY_REQUIRED = "Company is required.";
 export const FORMULA_NOTE = "Formula in the sheet";
 export const TYPED_NOTE = "Number or date in the sheet";
 export const CONFLICT_NOTE = "Changed in the sheet.";
+/** The cell notes, in the words of the tracker's kind (Excel storage PRD §5, §8.2). */
+export const cellNotes = (file: boolean) =>
+  file
+    ? {
+        formula:
+          "Formula in the file. Updates when the file is opened in Excel or Google Sheets.",
+        typed: "Number or date in the file",
+        conflict: "Changed in the file.",
+      }
+    : { formula: FORMULA_NOTE, typed: TYPED_NOTE, conflict: CONFLICT_NOTE };
+
 /** The panel's notice for a Company/Title that makes the row a duplicate (the add form has its own, `DUPLICATE_HINT`). */
 export const PANEL_DUPLICATE_HINT =
   "Another job already has this company and title.";

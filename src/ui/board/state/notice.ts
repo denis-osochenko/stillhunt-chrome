@@ -1,6 +1,7 @@
 /** The notice line of PRD §5.2: the first condition that applies. */
 import { PRODUCT_NAME } from "@/config";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import { clock, isFile } from "@/ui/shared/file-state";
 
 export interface Notice {
   kind: "readOnly" | "signIn" | "readFailed" | "pending" | "siteNudge";
@@ -13,19 +14,13 @@ export interface Notice {
   siteId?: string;
 }
 
-const pad = (n: number): string => String(n).padStart(2, "0");
-
-function clock(ms: number | null): string {
-  if (ms === null) return "";
-  const d = new Date(ms);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
 export function noticeOf(
   s: TrackerSnapshot | null,
   nudge: { siteId: string; name: string } | null = null,
 ): Notice | null {
   if (s === null) return null;
+  // A file that cannot be used has its own notice (excel HLD §3 X7).
+  if (isFile(s) && s.error !== undefined) return null;
   if (s.readOnly) {
     return {
       kind: "readOnly",

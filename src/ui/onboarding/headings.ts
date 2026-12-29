@@ -1,8 +1,11 @@
 /** HLD §9: the heading (and tab title) of each onboarding step. */
+import { fileStateOf } from "@/ui/shared/file-state";
 import type { Result, Step } from "./types";
 
 export interface HeadingContext {
   confirmName: string;
+  /** The Excel file picked; "" when there is none. */
+  fileName: string;
   /** Pending writes the discard step would drop; null when unknown. */
   discardCount: number | null;
   loadProblem: boolean;
@@ -10,6 +13,14 @@ export interface HeadingContext {
 
 export function headingOf(step: Step, c: HeadingContext): string {
   switch (step) {
+    case "storage":
+      return "Where should your tracker live?";
+    case "newFile":
+      return "New tracker";
+    case "filePermission":
+      return `Allow changes to “${c.fileName}”`;
+    case "fileRefused":
+      return "Can't use this file";
     case "signIn":
       return "Connect your Google account";
     case "newOrExisting":
@@ -37,6 +48,13 @@ export function headingOf(step: Step, c: HeadingContext): string {
 }
 
 /** Why a connected tracker did not load; null when it did. */
-export const loadProblemOf = (result: Result | null) =>
-  result?.snapshot.error?.message ??
-  (result?.snapshot.stale ? "The tracker could not be loaded." : null);
+export function loadProblemOf(result: Result | null): string | null {
+  const s = result?.snapshot;
+  const file = fileStateOf(s ?? null);
+  // A file's error message is only the reason.
+  if (file?.kind === "problem")
+    return `Can't use “${file.name}”: ${file.reason}.`;
+  return (
+    s?.error?.message ?? (s?.stale ? "The tracker could not be loaded." : null)
+  );
+}

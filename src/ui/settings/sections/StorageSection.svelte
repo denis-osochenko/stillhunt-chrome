@@ -6,6 +6,9 @@
   import { sheetUrl as sheetLink } from "@/ui/shared/sheet-url";
   import { canWrite } from "@/ui/shared/can-write";
   import { describeError } from "@/ui/shared/error-text";
+  import { fileStateOf } from "@/ui/shared/file-state";
+  import FileNotes from "@/ui/kit/FileNotes.svelte";
+  import FileNotice from "@/ui/app/FileNotice.svelte";
   import { getServices } from "@/ui/shared/services";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
 
@@ -31,6 +34,8 @@
       snapshot.backend === "google-sheets",
   );
 
+  /** Null for a Google Sheets tracker. */
+  const file = $derived(fileStateOf(snapshot));
   const sheetUrl = $derived(sheetLink(snapshot));
   const waiting = $derived(snapshot.waitingWrites ?? 0);
 
@@ -42,7 +47,10 @@
     working = busy || refreshing || reconnecting;
   });
   // add-page HLD §8: one gate for the alert and the Reconnect button.
-  const viewOnly = $derived(snapshot.backend !== null && !canWrite(snapshot));
+  // A file that cannot be used has its own notice instead.
+  const viewOnly = $derived(
+    snapshot.backend !== null && file === null && !canWrite(snapshot),
+  );
   // A note about the last Reconnect belongs to that tracker only.
   $effect(() => {
     void snapshot.source?.id;
@@ -60,7 +68,7 @@
     problem ||
       (authExpired
         ? ""
-        : snapshot.error
+        : snapshot.error && file === null
           ? describeError(snapshot.error).message
           : ""),
   );
@@ -132,7 +140,9 @@
 
 <Section
   title="Tracker"
-  description="The Google Sheet your jobs are kept in."
+  description={file
+    ? "The Excel file your jobs are kept in."
+    : "The Google Sheet your jobs are kept in."}
   id="section-storage"
 >
   {#snippet aside()}
@@ -150,6 +160,14 @@
     {/if}
   {/snippet}
   <div class="stack">
+    {#if file?.kind === "access" || file?.kind === "problem"}
+      <FileNotice
+        {file}
+        fileId={snapshot.source?.id ?? ""}
+        refresh={() => rpc("tracker.refresh", undefined)}
+        onsetup={onSwitch}
+      />
+    {/if}
     {#if viewOnly}
       <Notice title="Can't edit this tracker" role="alert">
         <p>
@@ -167,7 +185,15 @@
         <path d="M7 8h10M7 12h10M7 16h10M11.5 8v9" />
       </svg>
       <div class="names">
-        {#if snapshot.source}
+        {#if file}
+          <span class="file">
+            <strong class="filename" title={file.name}>{file.name}</strong>
+            <span>· Excel file</span>
+          </span>
+          <span class="muted">
+            On your computer, in the folder where you saved it.
+          </span>
+        {:else if snapshot.source}
           {#if sheetUrl}<a href={sheetUrl} target="_blank" rel="noreferrer">
               <strong>{snapshot.source.name}</strong>
             </a>{:else}<strong>{snapshot.source.name}</strong>{/if}
@@ -177,6 +203,13 @@
         {/if}
       </div>
     </div>
+    {#if file}
+      <p>
+        Backup and sync are up to you. Keep the file in a folder your cloud
+        storage syncs.
+      </p>
+      <div class="muted"><FileNotes /></div>
+    {/if}
     {#if waiting > 0}
       <p class="muted">
         {waiting}
@@ -276,7 +309,19 @@
   .sheet-icon rect {
     fill: var(--sh-hover);
   }
+  .file {
+    display: flex;
+    gap: var(--sh-space-1);
+    min-width: 0;
+  }
+  .filename {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .names {
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: var(--sh-space-1);

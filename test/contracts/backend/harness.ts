@@ -34,6 +34,8 @@ export interface ContractSeed {
 
 export interface ContractHarness {
   backend: TrackerBackend;
+  /** What messages call the tracker; "sheet" when absent. */
+  place?: "file";
   /** Raw stored tables, re-read from storage. */
   read: () => Promise<TrackerTables>;
   /** Stored formatting rules. */

@@ -31,3 +31,13 @@ describe("titleFor", () => {
     expect(titleFor("settings")).toBe(`${PRODUCT_NAME} settings`);
   });
 });
+
+describe("viewFor a file this computer never opened", () => {
+  it("is set-up", () => {
+    const s = {
+      backend: "excel",
+      error: { code: "FileElsewhere", message: "x" },
+    } as never;
+    expect(viewFor(s, "#board", false)).toBe("setup");
+  });
+});

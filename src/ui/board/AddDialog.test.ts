@@ -268,4 +268,22 @@ describe("AddDialog", () => {
       ).disabled,
     ).toBe(true);
   });
+
+  it("an Excel tracker's duplicate notice has no Open sheet and its own hint", async () => {
+    mountAdd([addRow("Acme", 2)], undefined, {
+      backend: "excel",
+      source: { name: "Jobs.xlsx", id: "f1" },
+    });
+    const { dialog } = await openDialog();
+    const company = await within(dialog).findByLabelText("Company");
+    await fireEvent.input(company, { target: { value: "Acme" } });
+    expect(
+      await within(dialog).findByText(
+        "Change the company or title to add a different role. To update this one, close this and open its card.",
+      ),
+    ).toBeTruthy();
+    expect(
+      within(dialog).queryByRole("button", { name: "Open sheet" }),
+    ).toBeNull();
+  });
 });

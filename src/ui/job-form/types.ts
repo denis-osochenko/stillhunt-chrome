@@ -21,5 +21,10 @@ export interface DraftAdapter {
 
 export type JobFormController = ReturnType<typeof createJobForm>;
 
-export const DUPLICATE_HINT =
-  "Change the company or title to add a different role. To update this one, edit its row in the sheet.";
+const HINT_START =
+  "Change the company or title to add a different role. To update this one, ";
+
+export const DUPLICATE_HINT = `${HINT_START}edit its row in the sheet.`;
+/** A file tracker cannot be opened from here (Excel storage PRD §8.1). */
+export const FILE_POPUP_HINT = `${HINT_START}find it on the board.`;
+export const FILE_BOARD_HINT = `${HINT_START}close this and open its card.`;

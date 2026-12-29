@@ -1,6 +1,7 @@
 <!-- board HLD §7: the view root. Owns the controller; header actions, notice line, columns, panel, dialog and toasts. -->
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
+  import { isFile } from "@/ui/shared/file-state";
   import { sheetUrl } from "@/ui/shared/sheet-url";
   import { getServices } from "@/ui/shared/services";
   import AddDialog from "./AddDialog.svelte";
@@ -14,8 +15,15 @@
   import NoticeLine from "./NoticeLine.svelte";
   import Toasts from "./Toasts.svelte";
 
-  /** Called whenever a load fails because no tracker is connected, so the shell can start set-up. */
-  let { onunconfigured }: { onunconfigured?: () => void } = $props();
+  let {
+    onunconfigured,
+    onsetup = () => {},
+  }: {
+    /** Called whenever a load fails because no tracker is connected, so the shell can start set-up. */
+    onunconfigured?: () => void;
+    /** "Set up again" for a tracker file that cannot be used. */
+    onsetup?: () => void;
+  } = $props();
 
   const ctl = createBoard(getServices());
   let adding = $state(false);
@@ -44,14 +52,18 @@
         {#if url}<a href={url} target="_blank" rel="noreferrer">
             {snapshot.source.name} ↗
           </a>
-        {:else}{snapshot.source.name}{/if}
+        {:else}<span
+            title={isFile(snapshot) ? snapshot.source.name : undefined}
+          >
+            {snapshot.source.name}
+          </span>{/if}
       {/if}
     {/snippet}
     {#snippet actions()}
       <BoardActions {ctl} {filtered} onadd={() => (adding = true)} />
     {/snippet}
   </AppHeader>
-  <NoticeLine {ctl} />
+  <NoticeLine {ctl} {onsetup} />
   <div class="main">
     <main
       class="board"

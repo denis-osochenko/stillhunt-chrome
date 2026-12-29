@@ -33,7 +33,9 @@ export function toPageSnapshot(s: TrackerSnapshot): PageSnapshot {
     tones: tonesOf(s),
   };
   // An Unknown error carries raw exception text (URLs, fetch details); a page never sees it.
-  if (s.error)
+  // Routine, not a failure: the page keeps its normal look (Excel storage PRD §7.1).
+  if (s.error?.code === "FileAccess") out.access = "missing";
+  else if (s.error)
     out.error = {
       code: s.error.code,
       message:

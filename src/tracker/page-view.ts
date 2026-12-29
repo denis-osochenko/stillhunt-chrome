@@ -19,4 +19,6 @@ export interface PageSnapshot {
   freshMinutes: number;
   tones: PageTones;
   error?: { code: string; message: string };
+  /** Chrome withdrew access to the tracker file: the rows are the last good copy (excel HLD §5). */
+  access?: "missing";
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { browser } from "wxt/browser";
+  import { fileServices } from "@/platform/file-access";
   import { REPO_URL, SITE_URL } from "@/config";
   import { getToken, signOut } from "@/platform/auth";
   import { pickFolder, pickSpreadsheet } from "@/platform/picker-client";
@@ -20,6 +21,7 @@
     pick: { spreadsheet: pickSpreadsheet, folder: pickFolder },
     snapshots: { read: readSnapshot, subscribe: onSnapshot },
     health: { read: readSiteHealths, subscribe: onSiteHealths },
+    files: fileServices,
     sites: browserSiteServices(),
     about: {
       version: browser.runtime.getManifest().version,

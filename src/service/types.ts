@@ -12,6 +12,8 @@ export interface BackendHandle {
   backend: TrackerBackend;
   kind: TrackerSnapshot["backend"];
   source: TrackerSnapshot["source"];
+  /** Writes are never stored and loads never come from the cache (`BackendProvider.direct`). */
+  direct?: true;
   /** The config this handle was built from. */
   config: BackendConfig;
 }
@@ -28,7 +30,7 @@ export interface BackendFactory {
   /** Creates a new tracker and returns the config that points at it. */
   create(
     type: BackendType,
-    opts: { title: string; statusMode: StatusMode },
+    opts: { title: string; statusMode: StatusMode; id?: string },
   ): Promise<BackendConfig>;
   /** BadRequest when the backend has no folders. */
   moveToFolder(config: BackendConfig, folderId: string): Promise<void>;
@@ -43,6 +45,8 @@ export interface BackendFactory {
 export interface TrackerServiceDeps {
   backends: BackendFactory;
   now: () => number;
+  /** Told after the connection changed: the config now stored, null after a disconnect. */
+  connected?: (config: BackendConfig | null) => Promise<void>;
   /** Storage seam; defaults to `chromeStores()`. */
   stores?: ServiceStores;
 }

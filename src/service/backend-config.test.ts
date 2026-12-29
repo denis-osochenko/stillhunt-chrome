@@ -103,6 +103,20 @@ describe("backend config", () => {
     );
   });
 
+  it("an Excel file keeps its id and full file name, in the shape of a sheet's", async () => {
+    const file = { type: "excel", id: "0b7f", name: "Jobs 2026.xlsx" } as const;
+    await writeBackendConfig(file);
+    expect(await readBackendConfig()).toEqual(file);
+    expect(await fakeBrowser.storage.sync.get("sh:backend")).toEqual({
+      "sh:backend": {
+        type: "excel",
+        sheetId: "0b7f",
+        sheetName: "Jobs 2026.xlsx",
+      },
+    });
+    expect(configKey(file)).toBe("excel:0b7f");
+  });
+
   it("writeBackendConfig stores and clears sh:backend", async () => {
     await writeBackendConfig({ type: "google-sheets", id: "a" });
     expect(await readBackendConfig()).toEqual({

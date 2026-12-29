@@ -24,6 +24,7 @@ export interface PageEnv {
   /** location.reload in production. */
   reload: () => void;
   openOptions: () => void;
+  openBoard: () => void;
   reportHealth: (state: PageHealth) => void;
   formatTime: (ms: number) => string;
   debounceMs?: number;
@@ -74,6 +75,9 @@ export function startPage(env: PageEnv): PageHandle {
   const notConfigured = (): boolean => snap?.error?.code === "NotConfigured";
   // Sheets sign-in lapsed (for example after Sign out); only the options page can sign in again.
   const authExpired = (): boolean => snap?.error?.code === "AuthExpired";
+  // Chrome withdrew access to the tracker file: routine, the last copy is shown (excel HLD §5).
+  const noAccess = (): boolean =>
+    failure === null && snap?.access === "missing";
 
   function buttonState(): ButtonState {
     if (state === "orphaned")
@@ -121,6 +125,13 @@ export function startPage(env: PageEnv): PageHandle {
         label: "Tracker",
         description: "Loading the tracker.",
       };
+    if (noAccess()) {
+      const description =
+        snap.loadedAt === null
+          ? `Open ${PRODUCT_NAME} to update the tracker.`
+          : `Showing the copy from ${env.formatTime(snap.loadedAt)}. Open ${PRODUCT_NAME} to update it.`;
+      return { kind: "loaded", label: "Tracker", description };
+    }
     const n = snap.rows.length;
     const at =
       snap.loadedAt === null ? "" : ` ${env.formatTime(snap.loadedAt)}`;
@@ -229,6 +240,7 @@ export function startPage(env: PageEnv): PageHandle {
     b.addEventListener("click", () => {
       if (state === "orphaned") env.reload();
       else if (notConfigured() || authExpired()) env.openOptions();
+      else if (noAccess()) env.openBoard();
       else void refresh(true);
     });
     document.body.appendChild(b);

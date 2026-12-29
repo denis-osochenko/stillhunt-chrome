@@ -1,5 +1,6 @@
 <script lang="ts">
   import { browser } from "wxt/browser";
+  import { fileServices } from "@/platform/file-access";
   import { callRpc } from "@/service/contract/tracker-rpc";
   import { dropDraft, readDraft, writeDraft } from "@/service/contract/drafts";
   import { onSnapshot, readSnapshot } from "@/service/contract/snapshot";
@@ -12,6 +13,7 @@
   const services: PopupServices = {
     rpc: callRpc,
     snapshots: { read: readSnapshot, subscribe: onSnapshot },
+    files: fileServices,
     sites: browserSiteServices(),
     activeTab: async () => {
       const [t] = await browser.tabs.query({

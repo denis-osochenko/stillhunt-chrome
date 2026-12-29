@@ -8,6 +8,7 @@ import type { TrackerRow } from "@/tracker/types";
 import { createJobForm, rowRefOf } from "./controller.svelte";
 import type { DraftAdapter } from "./types";
 import { until } from "@@/test/helpers/until";
+import { fakeFileServices } from "@@/test/helpers/services";
 
 const LABELS = [
   { label: "Saved", category: "" },
@@ -74,6 +75,7 @@ function setup(
     snapshot: () => s,
     draft: services.draft,
     prefill: services.prefill,
+    files: fakeFileServices(),
     onSubmitted: services.onSubmitted as never,
   });
   return { ctl, services };

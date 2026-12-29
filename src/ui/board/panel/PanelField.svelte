@@ -3,7 +3,7 @@
   import { untrack } from "svelte";
   import type { EditResult } from "../state/edits";
   import { createFieldEdit, type CheckResult } from "./field-edit.svelte";
-  import { CONFLICT_NOTE, FORMULA_NOTE, TYPED_NOTE } from "./panel-text";
+  import { cellNotes } from "./panel-text";
   import { isHttp } from "../shared/http-link";
   import Notice from "@/ui/kit/Notice.svelte";
 
@@ -22,6 +22,7 @@
     save,
     useMine,
     link = false,
+    file = false,
   }: {
     label: string;
     /** The grey note after the label ("· your column"). */
@@ -45,6 +46,8 @@
     useMine: (text: string) => Promise<EditResult>;
     /** Shows Open ↗ for an http(s) value. */
     link?: boolean;
+    /** The tracker is a file: notes say so, and typed text stays visible when the file fails. */
+    file?: boolean;
   } = $props();
 
   const uid = $props.id();
@@ -60,6 +63,10 @@
     untrack(() => edit.sync(v));
   });
   const commit = () => edit.commit();
+
+  const notes = $derived(cellNotes(file));
+  // excel HLD §4: a save the file refused keeps what was typed, also in the read-only view.
+  const shown = $derived(file && edit.error !== null ? edit.draft : value);
 
   const describedBy = $derived(
     [
@@ -78,7 +85,7 @@
   </label>
   {#if area}
     {#if showValue}
-      <div class="plain" id={uid}>{value}</div>
+      <div class="plain" id={uid}>{shown}</div>
     {:else}
       <textarea
         id={uid}
@@ -94,7 +101,7 @@
     <!-- The Link line: the text fades out at the right edge, Open ↗ sits after it (PRD §7.3). -->
     <div class="row" class:fade={link}>
       {#if showValue}
-        <div class="plain" id={uid}>{value}</div>
+        <div class="plain" id={uid}>{shown}</div>
       {:else}
         <input
           id={uid}
@@ -116,17 +123,17 @@
       {/if}
     </div>
   {/if}
-  {#if formula}<span class="hint">{FORMULA_NOTE}</span>{:else if typed}<span
+  {#if formula}<span class="hint">{notes.formula}</span>{:else if typed}<span
       class="hint"
     >
-      {TYPED_NOTE}
+      {notes.typed}
     </span>{/if}
   {#if required && edit.draft.trim() === ""}<span class="hint">
       Required
     </span>{/if}
   {#if edit.mine !== null}
     <div class="conflict" role="status" id="{uid}-conflict">
-      <span class="hint">{CONFLICT_NOTE}</span>
+      <span class="hint">{notes.conflict}</span>
       <span class="mine">{edit.mine}</span>
       <button type="button" onclick={() => void edit.keepMine()}>
         Use my text

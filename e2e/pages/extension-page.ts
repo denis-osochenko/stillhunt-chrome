@@ -7,8 +7,15 @@ export class ExtensionPage {
     protected readonly extensionId: string,
   ) {}
 
+  /** The browser page itself, for its navigation and its events. */
+  get tab(): Page {
+    return this.page;
+  }
+
   /** Opens an extension page by path, e.g. `options.html?onboarding=1`. */
   async open(path: string): Promise<void> {
+    // A tab in the background draws at one frame a second, too slow to click on.
+    await this.page.bringToFront();
     await this.page.goto(`chrome-extension://${this.extensionId}/${path}`);
   }
 

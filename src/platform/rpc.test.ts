@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { must } from "@@/test/helpers/must";
-import { TrackerError } from "@/errors";
+import { TrackerError, fileProblem } from "@/errors";
 import {
   CONTENT_SENDER,
   PAGE_SENDER,
@@ -85,6 +85,20 @@ describe("rpc", () => {
         message: "changed",
         current: { Status: "Saved" },
       },
+    });
+  });
+
+  it("carries the file problem of a handler error to the caller", async () => {
+    registerRpc({
+      ...handlers,
+      "math.fail": async () => {
+        throw fileProblem("unkept", "a digital signature");
+      },
+    });
+    const err = await callRpc("math.fail", undefined).catch((e: unknown) => e);
+    expect(err).toMatchObject({
+      code: "FileProblem",
+      problem: { kind: "unkept", what: "a digital signature" },
     });
   });
 

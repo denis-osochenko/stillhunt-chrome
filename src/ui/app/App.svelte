@@ -12,6 +12,7 @@
   import Onboarding from "@/ui/onboarding/Onboarding.svelte";
   import Settings from "@/ui/settings/Settings.svelte";
   import { goTo, hashOf } from "@/ui/shared/app-view";
+  import { watchFile } from "@/ui/shared/file-watch";
   import { setServices, type Services } from "@/ui/shared/services";
   import { titleFor, unconfigured, viewFor } from "./router";
 
@@ -34,7 +35,7 @@
   // svelte-ignore state_referenced_locally
   setServices(services);
   // svelte-ignore state_referenced_locally
-  const { rpc, snapshots, health: healthSource } = services;
+  const { rpc, snapshots, health: healthSource, files } = services;
 
   const WEEK_MS = 7 * 86_400_000;
   let healths = $state<SiteHealth[]>([]);
@@ -56,7 +57,8 @@
   let snapshot = $state<TrackerSnapshot | null>(null);
   // Decided once: the done step of onboarding must stay up after the snapshot turns configured.
   let onboarding = $state<boolean | null>(null);
-  let switching = $state(false);
+  // Set while set-up runs to replace a connected tracker; keeps the type it started from.
+  let switching = $state.raw<{ from: "excel" | "google-sheets" } | null>(null);
   let loadError = $state("");
   let hash = $state(location.hash);
 
@@ -67,7 +69,7 @@
     console.error("RENDERED is out of sync with APP_VIEWS");
 
   const view = $derived(
-    viewFor(snapshot, hash, onboarding === true || switching),
+    viewFor(snapshot, hash, onboarding === true || switching !== null),
   );
 
   // PRD §4: before the first load ends, or after it failed, `#board` shows the board's own
@@ -77,7 +79,7 @@
       !forceOnboarding &&
       snapshot === null &&
       onboarding !== true &&
-      !switching,
+      switching === null,
   );
 
   $effect(() => {
@@ -145,7 +147,13 @@
       .then((h) => (healths = healths.length ? healths : h))
       .catch(() => {});
     void load();
+    const stopWatch = watchFile({
+      files,
+      snapshot: () => snapshot,
+      load: () => rpc("tracker.load", undefined),
+    });
     return () => {
+      stopWatch();
       stop();
       stopHealth();
     };
@@ -156,8 +164,15 @@
     onboarding = true;
   }
 
+  /** Also "Set up again" for a file that cannot be used (excel HLD §3 X7). */
+  function startSwitch() {
+    switching = {
+      from: snapshot?.backend === "google-sheets" ? "google-sheets" : "excel",
+    };
+  }
+
   function finished() {
-    switching = false;
+    switching = null;
     onboarding = false;
     onOnboardingFinished?.();
     goTo("board");
@@ -169,7 +184,7 @@
 
 {#if boardFirstLoad || (snapshot && view === "board" && onboarding !== null)}
   <!-- One branch, so the board keeps its state when the first load ends. -->
-  <Board onunconfigured={() => (onboarding = true)} />
+  <Board onunconfigured={() => (onboarding = true)} onsetup={startSwitch} />
 {:else if onboarding === null && !loadError}
   <BrandBar size="page" title={`${PRODUCT_NAME} settings`} />
   <main class="column">
@@ -187,14 +202,18 @@
   <!-- add-page HLD §8: the bar spans the window, the column below it is page-w wide. -->
   <BrandBar size="page" narrow title={`Set up ${PRODUCT_NAME}`} />
   <Onboarding
-    onCancel={switching ? () => (switching = false) : undefined}
+    onCancel={switching ? () => (switching = null) : undefined}
     onFinished={finished}
+    switching={switching ?? undefined}
+    elsewhere={snapshot?.error?.code === "FileElsewhere"
+      ? (snapshot.source ?? undefined)
+      : undefined}
   />
 {:else if view === "settings" && snapshot}
   <Settings
     {snapshot}
     {layoutChanged}
-    onSwitch={() => (switching = true)}
+    onSwitch={startSwitch}
     onDisconnected={disconnected}
   />
 {/if}

@@ -8,7 +8,8 @@ test("an unseeded onboarding", async ({ context, extensionId, onboarding }) => {
     await expect.poll(find, { timeout: 10_000 }).toBeDefined();
     const tab = find();
     if (!tab) throw new Error("onboarding tab missing");
-    await expect(tab.signInButton).toBeVisible();
+    await expect(tab.excelCard).toBeVisible();
+    await expect(tab.googleCard).toBeVisible();
   });
 
   await onboarding.open();
@@ -25,7 +26,9 @@ test("an unseeded onboarding", async ({ context, extensionId, onboarding }) => {
     ]);
   });
 
-  await test.step("onboarding shows step 1 of 3 and the two promises", async () => {
+  await test.step("Google Sheets leads to step 1 of 3 and the two promises", async () => {
+    await onboarding.chooseGoogleSheets();
+    await expect(onboarding.signInButton).toBeVisible();
     await expect(onboarding.progressCaption).toHaveText(
       "Step 1 of 3: connect, pick a tracker, done",
     );
@@ -68,4 +71,13 @@ test("choice cards and page margins", async ({ onboarding }) => {
     expect(narrow.left).toBe(16);
     expect(narrow.width).toBe(400 - 2 * 16);
   });
+});
+
+test("the Excel card leads to Create or open without a sign-in", async ({
+  onboarding,
+}) => {
+  await onboarding.open();
+  await onboarding.excelCard.click();
+  await expect(onboarding.choiceCards).toHaveCount(2);
+  await expect(onboarding.signInButton).toBeHidden();
 });

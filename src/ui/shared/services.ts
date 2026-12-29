@@ -1,6 +1,7 @@
 /** The side-effecting dependencies of the options page, passed down through Svelte context. */
 import { getContext, setContext } from "svelte";
 import type { getToken } from "@/platform/auth";
+import type { FileServices } from "@/platform/file-access";
 import type { pickFolder, pickSpreadsheet } from "@/platform/picker-client";
 import type { callRpc } from "@/service/contract/tracker-rpc";
 import type { SiteHealth } from "@/service/contract/site-health";
@@ -20,6 +21,8 @@ export interface Services {
     read: () => Promise<SiteHealth[]>;
     subscribe: (cb: (h: SiteHealth[]) => void) => () => void;
   };
+  /** The tracker file on this computer (excel HLD §3 X1). */
+  files: FileServices;
   sites: SiteServices;
   about: { version: string; privacyUrl: string; issuesUrl: string };
 }

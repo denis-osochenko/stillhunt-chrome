@@ -1,4 +1,5 @@
 import type { TrackerErrorCode } from "@/errors";
+import { reasonOf, type FileProblem } from "@/tracker/file-problem";
 
 export interface ErrorCopy {
   message: string;
@@ -21,6 +22,7 @@ const CODE_COPY: Partial<Record<TrackerErrorCode, string>> = {
   PickerUnavailable:
     "The file picker didn't load. Check your connection and try again.",
   NotConfigured: "No tracker is connected yet.",
+  FileAccess: "Allow access to the file to make changes.",
 };
 
 /** Reads `code`/`message` defensively; `e` may be any value. */
@@ -44,6 +46,13 @@ export function describeError(e: unknown): ErrorCopy {
   if (own !== undefined) return { message: own };
 
   const message = readMessage(e);
+  if (code === "FileProblem") {
+    // excel HLD §3 X7: the message of the error is the reason when `problem` was lost on the way.
+    const problem = (e as { problem?: FileProblem }).problem;
+    const reason = problem ? reasonOf(problem) : message;
+    if (reason !== undefined)
+      return { message: `Can't use the file: ${reason}.` };
+  }
   if (
     code !== undefined &&
     PASS_THROUGH_CODES.has(code) &&

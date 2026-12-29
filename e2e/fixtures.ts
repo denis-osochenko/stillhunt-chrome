@@ -43,40 +43,49 @@ interface Fixtures {
   popup: PopupPage;
 }
 
+/**
+ * A browser with the built extension on the profile in `userDataDir`; a second call on the same
+ * directory is a browser restart. Only the LinkedIn fixture is served; every other http(s) request
+ * is aborted, so nothing leaves the machine.
+ */
+export async function launchExtension(
+  userDataDir: string,
+): Promise<BrowserContext> {
+  const context = await chromium.launchPersistentContext(userDataDir, {
+    channel: "chromium", // the new headless mode, which loads extensions
+    args: [
+      `--disable-extensions-except=${EXTENSION_DIR}`,
+      `--load-extension=${EXTENSION_DIR}`,
+    ],
+  });
+  const html = readFileSync(FIXTURE, "utf8");
+  await context.route(
+    (url) => url.protocol === "http:" || url.protocol === "https:",
+    (route) => {
+      const url = new URL(route.request().url());
+      if (
+        url.origin + url.pathname === SEARCH_URL &&
+        route.request().resourceType() === "document"
+      )
+        return route.fulfill({ contentType: "text/html", body: html });
+      return route.abort();
+    },
+  );
+  // Install opens the onboarding tab in the one window, as the active tab. Wait for it, so every page a
+  // test opens comes later and takes the front; a background tab gets throttled frames (rAF at 1 Hz).
+  await baseExpect
+    .poll(
+      () => context.pages().some((p) => p.url().endsWith(ONBOARDING_PATH)),
+      { timeout: 10_000 },
+    )
+    .toBe(true);
+  return context;
+}
+
 export const test = base.extend<Fixtures>({
   context: async ({}, use) => {
     const userDataDir = mkdtempSync(path.join(tmpdir(), "stillhunt-e2e-"));
-    const context = await chromium.launchPersistentContext(userDataDir, {
-      channel: "chromium", // the new headless mode, which loads extensions
-      args: [
-        `--disable-extensions-except=${EXTENSION_DIR}`,
-        `--load-extension=${EXTENSION_DIR}`,
-      ],
-    });
-    const html = readFileSync(FIXTURE, "utf8");
-    // Only the fixture is served; every other http(s) request is aborted, so nothing leaves the machine.
-    await context.route(
-      (url) => url.protocol === "http:" || url.protocol === "https:",
-      (route) => {
-        const url = new URL(route.request().url());
-        if (
-          url.origin + url.pathname === SEARCH_URL &&
-          route.request().resourceType() === "document"
-        )
-          return route.fulfill({ contentType: "text/html", body: html });
-        return route.abort();
-      },
-    );
-    // Install opens the onboarding tab in the one window, as the active tab. Wait for it, so every page a
-    // test opens comes later and takes the front; a background tab gets throttled frames (rAF at 1 Hz).
-    await baseExpect
-      .poll(
-        () => context.pages().some((p) => p.url().endsWith(ONBOARDING_PATH)),
-        {
-          timeout: 10_000,
-        },
-      )
-      .toBe(true);
+    const context = await launchExtension(userDataDir);
     await use(context);
     await context.close();
     rmSync(userDataDir, { recursive: true, force: true });

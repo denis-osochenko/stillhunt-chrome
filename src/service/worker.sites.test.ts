@@ -63,6 +63,7 @@ describe("startWorker site access", () => {
     startWorker({
       service,
       openOptions: async () => {},
+      openBoard: async () => {},
       onOnline: () => {},
       siteAccess: access,
       grants,

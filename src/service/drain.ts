@@ -32,6 +32,8 @@ export interface DrainContext {
   loadNow(
     handle: BackendHandle | null,
     done?: readonly QueueEntry[],
+    /** The file problem a write met: the snapshot carries it although the rows can be read (excel LLD §3). */
+    fileError?: TrackerErrorInfo,
   ): Promise<TrackerSnapshot>;
   /** board HLD §8.4: settles `failed`; records it in `sh:failed` when no caller waits for the entry. */
   fail(entry: QueueEntry, error: TrackerErrorInfo): Promise<void>;
@@ -41,6 +43,10 @@ export interface DrainContext {
    */
   publishNow(done?: readonly QueueEntry[]): Promise<void>;
 }
+
+/** The errors that make a file tracker read-only until a read succeeds (Excel storage PRD §7). */
+const isFileError = (e: TrackerErrorInfo): boolean =>
+  e.code === "FileAccess" || e.code === "FileProblem";
 
 /** Formatting is cosmetic; load's format-on-load retries a failure. */
 export async function formatQuietly(handle: BackendHandle): Promise<void> {
@@ -90,6 +96,7 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
   let blocked: TrackerErrorInfo | undefined;
   const written: QueueEntry[] = [];
   let held = false;
+  let fileError: TrackerErrorInfo | undefined;
   let readOnly = (await ctx.access()) === "read-only";
   for (const e of entries) {
     // Conflict (not NotConfigured): a tracker exists, this edit was meant for another.
@@ -118,6 +125,7 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       // Stored at once: a worker that dies from here on leaves the mark for the
       // next instance. Only the gap between the remove and this publish is open.
       written.push(e);
+      fileError = undefined;
       await ctx.publishNow(written).catch(console.warn); // not the write's failure
       // HLD §6.1: new labels need colour rules; a failure here is not the write's.
       if (e.op.type === "addLabels") await formatQuietly(handle);
@@ -136,7 +144,9 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
         readOnly = true;
         error = READ_ONLY_ERROR;
       }
-      const retryable = RETRYABLE.has(error.code);
+      if (isFileError(error)) fileError = error;
+      // A volatile write is saved at once or fails (excel HLD §3 X4).
+      const retryable = RETRYABLE.has(error.code) && e.volatile !== true;
       const exhausted =
         // A try that sent no request (signed out) is not an attempt.
         (e.attempts >= MAX_ATTEMPTS && !isUnsent(err)) ||
@@ -155,5 +165,5 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
   }
   if (held) await ctx.publishNow(written);
   if (readOnly) handle = (await ctx.handle()) ?? handle;
-  await ctx.loadNow(handle, written);
+  await ctx.loadNow(handle, written, fileError);
 }

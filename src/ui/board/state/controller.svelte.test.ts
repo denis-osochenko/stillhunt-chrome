@@ -19,6 +19,7 @@ import type {
   TrackerSnapshot,
 } from "@/service/contract/snapshot";
 import { rowKey } from "@/tracker/keys";
+import { must } from "@@/test/helpers/must";
 import { VALIDATORS } from "@/service/validate";
 
 const { setup, destroyAll } = createControllerSetup();
@@ -165,6 +166,37 @@ describe("move", () => {
     expect(
       t.ctl.board.columns.find((c) => c.id === "Closed")?.cards[0]?.pending,
     ).toBe("saving");
+  });
+
+  it("history mode: a move made while earlier ones are being saved expects each of them once", async () => {
+    const t = setup({
+      handlers: { "tracker.setStatus": () => new Promise(() => {}) },
+    });
+    const history = (status: string[], over = {}) => {
+      const s = controllerSnap([controllerRow("Globex", status, 3)], over);
+      return {
+        ...s,
+        schema: { ...must(s.schema), statusMode: "history" as const },
+      };
+    };
+    t.state.server = history(["Applied"]);
+    await t.ctl.init();
+    void t.ctl.move(GLOBEX, "HR screening");
+    void t.ctl.move(GLOBEX, "Tech interview");
+    // The first move is saved and the second still waits, neither answered yet.
+    t.push(
+      history(["Applied", "HR screening"], {
+        pending: [
+          pend({ id: "q2", key: GLOBEX, label: "Tech interview" }),
+        ] as PendingWrite[],
+      }),
+    );
+    void t.ctl.move(GLOBEX, "Offer");
+    await flush();
+    expect(t.calls("tracker.setStatus").at(-1)).toMatchObject({
+      label: "Offer",
+      expected: ["Applied", "HR screening", "Tech interview"],
+    });
   });
 
   it("selected stays on the moved card's key", async () => {

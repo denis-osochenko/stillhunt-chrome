@@ -44,8 +44,14 @@
   </div>
 
   <footer class="pp-footer">
-    <button type="button" onclick={() => ctl.addAnother()}>Add another</button>
-    {#if ctl.sheetName !== ""}
+    <button
+      type="button"
+      class={{ primary: ctl.file !== null, alone: ctl.file !== null }}
+      onclick={() => ctl.addAnother()}
+    >
+      Add another
+    </button>
+    {#if ctl.file === null && ctl.sheetName !== ""}
       <button
         type="button"
         class="primary"
@@ -121,6 +127,10 @@
     margin-top: var(--sh-space-2);
     font-size: var(--sh-text-xs);
     color: var(--sh-muted);
+  }
+  /* A file cannot be opened from here, so this is the footer's one button (Excel storage PRD §8.1). */
+  .alone {
+    margin-left: auto;
   }
   .hint {
     margin: 0;

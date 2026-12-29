@@ -29,7 +29,6 @@ export function sortOrder(
   });
   if (last < 0) return null;
   const data = rows.slice(0, last + 1);
-  const rowAt = (i: number): Cell[] => data[i] ?? [];
 
   const inProgress = categories.findIndex(
     (c) => fold(c.name) === "in progress",
@@ -56,15 +55,18 @@ export function sortOrder(
   const updatedOn = (row: Cell[]): string | undefined =>
     updatedCol === undefined ? undefined : toLocalDate(row[updatedCol] ?? null);
 
+  // Once per row: a comparison is made many times for each.
+  const ranks = data.map(categoryRank);
+  const dates = data.map(updatedOn);
+  const rank = (i: number): number => ranks[i] ?? 0;
+
   const order = data
     .map((_, i) => i)
     .sort((a, b) => {
-      const ra = categoryRank(rowAt(a));
-      const rb = categoryRank(rowAt(b));
-      if (ra !== rb) return ra - rb;
+      if (rank(a) !== rank(b)) return rank(a) - rank(b);
       if (updatedCol !== undefined) {
-        const da = updatedOn(rowAt(a));
-        const db = updatedOn(rowAt(b));
+        const da = dates[a];
+        const db = dates[b];
         if (da !== db) {
           if (da === undefined) return 1; // undated rows go last
           if (db === undefined) return -1;

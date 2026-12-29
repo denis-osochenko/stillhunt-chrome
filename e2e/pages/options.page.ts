@@ -1,11 +1,34 @@
 import type { Locator } from "@playwright/test";
 import { ExtensionPage } from "./extension-page";
+import { OnboardingPage } from "./onboarding.page";
 
 /** The options page: sheet settings and tracker access. */
 export class OptionsPage extends ExtensionPage {
   /** Opens the options page (`#settings` by default, the Settings view). */
   override async open(): Promise<void> {
     await super.open("options.html#settings");
+  }
+
+  /** A silent Google sign-in for this tab; returns its set-up view. */
+  async signedIn(): Promise<OnboardingPage> {
+    await this.page.addInitScript(() => {
+      (
+        globalThis as unknown as {
+          chrome: { identity: { getAuthToken: () => Promise<unknown> } };
+        }
+      ).chrome.identity.getAuthToken = () =>
+        Promise.resolve({ token: "e2e-token" });
+    });
+    return new OnboardingPage(this.page, this.extensionId);
+  }
+  button(name: string): Locator {
+    return this.page.getByRole("button", { name, exact: true });
+  }
+  get switchButton(): Locator {
+    return this.button("Switch tracker");
+  }
+  text(text: string | RegExp): Locator {
+    return this.page.getByText(text);
   }
 
   /** Goes from the Settings view back to the board. */

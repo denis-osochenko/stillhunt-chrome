@@ -2,6 +2,7 @@
 <script lang="ts">
   import StatusPill from "@/ui/kit/StatusPill.svelte";
   import CardMenu from "./CardMenu.svelte";
+  import { isFile } from "@/ui/shared/file-state";
   import type { BoardController } from "../state/controller.svelte";
   import { beginDrag } from "./drag";
   import { cardAge } from "./card-text";
@@ -59,7 +60,9 @@
     {#if card.duplicate}
       <span
         class="dup"
-        title="Two rows share this company and title. Edit one of them in the sheet."
+        title={isFile(ctl.snapshot)
+          ? "Two rows share this company and title. Edit one of them here or in the file."
+          : "Two rows share this company and title. Edit one of them in the sheet."}
       >
         Duplicate row
       </span>

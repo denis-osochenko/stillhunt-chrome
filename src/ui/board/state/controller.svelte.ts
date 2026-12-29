@@ -11,6 +11,7 @@ import type {
   UndoRecord,
 } from "@/tracker/types";
 import { describeError } from "@/ui/shared/error-text";
+import { isFile } from "@/ui/shared/file-state";
 import type { Services } from "@/ui/shared/services";
 import { createEdits, failedSaveText, send } from "./edits";
 import { fold } from "@/tracker/keys";
@@ -48,16 +49,6 @@ interface LastMove {
 }
 
 type Moved = { newCell: string; undo: UndoRecord };
-
-function conflictText(company: string): string {
-  return `${company} changed in the sheet. Showing its current status.`;
-}
-
-function reason(company: string, e: TrackerErrorInfo | unknown): string {
-  return (e as { code?: string } | null)?.code === "Conflict"
-    ? conflictText(company)
-    : describeError(e).message;
-}
 
 export function createBoard(
   services: Services,
@@ -110,6 +101,14 @@ export function createBoard(
   const rowOf = (key: string) => overlay.rows().find((r) => r.ref.key === key);
 
   const toast = (text: string, undo = false) => toasts.push(text, undo);
+
+  const conflictText = (company: string): string =>
+    `${company} changed in the ${isFile(snapshot) ? "file" : "sheet"}. Showing its current status.`;
+
+  const reason = (company: string, e: TrackerErrorInfo | unknown): string =>
+    (e as { code?: string } | null)?.code === "Conflict"
+      ? conflictText(company)
+      : describeError(e).message;
 
   /** Bumps `tick` just after each local midnight: card ages count whole local days (board HLD §6). */
   function armMidnight() {
@@ -180,14 +179,17 @@ export function createBoard(
     const now = currentLabel(row.status);
     if (now !== undefined && fold(now) === fold(label)) return; // PRD §7.1
     const before = [...row.status];
+    // Never worked out again from the snapshot: it may hold this move and earlier ones already.
+    const chain =
+      snapshot?.schema?.statusMode === "history" ? [...before, label] : [label];
     const entry = overlay.track({
       id: overlay.nextId(),
       type: "setStatus",
       key,
       label,
+      chain,
       attempts: 0,
     });
-    const after = rowOf(key)?.status ?? [label];
     const outcome = await send(() =>
       rpc("tracker.setStatus", { ref: row.ref, label, expected: before }),
     );
@@ -210,7 +212,7 @@ export function createBoard(
       ...(outcome.status === "queued" ? { id: outcome.id } : {}),
       undo: t?.undo ?? { kind: "restore", previousCell: formatChain(before) },
       before,
-      after: t ? splitStatus(t.newCell) : after,
+      after: t ? splitStatus(t.newCell) : chain,
       updatedOn: row.updatedOn ?? "",
     };
     entry.settled = true;

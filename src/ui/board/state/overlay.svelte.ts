@@ -5,6 +5,7 @@ import type {
 } from "@/service/contract/snapshot";
 import type { LocalDate, TrackerRow } from "@/tracker/types";
 import { applyPending } from "../model";
+import type { OverlayWrite } from "../model/pending";
 import type { Tracked } from "./edits";
 
 export function createOverlay(
@@ -30,7 +31,7 @@ export function createOverlay(
   return {
     nextId: () => `inflight:${++seq}`,
     /** The entry the board shows between the click and the stored snapshot. */
-    track(write: PendingWrite): Tracked {
+    track(write: OverlayWrite): Tracked {
       const e = { write, settled: false };
       inFlight = [...inFlight, e];
       return e;

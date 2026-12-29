@@ -34,6 +34,17 @@ export class PopupPage extends ExtensionPage {
   get openBoardButton(): Locator {
     return this.page.getByRole("button", { name: "Open board" });
   }
+  /** A button of the popup, by its exact text. */
+  button(name: string): Locator {
+    return this.page.getByRole("button", { name, exact: true });
+  }
+  get alert(): Locator {
+    return this.page.getByRole("alert");
+  }
+  /** The form's live region and messages. */
+  get messages(): Locator {
+    return this.page.getByRole("status");
+  }
   /** The confirmation view's heading after a queued add. */
   get queuedConfirmation(): Locator {
     return this.page.getByRole("heading", {

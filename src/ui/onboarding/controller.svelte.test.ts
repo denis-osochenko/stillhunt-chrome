@@ -2,102 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import { MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
 import type { TrackerPreview } from "@/backends/types";
-import type { TrackerSnapshot } from "@/service/contract/snapshot";
-import type { SiteServices } from "@/ui/shared/site-access";
-import type { Services } from "@/ui/shared/services";
-import { until as poll } from "@@/test/helpers/until";
-import { fakeSiteServices } from "@@/test/helpers/services";
-import { createOnboarding } from "./controller.svelte";
-
-function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
-  return {
-    backend: "google-sheets",
-    source: { name: "Job tracker", id: "sheet123" },
-    schema: null,
-    rows: [],
-    unknownLabels: [],
-    loadedAt: 1,
-    stale: false,
-    pendingWrites: 0,
-    readOnly: false,
-    ...over,
-  };
-}
-
-function preview(over: Partial<TrackerPreview> = {}): TrackerPreview {
-  return {
-    tab: "Tracker",
-    isTracker: true,
-    missingColumns: [],
-    missingTabs: [],
-    dataRows: 0,
-    canEdit: true,
-    ...over,
-  };
-}
-
-type Fakes = {
-  sites: SiteServices;
-  rpc: ReturnType<typeof vi.fn>;
-  getToken: ReturnType<typeof vi.fn>;
-  spreadsheet: ReturnType<typeof vi.fn>;
-  folder: ReturnType<typeof vi.fn>;
-  signOut: ReturnType<typeof vi.fn>;
-};
-
-function setup(
-  over: Partial<Fakes> = {},
-  opts: Parameters<typeof createOnboarding>[1] = {},
-) {
-  const fakes: Fakes = {
-    rpc:
-      over.rpc ??
-      vi.fn(async (method: string) =>
-        method === "tracker.create"
-          ? { snapshot: snap(), folderMoveFailed: false }
-          : method === "tracker.inspect"
-            ? preview()
-            : snap(),
-      ),
-    sites: over.sites ?? fakeSiteServices(),
-    getToken: over.getToken ?? vi.fn(async () => "tok"),
-    spreadsheet: over.spreadsheet ?? vi.fn(),
-    folder: over.folder ?? vi.fn(),
-    signOut: over.signOut ?? vi.fn(async () => {}),
-  };
-  const services = {
-    rpc: fakes.rpc,
-    auth: { getToken: fakes.getToken, signOut: fakes.signOut },
-    pick: { spreadsheet: fakes.spreadsheet, folder: fakes.folder },
-    snapshots: { read: vi.fn(), subscribe: vi.fn() },
-    sites: fakes.sites,
-  } as unknown as Services;
-  const ctl = createOnboarding(services, opts);
-  return { ctl, ...fakes };
-}
-
-/** Signed out until the interactive call succeeds, like the real auth. */
-function signedOutToken() {
-  let signedIn = false;
-  return vi.fn(async (interactive: boolean) => {
-    if (interactive) {
-      signedIn = true;
-      return "tok";
-    }
-    if (!signedIn) throw new TrackerError("AuthExpired", "Signed out");
-    return "tok";
-  });
-}
-
-const settle = () => poll(() => {});
-const until = (f: () => boolean) => poll(() => expect(f()).toBe(true));
-
-async function toChoice(over: Partial<Fakes> = {}, opts = {}) {
-  const s = setup({ getToken: signedOutToken(), ...over }, opts);
-  await until(() => !s.ctl.checking);
-  await s.ctl.signIn();
-  return s;
-}
+import {
+  preview,
+  settle,
+  setup,
+  snap,
+  toChoice,
+  until,
+} from "@@/test/helpers/onboarding-controller";
 
 describe("onboarding controller", () => {
   it("starts on a silent check and skips sign-in when a token is cached", async () => {
@@ -262,7 +174,8 @@ describe("onboarding controller", () => {
       const rpc = rpcFor(foreign);
       const { ctl } = await toChoice({ rpc, spreadsheet: picked() });
       await ctl.chooseExisting();
-      expect(rpc).toHaveBeenCalledWith("tracker.inspect", { fileId: "f1" });
+      const asked = { type: "google-sheets", fileId: "f1" };
+      expect(rpc).toHaveBeenCalledWith("tracker.inspect", asked);
       expect(ctl.step).toBe("confirmOpen");
       expect(ctl.heading).toBe("Use “Mine” as your tracker?");
       expect(ctl.confirm?.preview).toEqual(foreign);
