@@ -49,7 +49,7 @@ Date: 2026-12-25. What to know before changing the code of this feature. Extends
 - `leaves` on a row lists the names it gives up while it is busy. A change that claims such a name (an add, a new name) waits for that row too.
 - `ask.ts` sends the changes. A rejection without an error code means that the worker stopped: it loads, reads the list and answers done, queued or failed by what the list holds. A removal and Undo are sent once more instead: the worker knows them by their token, and with a repeated name the list cannot tell.
 - `begin()` clears the last message and its Undo and returns the setter for the new message; an answer that arrives after a newer change started does not replace the newer text. A "Not saved yet" text follows its queue entry (`settle`): written, it turns into the normal one; refused or discarded, it goes, and so does Undo.
-- While a mouse button is down, leaving a field does not commit yet: an error line or a vanishing row would move the control under the pointer and the click would miss.
+- While the main mouse button is down, leaving a field does not commit yet: an error line or a vanishing row would move the control under the pointer and the click would miss. Other buttons never hold a commit back, and a context menu or a key ends the press, because the page may not hear of a `pointerup` that a menu took. A click on Remove runs the held commits before the removal: the typed text is the older change, and committed later it would take the removal's Undo away.
 - `focusout` without a new target can mean that the window lost the focus. The field is then still `document.activeElement`, and an empty new row stays.
 - The heading's `scroll-margin-top` (`Section.svelte`) keeps it clear of the sticky header.
 

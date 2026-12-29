@@ -121,6 +121,11 @@ export class DetailsSection {
   get fields(): Locator {
     return this.section.getByRole("textbox");
   }
+  /** Opens the context menu on a field. As on Linux, the menu takes the end of the press: the page hears only its start. */
+  async openMenuOn(field: Locator): Promise<void> {
+    await field.dispatchEvent("pointerdown", { button: 2, bubbles: true });
+    await field.dispatchEvent("contextmenu", { button: 2, bubbles: true });
+  }
   /** A message of the section, wherever it stands. */
   message(text: string | RegExp): Locator {
     return this.section

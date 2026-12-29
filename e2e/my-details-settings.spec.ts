@@ -163,6 +163,63 @@ test("each change writes only its own cells of a tab edited by hand (M7, M8, M9,
   await expect(details.value("GitHub")).toHaveValue("007");
 });
 
+test("a field saves after a right-click in it, with Enter and with Tab (M7)", async ({
+  google,
+  options,
+}) => {
+  await google.connect({ main: MAIN, details: MESSY });
+  const { details } = options;
+  await options.open();
+  await details.openMenuOn(details.value("GitHub"));
+  await details.value("GitHub").fill("pasted");
+  await details.value("GitHub").press("Enter");
+  await expect(details.message("GitHub saved.")).toBeVisible();
+  await details.openMenuOn(details.value("Phone"));
+  await details.value("Phone").fill("1");
+  await details.value("Phone").press("Tab");
+  await expect(details.message("Phone saved.")).toBeVisible();
+  expect(tab(google)[1]?.[2]).toBe("1");
+  expect(tab(google)[3]?.[2]).toBe("pasted");
+});
+
+test("a click on Remove saves the text of a field first, and keeps Undo (M7, M8)", async ({
+  google,
+  options,
+}) => {
+  const rows = [
+    ["Name", "Value"],
+    ["Phone", "1"],
+    ["GitHub", "gh"],
+  ];
+  await google.connect({ main: MAIN, details: rows });
+  const { details } = options;
+  await options.open();
+
+  for (const [field, phone, github] of [
+    ["Phone", "2", "gh"],
+    ["GitHub", "2", "new"],
+  ] as const) {
+    await details.value(field).fill(field === "Phone" ? phone : github);
+    await details.removeButton("GitHub").click();
+    await expect
+      .poll(() => tab(google))
+      .toEqual([
+        ["Name", "Value"],
+        ["Phone", phone],
+      ]);
+    await expect(details.message("GitHub removed.")).toBeVisible();
+    await expect(details.undoButton).toBeFocused();
+    await details.undoButton.click();
+    await expect(details.message("GitHub restored.")).toBeVisible();
+    expect(tab(google)).toEqual([
+      ["Name", "Value"],
+      ["Phone", phone],
+      ["GitHub", github],
+    ]);
+    await expect(details.value("GitHub")).toHaveValue(github);
+  }
+});
+
 test("a name that is empty or taken is refused, and the click that left the field still counts (M10)", async ({
   google,
   options,

@@ -48,8 +48,9 @@
     });
   });
 
-  // Leaving a field may add an error line or take an empty row away. While a
-  // mouse button is down that would move the control under it and the click would miss.
+  // Leaving a field may add an error line or take an empty row away. While the main
+  // button is down that would move the control under it and the click would miss.
+  // Its end can go unheard, as a context menu takes it: a menu or a key ends the press too.
   let pressed = false;
   let held: (() => void)[] = [];
   function release() {
@@ -58,9 +59,9 @@
     held = [];
     for (const fn of run) fn();
   }
-  const press = () => {
+  const press = (e: PointerEvent) => {
     release();
-    pressed = true;
+    pressed = e.button === 0;
   };
   const lift = () => setTimeout(release); // after the click
 
@@ -82,6 +83,7 @@
   let undoButton = $state<HTMLButtonElement>();
   let addButton = $state<HTMLButtonElement>();
   async function remove(row: Row) {
+    release(); // text left before the click is the older change: it must not end this Undo
     ctl.remove(row);
     await tick();
     (undoButton ?? addButton)?.focus();
@@ -101,6 +103,8 @@
   onpointerdowncapture={press}
   onpointerupcapture={lift}
   onpointercancelcapture={lift}
+  oncontextmenucapture={release}
+  onkeydowncapture={release}
   onpagehide={flush}
 />
 

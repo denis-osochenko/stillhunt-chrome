@@ -218,6 +218,135 @@ describe("DetailsSection", () => {
     expect(screen.getByText("Give this detail a name.")).toBeTruthy();
   });
 
+  describe("Remove clicked while a field holds text that was not saved", () => {
+    /** Types in `input`, then clicks `button` with the mouse; returns once the click is over. */
+    async function typeThenClick(
+      input: HTMLElement,
+      text: string,
+      button: string,
+    ) {
+      input.focus();
+      await fireEvent.input(input, { target: { value: text } });
+      const target = screen.getByRole("button", { name: button });
+      await fireEvent.pointerDown(target);
+      target.focus();
+      await fireEvent.pointerUp(target);
+      await fireEvent.click(target);
+      await new Promise((done) => setTimeout(done, 10));
+    }
+    const undo = () => screen.queryByRole("button", { name: "Undo" });
+
+    it("saves another row's text first, and keeps Undo and its focus", async () => {
+      const { changes, rpc } = setup();
+      await typeThenClick(value("Phone value"), "2", "Remove GitHub");
+      await until(() =>
+        expect(changes()).toMatchObject([
+          { type: "editDetail", name: "Phone", field: "value", text: "2" },
+          { type: "removeDetail", name: "GitHub" },
+        ]),
+      );
+      expect(status()).toBe("GitHub removed.");
+      expect(document.activeElement).toBe(must(undo()));
+      await clickButton("Undo");
+      await until(() => expect(status()).toBe("GitHub restored."));
+      expect(rpc).toHaveBeenLastCalledWith(
+        "tracker.undoRemoveDetail",
+        expect.anything(),
+      );
+    });
+
+    it("saves the removed row's own text first, so Undo has it", async () => {
+      const { changes } = setup();
+      await typeThenClick(value("GitHub value"), "new", "Remove GitHub");
+      await until(() =>
+        expect(changes()).toMatchObject([
+          { type: "editDetail", name: "GitHub", field: "value", text: "new" },
+          { type: "removeDetail", name: "GitHub" },
+        ]),
+      );
+      expect(status()).toBe("GitHub removed.");
+      expect(document.activeElement).toBe(must(undo()));
+    });
+
+    it("removes the row also when the other row's text is refused", async () => {
+      const { changes } = setup();
+      const name = must(screen.getAllByLabelText<HTMLInputElement>("Name")[0]);
+      await typeThenClick(name, "", "Remove GitHub");
+      await until(() =>
+        expect(changes()).toMatchObject([
+          { type: "removeDetail", name: "GitHub" },
+        ]),
+      );
+      expect(screen.getByText("Give this detail a name.")).toBeTruthy();
+      expect(names()).toEqual(["", "Email"]);
+      expect(document.activeElement).toBe(must(undo()));
+    });
+  });
+
+  it("saves a field once when the click that left it closes the section", async () => {
+    vi.useFakeTimers();
+    const { changes, unmount } = setup();
+    const input = value("GitHub value");
+    input.focus();
+    await fireEvent.input(input, { target: { value: "x" } });
+    await fireEvent.pointerDown(document.body);
+    input.blur();
+    await fireEvent.pointerUp(document.body);
+    unmount();
+    // Throws what a timer throws.
+    await vi.advanceTimersByTimeAsync(0);
+    expect(changes()).toMatchObject([{ name: "GitHub", text: "x" }]);
+  });
+
+  describe("a press whose end the page never hears of", () => {
+    const type = async (input: HTMLElement, text: string) => {
+      input.focus();
+      await fireEvent.input(input, { target: { value: text } });
+    };
+
+    it("a right-click does not hold back Enter or leaving the field", async () => {
+      const { changes } = setup();
+      const input = value("GitHub value");
+      await fireEvent.pointerDown(input, { button: 2 });
+      await type(input, "pasted");
+      await fireEvent.keyDown(input, { key: "Enter" });
+      await until(() =>
+        expect(changes()).toMatchObject([{ name: "GitHub", text: "pasted" }]),
+      );
+      const phone = value("Phone value");
+      await fireEvent.pointerDown(phone, { button: 2 });
+      await type(phone, "1");
+      phone.blur();
+      await until(() =>
+        expect(changes()[1]).toMatchObject({ name: "Phone", text: "1" }),
+      );
+    });
+
+    it("a context menu opened with the main button ends the press", async () => {
+      const { changes } = setup();
+      const input = value("GitHub value");
+      await fireEvent.pointerDown(input, { button: 0, ctrlKey: true });
+      await fireEvent.contextMenu(input);
+      await type(input, "pasted");
+      input.blur();
+      await until(() =>
+        expect(changes()).toMatchObject([{ name: "GitHub", text: "pasted" }]),
+      );
+    });
+
+    it("the keyboard is never held back", async () => {
+      const { changes } = setup();
+      const input = value("GitHub value");
+      await fireEvent.pointerDown(input, { button: 0 });
+      await type(input, "typed");
+      await fireEvent.keyDown(input, { key: "Tab" });
+      input.blur();
+      await until(() =>
+        expect(changes()).toMatchObject([{ name: "GitHub", text: "typed" }]),
+      );
+    });
+  });
+
   it("brings itself up and focuses its heading when the address asks for it", async () => {
     const scroll = vi
       .spyOn(Element.prototype, "scrollIntoView")

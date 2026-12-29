@@ -11,7 +11,7 @@
   };
   let { row, oninput, onleave, onremove }: Props = $props();
 
-  let item: HTMLElement;
+  let item: HTMLElement | null; // null once the row is gone
   const errorId = $derived(`detail-${row.id}-error`);
   const label = $derived(row.saved?.name ?? "");
 
@@ -20,7 +20,7 @@
     onleave(() => {
       // Another window took the focus: the field is still the page's active element.
       const active = document.activeElement;
-      return item.contains(next as Node | null) || item.contains(active)
+      return item?.contains(next as Node | null) || item?.contains(active)
         ? "within"
         : "left";
     });
