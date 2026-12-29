@@ -16,6 +16,13 @@ export class OptionsPage extends ExtensionPage {
   section(name: string): Locator {
     return this.page.getByRole("heading", { name });
   }
+  /** Pixels from the bottom of the fixed header down to the top of `target`. */
+  async gapBelowHeader(target: Locator): Promise<number> {
+    const header = await this.page.locator("header").first().boundingBox();
+    const box = await target.boundingBox();
+    if (!header || !box) return Number.NaN;
+    return box.y - (header.y + header.height);
+  }
   /** One of the theme choices of the Appearance section. */
   themeChoice(name: "System" | "Light" | "Dark"): Locator {
     return this.page.getByRole("radio", { name });

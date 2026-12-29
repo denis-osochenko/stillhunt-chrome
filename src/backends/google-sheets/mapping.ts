@@ -9,7 +9,11 @@ export const SETTINGS_TITLE = "Settings";
 export interface SheetProperties {
   sheetId: number;
   title: string;
-  gridProperties?: { rowCount?: number; columnCount?: number };
+  gridProperties?: {
+    rowCount?: number;
+    columnCount?: number;
+    frozenRowCount?: number;
+  };
 }
 
 export interface ValueRange {

@@ -45,6 +45,7 @@ function fakeService() {
     reconnect: vi.fn(async () => snap),
     cancelPending: vi.fn(async () => "cancelled" as const),
     ackFailed: vi.fn(async () => {}),
+    undoRemoveDetail: vi.fn(async () => done),
   };
 }
 

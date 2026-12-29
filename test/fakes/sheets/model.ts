@@ -36,6 +36,34 @@ export interface FakeSheet {
   formulas: Record<string, string>;
   /** Text the sheet shows by "row0:col0" (a date or number format); the FORMATTED_VALUE render uses it, else the value as text. */
   shown: Record<string, string>;
+  /** Everything else a cell can hold, as the API spells it: note, dataValidation, userEnteredFormat (its number format is in `formats`, its fill in `fills`). */
+  extras: Array<Array<Json | undefined>>;
+  /** Number format of whole columns below the header. */
+  columnFormats: Record<number, object>;
+  /** The result of a formula, by its text: what a formula written through the API shows. */
+  results: Record<string, Cell>;
+}
+
+/** Row-keyed grids and maps follow an insertion (`n` > 0) or a deletion (`n` < 0) of rows at `start`. */
+export function shiftRows(sheet: FakeSheet, start: number, n: number): void {
+  for (const grid of [
+    sheet.values,
+    sheet.formats,
+    sheet.fills,
+    sheet.extras,
+  ] as unknown[][][]) {
+    if (n < 0) grid.splice(start, -n);
+    else if (start <= grid.length)
+      grid.splice(start, 0, ...Array.from({ length: n }, () => []));
+  }
+  for (const map of ["formulas", "shown"] as const)
+    sheet[map] = Object.fromEntries(
+      Object.entries(sheet[map]).flatMap(([key, v]) => {
+        const [r = 0, c = 0] = key.split(":").map(Number);
+        if (r < start) return [[key, v]];
+        return n < 0 && r < start - n ? [] : [[`${r + n}:${c}`, v]];
+      }),
+    );
 }
 
 export interface FakeSpreadsheet {
@@ -177,6 +205,9 @@ export function newSheet(
     frozenRows: 0,
     formulas: {},
     shown: {},
+    extras: [],
+    columnFormats: {},
+    results: {},
   };
 }
 
@@ -220,7 +251,6 @@ function sheetByTitle(ss: FakeSpreadsheet, range: string): FakeSheet {
 export function cellFromData(v: Json): Cell {
   const uev = v.userEnteredValue as Json | undefined;
   if (uev === undefined) return null;
-  if ("formulaValue" in uev) return unsupported("formulaValue");
   if ("stringValue" in uev) return uev.stringValue as string;
   if ("numberValue" in uev) return uev.numberValue as number;
   if ("boolValue" in uev) return uev.boolValue as boolean;
@@ -246,6 +276,37 @@ function hexToRgb(hex: string): Json {
   return out;
 }
 
+/** One cell as spreadsheets.get returns it with grid data. */
+export function cellData(sheet: FakeSheet, r: number, c: number): Json {
+  const value = sheet.values[r]?.[c] ?? null;
+  const formula = sheet.formulas[`${r}:${c}`];
+  const shown = sheet.shown[`${r}:${c}`] ?? formattedText(value);
+  const { userEnteredFormat, ...rest } = sheet.extras[r]?.[c] ?? {};
+  const numberFormat = sheet.formats[r]?.[c];
+  const fill = sheet.fills[r]?.[c];
+  const format = {
+    ...(userEnteredFormat as Json | undefined),
+    ...(numberFormat ? { numberFormat } : {}),
+    ...(fill ? { backgroundColor: hexToRgb(fill) } : {}),
+  };
+  const entered =
+    formula !== undefined
+      ? { formulaValue: formula }
+      : typeof value === "string" && value !== ""
+        ? { stringValue: value }
+        : typeof value === "number"
+          ? { numberValue: value }
+          : typeof value === "boolean"
+            ? { boolValue: value }
+            : undefined;
+  return structuredClone({
+    ...rest,
+    ...(shown !== "" ? { formattedValue: shown } : {}),
+    ...(entered ? { userEnteredValue: entered } : {}),
+    ...(Object.keys(format).length > 0 ? { userEnteredFormat: format } : {}),
+  });
+}
+
 export function setFill(
   sheet: FakeSheet,
   r: number,
@@ -268,7 +329,8 @@ export function getSpreadsheet(
   const ranges = query.ranges ?? [];
   const withGrid = fields.includes("gridProperties");
   const withFormats = fields.includes("conditionalFormats");
-  const withValidation = fields.includes("dataValidation");
+  const withCells = fields.includes("userEnteredValue");
+  const withValidation = !withCells && fields.includes("dataValidation");
   const withEffective = fields.includes("effectiveFormat.backgroundColor");
   const picked =
     ranges.length > 0
@@ -290,6 +352,9 @@ export function getSpreadsheet(
                 gridProperties: {
                   rowCount: sheet.rowCount,
                   columnCount: sheet.columnCount,
+                  ...(sheet.frozenRows > 0
+                    ? { frozenRowCount: sheet.frozenRows }
+                    : {}),
                 },
               }
             : {}),
@@ -310,6 +375,26 @@ export function getSpreadsheet(
             rowData: [
               {
                 values: [rule ? { dataValidation: structuredClone(rule) } : {}],
+              },
+            ],
+          },
+        ];
+      }
+      if (withCells && range !== undefined) {
+        const m = /^A(\d+):([A-Z]+)\1$/.exec(parseRange(range).a1 ?? "");
+        if (!m) return unsupported(`cell data range ${range}`);
+        const r = Number(m[1]) - 1;
+        const last = letterIndex(m[2] as string);
+        if (r >= sheet.rowCount || last >= sheet.columnCount)
+          throw new ApiError(400, `Range (${range}) exceeds grid limits.`);
+        out.data = [
+          {
+            startRow: r,
+            rowData: [
+              {
+                values: Array.from({ length: last + 1 }, (_, c) =>
+                  cellData(sheet, r, c),
+                ),
               },
             ],
           },

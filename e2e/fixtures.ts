@@ -8,9 +8,11 @@ import {
   type BrowserContext,
   type Worker,
 } from "@playwright/test";
+import { FakeGoogle } from "./fake-google";
 import { ExtensionWorker } from "./pages/extension-worker";
 import { AppTabs } from "./pages/app-tabs";
 import { BoardPage } from "./pages/board.page";
+import { DetailsPage } from "./pages/details.page";
 import { LinkedInJobsPage, SEARCH_URL } from "./pages/linkedin-jobs.page";
 import { ONBOARDING_PATH, OnboardingPage } from "./pages/onboarding.page";
 import { OptionsPage } from "./pages/options.page";
@@ -29,6 +31,10 @@ interface Fixtures {
   extensionId: string;
   /** Storage reads and background actions, through the service worker. */
   worker: ExtensionWorker;
+  /** The stand-in for Google, answering the worker's requests; a test that asks for it gets a token too. */
+  google: FakeGoogle;
+  /** The My details section of Settings, on a fresh page (not opened yet). */
+  details: DetailsPage;
   /** A page for the stubbed LinkedIn results URL (not opened yet), console errors collected. */
   linkedin: LinkedInJobsPage;
   /** The onboarding view, on a fresh page (not opened yet). */
@@ -92,6 +98,15 @@ export const test = base.extend<Fixtures>({
   },
   worker: async ({ serviceWorker }, use) => {
     await use(new ExtensionWorker(serviceWorker));
+  },
+  google: async ({ context, serviceWorker }, use) => {
+    const google = new FakeGoogle();
+    await google.install(context, serviceWorker);
+    await use(google);
+    expect(google.problems, "requests the stand-in does not know").toEqual([]);
+  },
+  details: async ({ context, extensionId }, use) => {
+    await use(new DetailsPage(await context.newPage(), extensionId));
   },
   linkedin: async ({ context }, use) => {
     const page = await context.newPage();

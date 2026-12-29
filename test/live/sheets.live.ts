@@ -4,6 +4,7 @@ import { SheetsClient } from "@/backends/google-sheets/client";
 import { createSheetsTracker } from "@/backends/google-sheets/provision";
 import { argSeparator, isOurFormula } from "@/tracker/formulas";
 import { ruleSpecs } from "@/tracker/colors";
+import { memoryRemovedLog } from "@@/test/helpers/removed-log";
 
 // Opt-in: runs the extension's own Sheets code against the real API to check
 // what the fake API only assumes (locale separators above all). Needs a
@@ -124,6 +125,54 @@ describe.skipIf(TOKEN === "")("live Google Sheets", () => {
     expect(loaded.rows).toHaveLength(3);
     expect(loaded.rows[2]?.company).toBe("Alpha");
     expect(loaded.rows[2]?.status).toEqual(["Saved", "Rejected"]);
+  });
+
+  it("keeps details as text, and restores a removed one with its other cells", async () => {
+    const seeded = (await tracker().load()).details ?? [];
+    expect(seeded).toHaveLength(6);
+    const values = ["+48 555 010 199", "007", "=1+1", "2026-01-02"];
+    for (const [i, value] of values.entries())
+      await tracker().changeDetail({
+        type: "setDetail",
+        name: seeded[i]?.name ?? "",
+        value,
+      });
+    const before = (await tracker().load()).details;
+    expect(before?.slice(0, values.length).map((d) => d.value)).toEqual(values);
+    const meta = await client.get<{
+      sheets?: Array<{ properties: { sheetId: number; title: string } }>;
+    }>(sheetPath(), { fields: "sheets(properties(sheetId,title))" });
+    const sheetId = (meta.sheets ?? []).find(
+      (s) => s.properties.title === "My details",
+    )?.properties.sheetId;
+    await batch([
+      {
+        updateCells: {
+          start: { sheetId, rowIndex: 3, columnIndex: 2 },
+          rows: [
+            {
+              values: [
+                { userEnteredValue: { formulaValue: "=2*3" }, note: "n" },
+              ],
+            },
+          ],
+          fields: "userEnteredValue,note",
+        },
+      },
+    ]);
+    const log = memoryRemovedLog();
+    const name = seeded[2]?.name ?? "";
+    await tracker().changeDetail({ type: "removeDetail", name, id: "1" }, log);
+    expect((await tracker().load()).details).toHaveLength(5);
+    const row = await log.get("1");
+    if (row === undefined) throw new Error("The removed row was not kept");
+    await tracker().changeDetail({ type: "restoreDetail", row });
+    expect((await tracker().load()).details).toEqual(before);
+    const extra = await client.get<{ values?: string[][] }>(
+      `${sheetPath()}/values/${encodeURIComponent("'My details'!C4")}`,
+      { valueRenderOption: "FORMULA" },
+    );
+    expect(extra.values?.[0]?.[0]).toBe("=2*3");
   });
 
   for (const locale of LOCALES) {

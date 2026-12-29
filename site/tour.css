@@ -313,7 +313,10 @@
   font-size: var(--sh-text-xs);
 }
 
+/* In a narrow window the last tabs are cut off, as in Sheets, and never wrap. */
 .tabs span {
+  flex: none;
+  white-space: nowrap;
   padding: var(--sh-space-1) var(--sh-space-3);
   border-radius: var(--sh-radius-sm);
 }

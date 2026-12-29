@@ -28,6 +28,8 @@ const EXPECTED: Record<keyof RpcMap, readonly Caller[]> = {
   "tracker.inspect": PAGE,
   "tracker.disconnect": PAGE,
   "tracker.setSetting": PAGE,
+  "tracker.changeDetail": PAGE,
+  "tracker.undoRemoveDetail": PAGE,
   "tracker.reconnect": PAGE,
   "auth.changed": PAGE,
 };
@@ -53,7 +55,7 @@ describe("RPC table", () => {
     const pageOnly = Object.entries(RPC_CALLERS).filter(
       ([, c]) => !c.includes("content"),
     );
-    expect(pageOnly).toHaveLength(20);
+    expect(pageOnly).toHaveLength(22);
     for (const [, callers] of pageOnly) expect(callers).toEqual(["page"]);
   });
 });

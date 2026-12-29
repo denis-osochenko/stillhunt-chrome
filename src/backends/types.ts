@@ -1,3 +1,4 @@
+import type { Detail, DetailOp, RemovedDetail } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type { SettingKey } from "@/tracker/settings";
 import type {
@@ -41,6 +42,14 @@ export interface LoadResult {
   writeRefused?: true;
   /** The backend-specific id of the main tab (board HLD §11); absent when the backend has none. */
   mainTabId?: number;
+  /** My details; null when the sheet has no such tab or a blank one (my-details HLD §2). */
+  details: Detail[] | null;
+}
+
+/** Rows removed from My details, by the id of the removal; outlives the worker (my-details HLD §3). */
+export interface RemovedLog {
+  get(id: string): Promise<RemovedDetail | undefined>;
+  keep(id: string, row: RemovedDetail): Promise<void>;
 }
 
 /** What `tracker.inspect` tells the user about a file before it is connected. */
@@ -97,6 +106,8 @@ export interface TrackerBackend {
   addLabels(defs: LabelDef[]): Promise<void>;
   /** Writes one Settings row (add-page HLD §6); SchemaInvalid on a bad value. */
   setSetting(key: SettingKey, value: string): Promise<void>;
+  /** my-details HLD §3: one change to the details, safe to repeat. `log` gets the row before it is deleted. */
+  changeDetail(op: DetailOp, log?: RemovedLog): Promise<void>;
 }
 
 export type WriteOp =
@@ -117,9 +128,14 @@ export type WriteOp =
     }
   | { type: "setStatusMode"; mode: StatusMode }
   | { type: "addLabels"; defs: LabelDef[] }
-  | { type: "setSetting"; key: SettingKey; value: string };
+  | { type: "setSetting"; key: SettingKey; value: string }
+  | DetailOp;
 
-export function runOp(backend: TrackerBackend, op: WriteOp): Promise<unknown> {
+export function runOp(
+  backend: TrackerBackend,
+  op: WriteOp,
+  log?: RemovedLog,
+): Promise<unknown> {
   switch (op.type) {
     case "insertRow":
       return backend.insertRow(op.fields);
@@ -135,5 +151,11 @@ export function runOp(backend: TrackerBackend, op: WriteOp): Promise<unknown> {
       return backend.addLabels(op.defs);
     case "setSetting":
       return backend.setSetting(op.key, op.value);
+    case "setDetail":
+    case "renameDetail":
+    case "addDetail":
+    case "removeDetail":
+    case "restoreDetail":
+      return backend.changeDetail(op, log);
   }
 }

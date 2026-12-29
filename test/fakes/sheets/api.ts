@@ -1,10 +1,16 @@
-import type { TrackerTables } from "@/tracker/parse";
+import type { Cell, TrackerTables } from "@/tracker/parse";
 import { must } from "../../helpers/must";
 import { applyRequest } from "./apply-request";
-import type { FakeSheetsOptions, FakeSpreadsheet, Json } from "./model";
+import type {
+  FakeSheet,
+  FakeSheetsOptions,
+  FakeSpreadsheet,
+  Json,
+} from "./model";
 import {
   ApiError,
   batchGet,
+  cellData,
   cellFromData,
   cfRule,
   getSpreadsheet,
@@ -29,7 +35,7 @@ export interface FakeCall {
 export interface FakeSheetsApi {
   spreadsheetId: string;
   fetch: typeof fetch;
-  /** Stored values (raw, cleared cells are null) of the main, Statuses, Settings and Categories tabs; missing tabs are absent. */
+  /** Stored values (raw, cleared cells are null) of the main, Statuses, Settings, Categories and My details tabs; missing tabs are absent. */
   tables(id?: string): TrackerTables;
   /** Stored background colours (`#RRGGBB` or null) of column `col0` from row 2 down, for the named tab. */
   fills(title: string, col0: number, id?: string): Array<string | null>;
@@ -81,7 +87,44 @@ export interface FakeSheetsApi {
   setFormula(row0: number, col0: number, formula: string, id?: string): void;
   /** Sets the text a main-sheet cell shows in the FORMATTED_VALUE render (zero-based); its stored value stays raw. */
   setShown(row0: number, col0: number, shown: string, id?: string): void;
+  /** Changes one cell of the named tab (zero-based) as the user would: only the given parts. */
+  editCell(
+    title: string,
+    row0: number,
+    col0: number,
+    cell: FakeCellEdit,
+    id?: string,
+  ): void;
+  /** One cell of the named tab with everything it holds. */
+  cell(title: string, row0: number, col0: number, id?: string): Json;
+  /** Rows, columns and whole-column number formats of the named tab. */
+  grid(
+    title: string,
+    id?: string,
+  ): {
+    rowCount: number;
+    columnCount: number;
+    columnFormats: Record<number, object>;
+  };
+  resizeGrid(
+    title: string,
+    size: { rowCount?: number; columnCount?: number },
+    id?: string,
+  ): void;
+  /** Replaces the values of the named tab, adding it when missing: what another user or device did. */
+  setTable(title: string, values: Cell[][], id?: string): void;
   calls: FakeCall[];
+}
+
+export interface FakeCellEdit {
+  value?: Cell;
+  /** The text the cell shows. */
+  shown?: string;
+  /** Its result is `value`. */
+  formula?: string;
+  note?: string;
+  dataValidation?: object;
+  userEnteredFormat?: object;
 }
 
 export function createFakeSheetsApi(
@@ -113,6 +156,8 @@ export function createFakeSheetsApi(
     seeded.sheets.push(newSheet(1003, "Settings", seed.settings));
   if (seed.categories !== undefined)
     seeded.sheets.push(newSheet(1004, "Categories", seed.categories));
+  if (seed.details !== undefined)
+    seeded.sheets.push(newSheet(1005, "My details", seed.details));
   for (const f of [...(opts.userRules ?? []), ...(opts.ourRules ?? [])])
     main.conditionalFormats.push(cfRule(main.sheetId, f));
   if (opts.validation !== undefined) {
@@ -128,6 +173,11 @@ export function createFakeSheetsApi(
     const ss = store.get(id);
     if (!ss) throw new Error(`fake Sheets API: no spreadsheet ${id}`);
     return ss;
+  };
+  const sheetOf = (title: string, id?: string): FakeSheet => {
+    const s = get(id).sheets.find((x) => x.title === title);
+    if (!s) throw new Error(`fake Sheets API: no sheet ${title}`);
+    return s;
   };
   const existing = (id: string): FakeSpreadsheet => {
     const ss = store.get(decodeURIComponent(id));
@@ -345,6 +395,8 @@ export function createFakeSheetsApi(
       if (se) out.settings = structuredClone(se.values);
       const ca = tab("Categories");
       if (ca) out.categories = structuredClone(ca.values);
+      const de = tab("My details");
+      if (de) out.details = structuredClone(de.values);
       return out;
     },
     fills(title, col0, id) {
@@ -436,6 +488,46 @@ export function createFakeSheetsApi(
     },
     setShown(row0, col0, shown, id) {
       mainOf(get(id)).shown[`${row0}:${col0}`] = shown;
+    },
+    editCell(title, row0, col0, cell, id) {
+      const s = sheetOf(title, id);
+      const key = `${row0}:${col0}`;
+      const { value, shown, formula, ...extra } = cell;
+      if (value !== undefined) {
+        while (s.values.length <= row0) s.values.push([]);
+        const row = s.values[row0] as Cell[];
+        while (row.length <= col0) row.push(null);
+        row[col0] = value;
+      }
+      if (shown !== undefined) s.shown[key] = shown;
+      if (formula !== undefined) {
+        s.formulas[key] = formula;
+        s.results[formula] = value ?? null;
+      }
+      while (s.extras.length <= row0) s.extras.push([]);
+      const extras = s.extras[row0] as Array<Json | undefined>;
+      extras[col0] = { ...extras[col0], ...extra };
+    },
+    cell(title, row0, col0, id) {
+      return cellData(sheetOf(title, id), row0, col0);
+    },
+    grid(title, id) {
+      const { rowCount, columnCount, columnFormats } = sheetOf(title, id);
+      return { rowCount, columnCount, columnFormats };
+    },
+    resizeGrid(title, size, id) {
+      Object.assign(sheetOf(title, id), size);
+    },
+    setTable(title, values, id) {
+      const ss = get(id);
+      const next = newSheet(
+        Math.max(...ss.sheets.map((s) => s.sheetId)) + 1,
+        title,
+        values,
+      );
+      const i = ss.sheets.findIndex((s) => s.title === title);
+      if (i < 0) ss.sheets.push(next);
+      else ss.sheets[i] = { ...next, sheetId: sheetOf(title, id).sheetId };
     },
     sheetId(title, id) {
       const s = get(id).sheets.find((x) => x.title === title);

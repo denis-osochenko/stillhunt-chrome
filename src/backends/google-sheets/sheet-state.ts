@@ -1,4 +1,5 @@
 import { CATEGORIES_TITLE, rgbToHex } from "@/tracker/categories";
+import { DETAILS_TITLE } from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { TrackerError } from "@/errors";
 import { typedCells } from "../ops/formula-cells";
@@ -47,6 +48,15 @@ export interface State {
   categoriesSeeded?: boolean;
 }
 
+/** The My details tab; a spreadsheet whose main tab has that title has none. */
+function detailsSheet(
+  sheets: readonly { properties: SheetProperties }[],
+  main: SheetProperties | undefined,
+): SheetProperties | undefined {
+  const found = findSheet(sheets, DETAILS_TITLE)?.properties;
+  return found?.sheetId === main?.sheetId ? undefined : found;
+}
+
 export const text = (c: Cell | undefined): string => String(c ?? "").trim();
 
 /** The spreadsheet's API path, client and metadata cache: reads and writes go through here. */
@@ -76,11 +86,16 @@ export class SheetSession {
    * With `formulas`, a FORMULA-render read of the main tab runs in parallel and fills `doc.formulas` (board HLD §8.3).
    * A failed formula read leaves the set empty, except with "strict" (writes): then the error fails the read, so no write can overwrite a formula.
    * With `typed`, user-column cells holding a number or boolean fill `doc.typed` with the text the sheet shows, read once more (FORMATTED_VALUE) only when such cells exist; a failed read falls back to the raw text (board HLD §8.3).
+   * With `details`, the My details tab is read too, as the text it shows (my-details HLD §2); no other read needs it.
    * With `typed: "marks"`, `doc.typed` marks those cells with their raw text and the shown text is not read: a write needs only the marks.
    */
   async read(
     freshMeta = false,
-    opts: { formulas?: boolean | "strict"; typed?: boolean | "marks" } = {},
+    opts: {
+      formulas?: boolean | "strict";
+      typed?: boolean | "marks";
+      details?: boolean;
+    } = {},
   ): Promise<State> {
     const cached = !freshMeta && this.meta !== undefined;
     const meta = await this.metadata(freshMeta);
@@ -96,13 +111,18 @@ export class SheetSession {
     if (settings && settings.sheetId !== main.sheetId) tabs.settings = settings;
     if (categories && categories.sheetId !== main.sheetId)
       tabs.categories = categories;
+    const details = opts.details ? detailsSheet(sheets, main) : undefined;
+    // The tab may have been added since the metadata was cached; without it nothing would fail.
+    if (opts.details && details === undefined && cached)
+      return this.read(true, opts);
     const ranges = [main, tabs.statuses, tabs.settings, tabs.categories]
       .filter((s): s is SheetProperties => s !== undefined)
       .map((s) => quoteTitle(s.title));
     let resp: BatchGetResponse;
     let formulas: Set<string> | undefined;
+    let detailCells: Cell[][] | undefined;
     try {
-      [resp, formulas] = await Promise.all([
+      [resp, formulas, detailCells] = await Promise.all([
         this.client.get<BatchGetResponse>(`${this.path}/values:batchGet`, {
           ranges,
           valueRenderOption: "UNFORMATTED_VALUE",
@@ -111,6 +131,7 @@ export class SheetSession {
         opts.formulas
           ? this.readFormulas(main, opts.formulas === "strict")
           : undefined,
+        details ? this.readText(details) : undefined,
       ]);
     } catch (e) {
       // A tab renamed or deleted since the metadata was cached: refresh once.
@@ -135,6 +156,7 @@ export class SheetSession {
           statuses: t.statuses ?? [],
           settings: t.settings ?? [],
           categories: categoryTable,
+          ...(detailCells ? { details: detailCells } : {}),
         },
         rules: [],
         ...(formulas ? { formulas } : {}),
@@ -143,17 +165,38 @@ export class SheetSession {
     };
   }
 
+  /** A fresh read of the My details tab alone, for a change to it (my-details HLD §3): the tab list first, the cells last. */
+  async readDetails(): Promise<{
+    sheet: SheetProperties | undefined;
+    /** A free id for the tab when it is missing. */
+    newSheetId: number;
+    table: Cell[][] | undefined;
+  }> {
+    const sheets = (await this.metadata(true)).sheets ?? [];
+    const sheet = detailsSheet(sheets, pickMainSheet(sheets)?.properties);
+    return {
+      sheet,
+      newSheetId: Math.max(0, ...sheets.map((s) => s.properties.sheetId)) + 1,
+      table: sheet ? await this.readText(sheet) : undefined,
+    };
+  }
+
+  /** All cells of a tab as the text it shows. */
+  private async readText(sheet: SheetProperties): Promise<Cell[][]> {
+    const resp = await this.client.get<ValueRange>(
+      `${this.path}/values/${encodeURIComponent(quoteTitle(sheet.title))}`,
+      { valueRenderOption: "FORMATTED_VALUE" },
+    );
+    return resp.values ?? [];
+  }
+
   /** Replaces the raw text of `typed` with what the main tab shows; a failed request keeps the raw text (board HLD §8.3). */
   private async readShown(
     main: SheetProperties,
     typed: Map<string, string>,
   ): Promise<void> {
     try {
-      const resp = await this.client.get<ValueRange>(
-        `${this.path}/values/${encodeURIComponent(quoteTitle(main.title))}`,
-        { valueRenderOption: "FORMATTED_VALUE" },
-      );
-      const values = resp.values ?? [];
+      const values = await this.readText(main);
       for (const key of typed.keys()) {
         const [r, c] = key.split(":").map(Number);
         const shown = values[r as number]?.[c as number];

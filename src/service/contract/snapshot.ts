@@ -8,6 +8,12 @@ import {
 } from "@/platform/storage";
 import { toPageSnapshot } from "./page-snapshot";
 import type { BackendType } from "@/backends/types";
+import {
+  applyDetailOp,
+  SEED_DETAILS,
+  type Detail,
+  type DetailOp,
+} from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type { LocalDate, TrackerRow, TrackerSchema } from "@/tracker/types";
 
@@ -52,6 +58,22 @@ export interface FailedWrite {
   at: number;
 }
 
+/** A queued change of a detail, or one written since the last successful load (my-details HLD §2). */
+export interface PendingDetail {
+  id: string;
+  op: DetailOp;
+  /** Reached the sheet; the list shows it only after the next successful load. */
+  written?: true;
+}
+
+/** A change of a detail refused when nobody was waiting for it; newest first, at most 10 (my-details HLD §5). */
+export interface FailedDetail {
+  id: string;
+  name: string;
+  error: TrackerErrorInfo;
+  at: number;
+}
+
 /** HLD §5. Stored in storage.local under sh:snapshot; must survive a JSON round trip. */
 export interface TrackerSnapshot {
   backend: BackendType | null;
@@ -76,6 +98,26 @@ export interface TrackerSnapshot {
   failed?: FailedWrite[];
   /** The Sheets sheetId of the main tab (board HLD §11); absent for the memory backend. */
   mainTabId?: number;
+  /** My details as last read; null when the sheet has no such tab or a blank one (my-details HLD §2). Absent in copies stored before this field existed. */
+  details?: Detail[] | null;
+  /** The changes to the details that `details` does not show yet, in order. */
+  pendingDetails?: PendingDetail[];
+  failedDetails?: FailedDetail[];
+}
+
+/**
+ * The details as the pages show them: the loaded list, or the predefined names
+ * when the sheet has none, with the waiting changes applied. Undefined while
+ * this copy of the tracker never read them.
+ */
+export function shownDetails(
+  s: Pick<TrackerSnapshot, "details" | "pendingDetails"> | null,
+): Detail[] | undefined {
+  if (s?.details === undefined) return undefined;
+  return (s.pendingDetails ?? []).reduce<Detail[]>(
+    (list, p) => applyDetailOp(list, p.op),
+    [...(s.details ?? SEED_DETAILS)],
+  );
 }
 
 /** Stored values are untrusted after an upgrade or a bad write: no rows array reads as null. */

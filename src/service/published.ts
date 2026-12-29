@@ -1,16 +1,15 @@
 import type { TrackerErrorInfo } from "@/errors";
-import { STORAGE_KEYS, readKey, removeKey, writeKey } from "@/platform/storage";
+import { STORAGE_KEYS } from "@/platform/storage";
 import { rowKey } from "@/tracker/keys";
 import { parseStatus } from "@/tracker/status";
+import { toPendingDetail } from "./details";
+import { createFailedStore, isFailure } from "./failed-store";
 import type { QueueEntry } from "./queue";
 import type {
   FailedWrite,
   PendingWrite,
   TrackerSnapshot,
 } from "./contract/snapshot";
-
-/** board HLD §8.4: at most this many failed writes are kept. */
-export const FAILED_CAP = 10;
 
 /**
  * The queue entry as the pages see it; null for ops that are not row writes.
@@ -74,19 +73,36 @@ export function toPendingWrite(
   }
 }
 
-/** An entry written in this drain, as the pages see it: `written`, never `held`. */
-function toWritten(e: QueueEntry, snap: TrackerSnapshot): PendingWrite[] {
-  const w = toPendingWrite(e, snap);
-  if (w === null) return [];
-  const written = { ...w, written: true } as PendingWrite;
-  delete written.held;
-  return [written];
+/**
+ * One list of the snapshot: what is written but not loaded yet (`carried` from the
+ * snapshot before, then `done`; `written`, never `held`), then what is queued.
+ */
+function overlay<T extends { id: string; held?: true; written?: true }>(
+  carried: readonly T[] | undefined,
+  done: readonly QueueEntry[],
+  queued: readonly QueueEntry[],
+  show: (e: QueueEntry) => T | null,
+): T[] {
+  const written = new Map<string, T>();
+  for (const w of carried ?? []) if (w.written) written.set(w.id, w);
+  for (const e of done) {
+    const w = show(e);
+    if (w === null) continue;
+    const mark: T = { ...w, written: true };
+    delete mark.held;
+    written.set(w.id, mark);
+  }
+  const ids = new Set(queued.map((e) => e.id));
+  return [
+    ...[...written.values()].filter((w) => !ids.has(w.id)),
+    ...queued.flatMap((e) => show(e) ?? []),
+  ];
 }
 
 /**
  * The queue part of a snapshot. Written entries (`done` of this call, and those
  * `prev` already lists as `written` when it is for the same tracker) stay in
- * `pending` before the queue's entries until a load succeeds (`prev` null);
+ * `pending` and `pendingDetails` before the queue's entries until a load succeeds (`prev` null);
  * they are not queue entries, so the counts leave them out.
  */
 export function publishedQueue(
@@ -95,28 +111,32 @@ export function publishedQueue(
   done: readonly QueueEntry[],
   current: string | undefined,
   prev: TrackerSnapshot | null,
-): Pick<TrackerSnapshot, "pendingWrites" | "waitingWrites" | "pending"> {
+): Pick<
+  TrackerSnapshot,
+  "pendingWrites" | "waitingWrites" | "pending" | "pendingDetails"
+> {
   const mine = (e: QueueEntry): boolean =>
     e.target === undefined || current === undefined || e.target === current;
   const sameTracker =
     prev !== null &&
     prev.backend === snap.backend &&
     prev.source?.id === snap.source?.id;
-  const written = new Map<string, PendingWrite>();
-  if (sameTracker)
-    for (const w of prev.pending ?? []) if (w.written) written.set(w.id, w);
-  for (const e of done.filter(mine))
-    for (const w of toWritten(e, snap)) written.set(w.id, w);
-  const ids = new Set(queued.map((e) => e.id));
-  const pending = [
-    ...[...written.values()].filter((w) => !ids.has(w.id)),
-    ...queued.filter(mine).flatMap((e) => toPendingWrite(e, snap) ?? []),
-  ];
+  const carried = sameTracker ? prev : null;
+  const ours = queued.filter(mine);
+  const written = done.filter(mine);
   return {
     pendingWrites: queued.length,
     waitingWrites: queued.filter((e) => e.attempts > 0 || e.held === true)
       .length,
-    pending,
+    pending: overlay(carried?.pending, written, ours, (e) =>
+      toPendingWrite(e, snap),
+    ),
+    pendingDetails: overlay(
+      carried?.pendingDetails,
+      written,
+      ours,
+      toPendingDetail,
+    ),
   };
 }
 
@@ -137,38 +157,11 @@ export function toFailedWrite(
 }
 
 /** A stored record with the shape the board reads; anything else is dropped. */
-export function isFailedWrite(v: unknown): v is FailedWrite {
-  if (typeof v !== "object" || v === null) return false;
-  const { id, type, key, company, error, at } = v as Record<string, unknown>;
-  return (
-    typeof id === "string" &&
-    typeof type === "string" &&
-    typeof key === "string" &&
-    typeof company === "string" &&
-    typeof at === "number" &&
-    typeof error === "object" &&
-    error !== null &&
-    typeof (error as { code?: unknown }).code === "string"
-  );
-}
+export const isFailedWrite = (v: unknown): v is FailedWrite =>
+  isFailure(v, ["type", "key", "company"]);
 
-/** `sh:failed` in storage.local: newest first, capped. */
-export const failedStore = {
-  async read(): Promise<FailedWrite[]> {
-    const v = await readKey<unknown>("local", STORAGE_KEYS.failed);
-    return Array.isArray(v) ? v.filter(isFailedWrite) : [];
-  },
-  async append(w: FailedWrite): Promise<void> {
-    const list = [w, ...(await failedStore.read())].slice(0, FAILED_CAP);
-    await writeKey("local", STORAGE_KEYS.failed, list);
-  },
-  async ack(ids: string[]): Promise<void> {
-    const list = await failedStore.read();
-    const kept = list.filter((w) => !ids.includes(w.id));
-    if (kept.length !== list.length)
-      await writeKey("local", STORAGE_KEYS.failed, kept);
-  },
-  clear(): Promise<void> {
-    return removeKey("local", STORAGE_KEYS.failed);
-  },
-};
+/** `sh:failed` in storage.local. */
+export const failedStore = createFailedStore<FailedWrite>(
+  STORAGE_KEYS.failed,
+  isFailedWrite,
+);

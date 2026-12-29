@@ -241,4 +241,24 @@ describe("page snapshot store", () => {
     await writeSnapshot(snapshot({ loadedAt: 99 }));
     expect(cb.mock.calls).toEqual([[toPageSnapshot(snapshot())]]);
   });
+
+  it("never holds the user's details (my-details HLD §2)", () => {
+    const op = { type: "setDetail", name: "Phone", value: "+48 555" } as const;
+    const page = toPageSnapshot(
+      snapshot({
+        details: [{ name: "Phone", value: "+48 555" }],
+        pendingDetails: [{ id: "1", op }],
+        failedDetails: [
+          {
+            id: "2",
+            name: "Phone",
+            error: { code: "Unknown", message: "" },
+            at: 1,
+          },
+        ],
+      }),
+    );
+    expect(page).toEqual(toPageSnapshot(snapshot()));
+    expect(JSON.stringify(page)).not.toContain("Phone");
+  });
 });

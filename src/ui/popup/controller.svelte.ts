@@ -1,11 +1,15 @@
 /** add-page HLD §5: the toolbar popup as a controller; the component only renders it. */
-import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import {
+  shownDetails,
+  type TrackerSnapshot,
+} from "@/service/contract/snapshot";
 import type { NewRow } from "@/tracker/rows";
 import { canWrite } from "@/ui/shared/can-write";
 import type { Tone } from "@/tracker/tone";
 import { createJobForm } from "@/ui/job-form/controller.svelte";
 import type { DraftAdapter } from "@/ui/job-form/types";
 import { createSiteNudge } from "@/ui/shared/site-nudge.svelte";
+import { createDetailCopy } from "./copy-detail.svelte";
 import type { PopupServices } from "./services";
 
 export { DUPLICATE_HINT } from "@/ui/job-form/types";
@@ -13,6 +17,8 @@ export type { Field, StatusKind } from "@/ui/job-form/types";
 
 export type View =
   "loading" | "setup" | "signin" | "readonly" | "form" | "added";
+/** my-details HLD §6: what the band shows: nothing, the details without or with Edit, or the invitation to add one. */
+export type Band = "none" | "copy" | "edit" | "add";
 /** The row just written, for the confirmation view. */
 export interface AddedRow {
   company: string;
@@ -87,6 +93,18 @@ export function createPopup(services: PopupServices) {
               : "form",
   );
 
+  // A copy of its own: nothing of the details touches the form or its draft.
+  const detailCopy = createDetailCopy(services.copy);
+  const details = $derived(
+    (shownDetails(snapshot) ?? []).filter((d) => d.value !== ""),
+  );
+  const band = $derived.by<Band>(() => {
+    if (view === "loading" || view === "setup") return "none";
+    const some = details.length > 0;
+    if (view === "form" || view === "added") return some ? "edit" : "add";
+    return some ? "copy" : "none";
+  });
+
   async function init(): Promise<void> {
     siteNudge.start();
     unsubscribe = services.snapshots.subscribe((s) => {
@@ -146,6 +164,15 @@ export function createPopup(services: PopupServices) {
       return jobForm.duplicateRow;
     },
     addAnother,
+    /** The details with a value, in sheet order. */
+    get details() {
+      return details;
+    },
+    get band() {
+      return band;
+    },
+    detailCopy,
+    openDetails: () => open(services.openDetails()),
     get sheetName() {
       return snapshot?.source?.name ?? "";
     },
@@ -160,6 +187,7 @@ export function createPopup(services: PopupServices) {
     destroy: () => {
       unsubscribe?.();
       siteNudge.stop();
+      detailCopy.destroy();
     },
     /** The site to offer in the form view (PRD §9); null otherwise. */
     get nudge() {

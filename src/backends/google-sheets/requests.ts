@@ -5,6 +5,7 @@ import {
 } from "@/tracker/categories";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { localDateToSerial } from "@/tracker/dates";
+import { DETAILS_TITLE, detailsTable } from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { statusesTable } from "@/tracker/tabs";
 import type { LabelDef } from "@/tracker/types";
@@ -104,6 +105,31 @@ export function writeRowsRequest(
       start: { sheetId, rowIndex: rowIndex0, columnIndex: columnIndex0 },
       rows: rows.map((r) => ({ values: r.map((c) => cellData(c, false)) })),
       fields: "userEnteredValue",
+    },
+  };
+}
+
+/** One updateCells writing one string cell with the text format, or emptying it (my-details HLD §3). */
+export function textCellRequest(
+  sheetId: number,
+  rowIndex0: number,
+  columnIndex0: number,
+  value: string,
+): object {
+  return {
+    updateCells: {
+      start: { sheetId, rowIndex: rowIndex0, columnIndex: columnIndex0 },
+      rows: [
+        {
+          values: [
+            {
+              ...cellData(value, false),
+              userEnteredFormat: { numberFormat: { type: "TEXT" } },
+            },
+          ],
+        },
+      ],
+      fields: "userEnteredValue,userEnteredFormat.numberFormat",
     },
   };
 }
@@ -217,6 +243,16 @@ export function createSpreadsheetBody(
             startRow: 0,
             startColumn: 0,
             rowData: withHeaderStyle(rowsOf(settings)),
+          },
+        ],
+      },
+      {
+        properties: { title: DETAILS_TITLE, gridProperties: FROZEN },
+        data: [
+          {
+            startRow: 0,
+            startColumn: 0,
+            rowData: withHeaderStyle(rowsOf(detailsTable())),
           },
         ],
       },

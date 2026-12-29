@@ -265,6 +265,25 @@ describe("site pages", () => {
     );
   });
 
+  it("README and the homepage mention My details in one line", () => {
+    const line =
+      "Keep what you paste often in your sheet, and copy it from the popup in one click.";
+    const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+    expect(readme).toContain(line);
+    expect(text(read("index.html"))).toContain(line);
+  });
+
+  it("the privacy policy says where the saved details are kept and that the content script does not get them", () => {
+    const t = text(read("privacy.html"));
+    const at = t.indexOf("Who receives tracker data on LinkedIn pages");
+    expect(t.slice(t.indexOf("What is stored in your browser"), at)).toContain(
+      "The copy of the tracker includes the details you saved under My details",
+    );
+    expect(t.slice(at)).toContain(
+      "The content script does not receive the details you saved under My details.",
+    );
+  });
+
   it("README and the homepage carry the safety note and never mention the terms", () => {
     const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
     expect(readme).toContain("## Is it safe?");

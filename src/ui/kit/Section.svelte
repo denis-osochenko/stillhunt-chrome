@@ -5,13 +5,19 @@
   let {
     title,
     description,
+    note,
     id,
+    addressed = false,
     aside,
     children,
   }: {
     title: string;
     description?: string;
+    /** A second paragraph under the description. */
+    note?: string;
     id?: string;
+    /** An address can lead here: the heading can take the focus and stops below the sticky bar. */
+    addressed?: boolean;
     /** A control pinned to the section's top-right corner, level with the heading. */
     aside?: Snippet;
     children: Snippet;
@@ -27,9 +33,15 @@
 
 <section class="section" aria-labelledby={headingId}>
   <div class="head">
-    <h2 id={headingId}>{title}</h2>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (it takes the focus from script only) -->
+    <h2 id={headingId} class:addressed tabindex={addressed ? -1 : undefined}>
+      {title}
+    </h2>
     {#if description}
       <p>{description}</p>
+    {/if}
+    {#if note}
+      <p>{note}</p>
     {/if}
   </div>
   <div class="body">{@render children()}</div>
@@ -66,6 +78,9 @@
     font-size: var(--sh-text-lg);
     font-weight: var(--sh-weight-bold);
     color: var(--sh-heading);
+  }
+  .addressed {
+    scroll-margin-top: calc(var(--sh-header-h) + var(--sh-space-5));
   }
   p {
     margin: var(--sh-space-2) 0 0;

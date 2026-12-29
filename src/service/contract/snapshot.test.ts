@@ -3,6 +3,7 @@ import { fakeBrowser } from "wxt/testing/fake-browser";
 import {
   onSnapshot,
   readSnapshot,
+  shownDetails,
   writeSnapshot,
   type TrackerSnapshot,
 } from "./snapshot";
@@ -52,5 +53,39 @@ describe("snapshot store", () => {
     expect(await readSnapshot()).toBeNull();
     await fakeBrowser.storage.local.set({ "sh:snapshot": "text" });
     expect(await readSnapshot()).toBeNull();
+  });
+});
+
+describe("shownDetails", () => {
+  const email = { name: "Email", value: "a@example.com" };
+  it("is undefined while the details were never read", () => {
+    expect(shownDetails(null)).toBeUndefined();
+    expect(shownDetails({})).toBeUndefined();
+  });
+  it("shows the predefined names when the sheet has no such tab, an empty list for a header alone", () => {
+    expect(shownDetails({ details: null })?.map((d) => d.name)).toEqual([
+      "Full name",
+      "Email",
+      "Phone",
+      "LinkedIn",
+      "GitHub",
+      "Website",
+    ]);
+    expect(shownDetails({ details: [] })).toEqual([]);
+  });
+  it("applies the waiting changes in order", () => {
+    expect(
+      shownDetails({
+        details: [email],
+        pendingDetails: [
+          { id: "1", op: { type: "addDetail", name: "City", value: "Oslo" } },
+          {
+            id: "2",
+            op: { type: "renameDetail", name: "City", to: "Town", value: "" },
+            written: true,
+          },
+        ],
+      }),
+    ).toEqual([email, { name: "Town", value: "Oslo" }]);
   });
 });

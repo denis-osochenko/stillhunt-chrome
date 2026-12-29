@@ -46,8 +46,23 @@ function memoryStores() {
       ack: async () => {},
       clear: failedClear,
     },
+    failedDetails: {
+      read: async () => [],
+      append: async () => {},
+      ack: async () => {},
+      clear: async () => {},
+    },
+    removedDetails: {
+      get: async () => undefined,
+      keep: async () => {},
+      clear: async () => {},
+    },
   };
-  return { stores, failedClear, state: () => ({ config, access, snapshot }) };
+  return {
+    stores,
+    failedClear,
+    state: () => ({ config, access, snapshot }),
+  };
 }
 
 function fakeQueue(length = 0) {

@@ -3,6 +3,7 @@ import { createFakeSheetsApi } from "@@/test/fakes/sheets/api";
 import { must } from "@@/test/helpers/must";
 import { categoriesNamesTable, normalizeHex } from "@/tracker/categories";
 import { formattingVersion, ruleSpecs } from "@/tracker/colors";
+import { detailsTable } from "@/tracker/details";
 import { isOurFormula } from "@/tracker/formulas";
 import { rowKey } from "@/tracker/keys";
 import { normTable, settingAt } from "@@/test/contracts/backend/harness";
@@ -120,7 +121,10 @@ describe("A1 sheet titles", () => {
 
 describe("SheetsBackend load", () => {
   it("caches metadata per instance and reads all tabs in one batchGet", async () => {
-    const { api, backend } = setup();
+    const { api, backend } = setup({
+      ...seedTables(),
+      details: detailsTable(),
+    });
     await backend.load();
     await backend.load();
     const meta = api.calls.filter(
@@ -129,7 +133,7 @@ describe("SheetsBackend load", () => {
     );
     expect(meta).toHaveLength(1);
     expect(must(meta[0]).query.fields).toEqual([
-      "properties.title,sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)))",
+      "properties.title,sheets(properties(sheetId,title,gridProperties(rowCount,columnCount,frozenRowCount)))",
     ]);
     const gets = api.calls.filter((c) => c.path.endsWith("values:batchGet"));
     expect(gets).toHaveLength(2);

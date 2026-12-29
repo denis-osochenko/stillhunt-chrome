@@ -15,6 +15,7 @@
   import LabelsSection from "./sections/LabelsSection.svelte";
   import StatusModeSection from "./sections/StatusModeSection.svelte";
   import StorageSection from "./sections/StorageSection.svelte";
+  import DetailsSection from "./details/DetailsSection.svelte";
   import AboutFooter from "./AboutFooter.svelte";
 
   type Props = {
@@ -74,6 +75,7 @@
   />
   <!-- board HLD §9.2: Appearance goes right after Tracker. -->
   <AppearanceSection />
+  <DetailsSection {snapshot} />
   <LabelsSection {snapshot} />
   <StatusModeSection {snapshot} />
   <PreferencesSection {snapshot} />

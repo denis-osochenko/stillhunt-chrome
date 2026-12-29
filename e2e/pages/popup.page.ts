@@ -47,6 +47,58 @@ export class PopupPage extends ExtensionPage {
   get setupMessage(): Locator {
     return this.page.getByText("No tracker is set up yet.");
   }
+  /** The My details band's title (my-details PRD §5.1). */
+  get detailsTitle(): Locator {
+    return this.page.getByText("My details", { exact: true });
+  }
+  get editDetailsButton(): Locator {
+    return this.page.getByRole("button", { name: "Edit", exact: true });
+  }
+  copyButton(name: string): Locator {
+    return this.page.getByRole("button", { name: `Copy ${name}`, exact: true });
+  }
+  get copyButtons(): Locator {
+    return this.page.getByRole("button", { name: /^Copy / });
+  }
+  /** A copy's outcome, in the role=status element. */
+  outcome(text: string): Locator {
+    return this.page.getByRole("status").filter({ hasText: text });
+  }
+
+  /** Puts a stand-in for `navigator.clipboard.writeText` into the open popup; see `copied`. */
+  async standInClipboard(): Promise<void> {
+    await this.page.evaluate(() => {
+      const copied: string[] = [];
+      Object.assign(window, { copied });
+      Object.defineProperty(navigator.clipboard, "writeText", {
+        configurable: true,
+        value: (text: string) => {
+          copied.push(text);
+          return Promise.resolve();
+        },
+      });
+    });
+  }
+
+  /** What was written to the clipboard since `standInClipboard`. */
+  async copied(): Promise<string[]> {
+    return this.page.evaluate(
+      () => (window as unknown as { copied: string[] }).copied,
+    );
+  }
+
+  /** Sizes the tab to the tallest popup Chrome allows. */
+  async useTallestSize(): Promise<void> {
+    await this.page.setViewportSize({ width: 360, height: 600 });
+  }
+
+  /** The height of the whole document, which Chrome would give the popup. */
+  async contentHeight(): Promise<number> {
+    return this.page.evaluate(
+      () => document.documentElement.getBoundingClientRect().height,
+    );
+  }
+
   /**
    * The rendered height of each boxed control of the add form, by name. The band's Company, Title and
    * Link are lines without a box: see `bandEdges`.

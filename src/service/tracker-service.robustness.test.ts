@@ -78,7 +78,12 @@ describe("TrackerService robustness (T19)", () => {
     const spy = vi.spyOn(b, "load");
     spy.mockImplementationOnce(async () => {
       await hold.promise;
-      return { schema: {} as never, rows: [], unknownLabels: [] };
+      return {
+        schema: {} as never,
+        rows: [],
+        unknownLabels: [],
+        details: null,
+      };
     });
     const svc = serviceFor(b);
     const first = svc.load({ maxAgeMs: 30_000 });
@@ -135,7 +140,12 @@ describe("TrackerService robustness (T19)", () => {
     const hold = deferred();
     vi.spyOn(b, "load").mockImplementationOnce(async () => {
       await hold.promise;
-      return { schema: {} as never, rows: [], unknownLabels: [] };
+      return {
+        schema: {} as never,
+        rows: [],
+        unknownLabels: [],
+        details: null,
+      };
     });
     vi.spyOn(b, "insertRow").mockRejectedValueOnce(new TrackerError("Offline"));
     const svc = serviceFor(b, now);

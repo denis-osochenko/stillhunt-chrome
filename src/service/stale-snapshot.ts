@@ -21,6 +21,7 @@ export function staleSnapshot(
     ...(keep && prev.mainTabId !== undefined
       ? { mainTabId: prev.mainTabId }
       : {}),
+    ...(keep && prev.details !== undefined ? { details: prev.details } : {}),
     rows: keep ? prev.rows : [],
     unknownLabels: keep ? prev.unknownLabels : [],
     readOnly,
@@ -48,6 +49,8 @@ export function freshSnapshot(
     snap.source?.id !== handle.source?.id ||
     snap.pendingWrites !== 0 ||
     (snap.pending?.length ?? 0) !== 0 ||
+    (snap.pendingDetails?.length ?? 0) !== 0 ||
+    snap.details === undefined || // stored before My details existed
     queued !== 0
   )
     return null;

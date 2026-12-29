@@ -1,8 +1,12 @@
 <!-- The options page as one app: set-up, Board and Settings views (board HLD §5.1). -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { PRODUCT_NAME } from "@/config";
-  import { APP_VIEWS, type AppView } from "@/platform/app-page";
+  import {
+    APP_VIEWS,
+    DETAILS_SECTION,
+    type AppView,
+  } from "@/platform/app-page";
   import { siteById } from "@/sites/catalog";
   import type { SiteHealth } from "@/service/contract/site-health";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
@@ -58,7 +62,22 @@
   let onboarding = $state<boolean | null>(null);
   let switching = $state(false);
   let loadError = $state("");
-  let hash = $state(location.hash);
+  // `?onboarding=1` holds until set-up is left.
+  // svelte-ignore state_referenced_locally
+  let forced = forceOnboarding;
+  let hash = $state("");
+  // my-details HLD §3: the address asked for the My details section; answered once the tracker is known.
+  let detailsAsked = $state(false);
+
+  /** `#my-details` becomes `#settings` at once, so the same address is a change the next time too. */
+  function readHash() {
+    if (location.hash === `#${DETAILS_SECTION}`) {
+      detailsAsked = true;
+      history.replaceState(history.state, "", hashOf("settings"));
+    }
+    hash = location.hash;
+  }
+  readHash();
 
   /** One markup branch per view-table row: a new APP_VIEWS entry fails typecheck here until the markup grows a branch for it. */
   const RENDERED: Record<AppView, true> = { board: true, settings: true };
@@ -84,6 +103,24 @@
     document.title = titleFor(boardFirstLoad ? "board" : view);
   });
 
+  $effect(() => {
+    if (!detailsAsked || onboarding === null) return;
+    // The first load failed: Try again answers the request.
+    if (snapshot === null && !onboarding) return;
+    detailsAsked = false;
+    if (unconfigured(snapshot)) return;
+    // A tracker is connected, so set-up can be left: this page is the one the popup uses.
+    if (onboarding || switching) leaveSetup();
+    void showDetails();
+  });
+
+  async function showDetails() {
+    await tick();
+    const heading = document.getElementById(DETAILS_SECTION);
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: "start" });
+  }
+
   /** A pushed snapshot always wins; a read never replaces a newer one. */
   function adopt(s: TrackerSnapshot, pushed: boolean) {
     if (
@@ -95,7 +132,7 @@
     snapshot = s;
     // A snapshot makes an earlier failed load stale.
     loadError = "";
-    if (onboarding === null) onboarding = forceOnboarding || unconfigured(s);
+    if (onboarding === null) onboarding = forced || unconfigured(s);
     // Latch: once set-up shows, it stays until the done step's Open board, so a pushed
     // configured snapshot cannot replace the done step.
     if (unconfigured(s) && onboarding === false) onboarding = true;
@@ -112,13 +149,13 @@
       } catch (e) {
         if ((e as { code?: string } | null)?.code !== "NotConfigured") {
           loadError = describeError(e).message;
-          onboarding = forceOnboarding;
+          onboarding = forced;
           return;
         }
       }
     }
     if (first !== null) adopt(first, false);
-    onboarding = forceOnboarding || unconfigured(snapshot);
+    onboarding = forced || unconfigured(snapshot);
     if (stored !== null) {
       // Show what was stored, then ask the worker for a fresh copy.
       try {
@@ -156,16 +193,21 @@
     onboarding = true;
   }
 
-  function finished() {
+  function leaveSetup() {
     switching = false;
     onboarding = false;
+    forced = false;
     onOnboardingFinished?.();
+  }
+
+  function finished() {
+    leaveSetup();
     goTo("board");
     hash = location.hash;
   }
 </script>
 
-<svelte:window onhashchange={() => (hash = location.hash)} />
+<svelte:window onhashchange={readHash} />
 
 {#if boardFirstLoad || (snapshot && view === "board" && onboarding !== null)}
   <!-- One branch, so the board keeps its state when the first load ends. -->

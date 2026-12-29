@@ -21,6 +21,7 @@ import {
   type OpenParams,
   type WriteOutcome,
 } from "./contract/outcomes";
+import { toFailedDetail } from "./details";
 import { runDrain, type DrainContext } from "./drain";
 import { WriteQueue, type QueueEntry } from "./queue";
 import { publishedQueue, toFailedWrite } from "./published";
@@ -128,6 +129,7 @@ export class TrackerService {
     return this.serial(async () => {
       await this.queue.clear();
       await this.stores.failed.clear();
+      await this.stores.failedDetails.clear();
       await this.loadNow(await this.handle()); // pendingWrites -> 0
     });
   }
@@ -194,10 +196,30 @@ export class TrackerService {
     });
   }
 
-  /** board HLD §8.4: the board has shown these failures. */
+  /**
+   * my-details HLD §5: Undo of the removal `id`. A removal that still waits is
+   * cancelled; if the row was kept its delete may have been sent, so it is
+   * restored, which writes nothing when the row is still there.
+   */
+  async undoRemoveDetail(params: { id: string }): Promise<WriteOutcome> {
+    const row = await this.serial(async () => {
+      // Several copies wait when a page repeated a removal whose answer it never got.
+      const waiting = (await this.queue.load()).filter(
+        (e) => e.op.type === "removeDetail" && e.op.id === params.id,
+      );
+      for (const e of waiting) await this.queue.remove(e.id);
+      if (waiting.length > 0) await this.publishNow();
+      return this.stores.removedDetails.get(params.id);
+    });
+    if (row === undefined) return { status: "done", result: null };
+    return this.write({ type: "restoreDetail", row });
+  }
+
+  /** board HLD §8.4, my-details HLD §5: a page has shown these failures. */
   ackFailed(params: { ids: string[] }): Promise<void> {
     return this.serial(async () => {
       await this.stores.failed.ack(params.ids);
+      await this.stores.failedDetails.ack(params.ids);
       await this.publishNow();
     });
   }
@@ -216,6 +238,8 @@ export class TrackerService {
       this.deps.now(),
     );
     if (w) await this.stores.failed.append(w);
+    const d = toFailedDetail(entry, error, this.deps.now());
+    if (d) await this.stores.failedDetails.append(d);
   }
 
   /** board HLD §8.4: re-stores the snapshot with the current `pending` and `failed`. Runs on the chain. */
@@ -251,6 +275,7 @@ export class TrackerService {
       ...snap,
       ...publishedQueue(snap, queued, done, current, prev),
       failed: await this.stores.failed.read(),
+      failedDetails: await this.stores.failedDetails.read(),
     };
   }
 
@@ -279,8 +304,14 @@ export class TrackerService {
       snapshot = emptySnapshot(NOT_CONFIGURED, counts);
     } else {
       try {
-        const { schema, rows, unknownLabels, writeRefused, mainTabId } =
-          await handle.backend.load();
+        const {
+          schema,
+          rows,
+          unknownLabels,
+          writeRefused,
+          mainTabId,
+          details,
+        } = await handle.backend.load();
         // add-page HLD §4.2: a refused cosmetic write may mean view-only.
         const flipped =
           writeRefused === true &&
@@ -309,6 +340,7 @@ export class TrackerService {
           stale: false,
           ...counts,
           ...(mainTabId !== undefined ? { mainTabId } : {}),
+          details,
         };
       } catch (err) {
         kept = done; // rows still old: overlay stays until a load succeeds

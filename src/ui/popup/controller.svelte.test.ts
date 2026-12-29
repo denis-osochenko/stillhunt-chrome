@@ -56,6 +56,8 @@ function setup(
     openOptions: vi.fn(async () => {}),
     openBoard: vi.fn(async () => {}),
     openSheet: vi.fn(async () => {}),
+    copy: vi.fn(async () => {}),
+    openDetails: vi.fn(async () => {}),
     close: vi.fn(),
     ...over,
   };
@@ -319,5 +321,86 @@ describe("confirmation and notes", () => {
       hosts.push(ctl.added?.host ?? "?");
     }
     expect(hosts).toEqual(["localhost", "jobs.test", "jobs.test", ""]);
+  });
+});
+
+describe("details band", () => {
+  const details = [
+    { name: "Phone", value: "+48 1" },
+    { name: "Email", value: "" },
+    { name: "GitHub", value: "g" },
+  ];
+  const signin = { error: { code: "AuthExpired" as const, message: "x" } };
+
+  async function ready(s: TrackerSnapshot | null) {
+    const x = setup({}, s);
+    await x.ctl.init();
+    return x;
+  }
+
+  it("is none while loading", () => {
+    expect(setup().ctl.band).toBe("none");
+  });
+
+  it("lists the details with a value, in order", async () => {
+    const { ctl } = await ready(snap({ details }));
+    expect(ctl.details).toEqual([details[0], details[2]]);
+  });
+
+  it("applies the waiting changes", async () => {
+    const { ctl } = await ready(
+      snap({
+        details,
+        pendingDetails: [
+          { id: "1", op: { type: "setDetail", name: "Email", value: "e" } },
+        ],
+      }),
+    );
+    expect(ctl.details.map((d) => d.name)).toEqual([
+      "Phone",
+      "Email",
+      "GitHub",
+    ]);
+  });
+
+  it.each([
+    ["form with values", snap({ details }), "edit"],
+    ["form without", snap({ details: null }), "add"],
+    ["form, never read", snap(), "add"],
+    ["signin with values", snap({ details, ...signin }), "copy"],
+    ["signin without", snap(signin), "none"],
+    ["read-only with values", snap({ details, readOnly: true }), "copy"],
+    ["read-only without", snap({ details: [], readOnly: true }), "none"],
+    ["setup", snap({ details, backend: null }), "none"],
+  ])("%s", async (_, s, band) => {
+    expect((await ready(s)).ctl.band).toBe(band);
+  });
+
+  it("added follows the form, also after a push", async () => {
+    const { ctl, push } = await ready(snap({ details }));
+    ctl.setField("company", "Acme");
+    await ctl.submit();
+    expect(ctl.view).toBe("added");
+    expect(ctl.band).toBe("edit");
+    push(snap({ details: [] }));
+    expect(ctl.band).toBe("add");
+  });
+
+  it("openDetails opens the section, then closes", async () => {
+    const { ctl, services } = await ready(snap({ details }));
+    const done = ctl.openDetails();
+    expect(services.close).not.toHaveBeenCalled();
+    await done;
+    expect(services.openDetails).toHaveBeenCalledOnce();
+    expect(services.close).toHaveBeenCalledOnce();
+  });
+
+  it("copies through the service and ends the outcome on destroy", async () => {
+    const { ctl, services } = await ready(snap({ details }));
+    await ctl.detailCopy.copy({ name: "GitHub", value: "g" });
+    expect(services.copy).toHaveBeenCalledWith("g");
+    expect(ctl.detailCopy.outcome?.text).toBe("GitHub copied");
+    ctl.destroy();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

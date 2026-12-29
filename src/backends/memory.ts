@@ -1,4 +1,5 @@
 import { todayLocal } from "@/tracker/dates";
+import { parseDetails, type DetailOp } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type {
   LabelDef,
@@ -9,6 +10,7 @@ import type {
 } from "@/tracker/types";
 import type { SettingKey } from "@/tracker/settings";
 import { TrackerError, type TrackerErrorCode } from "@/errors";
+import { applyDetailEdit, planDetailOp } from "./ops/detail-ops";
 import { typedCells, withFormulas, withTyped } from "./ops/formula-cells";
 import * as rowOps from "./ops/row-ops";
 import * as ops from "./ops/table-ops";
@@ -17,6 +19,7 @@ import type {
   CellChanges,
   CellValues,
   LoadResult,
+  RemovedLog,
   StatusResult,
   TrackerBackend,
 } from "./types";
@@ -75,6 +78,7 @@ export class MemoryBackend implements TrackerBackend {
       schema,
       rows: withTyped(this.marked(), withFormulas(this.doc, rows)),
       unknownLabels,
+      details: parseDetails(this.doc.tables.details),
     };
   }
 
@@ -171,5 +175,19 @@ export class MemoryBackend implements TrackerBackend {
   async setSetting(key: SettingKey, value: string): Promise<void> {
     this.check();
     this.doc = ops.setSetting(this.doc, key, value);
+  }
+
+  async changeDetail(op: DetailOp, log?: RemovedLog): Promise<void> {
+    this.check();
+    const kept = op.type === "removeDetail" ? await log?.get(op.id) : undefined;
+    const { tables } = this.doc;
+    const { table, edit } = planDetailOp(tables.details, op, kept);
+    if (edit.kind === "none") return;
+    if (edit.kind === "delete" && op.type === "removeDetail")
+      await log?.keep(op.id, edit.removed);
+    this.doc = {
+      ...this.doc,
+      tables: { ...tables, details: applyDetailEdit(table, edit) },
+    };
   }
 }

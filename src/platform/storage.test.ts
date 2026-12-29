@@ -32,6 +32,8 @@ describe("platform storage", () => {
       board: "sh:board",
       boardDraft: "sh:board-draft",
       failed: "sh:failed",
+      removedDetails: "sh:removedDetails",
+      failedDetails: "sh:failedDetails",
       sites: "sh:sites",
       siteOn: "sh:siteOn",
     });

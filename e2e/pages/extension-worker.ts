@@ -1,4 +1,4 @@
-import { expect, type Worker } from "@playwright/test";
+import { expect, type BrowserContext, type Worker } from "@playwright/test";
 import type { TrackerSnapshot } from "../../src/service/contract/snapshot";
 
 type Area = "local" | "sync" | "session";
@@ -73,13 +73,36 @@ export class ExtensionWorker {
   }
 
   /**
-   * Seeds a configured tracker: the snapshot into storage.local and a Google
-   * Sheets backend into storage.sync, so the worker accepts writes against it.
-   * Waits first for the two startup writers a seed must not race: the storage
-   * migration (stamps sh:version) and the install tab's tracker load, whose
-   * NotConfigured snapshot, written last, would replace the seed.
+   * Connects the tracker `E2E_SHEET_ID` as the set-up does (only `sh:backend`, after the startup
+   * writers are done) and has it read from Google, so a snapshot of it is stored.
    */
-  async seedTracker(snapshot: TrackerSnapshot): Promise<void> {
+  async connectTracker(context: BrowserContext): Promise<void> {
+    await this.startupDone();
+    await this.set("sync", "sh:backend", {
+      type: "google-sheets",
+      sheetId: E2E_SHEET_ID,
+      sheetName: E2E_SHEET_NAME,
+    });
+    await this.refreshTracker(context);
+  }
+
+  /** Reads the tracker again, as the Refresh button does: an RPC from a passing extension page. */
+  async refreshTracker(context: BrowserContext): Promise<void> {
+    const page = await context.newPage();
+    const host = new URL(this.worker.url()).host;
+    await page.goto(`chrome-extension://${host}/popup.html`);
+    const response = await page.evaluate(() =>
+      (
+        globalThis as unknown as {
+          chrome: { runtime: { sendMessage(m: unknown): Promise<unknown> } };
+        }
+      ).chrome.runtime.sendMessage({ rpc: "tracker.refresh" }),
+    );
+    expect(response).toMatchObject({ ok: true, value: { stale: false } });
+    await page.close();
+  }
+
+  private async startupDone(): Promise<void> {
     await expect.poll(() => this.storageGet("local", "sh:version")).toBe(1);
     await expect
       .poll(
@@ -90,6 +113,17 @@ export class ExtensionWorker {
           )?.error?.code,
       )
       .toBe("NotConfigured");
+  }
+
+  /**
+   * Seeds a configured tracker: the snapshot into storage.local and a Google
+   * Sheets backend into storage.sync, so the worker accepts writes against it.
+   * Waits first for the two startup writers a seed must not race: the storage
+   * migration (stamps sh:version) and the install tab's tracker load, whose
+   * NotConfigured snapshot, written last, would replace the seed.
+   */
+  async seedTracker(snapshot: TrackerSnapshot): Promise<void> {
+    await this.startupDone();
     await this.set("local", "sh:snapshot", snapshot);
     await this.set("sync", "sh:backend", {
       type: "google-sheets",

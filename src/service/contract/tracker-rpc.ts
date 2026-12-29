@@ -2,6 +2,7 @@
 import type { CellChanges, CellValues, TrackerPreview } from "@/backends/types";
 import { createRpc, type Caller } from "@/platform/rpc";
 import type { PageSnapshot } from "@/tracker/page-view";
+import type { DetailChange } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type { SettingKey } from "@/tracker/settings";
 import type {
@@ -60,7 +61,7 @@ export const RPC = {
   "tracker.cancelPending": rpc<{ id: string }, "cancelled" | "notFound">(
     PAGE_ONLY,
   ),
-  /** board HLD §11: the board has shown these failed writes. */
+  /** board HLD §11, my-details HLD §5: a page has shown these failed writes. */
   "tracker.ackFailed": rpc<{ ids: string[] }, undefined>(PAGE_ONLY),
   "tracker.setStatusMode": rpc<{ mode: StatusMode }, WriteOutcome>(PAGE_ONLY),
   "tracker.addLabels": rpc<{ defs: LabelDef[] }, WriteOutcome>(PAGE_ONLY),
@@ -71,6 +72,10 @@ export const RPC = {
   "tracker.setSetting": rpc<{ key: SettingKey; value: string }, WriteOutcome>(
     PAGE_ONLY,
   ),
+  /** my-details HLD §7: one change to the user's details. */
+  "tracker.changeDetail": rpc<DetailChange, WriteOutcome>(PAGE_ONLY),
+  /** my-details HLD §5: puts a removed detail back, by the id of its removal. */
+  "tracker.undoRemoveDetail": rpc<{ id: string }, WriteOutcome>(PAGE_ONLY),
   /** add-page HLD §4.2: re-checks access (Switch or Reconnect), then reloads. */
   "tracker.reconnect": rpc<undefined, TrackerSnapshot>(PAGE_ONLY),
   /** The options page calls this after an interactive sign-in or sign-out. */

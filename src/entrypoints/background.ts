@@ -33,7 +33,9 @@ export default defineBackground(() => {
   });
   browser.runtime.onInstalled.addListener((details) => {
     // startWorker already syncs site scripts once storage is protected.
-    onInstalled(details);
+    onInstalled(details, async () => {
+      if (await ready()) await service.load({ maxAgeMs: 30_000 });
+    });
   });
   registerDraftCleanup({
     tabRemoved: browser.tabs.onRemoved,

@@ -53,6 +53,16 @@ describe("openAppPage", () => {
     expect(winUpdate).toEqual({ focused: true });
     expect(tabCreate).not.toHaveBeenCalled();
   });
+  it("addresses a section of the settings, in the open page or a new one", async () => {
+    const url = browser.runtime.getURL("/options.html") + "#my-details";
+    getContexts.mockResolvedValue([optionsContext(7, 3)]);
+    await openAppPage("settings", { section: "my-details" });
+    expect(tabUpdate).toHaveBeenCalledWith(7, { active: true, url });
+    expect(tabCreate).not.toHaveBeenCalled();
+    getContexts.mockResolvedValue([]);
+    await openAppPage("settings", { section: "my-details" });
+    expect(tabCreate).toHaveBeenCalledWith({ url });
+  });
   it("opens a new tab when none is open", async () => {
     getContexts.mockResolvedValue([]);
     await openAppPage("settings");

@@ -4,7 +4,7 @@ import { TrackerError } from "@/errors";
 import type { RpcMap } from "./contract/tracker-rpc";
 import { PAGE_HEALTH_STATES } from "@/sites/types";
 import { FIELD_LIMITS } from "@/tracker/rows";
-import { FAILED_CAP } from "./published";
+import { FAILED_CAP } from "./failed-store";
 import { parseSiteHealths } from "./contract/site-health";
 import { VALIDATORS } from "./validate";
 
@@ -47,6 +47,8 @@ describe("VALIDATORS", () => {
         "tracker.undoStatus",
         "tracker.cancelPending",
         "tracker.ackFailed",
+        "tracker.changeDetail",
+        "tracker.undoRemoveDetail",
       ].sort(),
     );
   });
@@ -232,6 +234,53 @@ describe("VALIDATORS", () => {
       VALIDATORS["tracker.ackFailed"]({ ids: Array(FAILED_CAP).fill(id) }).ids,
     ).toHaveLength(FAILED_CAP);
     rejects("tracker.ackFailed", { ids: Array(FAILED_CAP + 1).fill(id) });
+  });
+
+  describe("tracker.changeDetail", () => {
+    const id = "123e4567-e89b-42d3-a456-426614174000";
+    const check = VALIDATORS["tracker.changeDetail"];
+    it.each([
+      { type: "setDetail", name: "x".repeat(60), value: "v".repeat(500) },
+      { type: "renameDetail", name: "a", to: "n".repeat(40), value: "v" },
+      { type: "addDetail", name: "City", value: "" },
+      { type: "removeDetail", name: "City", id },
+    ])("takes $type, only its own fields", (op) => {
+      expect(check({ ...op, extra: 1 })).toEqual(op);
+    });
+    it("trims what will be written, not the name it looks up", () => {
+      expect(
+        check({ type: "renameDetail", name: " a ", to: " b ", value: " v " }),
+      ).toEqual({ type: "renameDetail", name: " a ", to: "b", value: " v " });
+      expect(check({ type: "addDetail", name: " b ", value: " v " })).toEqual({
+        type: "addDetail",
+        name: "b",
+        value: "v",
+      });
+    });
+    it.each<[string, unknown]>([
+      [
+        "a long value",
+        { type: "setDetail", name: "a", value: "v".repeat(501) },
+      ],
+      ["two lines", { type: "setDetail", name: "a", value: "v\nw" }],
+      ["a long name", { type: "addDetail", name: "n".repeat(41), value: "" }],
+      ["no name", { type: "addDetail", name: " ", value: "v" }],
+      ["an invisible name", { type: "addDetail", name: "\u200b", value: "v" }],
+      [
+        "a rename to nothing",
+        { type: "renameDetail", name: "a", to: "", value: "" },
+      ],
+      ["a removal without an id", { type: "removeDetail", name: "a" }],
+      ["a restore", { type: "restoreDetail", row: {} }],
+      ["another write", { type: "setSetting", key: "x", value: "" }],
+      ["nothing", null],
+    ])("refuses %s", (_, params) => {
+      rejects("tracker.changeDetail", params);
+    });
+    it("tracker.undoRemoveDetail takes a removal id", () => {
+      expect(VALIDATORS["tracker.undoRemoveDetail"]({ id })).toEqual({ id });
+      rejects("tracker.undoRemoveDetail", { id: "x" });
+    });
   });
 
   it("tracker.insertRow field limits: the limit passes, one more fails", () => {

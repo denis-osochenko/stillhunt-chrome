@@ -14,6 +14,7 @@ import {
   SWITCHED,
   type WriteOutcome,
 } from "./contract/outcomes";
+import { dependentChanges } from "./details";
 import type { QueueEntry, WriteQueue } from "./queue";
 import type { TrackerSnapshot } from "./contract/snapshot";
 import type { ServiceStores } from "./stores";
@@ -91,7 +92,9 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
   const written: QueueEntry[] = [];
   let held = false;
   let readOnly = (await ctx.access()) === "read-only";
-  for (const e of entries) {
+  const ended = new Set<string>(); // refused together with an earlier entry
+  for (const [i, e] of entries.entries()) {
+    if (ended.has(e.id)) continue;
     // Conflict (not NotConfigured): a tracker exists, this edit was meant for another.
     if (
       e.target !== undefined &&
@@ -113,7 +116,11 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       continue;
     }
     try {
-      const result = await runOp(handle.backend, e.op);
+      const result = await runOp(
+        handle.backend,
+        e.op,
+        ctx.stores.removedDetails,
+      );
       await ctx.queue.remove(e.id);
       // Stored at once: a worker that dies from here on leaves the mark for the
       // next instance. Only the gap between the remove and this publish is open.
@@ -150,6 +157,10 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       } else {
         // Counted when a retryable failure ends at the cap; the snapshot reports it.
         await discard(ctx, e, error, retryable ? "drop" : "remove", written);
+        for (const later of dependentChanges(e, entries.slice(i + 1))) {
+          ended.add(later.id);
+          await discard(ctx, later, error, "remove", written);
+        }
       }
     }
   }

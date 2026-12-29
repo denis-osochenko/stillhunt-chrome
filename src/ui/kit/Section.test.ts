@@ -50,6 +50,36 @@ describe("Section", () => {
     expect(screen.getByText("What we store")).toBeTruthy();
   });
 
+  it("shows a note as a paragraph of its own", () => {
+    render(Section, {
+      props: {
+        title: "Privacy",
+        description: "What we store",
+        note: "Who can read it",
+        children: snippet("<span></span>"),
+      },
+    });
+    expect(screen.getByText("Who can read it").tagName).toBe("P");
+  });
+
+  it("the heading takes the focus only when an address can lead to it", () => {
+    render(Section, {
+      props: { title: "Plain", children: snippet("<span></span>") },
+    });
+    const plain = screen.getByRole("heading", { name: "Plain" });
+    expect(plain.hasAttribute("tabindex")).toBe(false);
+    cleanup();
+    render(Section, {
+      props: {
+        title: "Addressed",
+        addressed: true,
+        children: snippet("<span></span>"),
+      },
+    });
+    const heading = screen.getByRole("heading", { name: "Addressed" });
+    expect(heading.getAttribute("tabindex")).toBe("-1");
+  });
+
   it("renders the aside inside the section only when given", () => {
     render(Section, {
       props: { title: "Tracker", children: snippet("<span></span>") },
