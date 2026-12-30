@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@/config";
 import { describe, expect, it } from "vitest";
 import { runBackendContract } from "@@/test/contracts/backend/suite";
 import { FakeFile } from "@@/test/fakes/excel/fake-file";
@@ -208,7 +209,7 @@ describe("ExcelBackend", () => {
       const backend = backendOn(file);
       for (const read of [() => backend.inspect(), () => backend.load()])
         await expect(read()).rejects.toThrow(
-          `contains a job list in a tab named “${name}”, which Stillhunt can't keep safely`,
+          `contains a job list in a tab named “${name}”, which ${PRODUCT_NAME} can't keep safely`,
         );
       expect([file.saves, file.lastModified]).toEqual([0, 1000]);
     },
