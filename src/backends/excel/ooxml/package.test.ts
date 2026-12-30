@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeBook, type BookSpec } from "@@/test/fakes/excel/make-book";
+import { makeBook, NS, type BookSpec } from "@@/test/fakes/excel/make-book";
 import { makeZip } from "@@/test/fakes/excel/zip";
 import { checkXlsx, unzip } from "@@/test/helpers/check-xlsx";
 import { Package, resolveTarget } from "./package";
@@ -45,6 +45,12 @@ describe("Package", () => {
       },
     ],
     ["strict", { namespace: "http://purl.oclc.org/ooxml/spreadsheetml/main" }],
+    [
+      "strict (the transitional namespace on a prefix it does not use)",
+      {
+        namespace: `http://purl.oclc.org/ooxml/spreadsheetml/main" xmlns:unused="${NS}`,
+      },
+    ],
   ])("refuses a %s workbook", async (_, spec) => {
     const pkg = await open(spec);
     expect(() => pkg.workbookPath()).toThrow(/^unreadable/);

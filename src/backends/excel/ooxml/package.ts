@@ -216,7 +216,9 @@ export class Package {
       throw unreadable("no workbook");
     if (this.contentType(rel.target) !== WORKBOOK_TYPE)
       throw unreadable("not the content type of .xlsx");
-    if (![...this.xml(rel.target).attrs().values()].includes(MAIN_NS))
+    const root = this.xml(rel.target);
+    const xmlns = root.prefix ? `xmlns:${root.prefix.slice(0, -1)}` : "xmlns";
+    if (root.attrs().get(xmlns) !== MAIN_NS)
       throw unreadable("not the transitional format");
     return rel.target;
   }
