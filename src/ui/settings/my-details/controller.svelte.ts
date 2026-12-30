@@ -388,6 +388,7 @@ export function createDetailsController(o: {
     },
     /** Text would be lost with the page. What is being typed is not: the page saves it when it closes. */
     get keepsText() {
+      if (newest.readOnly) return false; // the page shows no fields
       const left = (r: Row) =>
         r.naming !== null || r.error !== "" || r.id !== focused;
       return rows.some((r) => left(r) && isTyped(r) && !isEmptyNew(r));

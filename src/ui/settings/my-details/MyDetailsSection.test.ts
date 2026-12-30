@@ -12,15 +12,35 @@ import { must } from "@@/test/helpers/must";
 import { renderSection } from "@@/test/helpers/services";
 import { clickButton } from "@@/test/helpers/settings";
 import { until } from "@@/test/helpers/until";
+import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import MyDetailsSection from "./MyDetailsSection.svelte";
 
-afterEach(() => vi.restoreAllMocks());
+/** Ends what each section keeps after the test: the window is shared with other files. */
+const ends: Array<() => void> = [];
+afterEach(() => {
+  for (const end of ends.splice(0)) end();
+  vi.restoreAllMocks();
+});
 
 function show(over: Parameters<typeof detailsSnap>[1] = {}) {
   const worker = fakeWorker();
-  const view = renderSection(MyDetailsSection as never, {
-    snapshot: detailsSnap(DETAILS, over),
-    rpc: worker.rpc,
+  let push: (s: TrackerSnapshot) => void = () => {};
+  const view = renderSection(
+    MyDetailsSection as never,
+    { snapshot: detailsSnap(DETAILS, over), rpc: worker.rpc },
+    {
+      snapshots: {
+        read: vi.fn(async () => null),
+        subscribe: (cb) => {
+          push = cb;
+          return () => {};
+        },
+      },
+    },
+  );
+  ends.push(() => {
+    view.unmount();
+    push(detailsSnap(DETAILS, { source: { id: "other", name: "Other" } }));
   });
   return { worker, ...view };
 }
