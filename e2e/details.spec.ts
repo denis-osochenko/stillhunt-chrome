@@ -200,3 +200,45 @@ test("a value typed in Settings reaches one cell and the popup; Undo brings a re
     ]);
   });
 });
+
+test("closing the tab during a save loses neither the changes that wait nor the text in the field", async ({
+  context,
+  options,
+  popup,
+  worker,
+}) => {
+  const table = [
+    ["Name", "Value"],
+    ["Full name", "Alex"],
+    ["Phone", "+48 555"],
+    ["Website", "w"],
+  ];
+  const google = new Google({ main: [[...STANDARD_COLUMNS]], details: table });
+  await google.install(context);
+  await worker.seedTracker(
+    tracker([], {
+      source: { id: google.sheetId, name: E2E_SHEET_NAME },
+      loadedAt: 1,
+    }),
+    google.sheetId,
+  );
+  await worker.signIn();
+  await options.open();
+  const { myDetails } = options;
+  await expect(myDetails.value("Phone")).toHaveValue("+48 555");
+  await popup.open(); // the browser stays open
+  await worker.signIn();
+  google.delayMs = 300;
+  await options.fillAndLeave(myDetails.value("Full name"), "One");
+  await options.fillAndLeave(myDetails.value("Phone"), "2");
+  await myDetails.value("Website").fill("3");
+  await options.closeTab();
+  await expect
+    .poll(() => google.details, { timeout: 10_000 })
+    .toEqual([
+      table[0],
+      ["Full name", "One"],
+      ["Phone", "2"],
+      ["Website", "3"],
+    ]);
+});

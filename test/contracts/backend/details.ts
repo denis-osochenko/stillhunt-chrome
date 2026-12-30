@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  PREDEFINED_DETAILS,
-  type DetailChange,
-  type DetailResult,
-  type RemovedDetail,
-} from "@/tracker/details";
+import { PREDEFINED_DETAILS, type DetailChange } from "@/tracker/details";
+import { removeDetail, undoOf } from "@@/test/helpers/removed-detail";
 import type { Cell, TrackerTables } from "@/tracker/parse";
 import type { TrackerErrorCode } from "@/errors";
 import {
@@ -33,10 +29,6 @@ const tables = (details?: Cell[][]): TrackerTables => ({
   ...(details ? { details } : {}),
 });
 const stored = async (h: ContractHarness) => normTables(await h.read()).details;
-const undo = (res: DetailResult): DetailChange => ({
-  kind: "restore",
-  ...(res.removed as RemovedDetail),
-});
 
 export function detailsGroups(ctx: ContractCtx): void {
   const { setup, expectRefused } = ctx;
@@ -120,15 +112,12 @@ export function detailsGroups(ctx: ContractCtx): void {
 
       it("without the removed one, which Undo puts back", async () => {
         const h = await setup(tables(blank));
-        const res = await h.backend.changeDetail({
-          kind: "remove",
-          name: "Email",
-        });
+        const res = await removeDetail(h.backend, "Email");
         expect(res.details).toEqual(
           PREDEFINED.filter((d) => d.name !== "Email"),
         );
         expect(await stored(h)).toHaveLength(6);
-        expect((await h.backend.changeDetail(undo(res))).details).toEqual(
+        expect((await h.backend.changeDetail(undoOf(res))).details).toEqual(
           PREDEFINED,
         );
         expect((await h.backend.load()).details).toEqual(PREDEFINED);
@@ -199,30 +188,27 @@ export function detailsGroups(ctx: ContractCtx): void {
       const h = await setup(tables(HAND));
       for (const name of ["GitHub", "Email", "Phone"]) {
         const row = HAND.findIndex((r) => r[0] === name);
-        const res = await h.backend.changeDetail({ kind: "remove", name });
+        const res = await removeDetail(h.backend, name);
         expect(await stored(h)).toEqual(after((t) => t.splice(row, 1)));
-        await h.backend.changeDetail(undo(res));
+        await h.backend.changeDetail(undoOf(res));
         expect(await stored(h)).toEqual(normTable(HAND));
       }
     });
 
     it("Undo follows the detail above to where it is now", async () => {
       const h = await setup(tables([H, ["A", "1"], ["B", "2"], ["C", "3"]]));
-      const res = await h.backend.changeDetail({ kind: "remove", name: "B" });
-      const first = await h.backend.changeDetail({ kind: "remove", name: "A" });
+      const res = await removeDetail(h.backend, "B");
+      const first = await removeDetail(h.backend, "A");
       await h.backend.changeDetail({ kind: "add", name: "D", value: "" });
-      await h.backend.changeDetail(undo(first));
-      const { details } = await h.backend.changeDetail(undo(res));
+      await h.backend.changeDetail(undoOf(first));
+      const { details } = await h.backend.changeDetail(undoOf(res));
       expect(details.map((d) => d.name)).toEqual(["A", "B", "C", "D"]);
     });
 
     it("a restore without the row's data puts back the name and the value", async () => {
       const h = await setup(tables(HAND));
-      const res = await h.backend.changeDetail({
-        kind: "remove",
-        name: "GitHub",
-      });
-      const { data, ...rest } = res.removed as RemovedDetail;
+      const res = await removeDetail(h.backend, "GitHub");
+      const { data, ...rest } = res.removed;
       expect(data).toBeTypeOf("string");
       await h.backend.changeDetail({ kind: "restore", ...rest });
       expect(await stored(h)).toEqual(
@@ -250,11 +236,8 @@ export function detailsGroups(ctx: ContractCtx): void {
     it("leaves the tracker's other tabs alone", async () => {
       const h = await setup(tables(HAND));
       const before = { ...normTables(await h.read()), details: null };
-      const res = await h.backend.changeDetail({
-        kind: "remove",
-        name: "Email",
-      });
-      await h.backend.changeDetail(undo(res));
+      const res = await removeDetail(h.backend, "Email");
+      await h.backend.changeDetail(undoOf(res));
       await h.backend.changeDetail({ kind: "add", name: "Blog", value: "" });
       expect({ ...normTables(await h.read()), details: null }).toEqual(before);
     });

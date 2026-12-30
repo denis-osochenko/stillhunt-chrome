@@ -23,6 +23,7 @@ import type { TrackerDocument } from "./ops/table-ops";
 import type {
   CellChanges,
   CellValues,
+  DetailOptions,
   LoadResult,
   StatusResult,
   TrackerBackend,
@@ -182,10 +183,14 @@ export class MemoryBackend implements TrackerBackend {
   }
 
   /** The row data of a removal is its cells, one object each. */
-  async changeDetail(change: DetailChange): Promise<DetailResult> {
+  async changeDetail(
+    change: DetailChange,
+    { tried, sending }: DetailOptions = {},
+  ): Promise<DetailResult> {
     this.check();
     const table = this.doc.tables.details;
-    const { edit, details, removed } = changeDetail(table, change);
+    const { edit, details, attempt } = changeDetail(table, change, tried);
+    const removed = attempt?.removed;
     if (removed && edit.kind === "delete")
       removed.data = JSON.stringify(
         (table?.[edit.row] ?? []).map((value) => ({ value })),
@@ -199,6 +204,7 @@ export class MemoryBackend implements TrackerBackend {
             ),
           }
         : edit;
+    if (attempt) await sending?.(attempt);
     if (edit.kind !== "none")
       this.doc = {
         ...this.doc,
@@ -207,6 +213,6 @@ export class MemoryBackend implements TrackerBackend {
           details: applyDetailsEdit(table, whole),
         },
       };
-    return { details, ...(removed ? { removed } : {}) };
+    return { details };
   }
 }

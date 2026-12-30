@@ -15,6 +15,7 @@ import {
   updateRowCellsRequests,
   writeRowsRequest,
 } from "./requests";
+import type { DetailOptions } from "../types";
 import type { SheetSession, State } from "./sheet-state";
 
 interface EditRequests {
@@ -194,17 +195,21 @@ async function rowData(
 export async function changeDetails(
   session: SheetSession,
   change: DetailChange,
+  { tried, sending }: DetailOptions = {},
 ): Promise<DetailResult> {
   const state = await session.read(false, { details: true });
-  const { edit, details, removed } = changeDetail(
+  const { edit, details, attempt } = changeDetail(
     state.doc.tables.details,
     change,
+    tried,
   );
+  const removed = attempt?.removed;
   if (removed && edit.kind === "delete" && state.details) {
     const data = await rowData(session, state.details, edit.row);
     if (data !== undefined) removed.data = data;
   }
   const { requests, structural } = detailsEditRequests(state, edit);
+  if (attempt) await sending?.(attempt);
   await session.batchUpdate(requests, structural);
-  return { details, ...(removed ? { removed } : {}) };
+  return { details };
 }

@@ -1,4 +1,9 @@
-import type { Detail, DetailChange, DetailResult } from "@/tracker/details";
+import type {
+  Detail,
+  DetailAttempt,
+  DetailChange,
+  DetailResult,
+} from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type { SettingKey } from "@/tracker/settings";
 import type {
@@ -72,6 +77,14 @@ export interface BackendProvider {
   moveToFolder?(id: string, folderId: string): Promise<void>;
 }
 
+/** How a detail change survives an answer that gets lost (my-details HLD §6.1). */
+export interface DetailOptions {
+  /** The attempt of an earlier try of the same change. */
+  tried?: DetailAttempt | undefined;
+  /** Runs right before the request goes out, and is waited for. */
+  sending?: (attempt: DetailAttempt) => Promise<void>;
+}
+
 /** HLD §6. Every method fails with a TrackerError. */
 export interface TrackerBackend {
   load(): Promise<LoadResult>;
@@ -101,7 +114,10 @@ export interface TrackerBackend {
   /** Writes one Settings row (add-page HLD §6); SchemaInvalid on a bad value. */
   setSetting(key: SettingKey, value: string): Promise<void>;
   /** One change to the My details tab, on the row that has the name now (my-details HLD §4). RowNotFound, Duplicate or SchemaInvalid write nothing. */
-  changeDetail(change: DetailChange): Promise<DetailResult>;
+  changeDetail(
+    change: DetailChange,
+    opts?: DetailOptions,
+  ): Promise<DetailResult>;
 }
 
 export type WriteOp =
@@ -125,7 +141,11 @@ export type WriteOp =
   | { type: "setSetting"; key: SettingKey; value: string }
   | { type: "changeDetail"; change: DetailChange };
 
-export function runOp(backend: TrackerBackend, op: WriteOp): Promise<unknown> {
+export function runOp(
+  backend: TrackerBackend,
+  op: WriteOp,
+  details?: DetailOptions,
+): Promise<unknown> {
   switch (op.type) {
     case "insertRow":
       return backend.insertRow(op.fields);
@@ -142,6 +162,6 @@ export function runOp(backend: TrackerBackend, op: WriteOp): Promise<unknown> {
     case "setSetting":
       return backend.setSetting(op.key, op.value);
     case "changeDetail":
-      return backend.changeDetail(op.change);
+      return backend.changeDetail(op.change, details);
   }
 }

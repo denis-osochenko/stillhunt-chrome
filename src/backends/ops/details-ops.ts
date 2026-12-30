@@ -5,13 +5,16 @@
  */
 import {
   detailNameError,
+  detailText,
   detailValueError,
   duplicateDetail,
+  givenName,
   missingDetail,
   parseDetails,
   readDetailsTable,
   seedDetailsTable,
   type Detail,
+  type DetailAttempt,
   type DetailChange,
   type DetailResult,
   type DetailsTable,
@@ -31,6 +34,13 @@ export type DetailsEdit =
   | { kind: "insert"; row: number; cells: Cell[]; data?: string };
 
 type Listed = DetailsTable["rows"][number];
+
+interface Planned {
+  edit: DetailsEdit;
+  /** Goes out with the edit; absent when there is nothing to write. */
+  attempt?: DetailAttempt;
+}
+const NOTHING: Planned = { edit: { kind: "none" } };
 
 const find = (t: DetailsTable, name: string): Listed | undefined =>
   t.rows.find((r) => fold(r.name) === fold(name));
@@ -69,7 +79,19 @@ function rowCells(columns: DetailsTable["columns"], d: Detail): Cell[] {
   return cells;
 }
 
-function removedFrom(t: DetailsTable, row: Listed): RemovedDetail {
+/** The values of every row with the name, also of those the reading rules leave out. */
+function valuesOf(table: Cell[][], t: DetailsTable, name: string): string[] {
+  return table
+    .slice(1)
+    .filter((r) => fold(r[t.columns.name]) === fold(name))
+    .map((r) => detailText(r[t.columns.value]));
+}
+
+function removedFrom(
+  table: Cell[][],
+  t: DetailsTable,
+  row: Listed,
+): RemovedDetail {
   const above = t.rows.findLast((r) => r.row < row.row);
   return {
     name: row.name,
@@ -77,7 +99,28 @@ function removedFrom(t: DetailsTable, row: Listed): RemovedDetail {
     after: above?.name ?? null,
     offset: row.row - (above?.row ?? 0),
     row: row.row,
+    twins: valuesOf(table, t, row.name).length - 1,
   };
+}
+
+/** Whether the lost try of the same change reached the tab. */
+function alreadyMade(
+  table: Cell[][],
+  t: DetailsTable,
+  change: DetailChange,
+  tried: DetailAttempt | undefined,
+): boolean {
+  if (tried === undefined) return false;
+  if (change.kind === "remove")
+    return (
+      tried.removed !== undefined &&
+      valuesOf(table, t, change.name).length <= tried.removed.twins
+    );
+  // A value is simply written again, and a `restore` counts the rows itself.
+  const given = change.kind === "restore" ? null : givenName(change);
+  const row = given === null ? undefined : find(t, given);
+  // The exact name: a rename that only changes the case finds its own row either way.
+  return row?.name === given?.trim() && row?.value === tried.value;
 }
 
 /** The row a removed detail goes back to: relative to the detail that was above it. */
@@ -91,8 +134,10 @@ function restoredRow(t: DetailsTable, r: RemovedDetail): number {
 function editOf(
   table: Cell[][],
   change: DetailChange,
-): { edit: DetailsEdit; removed?: RemovedDetail } {
+  tried?: DetailAttempt,
+): Planned {
   const t = readDetailsTable(table);
+  if (alreadyMade(table, t, change, tried)) return NOTHING;
   switch (change.kind) {
     case "set": {
       const own = need(t, change.name);
@@ -101,7 +146,7 @@ function editOf(
           ? checkName(t, change.text, own)
           : checkValue(change.text);
       return own[change.field] === text
-        ? { edit: { kind: "none" } }
+        ? NOTHING
         : {
             edit: {
               kind: "cell",
@@ -109,6 +154,7 @@ function editOf(
               column: t.columns[change.field],
               text,
             },
+            attempt: { value: own.value },
           };
     }
     case "add": {
@@ -122,16 +168,23 @@ function editOf(
           row: t.lastRow + 1,
           cells: rowCells(t.columns, d),
         },
+        attempt: { value: d.value },
       };
     }
     case "remove": {
       const row = need(t, change.name);
       return {
         edit: { kind: "delete", row: row.row },
-        removed: removedFrom(t, row),
+        attempt: { value: row.value, removed: removedFrom(table, t, row) },
       };
     }
-    case "restore":
+    case "restore": {
+      const values = valuesOf(table, t, change.name);
+      // More of them than the removal left: the row never went, or is back.
+      if (values.length > change.twins) {
+        if (values.includes(change.value)) return NOTHING;
+        throw new TrackerError("Duplicate", duplicateDetail(change.name));
+      }
       return {
         edit: {
           kind: "insert",
@@ -139,15 +192,14 @@ function editOf(
           cells: rowCells(t.columns, change),
           ...(change.data !== undefined ? { data: change.data } : {}),
         },
+        attempt: { value: change.value },
       };
+    }
   }
 }
 
 /** The change on the seeded table of a missing or blank tab: a predefined name that comes back only gets its value. */
-function seededEdit(
-  seed: Cell[][],
-  change: DetailChange,
-): ReturnType<typeof editOf> {
+function seededEdit(seed: Cell[][], change: DetailChange): Planned {
   return change.kind === "restore" &&
     find(readDetailsTable(seed), change.name) !== undefined
     ? editOf(seed, {
@@ -161,22 +213,24 @@ function seededEdit(
 
 /**
  * The one edit that makes `change`, and the details as the next read lists them.
- * RowNotFound, Duplicate or SchemaInvalid when it is refused.
+ * RowNotFound, Duplicate or SchemaInvalid when it is refused. `tried` is the attempt
+ * of an earlier try whose answer never came.
  */
 export function changeDetail(
   table: Cell[][] | undefined,
   change: DetailChange,
-): DetailResult & { edit: DetailsEdit } {
+  tried?: DetailAttempt,
+): DetailResult & Planned {
   const blank = readDetailsTable(table).blank;
   const base = blank ? seedDetailsTable() : (table ?? []);
-  const { edit, removed } = blank
+  const { edit, attempt } = blank
     ? seededEdit(base, change)
-    : editOf(base, change);
+    : editOf(base, change, tried);
   const after = applyDetailsEdit(base, edit);
   return {
     edit: blank && edit.kind !== "none" ? { kind: "seed", table: after } : edit,
     details: parseDetails(after),
-    ...(removed !== undefined ? { removed } : {}),
+    ...(attempt !== undefined ? { attempt } : {}),
   };
 }
 

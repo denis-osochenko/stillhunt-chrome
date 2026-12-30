@@ -30,6 +30,7 @@ const back = (over: Partial<RemovedDetail> = {}): DetailChange => ({
   after: null,
   offset: 1,
   row: 1,
+  twins: 0,
   ...over,
 });
 const names = (t: Cell[][] | undefined) => parseDetails(t).map((d) => d.name);
@@ -81,12 +82,13 @@ describe("changeDetail on a missing or blank tab", () => {
         kind: "seed",
         table: SEED.filter((r) => r[0] !== "Email"),
       });
-      expect(res.removed).toEqual({
+      expect(res.attempt?.removed).toEqual({
         name: "Email",
         value: "",
         after: "Full name",
         offset: 1,
         row: 2,
+        twins: 0,
       });
     });
 
@@ -118,6 +120,7 @@ describe("changeDetail on a tab with a header", () => {
     );
     expect(changeDetail(table(), set("GitHub", "name", "GitLab"))).toEqual({
       edit: { kind: "cell", row: 2, column: 0, text: "GitLab" },
+      attempt: { value: "gh" },
       details: [
         { name: "Email", value: "a@b.example" },
         { name: "GitLab", value: "gh" },
@@ -178,16 +181,20 @@ describe("changeDetail on a tab with a header", () => {
     expect(changeDetail(t, { kind: "remove", name: "github" })).toEqual({
       edit: { kind: "delete", row: 3 },
       details: [{ name: "Email", value: "e" }],
-      removed: {
-        name: "GitHub",
+      attempt: {
         value: "gh",
-        after: "Email",
-        offset: 2,
-        row: 3,
+        removed: {
+          name: "GitHub",
+          value: "gh",
+          after: "Email",
+          offset: 2,
+          row: 3,
+          twins: 0,
+        },
       },
     });
     expect(
-      changeDetail(t, { kind: "remove", name: "Email" }).removed,
+      changeDetail(t, { kind: "remove", name: "Email" }).attempt?.removed,
     ).toMatchObject({ after: null, offset: 1, row: 1 });
   });
 
@@ -263,7 +270,84 @@ describe("the place of a restore", () => {
     expect(names(without)).toEqual(["Email", "Phone"]);
     const undo = changeDetail(without, {
       kind: "restore",
-      ...(res.removed as RemovedDetail),
+      ...(res.attempt?.removed as RemovedDetail),
+    });
+    expect(applyDetailsEdit(without, undo.edit)).toEqual(t);
+  });
+});
+
+describe("a change whose answer was lost", () => {
+  /** The change on the tab it already changed. */
+  const again = (t: Cell[][], change: DetailChange) => {
+    const first = changeDetail(t, change);
+    const now = applyDetailsEdit(t, first.edit);
+    return { now, retry: () => changeDetail(now, change, first.attempt) };
+  };
+
+  it.each<[string, Cell[][], DetailChange]>([
+    ["a new value", table(), set("GitHub", "value", "x")],
+    ["a rename", table(), set("GitHub", "name", "Code")],
+    ["a rename in case only", table(), set("GitHub", "name", "GITHUB")],
+    [
+      "a rename that uncovered the same name",
+      [H, ["GitHub", "gh"], ["GitHub", "old"]],
+      set("GitHub", "name", "Code"),
+    ],
+    ["a new detail", table(), { kind: "add", name: "Site", value: "s" }],
+    ["a removal", table(), { kind: "remove", name: "GitHub" }],
+    [
+      "a removal that uncovered the same name",
+      [H, ["GitHub", "gh"], ["Email", "e"], ["GitHub", "old"]],
+      { kind: "remove", name: "GitHub" },
+    ],
+    ["an Undo", table(), back()],
+  ])("%s is made once", (_, t, change) => {
+    const { now, retry } = again(t, change);
+    expect(retry()).toEqual({
+      edit: { kind: "none" },
+      details: parseDetails(now),
+    });
+  });
+
+  it.each<[string, DetailChange]>([
+    ["a rename", set("GitHub", "name", "Code")],
+    ["a new detail", { kind: "add", name: "Site", value: "s" }],
+    ["a removal", { kind: "remove", name: "GitHub" }],
+  ])("%s that never arrived is made by the next try", (_, change) => {
+    const { edit, attempt } = changeDetail(table(), change);
+    expect(changeDetail(table(), change, attempt).edit).toEqual(edit);
+  });
+
+  it("another row with the new name is not taken for the renamed one", () => {
+    const change = set("GitHub", "name", "Code");
+    const { attempt } = changeDetail(table(), change);
+    const theirs = [H, ["Email", "a@b.example"], ["Code", "precious"]];
+    expect(() => changeDetail(theirs, change, attempt)).toThrow(
+      "“GitHub” is no longer in your sheet.",
+    );
+  });
+});
+
+describe("Undo when the name is in the tab", () => {
+  it("of a removal that never happened writes nothing", () => {
+    expect(
+      changeDetail(table(), back({ name: "GitHub", value: "gh" })).edit,
+    ).toEqual({ kind: "none" });
+  });
+
+  it("is refused when the name was given to something else meanwhile", () => {
+    expect(() =>
+      changeDetail(table(), back({ name: "GitHub", value: "mine" })),
+    ).toThrow("“GitHub” is already in the list.");
+  });
+
+  it("puts the first of two equal names back before the second", () => {
+    const t = [H, ["GitHub", "g"], ["Email", "e"], ["GitHub", "old"]];
+    const res = changeDetail(t, { kind: "remove", name: "GitHub" });
+    const without = applyDetailsEdit(t, res.edit);
+    const undo = changeDetail(without, {
+      kind: "restore",
+      ...(res.attempt?.removed as RemovedDetail),
     });
     expect(applyDetailsEdit(without, undo.edit)).toEqual(t);
   });

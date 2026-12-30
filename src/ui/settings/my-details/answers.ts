@@ -4,8 +4,8 @@ import {
   applyDetailChange,
   type Detail,
   type DetailChange,
+  type DetailEdit,
   type DetailResult,
-  type RemovedDetail,
 } from "@/tracker/details";
 import { describeError } from "@/ui/shared/error-text";
 import type { Services } from "@/ui/shared/services";
@@ -14,24 +14,29 @@ import { describeOutcome } from "../outcome";
 /** An outcome of the worker, or a call that never reached it. */
 export type Answer = WriteOutcome | { status: "lost"; message: string };
 
-/** Sends a change; never throws. */
-export async function ask(
-  rpc: Services["rpc"],
-  change: DetailChange,
-): Promise<Answer> {
+async function answered(call: Promise<WriteOutcome>): Promise<Answer> {
   try {
-    return await rpc("tracker.changeDetail", change);
+    return await call;
   } catch (e) {
     return { status: "lost", message: describeError(e).message };
   }
 }
 
+/** Sends a change under a new id, or the one given; never throws. */
+export const ask = (
+  rpc: Services["rpc"],
+  change: DetailEdit,
+  id: string = crypto.randomUUID(),
+): Promise<Answer> => answered(rpc("tracker.changeDetail", { id, change }));
+
+/** Undoes the removal that was sent with this id; never throws. */
+export const askUndo = (rpc: Services["rpc"], id: string): Promise<Answer> =>
+  answered(rpc("tracker.undoRemoval", { id }));
+
 /** A change that was written or waits: the list after it, and what to say when it waits. */
 export interface Accepted {
   next: readonly Detail[];
   note: string | null;
-  removed?: RemovedDetail;
-  entry?: string; // the queue entry of a change that waits
 }
 
 /** Null for a change that was neither written nor queued. `list` is the list before it. */
@@ -40,15 +45,12 @@ export function accepted(
   change: DetailChange,
   list: readonly Detail[],
 ): Accepted | null {
-  if (answer.status === "done") {
-    const { details, removed } = answer.result as DetailResult;
-    return { next: details, note: null, ...(removed ? { removed } : {}) };
-  }
+  if (answer.status === "done")
+    return { next: (answer.result as DetailResult).details, note: null };
   if (answer.status === "queued")
     return {
       next: applyDetailChange(list, change),
       note: describeOutcome(answer),
-      entry: answer.id,
     };
   return null;
 }

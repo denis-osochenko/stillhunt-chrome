@@ -1,5 +1,7 @@
 import type { WriteOp } from "@/backends/types";
 import { STORAGE_KEYS, readKey, writeKey } from "@/platform/storage";
+import { givenName, type DetailAttempt } from "@/tracker/details";
+import { fold } from "@/tracker/keys";
 
 export interface QueueEntry {
   id: string;
@@ -10,6 +12,26 @@ export interface QueueEntry {
   target?: string;
   /** board HLD §8.4: the write is not being written: its try sent no request (signed out; `attempts` stayed put) or it waits behind a failed entry. A later `bump` never clears it. Absent: not held. */
   held?: true;
+  /** my-details HLD §6.1: a detail change whose request went out; no answer yet, or none that said it was made. */
+  tried?: DetailAttempt;
+  /** my-details HLD §6.3: the entry that gives the name this detail change addresses. */
+  needs?: string;
+}
+
+/** The last waiting change of the same tracker that gives a row the name `op` addresses. */
+function neededBy(
+  op: WriteOp,
+  target: string | undefined,
+  entries: readonly QueueEntry[],
+): string | undefined {
+  if (op.type !== "changeDetail" || op.change.kind === "add") return undefined;
+  const name = fold(op.change.name);
+  return entries.findLast(
+    (e) =>
+      e.target === target &&
+      e.op.type === "changeDetail" &&
+      fold(givenName(e.op.change)) === name,
+  )?.id;
 }
 
 function isEntry(v: unknown): v is QueueEntry {
@@ -56,14 +78,21 @@ export class WriteQueue {
     return (await this.load()).length;
   }
 
-  push(op: WriteOp, target?: string): Promise<QueueEntry> {
+  /** `id`: made by the caller, so that it can name the entry before it is answered. */
+  push(
+    op: WriteOp,
+    target?: string,
+    id: string = crypto.randomUUID(),
+  ): Promise<QueueEntry> {
     return this.update((entries) => {
+      const needs = neededBy(op, target, entries);
       const entry: QueueEntry = {
-        id: crypto.randomUUID(),
+        id,
         op,
         createdAt: this.now(),
         attempts: 0,
         ...(target !== undefined ? { target } : {}),
+        ...(needs !== undefined ? { needs } : {}),
       };
       return { entries: [...entries, entry], value: entry };
     });
@@ -126,6 +155,45 @@ export class WriteQueue {
       entries: entries.map((e) => (e.id === id ? { ...e, held: true } : e)),
       value: undefined,
     }));
+  }
+
+  /** Keeps what the change found; the request goes out next. */
+  attempt(id: string, tried: DetailAttempt): Promise<void> {
+    return this.update((entries) => ({
+      entries: entries.map((e) => (e.id === id ? { ...e, tried } : e)),
+      value: undefined,
+    }));
+  }
+
+  /** Puts another write in the place of a waiting one, as if it had just been asked for. */
+  replace(id: string, op: WriteOp): Promise<void> {
+    return this.update((entries) => ({
+      entries: entries.map((e) =>
+        e.id === id
+          ? {
+              id,
+              op,
+              createdAt: this.now(),
+              attempts: 0,
+              ...(e.target !== undefined ? { target: e.target } : {}),
+            }
+          : e,
+      ),
+      value: undefined,
+    }));
+  }
+
+  /** Removes the changes that need `id`, and those that need them; returns them. */
+  removeNeeding(id: string): Promise<QueueEntry[]> {
+    return this.update((entries) => {
+      const gone = new Set([id]);
+      const value = entries.filter((e) => {
+        if (e.needs === undefined || !gone.has(e.needs)) return false;
+        gone.add(e.id);
+        return true;
+      });
+      return { entries: entries.filter((e) => !value.includes(e)), value };
+    });
   }
 
   private async read(): Promise<QueueEntry[]> {

@@ -5,8 +5,10 @@ import {
   applyDetailChange,
   type Detail,
   type DetailChange,
-  type RemovedDetail,
+  type DetailEdit,
 } from "@/tracker/details";
+import type { DetailRequest } from "@/service/contract/tracker-rpc";
+import { must } from "./must";
 import { settingsSnap } from "./settings";
 
 export const DETAILS: readonly Detail[] = [
@@ -31,16 +33,6 @@ export const refusal = (code: string, message: string): WriteOutcome => ({
   error: { code: code as never, message },
 });
 
-/** What the backend remembers of a removed row. */
-export const removedRow = (name: string, value: string): RemovedDetail => ({
-  name,
-  value,
-  after: "Email",
-  offset: 1,
-  row: 3,
-  data: "[]",
-});
-
 /**
  * The worker as the section sees it: it applies each change to its own list. The next answers can be
  * set by `answers`, and `hold()` keeps every call open until the function it returns runs.
@@ -49,8 +41,9 @@ export function fakeWorker(start: readonly Detail[] = DETAILS) {
   let list: Detail[] = [...start];
   let gate: Promise<void> = Promise.resolve();
   const answers: Array<WriteOutcome | Error> = [];
-  const cancel: Array<"cancelled" | "notFound"> = [];
-  const changes: DetailChange[] = [];
+  const changes: DetailEdit[] = [];
+  /** What the worker kept of each removal. */
+  const kept = new Map<string, DetailChange>();
   const calls: string[] = [];
   const acked: string[][] = [];
 
@@ -60,32 +53,33 @@ export function fakeWorker(start: readonly Detail[] = DETAILS) {
       acked.push((params as { ids: string[] }).ids);
       return undefined;
     }
-    if (method === "tracker.cancelPending") {
-      await gate;
-      return cancel.shift() ?? "notFound";
-    }
-    const change = params as DetailChange;
-    changes.push(change);
+    const { id, change } = params as DetailRequest;
+    if (method === "tracker.changeDetail") changes.push(change);
     await gate;
     const set = answers.shift();
     if (set instanceof Error) throw set;
     if (set !== undefined) return set;
-    const before = list.find((d) => d.name === change.name);
+    if (method === "tracker.undoRemoval") {
+      list = applyDetailChange(list, must(kept.get(id)));
+      return { status: "done", result: { details: list } };
+    }
+    if (change.kind === "remove") {
+      const at = list.findIndex((d) => d.name === change.name);
+      kept.set(id, {
+        kind: "restore",
+        ...must(list[at]),
+        after: list[at - 1]?.name ?? null,
+        offset: 1,
+        row: at + 1,
+        twins: 0,
+      });
+    }
     list = applyDetailChange(list, change);
-    return {
-      status: "done",
-      result: {
-        details: list,
-        ...(change.kind === "remove" && before
-          ? { removed: removedRow(before.name, before.value) }
-          : {}),
-      },
-    };
+    return { status: "done", result: { details: list } };
   });
   return {
     rpc,
     answers,
-    cancel,
     changes,
     calls,
     acked,

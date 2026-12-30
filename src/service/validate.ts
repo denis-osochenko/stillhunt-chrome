@@ -5,8 +5,7 @@ import { BACKEND_TYPES, type BackendType } from "@/backends/types";
 import {
   DETAIL_NAME_MAX,
   DETAIL_VALUE_MAX,
-  REMOVED_DATA_MAX,
-  type DetailChange,
+  type DetailEdit,
 } from "@/tracker/details";
 import { FIELD_LIMITS, type NewRow } from "@/tracker/rows";
 import { SETTING_KEYS, type SettingKey } from "@/tracker/settings";
@@ -175,28 +174,8 @@ function line(v: unknown, what: string, max: number, min = 0): string {
   return text;
 }
 
-/** A whole number from 1. */
-function count(v: unknown, what: string): number {
-  if (typeof v !== "number" || !Number.isInteger(v) || v < 1) bad(what);
-  return v;
-}
-
-/** A removed row's cells: a JSON array of objects, passed on as it came. */
-function rowData(v: unknown): string {
-  const data = str(v, "data", REMOVED_DATA_MAX);
-  let cells: unknown;
-  try {
-    cells = JSON.parse(data);
-  } catch {
-    bad("data");
-  }
-  if (!Array.isArray(cells)) bad("data");
-  cells.forEach((c) => obj(c, "data"));
-  return data;
-}
-
-function detailChange(v: unknown): DetailChange {
-  const o = obj(v, "params");
+function detailEdit(v: unknown): DetailEdit {
+  const o = obj(v, "change");
   const { kind } = o;
   if (kind === "add")
     return {
@@ -224,17 +203,7 @@ function detailChange(v: unknown): DetailChange {
       };
     return bad("field");
   }
-  if (kind !== "restore") return bad("kind");
-  return {
-    kind,
-    name,
-    value: str(o["value"], "value", SHEET_CELL_MAX),
-    after:
-      o["after"] === null ? null : str(o["after"], "after", SHEET_CELL_MAX, 1),
-    offset: count(o["offset"], "offset"),
-    row: count(o["row"], "row"),
-    ...(o["data"] !== undefined ? { data: rowData(o["data"]) } : {}),
-  };
+  return bad("kind");
 }
 
 type Validators = { [K in keyof RpcMap]: (p: unknown) => RpcMap[K]["params"] };
@@ -318,7 +287,13 @@ export const VALIDATORS: Validators = {
     const max = key === "boardColumns" ? 1000 : 100;
     return { key: key as SettingKey, value: str(o["value"], "value", max) };
   },
-  "tracker.changeDetail": detailChange,
+  "tracker.changeDetail": (p) => {
+    const o = obj(p, "params");
+    return { id: queueId(o["id"], "id"), change: detailEdit(o["change"]) };
+  },
+  "tracker.undoRemoval": (p) => ({
+    id: queueId(obj(p, "params")["id"], "id"),
+  }),
   "tracker.reconnect": none,
   "tracker.inspect": (p) => ({
     fileId: id(obj(p, "params")["fileId"], "fileId"),

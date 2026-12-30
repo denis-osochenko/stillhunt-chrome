@@ -275,7 +275,7 @@ describe("site pages", () => {
       .slice(t.indexOf("What is stored in your browser"))
       .split("Who receives tracker data on LinkedIn pages");
     expect(stored).toContain(
-      "The copy of your tracker includes the details you saved under My details, such as your email or phone number.",
+      "The copy of your tracker includes the details you saved under My details, such as your email or phone number. A detail you remove is kept for up to a day, so that Undo can bring it back.",
     );
     expect(received).toContain(
       "It does not receive the details you saved under My details.",

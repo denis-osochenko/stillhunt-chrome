@@ -170,6 +170,7 @@ describe("detail changes", () => {
     after: null,
     offset: 1,
     row: 1,
+    twins: 0,
     data: "[{}]",
   } as const;
 

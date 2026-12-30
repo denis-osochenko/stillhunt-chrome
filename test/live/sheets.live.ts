@@ -9,6 +9,7 @@ import { createSheetsTracker } from "@/backends/google-sheets/provision";
 import { argSeparator, isOurFormula } from "@/tracker/formulas";
 import { ruleSpecs } from "@/tracker/colors";
 import { DETAILS_TITLE, parseDetails } from "@/tracker/details";
+import { removeDetail } from "@@/test/helpers/removed-detail";
 
 // Opt-in: runs the extension's own Sheets code against the real API to check
 // what the fake API only assumes (locale separators above all). Needs a
@@ -249,11 +250,7 @@ describe.skipIf(TOKEN === "")("live Google Sheets", () => {
       },
     ]);
     const before = (await tracker().load()).details;
-    const { removed } = await tracker().changeDetail({
-      kind: "remove",
-      name: "Email",
-    });
-    if (removed === undefined) throw new Error("nothing to put back");
+    const { removed } = await removeDetail(tracker(), "Email");
     expect((await tracker().load()).details).toHaveLength(before.length - 1);
     await tracker().changeDetail({ kind: "restore", ...removed });
     expect((await tracker().load()).details).toEqual(before);

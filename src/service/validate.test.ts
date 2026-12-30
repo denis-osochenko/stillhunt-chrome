@@ -3,11 +3,7 @@ import { MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
 import type { RpcMap } from "./contract/tracker-rpc";
 import { PAGE_HEALTH_STATES } from "@/sites/types";
-import {
-  DETAIL_NAME_MAX,
-  DETAIL_VALUE_MAX,
-  REMOVED_DATA_MAX,
-} from "@/tracker/details";
+import { DETAIL_NAME_MAX, DETAIL_VALUE_MAX } from "@/tracker/details";
 import { FIELD_LIMITS } from "@/tracker/rows";
 import { FAILED_CAP } from "./published";
 import { parseSiteHealths } from "./contract/site-health";
@@ -52,6 +48,7 @@ describe("VALIDATORS", () => {
         "tracker.reconnect",
         "tracker.undoStatus",
         "tracker.cancelPending",
+        "tracker.undoRemoval",
         "tracker.ackFailed",
       ].sort(),
     );
@@ -423,14 +420,7 @@ describe("tracker.changeDetail", () => {
   const NAME = "n".repeat(DETAIL_NAME_MAX);
   const VALUE = "v".repeat(DETAIL_VALUE_MAX);
   const SHEET = "s".repeat(50_000);
-  const restore = {
-    kind: "restore",
-    name: "GitHub",
-    value: "gh",
-    after: "Email",
-    offset: 1,
-    row: 3,
-  };
+  const id = "123e4567-e89b-42d3-a456-426614174000";
 
   it.each([
     [{ kind: "set", name: "GitHub", field: "name", text: NAME }],
@@ -438,19 +428,14 @@ describe("tracker.changeDetail", () => {
     [{ kind: "set", name: "GitHub", field: "value", text: "" }],
     [{ kind: "add", name: NAME, value: VALUE }],
     [{ kind: "remove", name: SHEET }],
-    [restore],
-    [{ ...restore, name: SHEET, value: SHEET, after: SHEET }],
-    [{ ...restore, value: "two\nlines", after: null }],
-    [{ ...restore, data: '[{},{"note":"n"}]' }],
   ])("accepts change %#", (change) => {
-    expect(check(change)).toEqual(change);
+    expect(check({ id, change })).toEqual({ id, change });
   });
 
   it("drops unknown keys", () => {
-    expect(check({ kind: "remove", name: "A", row: 4, x: 1 })).toEqual({
-      kind: "remove",
-      name: "A",
-    });
+    expect(
+      check({ id, y: 1, change: { kind: "remove", name: "A", row: 4 } }),
+    ).toEqual({ id, change: { kind: "remove", name: "A" } });
   });
 
   it.each([
@@ -478,18 +463,19 @@ describe("tracker.changeDetail", () => {
     ["a long value to add", { kind: "add", name: "A", value: VALUE + "v" }],
     ["no name", { kind: "remove", name: "" }],
     ["a name no cell can hold", { kind: "remove", name: SHEET + "s" }],
-    ["an offset of 0", { ...restore, offset: 0 }],
-    ["a broken row", { ...restore, row: 1.5 }],
-    ["an undefined after", { ...restore, after: undefined }],
-    ["data that is not JSON", { ...restore, data: "[" }],
-    ["data that is not an array", { ...restore, data: "{}" }],
-    ["data of plain values", { ...restore, data: "[1]" }],
-    ["data of nulls", { ...restore, data: "[null]" }],
     [
-      "data over the limit",
-      { ...restore, data: `["${"x".repeat(REMOVED_DATA_MAX)}"]` },
+      "a restore, which only the worker makes",
+      { kind: "restore", name: "A", value: "", after: null, offset: 1, row: 1 },
     ],
   ])("refuses %s", (_, change) => {
-    rejects("tracker.changeDetail", change);
+    rejects("tracker.changeDetail", { id, change });
+  });
+
+  it("refuses an id that is no queue entry's", () => {
+    const change = { kind: "remove", name: "A" };
+    rejects("tracker.changeDetail", { change });
+    rejects("tracker.changeDetail", { id: "q1", change });
+    rejects("tracker.undoRemoval", { id: "q1" });
+    expect(VALIDATORS["tracker.undoRemoval"]({ id, x: 1 })).toEqual({ id });
   });
 });

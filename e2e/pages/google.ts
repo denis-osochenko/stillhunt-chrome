@@ -8,6 +8,8 @@ import { createFakeSheetsApi } from "../../test/fakes/sheets/api";
  */
 export class Google {
   private readonly api: ReturnType<typeof createFakeSheetsApi>;
+  /** How long every answer takes. */
+  delayMs = 0;
 
   constructor(tables: TrackerTables) {
     this.api = createFakeSheetsApi(tables);
@@ -27,10 +29,12 @@ export class Google {
       headers: await request.allHeaders(),
       ...(body === null ? {} : { body }),
     });
+    const text = await response.text();
+    if (this.delayMs > 0) await new Promise((r) => setTimeout(r, this.delayMs));
     await route.fulfill({
       status: response.status,
       contentType: "application/json",
-      body: await response.text(),
+      body: text,
     });
   }
 

@@ -241,6 +241,7 @@ describe("applyDetailChange", () => {
         after,
         offset: 1,
         row: 1,
+        twins: 0,
       }),
     ).toEqual(expected);
   });
@@ -254,6 +255,7 @@ describe("applyDetailChange", () => {
         after: null,
         offset: 1,
         row: 1,
+        twins: 0,
       }),
     ).toEqual([d("c", "old"), d("A", "1"), d("B", "2")]);
   });

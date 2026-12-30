@@ -6,19 +6,19 @@
 import { untrack } from "svelte";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import {
-  applyDetailChange,
   detailNameError,
   detailValueError,
   duplicateDetail,
+  missingDetail,
   type Detail,
   type DetailChange,
-  type RemovedDetail,
+  type DetailEdit,
 } from "@/tracker/details";
 import { fold } from "@/tracker/keys";
 import { describeError } from "@/ui/shared/error-text";
 import type { Services } from "@/ui/shared/services";
 import { shownDetails } from "@/ui/shared/shown-details";
-import { accepted, ask, refusal, type Answer } from "./answers";
+import { accepted, ask, askUndo, refusal, type Answer } from "./answers";
 import { adopt, isEmptyNew, newRow, type Field, type Row } from "./detail-rows";
 import {
   failedLaterText,
@@ -26,6 +26,9 @@ import {
   removedText,
   savedText,
 } from "./detail-text";
+import { createLayoutHold } from "./layout-hold";
+import { createSendChain } from "./send-chain";
+import { createStatusLine } from "./status-line.svelte";
 
 /** Where the focus goes; `name` is the Name field of a row. */
 export type FocusTarget =
@@ -34,14 +37,15 @@ export type FocusTarget =
 /** How a field is left: Enter, to another control of its row, out of the row, or with the whole window. */
 export type Leave = "enter" | "field" | "row" | "window";
 
-/** A removal and what its Undo needs. */
+/** A removal and its Undo. */
 interface Removal {
+  /** The worker keeps the row under it. */
+  id: string;
   name: string;
   row: Row;
-  /** Unknown while the removal runs. */
-  outcome:
-    /** `entry`: the queue entry of a removal that waited. */
-    { back: RemovedDetail; entry: string | undefined } | "refused" | null;
+  /** Where the list on screen gets the row back while the Undo waits; null until the removal ran. */
+  back: DetailChange | null;
+  refused: boolean;
   undoing: boolean;
 }
 
@@ -56,7 +60,7 @@ export function createDetailsController(o: {
   /** The list on screen: the last one adopted. */
   let list: Detail[] = untrack(() => shownDetails(o.snapshot()));
   let rows = $state<Row[]>(adopt([], list, nextId));
-  let status = $state("");
+  const line = createStatusLine();
   let undo = $state.raw<Removal | null>(null);
 
   /** Rows whose removal has not run yet; the list still has their details. */
@@ -72,22 +76,15 @@ export function createDetailsController(o: {
   const isChange = (row: Row, field: Field): boolean =>
     row[field].trim() !== (sent.get(row.id)?.[field] ?? row.saved?.[field]);
 
-  // ---- Layout changes wait for the pointer: a button that moves under it loses the click.
-
-  let pointerDown = false;
-  let held: Array<() => void> = [];
+  const layout = createLayoutHold();
   let focused: number | null = null;
   /** The errors as they will show; `rows` follows when the pointer is up. */
   const errors = new Map<number, { field: Field; text: string }>();
 
-  function settleLayout(change: () => void): void {
-    if (pointerDown) held.push(change);
-    else change();
-  }
   function setError(id: number, field: Field | null, text = ""): void {
     if (field === null) errors.delete(id);
     else errors.set(id, { field, text });
-    settleLayout(() => showError(id));
+    layout.settle(() => showError(id));
   }
   function showError(id: number): void {
     const row = find(id);
@@ -97,38 +94,26 @@ export function createDetailsController(o: {
     row.wrong = e?.field ?? null;
   }
 
-  // ---- The status line. A success never replaces the text of a later action.
+  // ---- Sends run one after another; snapshots wait for their end.
 
-  let actions = 0;
-  let told = 0;
-  function tell(action: number, text: string): void {
-    if (action < told) return;
-    told = action;
-    status = text;
-  }
-
-  // ---- The chain: sends run one after another; snapshots wait for its end.
-
-  let chain = Promise.resolve();
-  let running = 0;
   let waiting: TrackerSnapshot | null = null;
-
-  function enqueue(run: () => Promise<void>): void {
-    running++;
-    chain = chain.then(run).finally(() => {
-      running--;
-      if (running > 0 || waiting === null) return;
-      const s = waiting;
-      waiting = null;
-      adoptSnapshot(s);
-    });
-  }
+  const chain = createSendChain(() => {
+    const s = waiting;
+    waiting = null;
+    if (s !== null) adoptSnapshot(s);
+  });
 
   function adoptList(next: readonly Detail[]): void {
     list = [...next];
     const gone = new Set(
       [...leaving.values()].map((r) => fold(r.saved?.name ?? "")),
     );
+    const listed = new Set(list.map((d) => fold(d.name)));
+    for (const row of rows)
+      if (row.saved !== null && !listed.has(fold(row.saved.name)))
+        // The row goes; what was typed in it must not go without a word.
+        if (isChange(row, "name") || isChange(row, "value"))
+          line.refuse(missingDetail(row.saved.name));
     rows = adopt(
       rows,
       list.filter((d) => !gone.has(fold(d.name))),
@@ -137,16 +122,19 @@ export function createDetailsController(o: {
   }
 
   function adoptSnapshot(s: TrackerSnapshot): void {
-    adoptList(shownDetails(s));
     const failed = (s.failed ?? []).filter(
       (f) => f.type === "detail" && !announced.has(f.id),
     );
+    for (const f of failed.toReversed()) {
+      announced.add(f.id);
+      line.refuse(failedLaterText(f.company, f.error));
+      // A row under a name it never got: another row of the sheet may have it.
+      rows = rows.filter(
+        (r) => f.gave === undefined || fold(r.saved?.name) !== fold(f.gave),
+      );
+    }
+    adoptList(shownDetails(s));
     if (failed.length === 0) return;
-    for (const f of failed) announced.add(f.id);
-    status = failed
-      .toReversed()
-      .map((f) => failedLaterText(f.company, f.error))
-      .join(" ");
     o.rpc("tracker.ackFailed", { ids: failed.map((f) => f.id) }).catch(
       () => {},
     );
@@ -155,7 +143,7 @@ export function createDetailsController(o: {
   $effect(() => {
     const s = o.snapshot();
     untrack(() => {
-      if (running > 0) waiting = s;
+      if (chain.busy) waiting = s;
       else adoptSnapshot(s);
     });
   });
@@ -168,15 +156,14 @@ export function createDetailsController(o: {
       (code === "Duplicate" || code === "SchemaInvalid")
     )
       setError(id, field, describeError(answer.error).message);
-    else status = refusal(answer);
+    else line.refuse(refusal(answer));
   }
 
   /** A change of a row begins: the last message and Undo go. */
   function startChange(id: number, texts: Partial<Detail>): number {
     sent.set(id, { ...sent.get(id), ...texts });
-    status = "";
     undo = null;
-    return ++actions;
+    return line.begin();
   }
   /** The text is no longer on its way, so leaving the field again sends it again. */
   function arrived(id: number, texts: Partial<Detail>): void {
@@ -186,45 +173,59 @@ export function createDetailsController(o: {
     sent.set(id, left);
   }
 
+  /** The name the row has once everything sent so far is written. */
+  const nameToBe = (row: Row): string =>
+    sent.get(row.id)?.name ?? row.saved?.name ?? row.name.trim();
+
   function sendAdd(id: number, detail: Detail): void {
     const action = startChange(id, detail);
     adding.add(id);
-    enqueue(async () => {
-      const change: DetailChange = { kind: "add", ...detail };
-      const answer = await ask(o.rpc, change);
-      adding.delete(id);
-      arrived(id, detail);
-      const ok = accepted(answer, change, list);
-      if (ok === null) return refused(id, "name", answer);
-      const row = find(id);
-      if (row) row.saved = detail;
-      adoptList(ok.next);
-      tell(action, ok.note ?? savedText(detail.name));
+    const change: DetailEdit = { kind: "add", ...detail };
+    const call = () => ask(o.rpc, change);
+    chain.add({
+      call,
+      early: call,
+      done(answer) {
+        adding.delete(id);
+        arrived(id, detail);
+        if (answer === null) return;
+        const ok = accepted(answer, change, list);
+        if (ok === null) return refused(id, "name", answer);
+        const row = find(id);
+        if (row) row.saved = detail;
+        adoptList(ok.next);
+        line.tell(action, ok.note ?? savedText(detail.name));
+      },
     });
   }
 
-  function sendSet(id: number, field: Field, text: string): void {
+  function sendSet(row: Row, field: Field, text: string): void {
+    const { id } = row;
     const texts = { [field]: text };
+    const early: DetailEdit = { kind: "set", name: nameToBe(row), field, text };
     const action = startChange(id, texts);
-    enqueue(async () => {
-      const saved = find(id)?.saved ?? null;
-      // A refused `add` has nothing in the sheet to change.
-      if (saved === null || saved[field] === text) return arrived(id, texts);
-      const change: DetailChange = {
-        kind: "set",
-        name: saved.name,
-        field,
-        text,
-      };
-      const answer = await ask(o.rpc, change);
-      arrived(id, texts);
-      const ok = accepted(answer, change, list);
-      if (ok === null) return refused(id, field, answer);
-      const now = { ...saved, ...texts };
-      const row = find(id);
-      if (row) row.saved = now;
-      adoptList(ok.next);
-      tell(action, ok.note ?? savedText(now.name));
+    let change = early;
+    chain.add({
+      call() {
+        const saved = find(id)?.saved ?? null;
+        // A refused `add` has nothing in the sheet to change.
+        if (saved === null || saved[field] === text) return null;
+        change = { ...early, name: saved.name };
+        return ask(o.rpc, change);
+      },
+      early: () => ask(o.rpc, early),
+      done(answer) {
+        const { saved } = find(id) ?? {};
+        arrived(id, texts);
+        if (answer === null || !saved) return;
+        const ok = accepted(answer, change, list);
+        if (ok === null) return refused(id, field, answer);
+        const now = { ...saved, ...texts };
+        const row = find(id);
+        if (row) row.saved = now;
+        adoptList(ok.next);
+        line.tell(action, ok.note ?? savedText(now.name));
+      },
     });
   }
 
@@ -232,83 +233,80 @@ export function createDetailsController(o: {
 
   /** Ends the offer of an Undo that has nothing to undo. */
   function withdraw(removal: Removal, to: FocusTarget): void {
-    removal.outcome = "refused";
+    removal.refused = true;
     if (undo !== removal) return;
     o.focus(to, true);
     undo = null;
   }
 
-  async function runRemoval(removal: Removal, action: number): Promise<void> {
-    const { row } = removal;
-    const { saved } = find(row.id) ?? row;
-    if (saved === null) {
-      // The `add` before it was refused: there is nothing to remove.
-      leaving.delete(row.id);
-      withdraw(removal, { at: "add" });
-      return;
-    }
-    const at = list.findIndex((d) => fold(d.name) === fold(saved.name));
-    const place = {
-      ...saved,
-      after: list[at - 1]?.name ?? null,
-      offset: 1,
-      row: Math.max(at, 0) + 1,
-    };
-    const change: DetailChange = { kind: "remove", name: saved.name };
-    const answer = await ask(o.rpc, change);
-    leaving.delete(row.id);
-    const ok = accepted(answer, change, list);
-    if (ok !== null) {
-      removal.outcome = { back: ok.removed ?? place, entry: ok.entry };
-      adoptList(ok.next);
-      if (ok.note !== null) tell(action, ok.note);
-      return;
-    }
-    status = refusal(answer);
-    const gone =
-      answer.status === "failed" && answer.error.code === "RowNotFound";
-    if (!gone) {
-      rows.push(row);
-      showError(row.id);
-      adoptList(list);
-    }
-    withdraw(removal, gone ? { at: "add" } : { at: "name", id: row.id });
+  function sendRemoval(removal: Removal, action: number): void {
+    const { id, name } = removal;
+    const { id: rowId } = removal.row;
+    const saved = (): Detail | null => (find(rowId) ?? removal.row).saved;
+    const change = (n: string): DetailEdit => ({ kind: "remove", name: n });
+    chain.add({
+      call() {
+        const now = saved();
+        return now && ask(o.rpc, change(now.name), id);
+      },
+      early: () => ask(o.rpc, change(name), id),
+      done(answer) {
+        const row = find(rowId) ?? removal.row;
+        const was = row.saved;
+        leaving.delete(rowId);
+        // The `add` before it was refused: there is nothing to remove.
+        if (answer === null || was === null) {
+          line.withdraw(action);
+          return withdraw(removal, { at: "add" });
+        }
+        const at = list.findIndex((d) => fold(d.name) === fold(was.name));
+        const ok = accepted(answer, change(was.name), list);
+        if (ok !== null) {
+          removal.back = {
+            kind: "restore",
+            ...was,
+            after: list[at - 1]?.name ?? null,
+            offset: 1,
+            row: Math.max(at, 0) + 1,
+            twins: 0,
+          };
+          adoptList(ok.next);
+          if (ok.note !== null) line.tell(action, ok.note);
+          return;
+        }
+        line.withdraw(action);
+        line.refuse(refusal(answer));
+        const gone =
+          answer.status === "failed" && answer.error.code === "RowNotFound";
+        if (!gone) {
+          rows.push(row);
+          showError(rowId);
+          adoptList(list);
+        }
+        withdraw(removal, gone ? { at: "add" } : { at: "name", id: rowId });
+      },
+    });
   }
 
-  async function runUndo(removal: Removal, action: number): Promise<void> {
-    const { outcome } = removal;
-    if (outcome === null || outcome === "refused") return;
-    const change: DetailChange = { kind: "restore", ...outcome.back };
-    let next: readonly Detail[] | null = null;
-    let note: string | null = null;
-    if (outcome.entry !== undefined) {
-      const { entry } = outcome;
-      try {
-        const answer = await o.rpc("tracker.cancelPending", { id: entry });
-        if (answer === "cancelled") next = applyDetailChange(list, change);
-      } catch (e) {
-        status = describeError(e).message;
-        return;
-      }
-    }
-    if (next === null) {
-      const answer = await ask(o.rpc, change);
-      const ok = accepted(answer, change, list);
-      if (ok === null) {
-        status = refusal(answer);
-        return;
-      }
-      next = ok.next;
-      note = ok.note;
-    }
-    adoptList(next);
-    tell(action, note ?? putBackText(removal.name));
-    const back = rows.find(
-      (r) => fold(r.saved?.name ?? "") === fold(outcome.back.name),
-    );
-    if (undo !== removal) return;
-    if (back) o.focus({ at: "name", id: back.id }, true);
-    undo = null;
+  function sendUndo(removal: Removal, action: number): void {
+    const { id, name } = removal;
+    chain.add({
+      call: () => (removal.refused ? null : askUndo(o.rpc, id)),
+      early: () => askUndo(o.rpc, id),
+      done(answer) {
+        removal.undoing = false;
+        const { back } = removal;
+        if (answer === null || back === null) return;
+        const ok = accepted(answer, back, list);
+        if (ok === null) return line.refuse(refusal(answer));
+        adoptList(ok.next);
+        line.tell(action, ok.note ?? putBackText(name));
+        if (undo !== removal) return;
+        const row = rows.find((r) => fold(r.saved?.name) === fold(back.name));
+        if (row) o.focus({ at: "name", id: row.id }, true);
+        undo = null;
+      },
+    });
   }
 
   // ---- What the user does.
@@ -334,7 +332,10 @@ export function createDetailsController(o: {
     if (isNew || (field === "name" && isChange(row, "name"))) {
       const problem = nameProblem(row);
       if (problem !== null) {
-        const unfinished = how === "window" && fold(row.name) === "";
+        // The name of a new row can still come.
+        const unfinished =
+          fold(row.name) === "" &&
+          (how === "window" || (how === "field" && isNew));
         if (!unfinished) setError(id, "name", problem);
         return;
       }
@@ -350,10 +351,10 @@ export function createDetailsController(o: {
       return;
     }
     if (field === "name" && isChange(row, "name"))
-      sendSet(id, "name", row.name);
+      sendSet(row, "name", row.name);
     // Also a value that waited for the name.
     if (valueProblem === null && isChange(row, "value"))
-      sendSet(id, "value", row.value);
+      sendSet(row, "value", row.value);
   }
 
   return {
@@ -361,7 +362,7 @@ export function createDetailsController(o: {
       return rows;
     },
     get status() {
-      return status;
+      return line.text;
     },
     get canUndo() {
       return undo !== null;
@@ -381,22 +382,17 @@ export function createDetailsController(o: {
       const row = rows.find((r) => r.id === id);
       if (row === undefined) return;
       if (how === "row" && isEmptyNew(row) && !adding.has(id)) {
-        settleLayout(() => {
+        layout.settle(() => {
           if (focused === id) return; // the click came back to it
           rows = rows.filter((r) => r.id !== id || !isEmptyNew(r));
         });
         return;
       }
       if (field !== null) commit(row, field, how);
+      // Left by its button: a new row still has to say what it lacks.
+      else if (how === "row" && row.saved === null) commit(row, "name", how);
     },
-    /** The pointer went down, or its click is over. */
-    pointer(down: boolean): void {
-      pointerDown = down;
-      if (down) return;
-      const changes = held;
-      held = [];
-      for (const change of changes) change();
-    },
+    pointer: layout.pointer,
 
     add(): void {
       let row = rows.find((r) => isEmptyNew(r) && !adding.has(r.id));
@@ -410,31 +406,35 @@ export function createDetailsController(o: {
     remove(id: number): void {
       const row = rows.find((r) => r.id === id);
       if (row === undefined) return;
-      const name = sent.get(id)?.name ?? row.saved?.name ?? row.name.trim();
+      const name = nameToBe(row);
       rows = rows.filter((r) => r.id !== id);
       if (row.saved === null && !adding.has(id)) {
         o.focus({ at: "add" });
         return;
       }
       leaving.set(id, row);
-      const removal: Removal = { name, row, outcome: null, undoing: false };
+      const removal: Removal = {
+        id: crypto.randomUUID(),
+        name,
+        row,
+        back: null,
+        refused: false,
+        undoing: false,
+      };
       undo = removal;
-      tell(++actions, removedText(name));
-      const action = actions;
+      const action = line.begin();
+      line.tell(action, removedText(name));
       o.focus({ at: "undo" });
-      enqueue(() => runRemoval(removal, action));
+      sendRemoval(removal, action);
     },
 
     undo(): void {
       const removal = undo;
       if (removal === null || removal.undoing) return;
       removal.undoing = true;
-      status = "";
-      const action = ++actions;
-      enqueue(async () => {
-        await runUndo(removal, action);
-        removal.undoing = false;
-      });
+      sendUndo(removal, line.begin());
     },
+    /** The page goes away: what still waits for its turn is sent now. */
+    flush: () => chain.flush(),
   };
 }

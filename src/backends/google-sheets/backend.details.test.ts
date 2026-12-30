@@ -1,12 +1,9 @@
 import { describe, expect, it } from "vitest";
-import {
-  PREDEFINED_DETAILS,
-  REMOVED_DATA_MAX,
-  type RemovedDetail,
-} from "@/tracker/details";
+import { PREDEFINED_DETAILS, REMOVED_DATA_MAX } from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import type { FakeSheetsApi } from "@@/test/fakes/sheets/api";
 import { rejection, seedTables, setup } from "@@/test/helpers/sheets-backend";
+import { removeDetail, undoOf } from "@@/test/helpers/removed-detail";
 import { ROW_CELL_FIELDS } from "./api-types";
 import { inspectSpreadsheet } from "./inspect";
 
@@ -157,33 +154,21 @@ describe("the grid", () => {
     const { api, backend } = open([H, ["A", "1"]]);
     api.tab(TITLE).setGrid(2, 2);
     api.tab(TITLE).setFrozenRows(1);
-    const { removed } = await backend.changeDetail({
-      kind: "remove",
-      name: "A",
-    });
+    const { removed } = await removeDetail(backend, "A");
     expect(kinds(batches(api)[0])).toEqual([
       "appendDimension",
       "deleteDimension",
     ]);
     expect(api.tables().details).toEqual([H]);
-    await backend.changeDetail({
-      kind: "restore",
-      ...(removed as RemovedDetail),
-    });
+    await backend.changeDetail(undoOf({ removed }));
     expect((await backend.load()).details).toEqual([{ name: "A", value: "1" }]);
   });
 
   it("a last row that was removed from a full grid comes back past its end", async () => {
     const { api, backend } = open([H, ["A", "1"], ["B", "2"]]);
     api.tab(TITLE).setGrid(3, 2);
-    const { removed } = await backend.changeDetail({
-      kind: "remove",
-      name: "B",
-    });
-    await backend.changeDetail({
-      kind: "restore",
-      ...(removed as RemovedDetail),
-    });
+    const { removed } = await removeDetail(backend, "B");
+    await backend.changeDetail(undoOf({ removed }));
     expect(kinds(batches(api).at(-1))).toEqual([
       "appendDimension",
       "insertDimension",
@@ -206,14 +191,11 @@ describe("the grid", () => {
       const { api, backend } = open(before);
       const tab = api.tab(TITLE);
       tab.setGrid(before.length, 2);
-      const { removed } = await backend.changeDetail({ kind: "remove", name });
+      const { removed } = await removeDetail(backend, name);
       await backend.load(); // caches the size of the shorter grid
       tab.setGrid(before.length + 1, 2);
       tab.setValues([...before.slice(0, -1), ["C", "3"], ["D", "4"]]);
-      const { details } = await backend.changeDetail({
-        kind: "restore",
-        ...(removed as RemovedDetail),
-      });
+      const { details } = await backend.changeDetail(undoOf({ removed }));
       expect(api.tables().details).toEqual(expected);
       expect((await backend.load()).details).toEqual(details);
     },
@@ -247,16 +229,10 @@ describe("a removed row", () => {
 
   it("comes back with its formula, fill, note and typed value", async () => {
     const { api, backend } = decorated();
-    const { removed } = await backend.changeDetail({
-      kind: "remove",
-      name: "B",
-    });
+    const { removed } = await removeDetail(backend, "B");
     expect(removed).toMatchObject({ name: "B", value: "2026-12-25" });
     expect(api.tables().details).toHaveLength(3);
-    await backend.changeDetail({
-      kind: "restore",
-      ...(removed as RemovedDetail),
-    });
+    await backend.changeDetail(undoOf({ removed }));
     expect(api.tables().details?.[2]).toEqual(["B", 46381, 4]);
     const tab = api.tab(TITLE);
     expect(tab.formula(2, 2)).toBe("=2+2");
@@ -276,14 +252,8 @@ describe("a removed row", () => {
 
   it("directly below the header it does not take the header's look", async () => {
     const { api, backend } = open([H, ["A", "1"], ["B", "2"]]);
-    const { removed } = await backend.changeDetail({
-      kind: "remove",
-      name: "A",
-    });
-    await backend.changeDetail({
-      kind: "restore",
-      ...(removed as RemovedDetail),
-    });
+    const { removed } = await removeDetail(backend, "A");
+    await backend.changeDetail(undoOf({ removed }));
     expect(batches(api).at(-1)?.[0]?.["insertDimension"]).toMatchObject({
       inheritFromBefore: false,
     });
@@ -294,15 +264,9 @@ describe("a removed row", () => {
       [...H, "Own"],
       ["A", "1", "x".repeat(REMOVED_DATA_MAX)],
     ]);
-    const { removed } = await backend.changeDetail({
-      kind: "remove",
-      name: "A",
-    });
+    const { removed } = await removeDetail(backend, "A");
     expect(removed).not.toHaveProperty("data");
-    await backend.changeDetail({
-      kind: "restore",
-      ...(removed as RemovedDetail),
-    });
+    await backend.changeDetail(undoOf({ removed }));
     expect(api.tables().details?.[1]).toEqual(["A", "1"]);
   });
 });

@@ -1,6 +1,6 @@
 import type { TrackerErrorInfo } from "@/errors";
 import { STORAGE_KEYS, readKey, removeKey, writeKey } from "@/platform/storage";
-import type { DetailChange } from "@/tracker/details";
+import { givenName, type DetailChange } from "@/tracker/details";
 import { fold, rowKey } from "@/tracker/keys";
 import { parseStatus } from "@/tracker/status";
 import type { QueueEntry } from "./queue";
@@ -145,12 +145,15 @@ export function toFailedWrite(
   at: number,
 ): FailedWrite | null {
   if (entry.op.type === "changeDetail") {
-    const { name } = entry.op.change;
+    const { change } = entry.op;
+    const { name } = change;
+    const gave = change.kind === "set" ? givenName(change) : null;
     return {
       id: entry.id,
       type: "detail",
       key: fold(name),
       company: name,
+      ...(gave !== null ? { gave } : {}),
       error,
       at,
     };

@@ -24,6 +24,7 @@ import * as ops from "../ops/table-ops";
 import type {
   CellChanges,
   CellValues,
+  DetailOptions,
   LoadResult,
   StatusResult,
   TrackerBackend,
@@ -410,7 +411,12 @@ export class SheetsBackend implements TrackerBackend {
     await this.session.batchUpdate(side.requests, side.added);
   }
 
-  changeDetail(change: DetailChange): Promise<DetailResult> {
-    return this.session.retryStale(() => changeDetails(this.session, change));
+  changeDetail(
+    change: DetailChange,
+    opts?: DetailOptions,
+  ): Promise<DetailResult> {
+    return this.session.retryStale(() =>
+      changeDetails(this.session, change, opts),
+    );
   }
 }

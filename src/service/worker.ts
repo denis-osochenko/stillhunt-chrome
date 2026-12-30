@@ -5,11 +5,10 @@ import { readSnapshot } from "./contract/snapshot";
 import { createHealthWriter } from "./contract/site-health";
 import { toPageSnapshot } from "./contract/page-snapshot";
 import { RPC_CALLERS, registerRpc } from "./contract/tracker-rpc";
-import type { RpcMap } from "./contract/tracker-rpc";
+import type { DetailRequest, RpcMap } from "./contract/tracker-rpc";
 import type { RpcHandlers } from "@/platform/rpc";
 import { VALIDATORS } from "./validate";
 import type { SiteGrants } from "@/platform/site-grants";
-import type { DetailChange } from "@/tracker/details";
 import type { TrackerSnapshot } from "./contract/snapshot";
 import type { SiteAccess } from "./site-access";
 import type { TrackerService } from "./tracker-service";
@@ -27,6 +26,7 @@ export interface WorkerDeps {
     | "disconnect"
     | "reconnect"
     | "cancelPending"
+    | "undoRemoval"
     | "ackFailed"
   >;
   /** Drops the cached backend (account switch). */
@@ -120,8 +120,8 @@ export function startWorker({
     "tracker.addLabels": forward("addLabels"),
     "tracker.setSetting": forward("setSetting"),
     // Not forwarded flat: a DetailChange has its own discriminator.
-    "tracker.changeDetail": (change: DetailChange) =>
-      service.write({ type: "changeDetail", change }),
+    "tracker.changeDetail": ({ id, change }: DetailRequest) =>
+      service.write({ type: "changeDetail", change }, id),
   } as const;
   const handlers: RpcHandlers<RpcMap> = {
     "tracker.load": () => reload(30_000),
@@ -164,6 +164,7 @@ export function startWorker({
       service.write({ type: "insertRow", fields }),
     ...WRITE_METHODS,
     "tracker.cancelPending": (params) => service.cancelPending(params),
+    "tracker.undoRemoval": (params) => service.undoRemoval(params),
     "tracker.ackFailed": async (params) => {
       await service.ackFailed(params);
     },

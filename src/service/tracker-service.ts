@@ -14,6 +14,7 @@ import {
 import { TrackerConnection } from "./connection";
 import {
   DISCARDED,
+  NOTHING_TO_UNDO,
   NOT_CONFIGURED,
   STILL_QUEUED,
   type CreateParams,
@@ -26,7 +27,7 @@ import { WriteQueue, type QueueEntry } from "./queue";
 import { publishedQueue, toFailedWrite } from "./published";
 import { chromeStores, type ServiceStores } from "./stores";
 import type { BackendHandle, TrackerServiceDeps } from "./types";
-import type { Detail } from "@/tracker/details";
+import { listWith, type Detail } from "@/tracker/details";
 import { emptySnapshot, type TrackerSnapshot } from "./contract/snapshot";
 import { freshSnapshot, staleSnapshot } from "./stale-snapshot";
 
@@ -145,7 +146,8 @@ export class TrackerService {
     return this.connection.reconnect();
   }
 
-  async write(op: WriteOp): Promise<WriteOutcome> {
+  /** `id`: the queue entry's, when the caller made one. */
+  async write(op: WriteOp, id?: string): Promise<WriteOutcome> {
     if ((await this.handle()) === null)
       return { status: "failed", error: NOT_CONFIGURED };
     // add-page HLD §4.3: nothing is queued for a view-only tracker.
@@ -153,35 +155,71 @@ export class TrackerService {
       return { status: "failed", error: READ_ONLY_ERROR };
     // Stamped with the tracker it was made for, so a switch cannot redirect it.
     const target = configKey(await this.stores.config.read());
-    const entry = await this.queue.push(op, target); // persisted before any attempt
+    const entry = await this.queue.push(op, target, id); // persisted before any attempt
     this.waiters.add(entry.id);
     try {
-      return await this.serial(async () => {
-        // A disconnect may have run between the check above and the push.
-        if ((await this.handle()) === null) {
-          await this.queue.remove(entry.id);
-          return { status: "failed", error: NOT_CONFIGURED } as WriteOutcome;
-        }
-        // An earlier drain may already have run (or held back) this entry.
-        if (!this.outcomes.has(entry.id)) {
-          await this.publishNow(); // board HLD §8.4: shown before the first attempt
-          await runDrain(this.drainContext());
-        }
-        const outcome = this.outcomes.get(entry.id);
-        if (outcome) return outcome;
-        const stillThere = (await this.queue.load()).some(
-          (e) => e.id === entry.id,
-        );
-        return {
-          status: stillThere ? "queued" : "failed",
-          error: stillThere ? STILL_QUEUED : DISCARDED,
-          ...(stillThere ? { id: entry.id } : {}),
-        } as WriteOutcome;
-      });
+      return await this.serial(() => this.run(entry.id));
     } finally {
       this.outcomes.delete(entry.id);
       this.waiters.delete(entry.id);
     }
+  }
+
+  /** Runs the queue up to the entry and tells its outcome. On the chain, with the id among the waiters. */
+  private async run(id: string): Promise<WriteOutcome> {
+    // A disconnect may have run between the push and this turn.
+    if ((await this.handle()) === null) {
+      await this.queue.remove(id);
+      return { status: "failed", error: NOT_CONFIGURED };
+    }
+    // An earlier drain may already have run (or held back) this entry.
+    if (!this.outcomes.has(id)) {
+      await this.publishNow(); // board HLD §8.4: shown before the first attempt
+      await runDrain(this.drainContext());
+    }
+    const outcome = this.outcomes.get(id);
+    if (outcome) return outcome;
+    return (await this.queue.load()).some((e) => e.id === id)
+      ? { status: "queued", error: STILL_QUEUED, id }
+      : { status: "failed", error: DISCARDED };
+  }
+
+  /**
+   * my-details HLD §6.2: puts a removed detail back. Only the worker knows how far the removal got:
+   * one that never went out is dropped, any other is answered by a `restore` of what it found.
+   */
+  undoRemoval(params: { id: string }): Promise<WriteOutcome> {
+    const { id } = params;
+    return this.serial(async () => {
+      const current = configKey(await this.stores.config.read());
+      const waiting = (await this.queue.load()).find((e) => e.id === id);
+      const removed =
+        waiting?.tried?.removed ??
+        (await this.stores.removed.find(id, current, this.deps.now()));
+      if (removed === undefined) {
+        if (waiting === undefined)
+          return { status: "failed", error: NOTHING_TO_UNDO };
+        await this.queue.remove(id);
+        await this.publishNow();
+        const snap = await this.stores.snapshot.read();
+        const details = listWith(snap?.details, snap?.pendingDetails);
+        return { status: "done", result: { details } };
+      }
+      const op: WriteOp = {
+        type: "changeDetail",
+        change: { kind: "restore", ...removed },
+      };
+      const entry = waiting
+        ? await this.queue.replace(id, op).then(() => waiting)
+        : await this.queue.push(op, current);
+      this.waiters.add(entry.id);
+      try {
+        return await this.run(entry.id);
+      } finally {
+        this.outcomes.delete(entry.id);
+        this.waiters.delete(entry.id);
+      }
+    });
   }
 
   /** board HLD §8.4: removes a waiting entry; `notFound` once it ran or was dropped. */

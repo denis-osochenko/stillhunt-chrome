@@ -10,8 +10,9 @@ Date: 2026-12-25. How the [my-details PRD](../prds/2026-12-25-my-details.md) is 
 | One change to the tab as one edit: seed, cell, append, delete, insert | `src/backends/ops/details-ops.ts` (pure), used by both backends |
 | The `My details` tab in Google Sheets: range in the batch read, displayed text, the write requests | `src/backends/google-sheets/details.ts`, `sheet-state.ts` |
 | The tab in a new tracker | `src/backends/google-sheets/requests.ts`, `provision.ts` |
-| One write op and one RPC, `changeDetail` | `src/backends/types.ts`, `src/service/contract/tracker-rpc.ts`, `src/service/validate.ts`, `src/service/worker.ts` |
+| One write op, `changeDetail`, and the RPCs `changeDetail` and `undoRemoval` | `src/backends/types.ts`, `src/service/contract/tracker-rpc.ts`, `src/service/validate.ts`, `src/service/worker.ts` |
 | Details, waiting changes and failed changes in the snapshot | `src/service/contract/snapshot.ts`, `published.ts`, `drain.ts`, `stale-snapshot.ts` |
+| The rows kept for Undo | `src/service/removed-rows.ts` |
 | The list a page shows: stored details plus waiting changes | `src/ui/shared/shown-details.ts` (pure) |
 | The popup band and copying | `src/ui/popup/DetailsBand.svelte`, `details-band.svelte.ts` |
 | The Settings section | `src/ui/settings/my-details/` |
@@ -19,7 +20,7 @@ Date: 2026-12-25. How the [my-details PRD](../prds/2026-12-25-my-details.md) is 
 
 ## 2. Architecture
 
-No new runtime context, storage key, permission or host. The details travel the path every other tracker value travels: the worker reads them with the tracker, stores them in the snapshot, and writes them through the queue.
+No new runtime context, permission or host, and one storage key, for Undo (§6.2). The details travel the path every other tracker value travels: the worker reads them with the tracker, stores them in the snapshot, and writes them through the queue.
 
 ```mermaid
 flowchart LR
@@ -28,7 +29,7 @@ flowchart LR
     APP["Options page<br/>Settings, My details section"]
     CS["Content script<br/>linkedin.com"]
     SW["Service worker<br/>TrackerService, queue, drain"]
-    LOCAL[("storage.local, trusted only<br/>snapshot with details, queue, failed")]
+    LOCAL[("storage.local, trusted only<br/>snapshot with details, queue, failed, removed rows")]
     SESSION[("storage.session<br/>sh:page, no details")]
   end
   CLIP["Clipboard"]
@@ -36,7 +37,7 @@ flowchart LR
 
   POP -- "writeText on a click" --> CLIP
   POP -- "Edit, Add: openAppPage settings/my-details" --> APP
-  APP -- "rpc tracker.changeDetail, cancelPending, ackFailed" --> SW
+  APP -- "rpc tracker.changeDetail, undoRemoval, ackFailed" --> SW
   SW -- "values read, batchUpdate" --> GS
   SW -- "writes" --> LOCAL
   SW -- "writes" --> SESSION
@@ -47,7 +48,7 @@ flowchart LR
 
 | Context | Change |
 | --- | --- |
-| **Service worker** | Op and RPC `changeDetail` (§6). The load returns the details. The snapshot carries `details`, `pendingDetails` and failed detail changes (§7). |
+| **Service worker** | Op `changeDetail`, RPCs `changeDetail` and `undoRemoval`, and the rows kept for Undo (§6). The load returns the details. The snapshot carries `details`, `pendingDetails` and failed detail changes (§7). |
 | **Options page** | The My details section, third in Settings (§9). An address can name a section of Settings (§10). |
 | **Popup** | The band below the footer (§8). It reads the stored snapshot and calls nothing in the worker. |
 | **Content script** | No change. `toPageSnapshot` picks its fields one by one, so nothing about details reaches `sh:page` or the answer of `page.load`. |
@@ -102,8 +103,8 @@ Where the details live and where the band sits are the PRD's choices (PRD §11).
 
 | Option | Trade-off |
 | --- | --- |
-| **Read the row's cells just before deleting it and hand them back to the page as opaque data (chosen)** | Undo restores values, formulas, formats and notes. The page holds the data exactly as long as it offers Undo. One more request per removal. |
-| Keep the deleted row in worker storage | Survives a page close, which PRD §6 does not ask for, and needs a key, a lifetime and a clean-up. |
+| **The worker reads the row's cells just before deleting it and keeps them for Undo (chosen)** | Undo restores values, formulas, formats and notes, also after a removal that waited or whose answer was lost. Needs a storage key with a limit and a lifetime (§6.2). One more request per removal. |
+| Hand the row's cells to the page | No storage key, but a removal that ran after its answer was `queued` or lost comes back without the user's own columns, or twice. |
 | Put back only name and value | No extra read, but the user's own column is lost by Remove and Undo. |
 
 **Showing a change that is not saved yet.**
@@ -176,19 +177,14 @@ Every value goes out as a `stringValue` in `updateCells`. Sheets stores it as ty
 ## 6. The write path
 
 ```ts
-type DetailChange =
+type DetailEdit = // what a page asks for
   | { kind: "set"; name: string; field: "name" | "value"; text: string }
   | { kind: "add"; name: string; value: string }
-  | { kind: "remove"; name: string }
-  | ({ kind: "restore" } & RemovedDetail);
-
-interface DetailResult {
-  details: Detail[];
-  removed?: RemovedDetail; // after a "remove"
-}
+  | { kind: "remove"; name: string };
+type DetailChange = DetailEdit | ({ kind: "restore" } & RemovedDetail); // what the worker writes
 ```
 
-`tracker.changeDetail` takes a `DetailChange` and answers a `WriteOutcome`, whose result is a `DetailResult`. Only extension pages may call it. It inherits the queue: persistence, order, retry, the target check that keeps a change from reaching another tracker, the read-only refusal and the demotion after `Forbidden` (add-page §4.2).
+`tracker.changeDetail` takes a `DetailEdit` with an id that the page makes, and answers a `WriteOutcome`, whose result holds the new list. `tracker.undoRemoval` takes the id of a removal. Only extension pages may call them. A change inherits the queue: persistence, order, retry, the target check that keeps a change from reaching another tracker, the read-only refusal and the demotion after `Forbidden` (add-page §4.2).
 
 | Outcome | What the user sees in Settings |
 | --- | --- |
@@ -198,6 +194,27 @@ interface DetailResult {
 | `SchemaInvalid` | "Give this detail a name." under the row; the typed text stays |
 | `RowNotFound` | "“GitHub” is no longer in your sheet." and the current list |
 | `ReadOnly`, `Forbidden`, anything else | "Could not save: " and the reason, in the section |
+
+### 6.1 Lost answers
+
+A request can reach Google while its answer gets lost. The queue then sends the change again, and by name alone a removal would take the next row of that name, and a rename or a new detail would be refused although it was made. So right before the request goes out, the worker stores with the queue entry what the change found: the value of its row, and for a removal the whole row and how many others share its name. The next try compares that with the tab and writes nothing when the change is already there.
+
+### 6.2 Undo
+
+The worker keeps each removed row under the id of its removal, from before the request goes out. Undo names only that id, so it is right whatever became of the removal:
+
+| The removal | Undo |
+| --- | --- |
+| Waits and was never sent | Is dropped; nothing is written |
+| Was sent and its answer was lost | Is replaced by a `restore`, which writes nothing when the row is still there |
+| Was written, at once or later | A `restore` of the whole row |
+| Is not known any more | Refused: "The removal can't be undone any more." |
+
+A `restore` is refused with `Duplicate` when the name was given to another value meanwhile. The last five rows are kept for up to a day in `storage.local`, which job sites cannot read, and go with a switch, a disconnect or a discard.
+
+### 6.3 Changes that need another
+
+A change made after a rename or an add addresses the name that change gives. If that change ends without being written, the name can belong to another row by then. So the queue notes which entry gives the name, and the changes that need a refused one end with it. The user is told of the refused one.
 
 ## 7. The snapshot
 
@@ -234,11 +251,11 @@ The band takes nothing from the job form and gives it nothing. It is a sibling i
 `src/ui/settings/my-details/` is a part of the settings feature: a section component, a row component and a controller. It sits after Appearance and before Statuses.
 
 - **Rows have local identities.** A row on screen is not keyed by its name, so renaming it or saving it for the first time keeps focus and typed text.
-- **Sends run one at a time.** Each change is built when its turn comes, from the row's name in the sheet at that moment. So a rename followed by a value edit goes to the right row, and the value of a new detail waits for the detail itself.
+- **Sends run one at a time.** Each change is built when its turn comes, from the row's name in the sheet at that moment. So a rename followed by a value edit goes to the right row, and the value of a new detail waits for the detail itself. When the page goes away, the field in focus counts as left and everything that waits goes to the worker at once, in order.
 - **The sheet's list is adopted between sends**, never over a field the user is typing in.
 - **Saving on leave.** A field is saved on blur or Enter when its text changed. Switching to another window or tab also blurs a field: that saves changed text, but does not make an empty new row disappear, because the user has probably gone to copy its value.
-- **Remove and Undo.** The row leaves the list at once and focus goes to Undo. Undo of a removal that is still waiting cancels it (`tracker.cancelPending`). Otherwise it sends `restore`.
-- **Messages.** One status line under the list for outcomes, one alert under a row for its errors. Both exist before their text changes.
+- **Remove and Undo.** The row leaves the list at once and focus goes to Undo. Undo goes to the worker with the id of the removal (§6.2).
+- **Messages.** One status line under the list for outcomes, one alert under a row for its errors. Both exist before their text changes. A refusal stays in the status line beside the outcome of a later change until the user does something new.
 - **Read-only.** The same list as text, "Not set" for an empty value, no control. The status line stays, so a change refused because access was lost is still explained.
 
 `Section.svelte` takes a description of several paragraphs and gives its heading `tabindex="-1"` and a scroll margin equal to the sticky header.
@@ -259,10 +276,10 @@ openAppPage("settings", { section: "my-details" });
 
 ## 11. Privacy and permissions
 
-- Details are in the user's sheet, in the snapshot, and, while a change waits, in the queue. A failed change records the detail's name, never its value.
+- Details are in the user's sheet, in the snapshot, while a change waits in the queue, and for up to a day in the rows kept for Undo. A failed change records the detail's name, never its value.
 - Stillhunt writes to the clipboard on a click and never reads it. The manifest has no `clipboardWrite` or `clipboardRead`.
 - The tooltip shows a value only on hover. The popup shows no value otherwise.
-- The privacy page says, under "What is stored in your browser", that the copy of the tracker includes the details, and, under "Who receives tracker data on LinkedIn pages", that the content script does not receive them. Its line about failed changes names the detail.
+- The privacy page says, under "What is stored in your browser", that the copy of the tracker includes the details and that a removed detail is kept for up to a day, and, under "Who receives tracker data on LinkedIn pages", that the content script does not receive them. Its line about failed changes names the detail.
 
 ## 12. Public text
 
@@ -293,7 +310,29 @@ openAppPage("settings", { section: "my-details" });
 
 Manual checks are in LLD §9.
 
-## 15. Risks
+## 15. What can go wrong
+
+The changes are: a new text (`set`), a new detail (`add`), Remove, and Undo of a Remove. They share one path, so they share the answers unless one is named.
+
+| Case | What the user sees | What happens to the data |
+| --- | --- | --- |
+| The write succeeds, its answer is lost, it is retried | The section says that the change is saved when the tracker is reachable; then the list is right, without an error | Written once (§6.1). Undo pressed in between brings the row back whole (§6.2). |
+| Google is down, slow or signed out | The change stays in the list, marked as waiting | It waits in the queue, in order, also across a restart. After the retry cap it is dropped, and the Tracker section says so. |
+| Google or the rules refuse the change | The reason, in the status line or under the row; typed text stays; a removed row comes back | Nothing is written. Waiting changes that need the refused one end with it (§6.3), others go on. |
+| Two changes overlap, or one starts before the other ended | Both outcomes; a refusal is not replaced by a later success | One after another in the order made, in the page and in the worker, also from two open pages |
+| The page closes midway | Nothing more in that page; a later refusal shows the next time Settings opens | All that was typed or asked for goes to the worker first. Undo is gone with the page. |
+| The worker stops midway | The change waits, then is saved | The entry and what it found are stored before the request, so the next worker goes on as after a lost answer. |
+| The sheet was changed elsewhere | The sheet's list; "“GitHub” is no longer in your sheet." when the row is gone, also when text was being typed in it | A change goes to the row that has the name now, and to no other. Undo is refused when the name was given to another value. |
+
+**Known limitations**
+
+- **Can overwrite data.** Two people who change the same value: the later one wins, as PRD §6 asks. The same holds for a value that waited offline.
+- **Can lose data.** Text typed in the last field can be lost when the browser itself is killed, or when the page closes while the worker is starting and Chrome does not deliver its messages.
+- A row whose cells take over 200,000 characters comes back with its name and value only.
+- A retry takes a row that another person gave the same name and the same value meanwhile for its own. The list then holds what was asked for, in their row.
+- When an answer is lost and the tab is then blanked by hand, the retry fills it with the predefined names and the change.
+
+## 16. Risks
 
 | Risk | Mitigation |
 | --- | --- |

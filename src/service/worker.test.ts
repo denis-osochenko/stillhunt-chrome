@@ -44,6 +44,7 @@ function fakeService() {
     disconnect: vi.fn(async () => snap),
     reconnect: vi.fn(async () => snap),
     cancelPending: vi.fn(async () => "cancelled" as const),
+    undoRemoval: vi.fn(async () => done),
     ackFailed: vi.fn(async () => {}),
   };
 }
@@ -382,7 +383,7 @@ describe("startWorker", () => {
     ]);
   });
 
-  it("tracker.changeDetail passes the change whole, under the op's own type", async () => {
+  it("tracker.changeDetail passes the change whole, under the op's own type and the page's id", async () => {
     const service = fakeService();
     startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
     const change = {
@@ -391,10 +392,13 @@ describe("startWorker", () => {
       field: "value",
       text: "gh",
     } as const;
-    expect(await callRpc("tracker.changeDetail", change)).toEqual(done);
+    const id = "123e4567-e89b-42d3-a456-426614174000";
+    expect(await callRpc("tracker.changeDetail", { id, change })).toEqual(done);
     expect(service.write.mock.calls).toEqual([
-      [{ type: "changeDetail", change }],
+      [{ type: "changeDetail", change }, id],
     ]);
+    expect(await callRpc("tracker.undoRemoval", { id })).toEqual(done);
+    expect(service.undoRemoval).toHaveBeenCalledWith({ id });
   });
 
   it("tracker.undoStatus runs the undoStatus op", async () => {

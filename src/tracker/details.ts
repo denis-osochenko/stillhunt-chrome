@@ -29,18 +29,30 @@ export interface RemovedDetail {
   after: string | null; // the listed detail above it, null when it was the first
   offset: number; // sheet rows below `after` (or below the header): 1 = directly under it
   row: number; // the 0-based sheet row it was deleted from
+  twins: number; // other rows with the same name, ignored ones included
   data?: string; // backend-specific cells of the whole row, opaque to everyone else
 }
 
-export type DetailChange =
+/** A change a page asks for. */
+export type DetailEdit =
   | { kind: "set"; name: string; field: "name" | "value"; text: string }
   | { kind: "add"; name: string; value: string }
-  | { kind: "remove"; name: string }
-  | ({ kind: "restore" } & RemovedDetail);
+  | { kind: "remove"; name: string };
+
+/** A change the worker writes: `restore` is its Undo of a removal. */
+export type DetailChange = DetailEdit | ({ kind: "restore" } & RemovedDetail);
+
+/**
+ * What a change found just before its request went out. When the answer gets lost, the next
+ * try compares this with the tab and so knows whether the change was already made.
+ */
+export interface DetailAttempt {
+  value: string; // of the row with the name; of the new row for an "add"
+  removed?: RemovedDetail; // what a "remove" was about to delete
+}
 
 export interface DetailResult {
   details: Detail[];
-  removed?: RemovedDetail; // after a "remove"
 }
 
 export interface DetailsTable {
@@ -101,12 +113,25 @@ export function parseDetails(table: Cell[][] | undefined): Detail[] {
     : t.rows.map(({ name, value }) => ({ name, value }));
 }
 
+/** The list with the changes that wait to be written; no list yet reads like a missing tab. */
+export const listWith = (
+  details: readonly Detail[] | undefined,
+  waiting: readonly DetailChange[] = [],
+): Detail[] =>
+  waiting.reduce(applyDetailChange, [...(details ?? predefined())]);
+
 /** The tab as a new tracker gets it. */
 export function seedDetailsTable(): Cell[][] {
   return [
     [NAME_HEADER, VALUE_HEADER],
     ...predefined().map((d) => [d.name, d.value]),
   ];
+}
+
+/** The name a change gives to a row, which later changes then address. */
+export function givenName(change: DetailChange): string | null {
+  if (change.kind === "add" || change.kind === "restore") return change.name;
+  return change.kind === "set" && change.field === "name" ? change.text : null;
 }
 
 /** Why the text cannot be a name, or null. */
