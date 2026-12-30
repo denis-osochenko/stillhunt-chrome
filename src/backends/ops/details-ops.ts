@@ -113,11 +113,11 @@ function alreadyMade(
 ): boolean {
   if (tried === undefined) return false;
   if (change.kind === "remove") {
-    if (tried.removed === undefined) return false;
     const left = valuesOf(table, t, change.name).length;
-    if (left <= tried.removed.twins) return true;
+    if (left <= (tried.removed?.twins ?? -1)) return true;
+    const row = find(t, change.name);
     // Another value: not the row the user removed, whoever wrote it.
-    if (find(t, change.name)?.value !== tried.value)
+    if (row !== undefined && row.value !== tried.value)
       throw new TrackerError("Conflict", changedDetail(change.name));
     return false;
   }

@@ -29,6 +29,8 @@ export interface DrainContext {
   handle(): Promise<BackendHandle | null>;
   access(): Promise<Access>;
   settle(id: string, outcome: WriteOutcome): void;
+  /** Whether the caller of this entry still waits for its first turn. */
+  awaited(id: string): boolean;
   /** my-details HLD §6.3: the entry was written; the next publish says so when it named a detail. */
   written(entry: QueueEntry): void;
   /** `done`: entries written in this drain; a failed reload keeps them in `pending` (old rows). */
