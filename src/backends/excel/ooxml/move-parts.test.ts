@@ -249,14 +249,14 @@ describe("moved rows: everything else", () => {
             [{ f: "tracker!B2+'Tracker'!$B$3+B2", v: 1 }],
             [{ f: "COUNTIF(Tracker!A:A,A2)", v: 1 }],
           ],
-          after: `<conditionalFormatting sqref="A1"><cfRule type="expression" priority="1"><formula>Tracker!$B5=1</formula></cfRule></conditionalFormatting><conditionalFormatting sqref="B1:B9"><cfRule type="expression" priority="2"><formula>Tracker!$B$5=Tracker!$B6</formula></cfRule></conditionalFormatting><dataValidations count="1"><dataValidation type="list" sqref="C1:C9"><formula1>Tracker!$A$2:$A$5</formula1></dataValidation></dataValidations><hyperlinks><hyperlink ref="A1" location="Tracker!A2:B2"/></hyperlinks>`,
+          after: `<conditionalFormatting sqref="A1"><cfRule type="expression" priority="1"><formula>Tracker!$B5=1</formula></cfRule></conditionalFormatting><conditionalFormatting sqref="B1:B9"><cfRule type="expression" priority="2"><formula>Tracker!$B$5=Tracker!$B1</formula></cfRule></conditionalFormatting><dataValidations count="1"><dataValidation type="list" sqref="C1:C9"><formula1>Tracker!$A$2:$A$5</formula1></dataValidation></dataValidations><hyperlinks><hyperlink ref="A1" location="Tracker!A2:B2"/></hyperlinks>`,
         },
       })
     )(OTHER);
     expect(formulas(xml).A1).toBe("tracker!B3+'Tracker'!$B$5+B2");
     expect(formulas(xml).A2).toBe("COUNTIF(Tracker!A:A,A2)");
     expect(xml).toContain("<formula>Tracker!$B4=1</formula>");
-    expect(xml).toContain("<formula>Tracker!$B$4=Tracker!$B6</formula>");
+    expect(xml).toContain("<formula>Tracker!$B$4=Tracker!$B1</formula>");
     expect(xml).toContain("<formula1>Tracker!$A$2:$A$5</formula1>");
     expect(xml).toContain(`<hyperlink ref="A1" location="Tracker!A3:B3"/>`);
   });
@@ -517,7 +517,7 @@ describe("what has no right answer is refused, moved or not", () => {
       "SUM(Tracker!B:B)",
       "SUM(Tracker!B2:B100)",
       "Tracker!B1",
-      "SUM(Tracker!B6:B9)",
+      "Tracker!B9",
       "SUM(Tracker:Other!B:B)",
       "SUM(Other!B2:B3)",
       `INDIRECT("Tracker!B2:B3")`,

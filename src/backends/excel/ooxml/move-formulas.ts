@@ -78,7 +78,11 @@ export class FormulaMover {
   reads(formula: string, host: string | null): boolean {
     return references(formula).some((ref) => {
       const rows = rowsOf(ref);
-      return this.points(ref, rows, host) && !this.map.stays(rows);
+      return (
+        this.points(ref, rows, host) &&
+        this.map.reaches(rows) &&
+        !this.map.covers(rows)
+      );
     });
   }
 

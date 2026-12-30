@@ -92,9 +92,16 @@ export class SheetMover {
       const edits: Edit[] = [];
       if (isMain && type !== undefined && type !== "normal") {
         const area = parseArea(f.attr("ref") ?? "");
-        if (area && this.map.touches(area)) {
-          if (area.top !== area.bottom) throw unsupported(WHAT.fill);
-          this.edits.areaAttr(f, "ref", edits, (a) => this.map.mapSpan(a));
+        if (area) {
+          if (area.top !== area.bottom && this.map.reaches(area))
+            throw unsupported(WHAT.fill);
+          this.edits.areaAttr(
+            f,
+            "ref",
+            edits,
+            (a) => this.map.mapSpan(a),
+            WHAT.fill,
+          );
         }
         for (const name of ["r1", "r2"])
           if (type === "dataTable") this.edits.cellAttr(f, name, edits);
@@ -141,7 +148,7 @@ export class SheetMover {
             "ref",
             edits,
             (a) =>
-              a.top !== a.bottom && this.map.touches(a)
+              a.top !== a.bottom && this.map.reaches(a)
                 ? null
                 : this.map.mapSpan(a),
             WHAT.merge,

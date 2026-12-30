@@ -89,12 +89,14 @@ export class RowMover {
             );
       });
     if (!isMain) return;
-    for (const path of this.targets(sheet, "pivotTable")) {
-      const area = parseArea(
-        this.wb.pkg.xml(path).child("location")?.attr("ref") ?? "",
-      );
-      if (area && this.map.touches(area)) throw unsupported(WHAT.table);
-    }
+    for (const path of this.targets(sheet, "pivotTable"))
+      this.editPart(path, (root, edits) => {
+        const location = root.child("location");
+        if (location)
+          this.edits.areaAttr(location, "ref", edits, (a) =>
+            this.map.reaches(a) ? null : this.map.mapSpan(a),
+          );
+      });
   }
 
   private moveNames(): void {
