@@ -111,12 +111,13 @@ describe("writes to an Excel tracker", () => {
     const shown = await saved();
     expect(shown).toMatchObject({ stale: true, error: problem });
     expect(shown.rows).toHaveLength(4);
-    // The poll does not try the locked file again, nor clear the notice.
-    f.heal();
+    // While the file is locked, the poll keeps the notice.
     await service.poll();
     expect((await saved()).error).toMatchObject(problem);
-    await service.load();
+    f.heal();
+    await service.poll();
     expect((await saved()).error).toBeUndefined();
+    expect(f.saves).toBe(1); // only the tidying of the first load
   });
 
   it("a conflict brings the rows of the file", async () => {

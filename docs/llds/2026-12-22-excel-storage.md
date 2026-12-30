@@ -148,7 +148,7 @@ export class TrackerFile {
   read(): Promise<{ bytes: Uint8Array; stamp: FileStamp; name: string }>;
   /** false: the file is not the one `expected` describes; nothing was written. */
   replace(bytes: Uint8Array, expected: FileStamp): Promise<boolean>;
-  /** Whether `probe()` answers other than what the last `read` or `replace` left (§5); true when there was none. */
+  /** Whether `probe()` answers other than what the last `read` or `replace` left, or a lock has ended (§5); true when there was none. */
   changed(): Promise<boolean>;
 }
 
@@ -278,7 +278,8 @@ throw locked
 - `createWritable` succeeds on a deleted file, and `close` would create it anew: the comparison is what stops that.
 - One retry on `NotReadableError` and one on an unreadable ZIP, 200 ms later: another program may be in the middle of writing.
 - `inspect` runs `read`, `Book.open` and `checkContent` only, with `queryPermission({ mode: "read" })`.
-- `probe()` uses `queryPermission` and `getFile` only and gives a key: `lastModified:size`, or the code and reason of what stopped it. It never opens the content. A `read` stores the key of the file it read or, when it failed, of what stopped it; a `replace` that worked, the key of the new file; one that failed keeps the key of the file that was read. `changed()` compares with it. So a save that failed on a locked file leaves the key of the unchanged file: the poll does not try again or clear the notice, while a file that comes back, changes or gets its access back is read at once.
+- `probe()` uses `queryPermission` and `getFile` only and gives a key: `lastModified:size`, or the code and reason of what stopped it. It never opens the content. A `read` stores the key of the file it read or, when it failed, of what stopped it; a `replace` that worked, the key of the new file; one that failed keeps the key of the file that was read. `changed()` compares with it. So a file that comes back, changes or gets its access back is read at once.
+- A lock changes neither time nor size, so after a `locked` failure `changed()` also tries the blocked step, until a read succeeds. A blocked read: it reads again. A blocked `createWritable`: it opens one and aborts it. A blocked `write` or `close` can only be tried by saving, so it answers true after 2 polls, then 4, 8 and so on up to 64, until a save succeeds. That read makes the page editable again and writes only if the file needs tidying. A healthy file is never tried.
 
 ## 6. The row map
 

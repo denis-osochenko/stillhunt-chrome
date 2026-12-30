@@ -227,7 +227,7 @@ stateDiagram-v2
 | A page becomes visible | `tracker.load` at once |
 | Refresh, **Allow** | `tracker.refresh` |
 | After a save | The direct write ends with a load |
-| Another program changed the file | `tracker.poll` once a second from every open page. The worker compares time, size and access with those after the last attempt, also a failed one, and loads on a difference. A file that stays locked is therefore not tried every second. |
+| Another program changed the file | `tracker.poll` once a second from every open page. The worker compares time, size and access with those after the last attempt, also a failed one, and loads on a difference. A lock changes none of the three, so after one the poll also tries the blocked step, and loads once it works; where only a save could tell, it loads less and less often. |
 | Job sites | `page.load` with its 30 s cache, as for Sheets; without access it answers with the last good copy |
 
 Chrome slows the timers of a page in the background, after some minutes to one a minute. Nobody sees that page, and it reads as soon as it is visible. The poll also keeps the worker awake while a page is open; it ends with the last page.
