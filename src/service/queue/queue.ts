@@ -13,8 +13,6 @@ export interface QueueEntry {
   held?: true;
   /** my-details HLD §6.1: a detail change whose request went out; no answer yet, or none that said it was made. */
   tried?: DetailAttempt;
-  /** my-details HLD §6.1: the value of the detail when the user removed it. */
-  seen?: string;
   /** my-details HLD §6.2: the removal this `restore` undoes. `found`: the op has what the removal took; otherwise that is looked up when its turn comes. */
   undoes?: { id: string; found: boolean };
 }
@@ -70,7 +68,6 @@ export class WriteQueue {
     given: {
       id?: string | undefined;
       undoes?: QueueEntry["undoes"];
-      seen?: string | undefined;
     } = {},
   ): Promise<QueueEntry> {
     const { id = crypto.randomUUID() } = given;
@@ -82,7 +79,6 @@ export class WriteQueue {
         attempts: 0,
         ...(target !== undefined ? { target } : {}),
         ...(given.undoes !== undefined ? { undoes: given.undoes } : {}),
-        ...(given.seen !== undefined ? { seen: given.seen } : {}),
       };
       return { entries: [...entries, entry], value: entry };
     });

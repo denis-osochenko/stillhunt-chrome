@@ -188,7 +188,17 @@ function detailEdit(v: unknown): DetailEdit {
       value: line(o["value"], "value", DETAIL_VALUE_MAX),
     };
   const name = str(o["name"], "name", SHEET_CELL_MAX, 1);
-  if (kind === "remove") return { kind, name };
+  if (kind === "remove") {
+    const { seen, waited } = o;
+    return {
+      kind,
+      name,
+      ...(seen === undefined
+        ? {}
+        : { seen: str(seen, "seen", SHEET_CELL_MAX) }),
+      ...(waited === true ? { waited } : {}),
+    };
+  }
   if (kind === "set") {
     const { field } = o;
     if (field === "name")

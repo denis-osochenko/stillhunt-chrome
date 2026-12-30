@@ -14,7 +14,7 @@ import {
   type OpenParams,
   type WriteOutcome,
 } from "./contract/outcomes";
-import { expectedRow, nameGoes, seenValue } from "./queue/detail-writes";
+import { expectedRow, nameGoes } from "./queue/detail-writes";
 import { PublishedCopy } from "./published-copy";
 import { runDrain, type DrainContext } from "./queue/drain";
 import { EndedNames } from "./queue/ended-names";
@@ -246,13 +246,11 @@ export class TrackerService {
     if (tracker !== undefined && tracker !== config?.id)
       return failed(SWITCHED);
     const target = configKey(config);
-    const entries = await this.queue.load();
-    const goes = nameGoes(op, entries, target);
+    const goes = nameGoes(op, await this.queue.load(), target);
     if (goes !== null) return failed(goes);
     // Stamped with the tracker it was made for, so a switch cannot redirect it.
     // Persisted before any attempt.
-    const seen = seenValue(await this.stores.snapshot.read(), entries, op);
-    return this.queue.push(op, target, { id, seen });
+    return this.queue.push(op, target, { id });
   }
 
   /** Runs the queue up to the entry and tells its outcome. On the chain, with the id among the waiters. */

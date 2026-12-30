@@ -257,7 +257,7 @@ describe("a change waits while the file cannot be used", () => {
     f.permission = "prompt";
     await service.write({
       type: "changeDetail",
-      change: { kind: "remove", name: "GitHub" },
+      change: { kind: "remove", name: "GitHub", seen: "gh" },
     });
     f.change(book("theirs"));
     f.permission = "granted";

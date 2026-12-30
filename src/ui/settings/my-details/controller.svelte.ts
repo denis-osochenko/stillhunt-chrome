@@ -73,7 +73,6 @@ export function createDetailsController(o: {
     row.saved?.[field];
   const isChange = (row: Row, field: Field): boolean =>
     row[field].trim() !== sentText(row, field);
-
   const isTyped = (row: Row): boolean =>
     isChange(row, "name") || isChange(row, "value");
 
@@ -266,9 +265,10 @@ export function createDetailsController(o: {
   function release(id: number): void {
     const row = rows.find((r) => r.id === id);
     if (row === undefined || row.naming !== null) return;
-    const { name, value, remove, action } = row.kept;
+    const { name, value, remove, seen, action } = row.kept;
     row.kept = { ...NOTHING_KEPT };
-    if (remove && row.saved === null) return removals.takeOut(row, action, id);
+    if (remove && row.saved === null)
+      return removals.takeOut(row, action, seen, id);
     // A Remove comes last: Undo brings back what was typed before it.
     const told = remove ? 0 : action;
     if (row.saved !== null && value !== null && value !== row.saved.value)
@@ -277,12 +277,12 @@ export function createDetailsController(o: {
       const problem = nameProblem(id, name);
       if (problem === null) {
         sendName(row, name, told);
-        if (remove) row.kept = { ...NOTHING_KEPT, remove, action };
+        if (remove) row.kept = { ...NOTHING_KEPT, remove, seen, action };
         return;
       }
       if (!remove) setError(id, "name", problem);
     }
-    if (remove) removals.takeOut(row, action, id);
+    if (remove) removals.takeOut(row, action, seen, id);
   }
 
   function sendValue(row: Row, text: string, action: number): void {
@@ -436,9 +436,10 @@ export function createDetailsController(o: {
     remove(id: number): void {
       const row = rows.find((r) => r.id === id);
       if (row === undefined || row.kept.remove) return;
+      const seen = row.kept.value ?? sentText(row, "value") ?? "";
       if (row.naming === null)
-        return removals.takeOut(row, isEmptyNew(row) ? 0 : line.begin());
-      row.kept = { ...row.kept, remove: true, action: startChange() };
+        return removals.takeOut(row, isEmptyNew(row) ? 0 : line.begin(), seen);
+      row.kept = { ...row.kept, remove: true, seen, action: startChange() };
     },
 
     undo: () => removals.undo(),

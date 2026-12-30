@@ -37,7 +37,8 @@ export interface RemovedDetail {
 export type DetailEdit =
   | { kind: "set"; name: string; field: "name" | "value"; text: string }
   | { kind: "add"; name: string; value: string }
-  | { kind: "remove"; name: string };
+  /** `seen`: the value the user saw. `waited`: they asked for it a while ago, so only that value goes. */
+  | { kind: "remove"; name: string; seen?: string; waited?: true };
 
 /** A change the worker writes: `restore` is its Undo of a removal. */
 export type DetailChange = DetailEdit | ({ kind: "restore" } & RemovedDetail);

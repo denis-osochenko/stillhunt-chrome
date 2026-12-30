@@ -453,7 +453,9 @@ describe("Remove", () => {
     expect(t.focus).toEqual([{ at: "undo" }]);
     open();
     await settled();
-    expect(t.worker.changes).toEqual([{ kind: "remove", name: "Email" }]);
+    expect(t.worker.changes).toEqual([
+      { kind: "remove", name: "Email", seen: "ann@example.test" },
+    ]);
     expect(t.ctl.status).toBe("Email removed.");
   });
 
