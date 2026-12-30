@@ -92,7 +92,7 @@ export interface RemovedDetail {
 export type DetailEdit = // what a page asks for
   | { kind: "set"; name: string; field: "name" | "value"; text: string }
   | { kind: "add"; name: string; value: string }
-  | { kind: "remove"; name: string };
+  | { kind: "remove"; name: string; seen?: string; waited?: true }; // the value the user saw; the page kept it for the name
 export type DetailChange = DetailEdit | ({ kind: "restore" } & RemovedDetail);
 export interface DetailAttempt { value: string; removed?: RemovedDetail } // what a try found before its request
 export interface DetailResult { details: Detail[] }
@@ -175,7 +175,7 @@ export type DetailsEdit =
 - **RPC** `tracker.changeDetail`: params `{ id, tracker, change: DetailEdit }`, and `tracker.undoRemoval`: params `{ id }`; result `WriteOutcome`, `PAGE_ONLY`. The op is `{ type: "changeDetail"; change: DetailChange }`, because `DetailChange` has its own discriminator. The page makes the id, a UUID, so that it can name a removal whose answer it never got. It is the id of the queue entry.
 - **Order.** `write` and `undoRemoval` pass `arrive` first, which takes calls in the order they came however long each one reads. So an Undo sent right behind its removal finds it.
 - **`tracker`** is `source.id` on the page; another current tracker answers `SWITCHED`.
-- **Attempts.** `drain.ts` passes `sending`, which stores the attempt as `QueueEntry.tried` and a removed row with `stores.removed.keep`. The next try gets it as `tried`. A removal is queued with `seen`, the value of its row in the list with the waiting changes (`seenValue`). When its caller no longer waits (`awaited`: a retry, a new worker) and there is no attempt, `tried` is `{ value: seen }`.
+- **Attempts.** `drain.ts` passes `sending`, which stores the attempt as `QueueEntry.tried` and a removed row with `stores.removed.keep`. The next try gets it as `tried`. A removal has `seen`, the value on screen when Remove was pressed, a text on its way included. `tried` is `{ value: seen }` when there is no attempt and the removal had to wait: in the page (`waited`), or in the queue, when its caller no longer waits for its answer (`awaited`: a retry, a new worker).
 - **Removed rows** (`sh:removed`, `storage.local`): the last 5, each for 24 hours, with the target they were in; `find` answers only for the current target. Cleared where `sh:failed` is; `retry`, which runs at every worker start, deletes what is older. Not in `storage.session`: a content script can read it (M14).
 - **Undo.** `undoRemoval` pushes a `restore` with `undoes: { id, found }` when it arrives. `found` says that the row in it is the one the removal took; otherwise it is what the list tells (`expectedRow`), for `pendingDetails` only. `runEntry` in `detail-writes.ts` skips a removal that has such an entry behind it, and looks the row up again for a `restore` that did not have it. `WriteQueue.undoFinds` puts what is found into the `restore`, so it can wait for longer than the row is kept; for a removal that is skipped this is its `tried.removed`. Without a row and without a waiting removal the answer is `NOTHING_TO_UNDO`.
 - **`nameGoes`** answers `Conflict` before a change is queued when a waiting entry of the same tracker removes or renames (`freedName`) the detail it is for.
@@ -260,6 +260,7 @@ export interface Kept {
   name: string | null;
   value: string | null;
   remove: boolean;
+  seen: string; // the value of the row when Remove was pressed
   action: number; // whose message it is
 }
 ```

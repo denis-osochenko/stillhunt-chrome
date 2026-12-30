@@ -251,7 +251,7 @@ describe("a Remove that had to wait before it could read the sheet", () => {
     edited(b, START);
     await svc.load();
     offlineOnce(b);
-    const change: DetailChange = { kind: "remove", name: "GitHub" };
+    const change: DetailChange = { kind: "remove", name: "GitHub", seen: "gh" };
     expect(await svc.write(op(change), { id: ID })).toMatchObject({
       status: "queued",
     });
@@ -274,7 +274,9 @@ describe("a Remove that had to wait before it could read the sheet", () => {
     edited(b, START);
     await svc.load();
     vi.spyOn(b, "changeDetail").mockReturnValueOnce(new Promise(() => {}));
-    void svc.write(op({ kind: "remove", name: "GitHub" }), { id: ID });
+    void svc.write(op({ kind: "remove", name: "GitHub", seen: "gh" }), {
+      id: ID,
+    });
     await until(() => expect(b.changeDetail).toHaveBeenCalled());
     edited(b, THEIRS);
     await serviceFor(b).retry();
@@ -299,7 +301,9 @@ describe("a Remove that had to wait before it could read the sheet", () => {
       new TrackerError("Offline", "No connection."),
     );
     await svc.write(setValue("GitHub", " mine "));
-    await svc.write(op({ kind: "remove", name: "GitHub" }), { id: ID });
+    await svc.write(op({ kind: "remove", name: "GitHub", seen: "mine" }), {
+      id: ID,
+    });
     vi.mocked(b.changeDetail).mockRestore();
     await svc.retry();
     expect(tab(b)).toEqual([H, ["Email", "e"]]);
@@ -310,7 +314,9 @@ describe("a Remove that had to wait before it could read the sheet", () => {
     edited(b, START);
     await svc.load();
     edited(b, THEIRS);
-    await svc.write(op({ kind: "remove", name: "GitHub" }), { id: ID });
+    await svc.write(op({ kind: "remove", name: "GitHub", seen: "gh" }), {
+      id: ID,
+    });
     expect(tab(b)).toEqual([H, ["Email", "e"]]);
   });
 });

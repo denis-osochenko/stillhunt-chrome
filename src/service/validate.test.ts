@@ -429,6 +429,7 @@ describe("tracker.changeDetail", () => {
     [{ kind: "set", name: "GitHub", field: "value", text: "" }],
     [{ kind: "add", name: NAME, value: VALUE }],
     [{ kind: "remove", name: SHEET }],
+    [{ kind: "remove", name: "A", seen: SHEET, waited: true }],
   ])("accepts change %#", (change) => {
     expect(check({ ...FROM, change })).toEqual({ ...FROM, change });
   });
@@ -463,6 +464,7 @@ describe("tracker.changeDetail", () => {
     ["a long name to add", { kind: "add", name: NAME + "n", value: "" }],
     ["a long value to add", { kind: "add", name: "A", value: VALUE + "v" }],
     ["no name", { kind: "remove", name: "" }],
+    ["a value that is no text", { kind: "remove", name: "A", seen: 1 }],
     ["a name no cell can hold", { kind: "remove", name: SHEET + "s" }],
     [
       "a restore, which only the worker makes",

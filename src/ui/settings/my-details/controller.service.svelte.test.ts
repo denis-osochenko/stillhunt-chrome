@@ -334,6 +334,72 @@ describe("what was typed while the name was saved, then Remove and Undo", () => 
   });
 });
 
+describe("a Remove that waited for the name", () => {
+  const theirs = (t: Awaited<ReturnType<typeof open>>, name: string) => {
+    const details = must(t.b.doc.tables.details).map((r) =>
+      r[0] === name ? [name, "theirs"] : r,
+    );
+    t.b.doc = { ...t.b.doc, tables: { ...t.b.doc.tables, details } };
+  };
+
+  it("spares a renamed row whose value somebody changed meanwhile", async () => {
+    const t = await open();
+    fail(t.b, false);
+    const { id } = t.row("Phone");
+    t.edit(id, "name", "Mobile");
+    for (let i = 0; i < 40; i++) await settled();
+    t.ctl.remove(id);
+    theirs(t, "Phone");
+    await t.end();
+    expect(t.sheet().at(-1)).toEqual(["Mobile", "theirs"]);
+    expect(t.list()).toEqual(t.sheet());
+    expect(t.ctl.status).toContain(
+      "“Mobile” has another value now, so it was not removed.",
+    );
+  });
+
+  it("spares a new detail whose value somebody changed meanwhile", async () => {
+    const t = await open();
+    const run = t.b.changeDetail.bind(t.b);
+    vi.spyOn(t.b, "changeDetail").mockImplementationOnce(async (...args) => {
+      const done = await run(...args);
+      theirs(t, "Site");
+      return done;
+    });
+    const id = t.add();
+    t.edit(id, "name", "Site");
+    t.edit(id, "value", "mine", "enter");
+    t.ctl.remove(id);
+    await t.end();
+    expect(t.sheet().at(-1)).toEqual(["Site", "theirs"]);
+    expect(t.list()).toEqual(t.sheet());
+  });
+
+  it("counts a value typed before the Remove as the one the user saw", async () => {
+    const t = await open();
+    fail(t.b, false);
+    const { id } = t.row("Phone");
+    t.edit(id, "value", "+1");
+    t.edit(id, "name", "Mobile");
+    t.edit(id, "value", "+49");
+    t.ctl.remove(id);
+    await t.end();
+    expect(t.sheet()).toHaveLength(2);
+  });
+});
+
+it("a Remove right behind a saved value that then has to wait is made", async () => {
+  const t = await open();
+  t.edit(t.row("Phone").id, "value", "+49");
+  t.ctl.remove(t.row("Phone").id);
+  const run = t.b.changeDetail.bind(t.b);
+  vi.spyOn(t.b, "changeDetail")
+    .mockImplementationOnce(run)
+    .mockRejectedValueOnce(new TrackerError("Offline", "x"));
+  await t.end();
+  expect(t.sheet()).toHaveLength(2);
+});
+
 describe("somebody else has a row of the same name", () => {
   const wait = async () => {
     for (let i = 0; i < 10; i++) await settled();

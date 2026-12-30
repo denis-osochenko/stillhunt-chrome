@@ -207,7 +207,7 @@ type DetailChange = DetailEdit | ({ kind: "restore" } & RemovedDetail); // what 
 
 ### 6.1 Lost answers
 
-A request can reach Google while its answer gets lost. The queue then sends the change again, and by name alone a removal would take the next row of that name, and a rename or a new detail would be refused although it was made. So right before the request goes out, the worker stores with the queue entry what the change found: the value of its row, and for a removal the whole row and how many others share its name. The next try compares that with the tab and writes nothing when the change is already there. When in doubt a removal deletes nothing: a row that has the name with another value is not the one the user removed. The same holds for a removal that had to wait before any request went out: the entry has the value the user saw when they removed the row. The section then says "“GitHub” has another value now, so it was not removed."
+A request can reach Google while its answer gets lost. The queue then sends the change again, and by name alone a removal would take the next row of that name, and a rename or a new detail would be refused although it was made. So right before the request goes out, the worker stores with the queue entry what the change found: the value of its row, and for a removal the whole row and how many others share its name. The next try compares that with the tab and writes nothing when the change is already there. When in doubt a removal deletes nothing: a row that has the name with another value is not the one the user removed. The same holds for a removal that had to wait before any request went out: the page sends the value the user saw when they pressed Remove, also for a Remove that it kept until the row's name was saved (§6.3). The section then says "“GitHub” has another value now, so it was not removed."
 
 ### 6.2 Undo
 
@@ -236,7 +236,7 @@ stateDiagram-v2
 
 - **On screen, a row is tied to the name it has in the sheet.** A name under way is only text in the row's field. So a row of somebody else with the same name is always a row of its own, and the two are never mixed up. When the sheet already has the new name with this row's value, and no longer the old one, the change was made and only its answer is missing: that is one row, not two.
 - **While the name is under way**, the user can go on typing, and can press Remove. The page keeps what the user has left or pressed, and sends nothing for this row.
-- **Written:** what was kept goes out under the new name.
+- **Written:** what was kept goes out under the new name. A kept Remove is not made when somebody changed the value meanwhile (§6.1).
 - **Refused:** what was kept goes out under the name the row still has in the sheet. A new detail that was refused has no row in the sheet: its name and value stay in the fields with the reason under them, and a Remove just takes it off the screen.
 - **In doubt:** nothing kept is sent. The page takes the sheet's list, the typed text stays in its field as not saved, and leaving the field again sends it.
 

@@ -48,7 +48,7 @@ describe("changes made while an earlier one is not answered", () => {
     expect(t.worker.changes).toEqual([
       { kind: "set", name: "Full name", field: "value", text: "Ann" },
       { kind: "set", name: "GitHub", field: "value", text: "gh" },
-      { kind: "remove", name: "Email" },
+      { kind: "remove", name: "Email", seen: "ann@example.test" },
     ]);
     expect(t.worker.calls.at(-1)).toBe("tracker.undoRemoval");
     expect(t.requests()[0]).toMatchObject({ tracker: "sheet1" });

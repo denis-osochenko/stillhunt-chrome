@@ -21,12 +21,14 @@ export interface Kept {
   name: string | null;
   value: string | null;
   remove: boolean;
+  seen: string; // the value of the row when Remove was pressed
   action: number; // the last of them, for the status line
 }
 export const NOTHING_KEPT: Kept = {
   name: null,
   value: null,
   remove: false,
+  seen: "",
   action: 0,
 };
 

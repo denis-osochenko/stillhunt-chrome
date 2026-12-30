@@ -57,10 +57,9 @@ export function createRemovals(o: {
     undo = null;
   }
 
-  function send(removal: Removal, action: number): void {
+  function send(removal: Removal, action: number, change: DetailEdit): void {
     const { name, row } = removal;
     line.tell(action, removedText(name));
-    const change: DetailEdit = { kind: "remove", name };
     sender.change(removal.id, change, (answer) => {
       leaving.delete(row.id);
       const ok = accepted(answer, change, o.list());
@@ -108,21 +107,23 @@ export function createRemovals(o: {
     runs: (name: string): boolean =>
       [...leaving.values()].some((r) => isSaved(r, name)),
 
-    /** Takes out a row whose name is settled. `from`: it was asked for a while ago, in this row. */
-    takeOut(row: Row, action: number, from?: number): void {
+    /** Takes out a row whose name is settled. `seen`: its value when the user asked for it. `from`: that was a while ago, in this row. */
+    takeOut(row: Row, action: number, seen: string, from?: number): void {
       o.focus({ at: row.saved === null ? "add" : "undo" }, from);
       o.drop(row.id);
       if (row.saved === null) return;
       leaving.set(row.id, row);
+      const { name } = row.saved;
       undo = {
         id: crypto.randomUUID(),
-        name: row.saved.name,
+        name,
         row,
         back: null,
         refused: false,
         undoing: false,
       };
-      send(undo, action);
+      const waited = from === undefined ? {} : ({ waited: true } as const);
+      send(undo, action, { kind: "remove", name, seen, ...waited });
     },
     undo(): void {
       const removal = undo;
