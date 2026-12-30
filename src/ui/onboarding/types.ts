@@ -1,27 +1,14 @@
-/** Shapes shared by the onboarding controller and its steps. */
-import type { TrackerSnapshot } from "@/service/contract/snapshot";
+/** What set-up is started with; the shapes it shares with a storage's flow are in `ui/storage/types`. */
+import type { Current, Step } from "@/ui/storage/types";
 
-export type Step =
-  | "signIn"
-  | "newOrExisting"
-  | "statusMode"
-  | "working"
-  | "confirmOpen"
-  | "readOnlyConfirm"
-  | "readOnlyRefused"
-  | "discard"
-  | "sites"
-  | "done"
-  | "error";
+export type { Current };
 
 export interface OnboardingOptions {
+  /** `storage` unless the tracker is a file this computer has never opened. */
+  start?: Step;
+  /** null or absent: a first set-up, nothing to switch from. */
+  current?: Current | null;
   onFinished?: () => void;
   onCancel?: () => void;
   setTitle?: (title: string) => void;
 }
-
-export type Folder = { folderId: string; name: string };
-export type PickedFile = { fileId: string; name: string };
-export type Result = { snapshot: TrackerSnapshot; folderMoveFailed: boolean };
-/** Re-runs a failed action; `discard` is true after the user agreed to drop pending writes. */
-export type Action = (discard: boolean) => Promise<void>;

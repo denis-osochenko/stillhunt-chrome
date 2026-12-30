@@ -2,11 +2,10 @@
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import type { StatusMode } from "@/tracker/types";
   import { canWrite } from "@/ui/shared/can-write";
-  import { describeError } from "@/ui/shared/error-text";
   import { getServices } from "@/ui/shared/services";
   import Section from "@/ui/kit/Section.svelte";
   import { countChains } from "./chain-count";
-  import { describeOutcome } from "../outcome";
+  import { createSaveMessage } from "../save-message.svelte";
 
   // What the Status cell of one job looks like in each mode (add-page HLD §9).
   const EXAMPLES: Record<StatusMode, string> = {
@@ -33,19 +32,19 @@
         : `${chains} rows have a status history. They stay as they are until their status next changes, then the whole cell is replaced.`,
   );
   let busy = $state(false);
-  let message = $state("");
+  const message = createSaveMessage(() => snapshot);
 
   async function apply(next: StatusMode) {
     busy = true;
-    message = "";
+    message.clear();
     let kept = false;
     try {
       const out = await rpc("tracker.setStatusMode", { mode: next });
-      message = describeOutcome(out) ?? "";
+      message.outcome(out);
       // A queued change is kept: the radio shows what will be saved.
       kept = out.status !== "failed";
     } catch (e) {
-      message = describeError(e).message;
+      message.error(e);
     } finally {
       busy = false;
       if (!kept) selected = mode ?? "history";
@@ -134,7 +133,7 @@
       <button onclick={cancel}>Cancel</button>
     </div>
   {/if}
-  <p role="status">{message}</p>
+  <p role="status">{message.text}</p>
 </Section>
 
 <style>

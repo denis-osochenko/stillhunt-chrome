@@ -7,7 +7,8 @@ import { PRODUCT_NAME } from "@/config";
 import { must } from "@@/test/helpers/must";
 import { siteNames } from "@/sites/catalog";
 import { toneFromColour } from "@/tracker/tone";
-import { DUPLICATE_HINT } from "./controller.svelte";
+import { wordsFor } from "@/ui/storage/words";
+import { sheetUrlOf } from "@/ui/storage/google-sheets/link";
 import { until } from "@@/test/helpers/until";
 import { fakeSiteServices } from "@@/test/helpers/services";
 import type { PopupServices } from "./services";
@@ -55,7 +56,7 @@ describe("Popup", () => {
     expect(screen.queryByLabelText(/^Company/)).toBeNull();
     expect(screen.queryByText(/Adding to/)).toBeNull();
     await fireEvent.click(screen.getByRole("button", { name: "Open sheet" }));
-    expect(s.openSheet).toHaveBeenCalledWith("sheet1");
+    expect(s.openSheet).toHaveBeenCalledWith(sheetUrlOf("sheet1"));
   });
 
   it("form has a visible label per field and focuses Company", async () => {
@@ -408,7 +409,9 @@ describe("Popup form layout", () => {
     // "Applied" has no sheet colour: the neutral pill.
     expect(notice.querySelector(".sh-pill")?.getAttribute("style")).toBeNull();
     expect(within(notice).getByText("added 30 Oct")).toBeTruthy();
-    expect(notice.querySelector(".dup-hint")?.textContent).toBe(DUPLICATE_HINT);
+    expect(notice.querySelector(".dup-hint")?.textContent).toBe(
+      wordsFor("google-sheets").duplicateInPopup,
+    );
     // The form below stays fully readable: no dimming.
     expect(document.querySelector(".body")?.classList.contains("dim")).toBe(
       false,
@@ -426,7 +429,7 @@ describe("Popup form layout", () => {
     await fireEvent.click(
       within(notice).getByRole("button", { name: "Open sheet" }),
     );
-    expect(s.openSheet).toHaveBeenCalledWith("sheet1");
+    expect(s.openSheet).toHaveBeenCalledWith(sheetUrlOf("sheet1"));
     expect(
       (
         screen.getByRole("button", {
@@ -478,7 +481,7 @@ describe("Popup confirmation", () => {
     ).toBeTruthy();
     expect(screen.queryByLabelText(/^Company/)).toBeNull();
     await fireEvent.click(screen.getByRole("button", { name: "Open sheet" }));
-    expect(s.openSheet).toHaveBeenCalledWith("sheet1");
+    expect(s.openSheet).toHaveBeenCalledWith(sheetUrlOf("sheet1"));
   });
 
   it("a queued add shows the confirmation without the site line", async () => {

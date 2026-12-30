@@ -235,6 +235,7 @@ export function detailsGroups(ctx: ContractCtx): void {
 
     it("leaves the tracker's other tabs alone", async () => {
       const h = await setup(tables(HAND));
+      await h.backend.load(); // it puts a file in order
       const before = { ...normTables(await h.read()), details: null };
       const res = await removeDetail(h.backend, "Email");
       await h.backend.changeDetail(undoOf(res));

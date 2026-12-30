@@ -3,11 +3,12 @@
   import { untrack } from "svelte";
   import type { EditResult } from "../state/edits";
   import { createFieldEdit, type CheckResult } from "./field-edit.svelte";
-  import { CONFLICT_NOTE, FORMULA_NOTE, TYPED_NOTE } from "./panel-text";
   import { isHttp } from "../shared/http-link";
+  import type { Words } from "@/ui/storage/words";
   import Notice from "@/ui/kit/Notice.svelte";
 
   let {
+    words,
     label,
     note = "",
     value,
@@ -23,6 +24,8 @@
     useMine,
     link = false,
   }: {
+    /** The notes for this tracker's storage. */
+    words: Pick<Words, "formulaNote" | "typedNote" | "conflictNote">;
     label: string;
     /** The grey note after the label ("· your column"). */
     note?: string;
@@ -116,17 +119,17 @@
       {/if}
     </div>
   {/if}
-  {#if formula}<span class="hint">{FORMULA_NOTE}</span>{:else if typed}<span
-      class="hint"
-    >
-      {TYPED_NOTE}
+  {#if formula}<span class="hint">
+      {words.formulaNote}
+    </span>{:else if typed}<span class="hint">
+      {words.typedNote}
     </span>{/if}
   {#if required && edit.draft.trim() === ""}<span class="hint">
       Required
     </span>{/if}
   {#if edit.mine !== null}
     <div class="conflict" role="status" id="{uid}-conflict">
-      <span class="hint">{CONFLICT_NOTE}</span>
+      <span class="hint">{words.conflictNote}</span>
       <span class="mine">{edit.mine}</span>
       <button type="button" onclick={() => void edit.keepMine()}>
         Use my text

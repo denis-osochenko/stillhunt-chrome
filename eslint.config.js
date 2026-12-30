@@ -21,6 +21,9 @@ const baseZones = [
     target: "./src/backends",
     from: ["./src/content", "./src/sites", "./src/service", "./src/platform"],
   },
+  // excel HLD §10: the two storage backends know nothing of each other.
+  { target: "./src/backends/excel", from: "./src/backends/google-sheets" },
+  { target: "./src/backends/google-sheets", from: "./src/backends/excel" },
   // Platform is low-level: the tracker's RPC map lives in src/service/contract/tracker-rpc.ts.
   { target: "./src/platform", from: "./src/service" },
   // Sites may not import each other (shared types are fine; the registry is not). Add one line per site folder.
@@ -126,7 +129,10 @@ const baseZones = [
   // The content script sees sh:page only, never the full snapshot or the queue.
   {
     target: "./src/entrypoints/*.content.ts",
-    from: ["./src/service/contract/snapshot.ts", "./src/service/queue.ts"],
+    from: [
+      "./src/service/contract/snapshot.ts",
+      "./src/service/queue/queue.ts",
+    ],
   },
   // picker-client is for the options page; the content script must not pull it in.
   {
@@ -136,6 +142,12 @@ const baseZones = [
 ];
 
 const productionZones = [
+  // excel HLD §10: the file format knows nothing about trackers.
+  {
+    target: "./src/backends/excel/ooxml",
+    from: "./src",
+    except: ["./backends/excel/ooxml"],
+  },
   // Pages read the service through service/contract/ only. The worker entrypoint src/entrypoints/background.ts is not a target. Add one line per new page entrypoint.
   {
     target: [
@@ -152,6 +164,22 @@ const productionZones = [
     target: "./src/service/contract",
     from: "./src/service",
     except: ["./contract"],
+  },
+  // The popup and the board bundle no part of a storage that only Settings or set-up shows (extension points LLD §3).
+  {
+    target: ["./src/ui/popup", "./src/ui/board"],
+    from: ["./src/ui/storage/settings.ts", "./src/ui/storage/setup.ts"],
+  },
+  // A storage's entry serves every screen, so it imports none of them.
+  {
+    target: "./src/ui/storage",
+    from: [
+      "./src/ui/app",
+      "./src/ui/board",
+      "./src/ui/onboarding",
+      "./src/ui/popup",
+      "./src/ui/settings",
+    ],
   },
   // Parts of the board do not import each other or the board root; they share state/, model/ and shared/. state/ imports no part. Add one name to the parts list per new board part.
   ...["columns", "panel", "toolbar"].map((part) => ({

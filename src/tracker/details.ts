@@ -166,8 +166,11 @@ export const duplicateDetail = (typed: string): string =>
 export const changedDetail = (name: string): string =>
   `“${name.trim()}” has another value now, so it was not removed.`;
 
-export const missingDetail = (name: string): string =>
-  `“${name.trim()}” is no longer in your sheet.`;
+/** `where` is what the user calls the tracker: a Google one is a sheet. */
+export const missingDetail = (
+  name: string,
+  where: "sheet" | "file" = "sheet",
+): string => `“${name.trim()}” is no longer in your ${where}.`;
 
 /** The list with a change that is not in the sheet yet; a change that does not fit leaves it as it is (never throws). */
 export function applyDetailChange(

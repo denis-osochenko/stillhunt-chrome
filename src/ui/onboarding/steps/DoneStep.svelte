@@ -1,10 +1,14 @@
 <script lang="ts">
   import Notice from "@/ui/kit/Notice.svelte";
-  import { focusOnMount } from "../focus";
+  import { setupPartsOf } from "@/ui/storage/setup";
+  import { wordsFor } from "@/ui/storage/words";
+  import { focusOnMount } from "@/ui/storage/focus";
   import type { Onboarding } from "../controller.svelte";
 
   let { ctl }: { ctl: Onboarding } = $props();
   const folder = $derived(ctl.form.folder);
+  const backend = $derived(ctl.result?.snapshot.backend);
+  const parts = $derived(setupPartsOf(backend));
 </script>
 
 <h2 tabindex="-1" use:focusOnMount>{ctl.heading}</h2>
@@ -18,14 +22,19 @@
 {/if}
 <p>Tracker: <strong>{ctl.result?.snapshot.source?.name ?? ""}</strong></p>
 {#if ctl.result?.folderMoveFailed && folder}
-  <p class="muted">Couldn't move it to {folder.name}; it's in My Drive.</p>
+  <p class="muted">{parts.notMoved(folder.name)}</p>
 {/if}
 {#if ctl.sites.names.length > 0}
   <p>Showing your tracker on {ctl.sites.names.join(" and ")}.</p>
 {/if}
+{#if parts.doneNotes}
+  <parts.doneNotes />
+{/if}
 {#if ctl.sheetUrl}
   <p>
-    <a href={ctl.sheetUrl} target="_blank" rel="noreferrer"> Open sheet </a>
+    <a href={ctl.sheetUrl} target="_blank" rel="noreferrer">
+      {wordsFor(backend).openTracker}
+    </a>
   </p>
 {/if}
 {#if ctl.canFinish}

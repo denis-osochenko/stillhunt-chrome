@@ -28,6 +28,20 @@ describe("canWrite", () => {
     expect(canWrite(snap({ readOnly: true }))).toBe(false);
   });
 
+  it("is false when the file needs access, has a problem or is not on this computer", () => {
+    for (const code of ["FileAccess", "FileProblem", "FileNotHere"] as const)
+      expect(
+        canWrite(snap({ backend: "excel", error: { code, message: "x" } })),
+        code,
+      ).toBe(false);
+  });
+
+  it("stays true for an error that clears by itself", () => {
+    expect(canWrite(snap({ error: { code: "Offline", message: "x" } }))).toBe(
+      true,
+    );
+  });
+
   it("is true with a backend and an editable sheet", () => {
     expect(canWrite(snap({}))).toBe(true);
   });

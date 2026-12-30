@@ -9,7 +9,7 @@ import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { googleSheetsProvider } from "@/backends/google-sheets/provider";
 import { createBackendFactory } from "./backend-factory";
 import { fixedFactory } from "@@/test/helpers/fixed-factory";
-import { WriteQueue } from "./queue";
+import { WriteQueue } from "./queue/queue";
 import { TrackerService } from "./tracker-service";
 import {
   deferred,

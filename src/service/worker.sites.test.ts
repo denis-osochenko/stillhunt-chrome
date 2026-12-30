@@ -43,6 +43,7 @@ function fakeService(log: string[] = []) {
     cancelPending: vi.fn(),
     undoRemoval: vi.fn(),
     ackFailed: vi.fn(),
+    poll: vi.fn(),
   };
 }
 
@@ -64,6 +65,7 @@ describe("startWorker site access", () => {
     startWorker({
       service,
       openOptions: async () => {},
+      openBoard: async () => {},
       onOnline: () => {},
       siteAccess: access,
       grants,

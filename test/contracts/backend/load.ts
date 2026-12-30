@@ -118,7 +118,10 @@ export function loadGroups(ctx: ContractCtx): void {
           ["a", "b"],
         ],
       });
-      await expectTrackerError(h.backend.load(), "SchemaInvalid");
+      await expectTrackerError(
+        h.backend.load(),
+        h.noColumns ?? "SchemaInvalid",
+      );
     });
   });
 }

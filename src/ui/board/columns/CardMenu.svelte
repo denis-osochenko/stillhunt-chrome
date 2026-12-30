@@ -32,7 +32,7 @@
 
   const snap = $derived(ctl.snapshot);
   const schema = $derived(snap?.schema ?? null);
-  const editable = $derived(snap !== null && !snap.readOnly);
+  const editable = $derived(ctl.writable);
   const used = $derived(
     editable && schema !== null && snap !== null
       ? mostUsed(snap.rows, schema.labels, card.label)
@@ -248,7 +248,7 @@
       onpointerenter={hideSub}
       onclick={() => onclose()}
     >
-      Open row in sheet ↗
+      {ctl.words.openRow}
     </a>
   {/if}
   {#if sub}

@@ -3,15 +3,18 @@
   import { trackingSummary } from "./tracker-stats";
   import Notice from "@/ui/kit/Notice.svelte";
   import Section from "@/ui/kit/Section.svelte";
-  import { sheetUrl as sheetLink } from "@/ui/shared/sheet-url";
+  import { isShut, wayOut } from "@/errors";
+  import { storageOf } from "@/ui/storage";
+  import { settingsPartsOf } from "@/ui/storage/settings";
   import { canWrite } from "@/ui/shared/can-write";
   import { describeError } from "@/ui/shared/error-text";
   import { getServices } from "@/ui/shared/services";
+  import TrackerName from "./TrackerName.svelte";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
 
   type Props = {
     snapshot: TrackerSnapshot;
-    /** Re-enters onboarding at sign-in. */
+    /** Re-enters set-up at the storage choice. */
     onSwitch: () => void;
     /** True while Refresh, Reconnect, Discard or Sign in runs; lets the page hold back Sign out. */
     working?: boolean;
@@ -26,12 +29,13 @@
   }: Props = $props();
   const { rpc, auth } = getServices();
 
-  const authExpired = $derived(
-    snapshot.error?.code === "AuthExpired" &&
-      snapshot.backend === "google-sheets",
+  const storage = $derived(storageOf(snapshot.backend));
+  const parts = $derived(settingsPartsOf(snapshot.backend));
+  const signInOut = $derived(
+    wayOut(snapshot.error) === "signIn" ? storage.out.signIn(snapshot) : null,
   );
+  const authExpired = $derived(signInOut !== null);
 
-  const sheetUrl = $derived(sheetLink(snapshot));
   const waiting = $derived(snapshot.waitingWrites ?? 0);
 
   let busy = $state(false);
@@ -42,7 +46,7 @@
     working = busy || refreshing || reconnecting;
   });
   // add-page HLD §8: one gate for the alert and the Reconnect button.
-  const viewOnly = $derived(snapshot.backend !== null && !canWrite(snapshot));
+  const viewOnly = $derived(snapshot.backend !== null && snapshot.readOnly);
   // A note about the last Reconnect belongs to that tracker only.
   $effect(() => {
     void snapshot.source?.id;
@@ -58,17 +62,14 @@
   });
   const alertText = $derived(
     problem ||
-      (authExpired
+      // The page's notice speaks about a file problem.
+      (authExpired || isShut(snapshot.error)
         ? ""
         : snapshot.error
           ? describeError(snapshot.error).message
           : ""),
   );
-  const statusText = $derived(
-    authExpired
-      ? "Signed out of Google. Sign in to sync with your tracker."
-      : "",
-  );
+  const statusText = $derived(authExpired ? storage.words.signedOut : "");
 
   async function refresh() {
     if (refreshing) return;
@@ -83,14 +84,13 @@
     }
   }
 
-  /** Sign in again; getToken(true) must be the click's first call to keep its user activation. */
+  /** Sign in again; the storage's sign-in must be the click's first call to keep its user activation. */
   async function signIn() {
     if (busy) return;
     busy = true;
     problem = "";
     try {
-      await auth.getToken(true);
-      await rpc("auth.changed", { signedIn: true });
+      await storage.signIn({ auth, rpc });
     } catch (e) {
       if ((e as { code?: string } | null)?.code !== "SignInCancelled")
         problem = describeError(e).message;
@@ -132,7 +132,7 @@
 
 <Section
   title="Tracker"
-  description="The Google Sheet your jobs are kept in."
+  description={storage.words.trackerDescription}
   id="section-storage"
 >
   {#snippet aside()}
@@ -168,15 +168,14 @@
       </svg>
       <div class="names">
         {#if snapshot.source}
-          {#if sheetUrl}<a href={sheetUrl} target="_blank" rel="noreferrer">
-              <strong>{snapshot.source.name}</strong>
-            </a>{:else}<strong>{snapshot.source.name}</strong>{/if}
+          <TrackerName {snapshot} />
         {/if}
         {#if snapshot.source && summary}
           <span class="muted">{summary}</span>
         {/if}
       </div>
     </div>
+    {#if parts.trackerBlock}<parts.trackerBlock />{/if}
     {#if waiting > 0}
       <p class="muted">
         {waiting}
@@ -216,7 +215,7 @@
     <div class="actions">
       {#if authExpired}
         <button class="primary" disabled={busy} onclick={signIn}>
-          Sign in
+          {signInOut?.button}
         </button>
       {:else}
         <button disabled={refreshing} onclick={refresh}>Refresh</button>
@@ -277,6 +276,7 @@
     fill: var(--sh-hover);
   }
   .names {
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: var(--sh-space-1);

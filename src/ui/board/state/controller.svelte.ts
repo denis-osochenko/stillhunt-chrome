@@ -1,5 +1,5 @@
 /** board HLD §7, §8.1–8.2, §8.4: the board's state, its writes and its freshness. The components only render it. */
-import type { TrackerErrorInfo } from "@/errors";
+import { isShut, type TrackerErrorInfo } from "@/errors";
 import type { WriteOutcome } from "@/service/contract/outcomes";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { todayLocal } from "@/tracker/dates";
@@ -10,6 +10,9 @@ import type {
   TrackerRow,
   UndoRecord,
 } from "@/tracker/types";
+import { createFileAccess } from "@/ui/storage/access.svelte";
+import { storageOf } from "@/ui/storage";
+import { canWrite } from "@/ui/shared/can-write";
 import { describeError } from "@/ui/shared/error-text";
 import type { Services } from "@/ui/shared/services";
 import { createEdits, failedSaveText, send } from "./edits";
@@ -48,16 +51,6 @@ interface LastMove {
 }
 
 type Moved = { newCell: string; undo: UndoRecord };
-
-function conflictText(company: string): string {
-  return `${company} changed in the sheet. Showing its current status.`;
-}
-
-function reason(company: string, e: TrackerErrorInfo | unknown): string {
-  return (e as { code?: string } | null)?.code === "Conflict"
-    ? conflictText(company)
-    : describeError(e).message;
-}
 
 export function createBoard(
   services: Services,
@@ -104,8 +97,14 @@ export function createBoard(
       ? EMPTY
       : buildBoard(overlay.effective(s), view, today(), overlay.writes);
   });
+  const words = $derived(storageOf(snapshot?.backend).words);
+  const reason = (company: string, e: TrackerErrorInfo): string =>
+    e.code === "Conflict"
+      ? words.movedConflict(company)
+      : describeError(e).message;
+  const access = createFileAccess(services.files);
   const siteNudge = createSiteNudge(services.sites, () => snapshot);
-  const notice = $derived(noticeOf(snapshot, siteNudge.value));
+  const notice = $derived(noticeOf(snapshot, siteNudge.value, access.asking));
 
   const rowOf = (key: string) => overlay.rows().find((r) => r.ref.key === key);
 
@@ -159,6 +158,13 @@ export function createBoard(
     tick++;
   }
 
+  /** After a failed write. A file error is published already, and a read could take its notice away unseen. */
+  async function reloadAfter(e: TrackerErrorInfo): Promise<void> {
+    if (!isShut(e)) return reload();
+    overlay.dropSettled();
+    tick++;
+  }
+
   /** Failed writes nobody was waiting for: each is shown once, then acknowledged (board HLD §8.4). */
   function ackFailed() {
     // A failed detail change is shown and acknowledged by Settings (my-details HLD §7).
@@ -170,7 +176,7 @@ export function createBoard(
       shown.add(f.id);
       toast(
         f.error.code === "Conflict" && f.type === "setStatus"
-          ? conflictText(f.company)
+          ? words.movedConflict(f.company)
           : failedSaveText(f.company, f.error),
       );
     }
@@ -197,7 +203,7 @@ export function createBoard(
     if (outcome.status === "failed") {
       overlay.untrack(entry);
       toast(reason(row.company, outcome.error));
-      await reload();
+      await reloadAfter(outcome.error);
       return;
     }
     const t =
@@ -236,17 +242,18 @@ export function createBoard(
         return;
       }
     }
+    const key = edits.keyNow(u.key);
     const entry = overlay.track({
       id: overlay.nextId(),
       type: "undoStatus",
-      key: u.key,
+      key,
       previous: u.before,
       updatedOn: u.updatedOn,
       attempts: 0,
     });
     const outcome = await send(() =>
       rpc("tracker.undoStatus", {
-        ref: rowOf(u.key)?.ref ?? u.ref,
+        ref: rowOf(key)?.ref ?? u.ref,
         undo: u.undo,
         updatedOn: u.updatedOn,
         expected: u.after,
@@ -255,7 +262,10 @@ export function createBoard(
     if (outcome.status === "failed") {
       overlay.untrack(entry);
       toast(reason(u.company, outcome.error));
-    } else entry.settled = true;
+      await reloadAfter(outcome.error);
+      return;
+    }
+    entry.settled = true;
     await reload();
   }
 
@@ -267,7 +277,9 @@ export function createBoard(
     const away = hiddenAt === null ? 0 : clock.now() - hiddenAt;
     hiddenAt = null;
     tick++; // `today` may have changed while the page was away
-    if (away > HIDDEN_MS) void reload();
+    // The page reads a watched storage each time it shows (excel LLD §11.1).
+    if (away > HIDDEN_MS && !storageOf(snapshot?.backend).watched)
+      void reload();
   }
 
   const edits = createEdits({
@@ -277,6 +289,7 @@ export function createBoard(
     track: overlay.track,
     untrack: overlay.untrack,
     reload,
+    reloadAfter,
     selected: () => selected,
     select: (key) => (selected = key),
     toast: (text) => void toast(text),
@@ -343,6 +356,14 @@ export function createBoard(
     get snapshot() {
       return snapshot;
     },
+    /** Whether the board may change the tracker: cards move, fields are edited, jobs are added. */
+    get writable() {
+      return canWrite(snapshot);
+    },
+    /** The texts for this tracker's storage. */
+    get words() {
+      return words;
+    },
     get loadError() {
       return loadError;
     },
@@ -385,6 +406,7 @@ export function createBoard(
     dismiss: toasts.dismiss,
     move,
     undo,
+    keyNow: edits.keyNow,
     edit: edits.edit,
     useMine: edits.useMine,
     /** The add dialog finished: re-read, then highlight the new card for 2 s. */
@@ -395,6 +417,11 @@ export function createBoard(
       await reload();
     },
     refresh: () => reload(true),
+    /** Allow on the file notice; the question must be the click's first call. */
+    async allowFile(): Promise<void> {
+      const id = snapshot?.source?.id;
+      if (id !== undefined && (await access.ask(id))) await reload(true);
+    },
     ackFailed,
     allowSite: siteNudge.allow,
     siteNotHere: siteNudge.notHere,

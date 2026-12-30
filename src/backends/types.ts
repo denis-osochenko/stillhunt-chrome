@@ -1,3 +1,4 @@
+import { MAX_FILE_NAME_LENGTH, MAX_NAME_LENGTH } from "@/config";
 import type {
   Detail,
   DetailAttempt,
@@ -18,12 +19,23 @@ import type {
   TrackerSchema,
   UndoRecord,
 } from "@/tracker/types";
+import type { SIDE_TITLES, SideTab } from "./ops/tabs";
 
 export type { CellValues };
 
-export const BACKEND_TYPES = ["google-sheets"] as const;
+export const BACKEND_TYPES = ["google-sheets", "excel"] as const;
 export type BackendType = (typeof BACKEND_TYPES)[number];
-export const DEFAULT_BACKEND: BackendType = "google-sheets";
+
+/** What the check of a request holds each storage to. */
+export const REQUEST_RULES: Record<
+  BackendType,
+  { nameMax: number; createNeedsFile: boolean }
+> = {
+  // Google Sheets makes its own file.
+  "google-sheets": { nameMax: MAX_NAME_LENGTH, createNeedsFile: false },
+  // Excel writes into the file the page picked, whose name the system allows to be long.
+  excel: { nameMax: MAX_FILE_NAME_LENGTH, createNeedsFile: true },
+};
 
 /** Which tracker file a backend works on: its kind, the file's id and its display name. */
 export interface BackendConfig {
@@ -56,7 +68,7 @@ export interface TrackerPreview {
   tab: string;
   isTracker: boolean;
   missingColumns: StandardColumn[];
-  missingTabs: ("Statuses" | "Categories" | "Settings")[];
+  missingTabs: (typeof SIDE_TITLES)[SideTab][];
   dataRows: number;
   /** Whether the signed-in user may edit the file (the backend decides). */
   canEdit: boolean;
@@ -66,15 +78,25 @@ export interface TrackerPreview {
 export interface BackendProvider {
   readonly type: BackendType;
   build(config: BackendConfig, opts?: { readOnly?: boolean }): TrackerBackend;
+  /** `fileId`: the file the page picked; required by Excel, unknown to Google Sheets. */
   create(opts: {
     title: string;
     statusMode: StatusMode;
+    fileId?: string;
   }): Promise<BackendConfig>;
   inspect(id: string): Promise<TrackerPreview>;
   /** Absent: every tracker is editable. */
   canEdit?(id: string): Promise<boolean>;
   /** Absent: the backend has no folders. */
   moveToFolder?(id: string, folderId: string): Promise<void>;
+  /** Whether the file or the access to it differs from the last read or save. Absent: not watched. */
+  changed?(id: string): Promise<boolean>;
+  /** Whether both ids lead to one and the same file; undefined when this browser cannot compare them. */
+  sameFile?(id: string, other: string): Promise<boolean | undefined>;
+  /** Moves what this browser holds for `from` to `to`. */
+  rekey?(from: string, to: string): Promise<void>;
+  /** Drops what this browser holds for every tracker but `id`. */
+  keepOnly?(id: string | null): Promise<void>;
 }
 
 /** How a detail change survives an answer that gets lost (my-details HLD §6.1). */

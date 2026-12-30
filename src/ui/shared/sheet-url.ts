@@ -1,22 +1,16 @@
+/** The links to the tracker; which there are is up to the storage (extension points HLD §4.2). */
+import { wayOut } from "@/errors";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import { storageOf } from "@/ui/storage";
 
-/** The edit URL of one sheet, id encoded; the one place the sheet URL shape lives. */
-export const sheetUrlOf = (id: string) =>
-  `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/edit`;
+/** The tracker's page is not offered while the sign-in it needs has lapsed. */
+const hidden = (s: TrackerSnapshot): boolean =>
+  s.backend === null || wayOut(s.error) === "signIn";
 
-/** The link to the tracker sheet; null when it cannot be opened (no sheet, or signed out). */
-export function sheetUrl(snapshot: TrackerSnapshot): string | null {
-  const authExpired =
-    snapshot.error?.code === "AuthExpired" &&
-    snapshot.backend === "google-sheets";
-  return snapshot.backend === "google-sheets" && snapshot.source && !authExpired
-    ? sheetUrlOf(snapshot.source.id)
-    : null;
-}
+/** The link to the tracker; null when there is none to open. */
+export const sheetUrl = (s: TrackerSnapshot): string | null =>
+  hidden(s) ? null : storageOf(s.backend).link.tracker(s);
 
-/** board HLD §11: the sheet at one row (`#gid=<mainTabId>&range=<n>:<n>`); the plain sheet link without mainTabId or for a card not yet inserted (row 0). */
-export function rowUrl(s: TrackerSnapshot, rowNumber: number): string | null {
-  const base = sheetUrl(s);
-  if (base === null || s.mainTabId === undefined || rowNumber < 1) return base;
-  return `${base}#gid=${s.mainTabId}&range=${rowNumber}:${rowNumber}`;
-}
+/** board HLD §11: the link to one row of it. */
+export const rowUrl = (s: TrackerSnapshot, rowNumber: number): string | null =>
+  hidden(s) ? null : storageOf(s.backend).link.row(s, rowNumber);

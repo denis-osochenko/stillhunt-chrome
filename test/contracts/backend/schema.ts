@@ -13,7 +13,9 @@ import {
   HEADER,
   historyTables,
   normTable,
+  mainWithDates,
   normTables,
+  stored,
   settingAt,
   STALE_OUR_RULE,
 } from "./harness";
@@ -58,8 +60,8 @@ export function schemaGroups(ctx: ContractCtx): void {
       const h = await setup({
         main: [
           ["Company", "Title", "Status", "Notes"],
-          ["Acme", "Engineer", "Applied", "n", "", "user data"],
           ["Globex", "Designer", "Saved"],
+          ["Acme", "Engineer", "Applied", "n", "", "user data"],
         ],
       });
       await h.backend.ensureSchema();
@@ -76,8 +78,8 @@ export function schemaGroups(ctx: ContractCtx): void {
         "Updated on",
         "Salary",
       ]);
-      expect(cellAt(t, 2, "Link")).toBe("");
-      expect(cellText(t.main[1]?.[5])).toBe("user data");
+      expect(cellAt(t, 3, "Link")).toBe("");
+      expect(cellText(t.main[2]?.[5])).toBe("user data");
       const { schema } = await h.backend.load();
       expect(schema.columns).toMatchObject({ Notes: 3, Link: 6, Salary: 9 });
       expect(schema.extraHeaders).toEqual([]);
@@ -109,7 +111,7 @@ export function schemaGroups(ctx: ContractCtx): void {
     it("creates Statuses, Categories and Settings when they are empty", async () => {
       const h = await setup({ main: [[...HEADER]] });
       await h.backend.ensureSchema();
-      const t = normTables(await h.read());
+      const t = await stored(h);
       expect(t.categories).toEqual(normTable(categoriesTable(SEED_CATEGORIES)));
       expect(t.statuses).toEqual(normTable(statusesTable(SEED_LABELS)));
       expect(t.settings).toEqual(
@@ -122,9 +124,9 @@ export function schemaGroups(ctx: ContractCtx): void {
       seed.statuses = [["Label", "Category"]];
       seed.categories = [["Category", "Color", "Meaning"]];
       const h = await setup(seed);
-      const before = normTables(await h.read());
+      const before = await stored(h);
       await h.backend.ensureSchema();
-      const after = normTables(await h.read());
+      const after = await stored(h);
       expect(after.statuses).toEqual(before.statuses);
       expect(after.categories).toEqual(before.categories);
       expect(after.settings).toEqual(before.settings);
@@ -138,7 +140,9 @@ export function schemaGroups(ctx: ContractCtx): void {
       const once = normTables(await h.read());
       await h.backend.ensureFormatting();
       expect(normTables(await h.read())).toEqual(once);
-      expect(once.main).toEqual(normTable(baseTables().main));
+      expect(mainWithDates(await h.read())).toEqual(
+        normTable(baseTables().main),
+      );
     });
 
     it("seeds the Categories table when it is missing", async () => {

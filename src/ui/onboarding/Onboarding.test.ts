@@ -89,7 +89,7 @@ describe("Onboarding", () => {
       "Sign in with Google",
     ]);
     expect(
-      screen.getByText("Step 1 of 3: connect, pick a tracker, done"),
+      screen.getByText("Step 1 of 3: storage, tracker, done"),
     ).toBeTruthy();
     const segs = () => document.querySelectorAll(".segment.reached").length;
     expect(
@@ -110,7 +110,7 @@ describe("Onboarding", () => {
     expect(primary()).toEqual([]);
     expect(document.querySelectorAll("button.choice").length).toBe(2);
     expect(
-      screen.getByText("Step 2 of 3: connect, pick a tracker, done"),
+      screen.getByText("Step 2 of 3: storage, tracker, done"),
     ).toBeTruthy();
     expect(segs()).toBe(2);
   });

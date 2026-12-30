@@ -1,6 +1,6 @@
 /**
  * Backend contract suite (HLD §6.3). One `describe` block run against every
- * TrackerBackend: memory and Google Sheets (fake API). The groups live in the
+ * TrackerBackend: memory, Google Sheets (fake API) and an Excel file. The groups live in the
  * sibling files; the shared set-up and tolerant helpers in harness.ts.
  */
 import { describe } from "vitest";

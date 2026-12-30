@@ -1,11 +1,12 @@
-import { fold } from "@/tracker/keys";
-import { CATEGORIES_TITLE } from "@/tracker/categories";
 import { DETAILS_TITLE } from "@/tracker/details";
 import type { Cell, TrackerTables } from "@/tracker/parse";
-
-export const MAIN_TITLE = "Tracker";
-export const STATUSES_TITLE = "Statuses";
-export const SETTINGS_TITLE = "Settings";
+import {
+  findTab,
+  pickMain,
+  sameTitle as same,
+  SIDE_TABS,
+  SIDE_TITLES,
+} from "../ops/tabs";
 
 export interface SheetProperties {
   sheetId: number;
@@ -26,13 +27,19 @@ export interface BatchGetResponse {
   valueRanges?: ValueRange[];
 }
 
-const same = (a: string, b: string): boolean => fold(a) === fold(b);
+const byProperties = <T extends { properties: SheetProperties }>(
+  sheets: readonly T[],
+  pick: (tabs: readonly SheetProperties[]) => SheetProperties | undefined,
+): T | undefined => {
+  const found = pick(sheets.map((s) => s.properties));
+  return sheets.find((s) => s.properties === found);
+};
 
 /** The sheet named `Tracker` (any case), else the first sheet. */
 export function pickMainSheet<T extends { properties: SheetProperties }>(
   sheets: readonly T[],
 ): T | undefined {
-  return sheets.find((s) => same(s.properties.title, MAIN_TITLE)) ?? sheets[0];
+  return byProperties(sheets, pickMain);
 }
 
 /** Finds a tab by title, ignoring case and surrounding spaces. */
@@ -40,7 +47,7 @@ export function findSheet<T extends { properties: SheetProperties }>(
   sheets: readonly T[],
   title: string,
 ): T | undefined {
-  return sheets.find((s) => same(s.properties.title, title));
+  return byProperties(sheets, (tabs) => findTab(tabs, title));
 }
 
 /** A1 sheet reference: always quoted, `'` doubled. */
@@ -75,9 +82,8 @@ export function tablesFromBatchGet(resp: BatchGetResponse): TrackerTables {
   const tables: TrackerTables = { main: main?.values ?? [] };
   for (const vr of rest) {
     const title = rangeTitle(vr.range ?? "");
-    if (same(title, STATUSES_TITLE)) tables.statuses = vr.values ?? [];
-    else if (same(title, SETTINGS_TITLE)) tables.settings = vr.values ?? [];
-    else if (same(title, CATEGORIES_TITLE)) tables.categories = vr.values ?? [];
+    const tab = SIDE_TABS.find((t) => same(title, SIDE_TITLES[t]));
+    if (tab) tables[tab] = vr.values ?? [];
     else if (same(title, DETAILS_TITLE)) tables.details = vr.values ?? [];
   }
   return tables;

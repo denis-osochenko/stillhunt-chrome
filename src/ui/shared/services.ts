@@ -5,12 +5,17 @@ import type { pickFolder, pickSpreadsheet } from "@/platform/picker-client";
 import type { callRpc } from "@/service/contract/tracker-rpc";
 import type { SiteHealth } from "@/service/contract/site-health";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import type { FileServices } from "@/ui/storage/excel/services";
 import type { SiteServices } from "./site-access";
 
 export interface Services {
   rpc: typeof callRpc;
   auth: { getToken: typeof getToken; signOut: () => Promise<void> };
   pick: { spreadsheet: typeof pickSpreadsheet; folder: typeof pickFolder };
+  /** The Excel file dialogs and Chrome's question for access. */
+  files: FileServices;
+  /** Calls back when the stored connection changes, also by the profile's sync. */
+  connection: { subscribe: (cb: () => void) => () => void };
   snapshots: {
     read: () => Promise<TrackerSnapshot | null>;
     subscribe: (cb: (s: TrackerSnapshot) => void) => () => void;

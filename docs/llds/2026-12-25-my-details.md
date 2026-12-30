@@ -33,11 +33,11 @@ All rules of initial §1, add-page §1 and board §1 hold, with one exception: t
 | `src/backends/google-sheets/mapping.ts`, `api-types.ts` | `DETAILS_TITLE` in `tablesFromBatchGet`; `frozenRowCount` in `META_FIELDS`; `ROW_CELL_FIELDS`, `ROW_FIELDS` |
 | `src/backends/google-sheets/backend.ts` | `load` returns details; `changeDetail` calls `changeDetails` inside `retryStale` |
 | `src/backends/google-sheets/requests.ts`, `provision.ts` | The fifth sheet of a new tracker; `textColumnsRequest`; the best-effort text format |
-| `src/service/detail-writes.ts` | What the queue does for detail changes only: Undo and lost answers |
-| `src/service/ended-names.ts` | How the last changes that give a detail its name ended (§5) |
+| `src/service/queue/detail-writes.ts` | What the queue does for detail changes only: Undo and lost answers |
+| `src/service/queue/ended-names.ts` | How the last changes that give a detail its name ended (§5) |
 | `src/service/contract/tracker-rpc.ts`, `validate.ts`, `worker.ts` | RPCs `tracker.changeDetail` and `tracker.undoRemoval`, their validators and handlers |
 | `src/service/contract/snapshot.ts` | `details`, `pendingDetails`, `endedNames`, `rev`, `FailedWrite.type` with `"detail"` |
-| `src/service/published.ts`, `drain.ts`, `tracker-service.ts`, `stale-snapshot.ts` | §5 |
+| `src/service/queue/published.ts`, `src/service/queue/drain.ts`, `src/service/published-copy.ts`, `tracker-service.ts`, `stale-snapshot.ts` | §5 |
 | `src/platform/app-page.ts`, `src/ui/shared/app-view.ts`, `src/ui/app/App.svelte`, `src/ui/settings/Settings.svelte` | §6 |
 | `src/ui/kit/Section.svelte` | `description` of one or more paragraphs, focusable heading with a scroll margin |
 | `src/ui/shared/shown-details.ts` | `shownDetails(snapshot)`, `settledDetails(snapshot)`, `filledDetails(snapshot)` |
@@ -179,12 +179,12 @@ export type DetailsEdit =
 - **Removed rows** (`sh:removed`, `storage.local`): the last 5, each for 24 hours, with the target they were in; `find` answers only for the current target. Cleared where `sh:failed` is; `retry`, which runs at every worker start, deletes what is older. Not in `storage.session`: a content script can read it (M14).
 - **Undo.** `undoRemoval` pushes a `restore` with `undoes: { id, found }` when it arrives. `found` says that the row in it is the one the removal took; otherwise it is what the list tells (`expectedRow`), for `pendingDetails` only. `runEntry` in `detail-writes.ts` skips a removal that has such an entry behind it, and looks the row up again for a `restore` that did not have it. `WriteQueue.undoFinds` puts what is found into the `restore`, so it can wait for longer than the row is kept; for a removal that is skipped this is its `tried.removed`. Without a row and without a waiting removal the answer is `NOTHING_TO_UNDO`.
 - **`nameGoes`** answers `Conflict` before a change is queued when a waiting entry of the same tracker removes or renames (`freedName`) the detail it is for.
-- **`endedNames`** (HLD §6.3). `EndedNames.add` notes every entry with a `givenName` that was written or refused, `cancelPending` excepted. `publish` puts the notes of the current target before what the stored snapshot of the same tracker has, newest first, 20 at most: `{ id, error? }`. A written one is noted before `publishNow`, so it is stored with the list it led to; a refused one with the next stored snapshot.
+- **`endedNames`** (HLD §6.3). `EndedNames.add` notes every entry with a `givenName` that was written or refused, `cancelPending` excepted. `publish` puts the notes of the current target before what the stored snapshot of the same tracker has, newest first, 20 at most: `{ id, error? }`. A written one is noted before `refresh`, so it is stored with the list it led to; a refused one with the next stored snapshot.
 - **`rev`** rises with every stored snapshot: one more than the stored one has, and at least the clock. A page can get the answer to `tracker.load` after a copy that was stored later, and leaves the older one alone.
 - **Validator.** `kind` and `field` from their fixed sets. `text` of a name, and `name` of an `add`: 1 to 40 characters. `text` of a value, and `value` of an `add`: up to 500. Names that address a row: up to 50,000, a cell's own limit, because a name typed in the sheet can be long. New text has no line break. `id`: a UUID. Everything else, a `restore` included, is `BadRequest`, and unknown keys are dropped.
 - **Publishing.** `publishedQueue` returns `pendingDetails` next to `pending`: the queued `changeDetail` entries of the current target, as `{ id, change }`, with `data` left out. It is always an array, so an old list never survives a re-store.
-- **Drain.** After `runOp` of a `changeDetail`, `publishNow(written, result.details)` stores the new list in the same write that drops the entry from `pendingDetails`. `toPendingWrite` answers `null` for it, so it leaves no `written` mark.
-- **Loads.** `loadNow` stores `LoadResult.details`. `staleSnapshot` keeps `details` for the same tracker, as it keeps `rows`. `emptySnapshot` has none.
+- **Drain.** After `runOp` of a `changeDetail`, `PublishedCopy.refresh(written, result.details)` stores the new list in the same write that drops the entry from `pendingDetails`. `toPendingWrite` answers `null` for it, so it leaves no `written` mark.
+- **Loads.** `PublishedCopy.load` stores `LoadResult.details`. `staleSnapshot` keeps `details` for the same tracker, as it keeps `rows`. `emptySnapshot` has none.
 - **Failures nobody waits for.** `toFailedWrite` records `{ type: "detail", key: fold(name), company: name }`: the field `company` is the text the user knows the change by. The board filters the type out before it toasts and acknowledges.
 - `cancelPending` takes a waiting detail change like any other entry. The counts `pendingWrites` and `waitingWrites` include it, so the Tracker section and its Discard cover it.
 
@@ -329,7 +329,7 @@ export interface Kept {
 | `src/ui/settings/my-details/detail-rows.test.ts`, `controller.svelte.test.ts`, `controller.order.svelte.test.ts` | `adopt` with unsaved text, renamed, gone and new rows; each row of the table in §8.2 with each outcome; `withWaiting`, `standing`; what is typed or removed while the name is under way, with each end; snapshots during a send; Undo; a refusal beside a later success; a lost answer; when "Not saved yet" goes |
 | `src/ui/settings/my-details/controller.service.svelte.test.ts` | The controller over the real service: random orders of actions, with lost answers and failed requests, end with one list in the page and the sheet; with rows of somebody else under the same names and a worker that stops, none of their rows is changed |
 | `src/ui/settings/my-details/kept-section.test.ts` | Kept texts sent from the board, still there on the way back, a refusal seen on the way back, another tracker, Chrome's question |
-| `src/service/drain.stops.test.ts` | The worker stops after each storage write or request: the next one ends with the same sheet, and `endedNames` is never wrong |
+| `src/service/queue/drain.stops.test.ts` | The worker stops after each storage write or request: the next one ends with the same sheet, and `endedNames` is never wrong |
 | `src/ui/settings/my-details/answers.test.ts` | The new list and text of a written and a waiting change; the words of each refusal |
 | `src/ui/settings/my-details/MyDetailsSection.test.ts` | Texts of PRD §6 word for word, accessible names, focus after Add, Remove and Undo, read-only without controls, the status line across a turn to read-only |
 | `src/ui/board/state/controller.view.svelte.test.ts` | A failed `detail` is neither toasted nor acknowledged |

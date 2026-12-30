@@ -18,6 +18,11 @@ export function fixedFactory(
     inspect: () => Promise.reject(new TrackerError("NotConfigured")),
     canEdit: () =>
       typeof canEdit === "function" ? canEdit() : Promise.resolve(canEdit),
+    watched: () => false,
+    changed: () => Promise.resolve(false),
+    sameFile: () => Promise.resolve(undefined),
+    rekey: () => Promise.resolve(),
+    keepOnly: () => Promise.resolve(),
     invalidate: () => {},
   };
 }

@@ -1,7 +1,11 @@
 /** Runtime checks for RPC params: nothing malformed reaches the write queue or the backend. */
 import { MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
-import { BACKEND_TYPES, type BackendType } from "@/backends/types";
+import {
+  BACKEND_TYPES,
+  REQUEST_RULES,
+  type BackendType,
+} from "@/backends/types";
 import {
   DETAIL_NAME_MAX,
   DETAIL_VALUE_MAX,
@@ -19,7 +23,7 @@ import type {
 import { siteById } from "@/sites/catalog";
 import { PAGE_HEALTH_STATES, type PageHealth } from "@/sites/types";
 import { FILE_ID } from "@/platform/picker-client";
-import { FAILED_CAP } from "./published";
+import { FAILED_CAP } from "./queue/published";
 import type { RpcMap } from "./contract/tracker-rpc";
 
 const QUEUE_ID =
@@ -222,8 +226,14 @@ export const VALIDATORS: Validators = {
   "tracker.load": none,
   "tracker.refresh": none,
   "tracker.discardPending": none,
-  "tracker.disconnect": none,
+  "tracker.disconnect": (p) => {
+    if (p === undefined) return undefined;
+    const discard = optBool(obj(p, "params"), "discardPending");
+    return discard === undefined ? undefined : { discardPending: discard };
+  },
   "ui.openOptions": none,
+  "ui.openBoard": none,
+  "tracker.poll": none,
   "tracker.insertRow": newRow,
   "tracker.setStatus": (p) => {
     const o = obj(p, "params");
@@ -276,14 +286,17 @@ export const VALIDATORS: Validators = {
     if (discard !== undefined) out.discardPending = discard;
     if (o["folderId"] !== undefined)
       out.folderId = id(o["folderId"], "folderId");
+    if (REQUEST_RULES[out.type].createNeedsFile || o["fileId"] !== undefined)
+      out.fileId = id(o["fileId"], "fileId");
     return out;
   },
   "tracker.open": (p) => {
     const o = obj(p, "params");
+    const type = discriminator(o);
     const out: RpcMap["tracker.open"]["params"] = {
-      type: discriminator(o),
+      type,
       fileId: id(o["fileId"], "fileId"),
-      name: str(o["name"], "name", MAX_NAME_LENGTH),
+      name: str(o["name"], "name", REQUEST_RULES[type].nameMax),
     };
     const discard = optBool(o, "discardPending");
     if (discard !== undefined) out.discardPending = discard;
@@ -309,9 +322,10 @@ export const VALIDATORS: Validators = {
     id: queueId(obj(p, "params")["id"], "id"),
   }),
   "tracker.reconnect": none,
-  "tracker.inspect": (p) => ({
-    fileId: id(obj(p, "params")["fileId"], "fileId"),
-  }),
+  "tracker.inspect": (p) => {
+    const o = obj(p, "params");
+    return { type: discriminator(o), fileId: id(o["fileId"], "fileId") };
+  },
   "auth.changed": (p) => ({
     signedIn: bool(obj(p, "params")["signedIn"], "signedIn"),
   }),

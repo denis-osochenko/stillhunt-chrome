@@ -1,5 +1,6 @@
 import type { PageHealth, SiteAdapter } from "@/sites/types";
 import { PRODUCT_NAME } from "@/config";
+import { wayOut, type TrackerErrorInfo, type WayOut } from "@/errors";
 import type { PageSnapshot, PageTones } from "@/tracker/page-view";
 import { buildIndex, siteText } from "./classify";
 import { FRESH_MINUTES } from "./time";
@@ -24,6 +25,8 @@ export interface PageEnv {
   /** location.reload in production. */
   reload: () => void;
   openOptions: () => void;
+  /** The board, where an Excel tracker's access can be given again. */
+  openBoard: () => void;
   reportHealth: (state: PageHealth) => void;
   formatTime: (ms: number) => string;
   debounceMs?: number;
@@ -71,9 +74,16 @@ export function startPage(env: PageEnv): PageHandle {
   let unsubscribe: (() => void) | null = null;
   let unextend: (() => void) | undefined;
 
-  const notConfigured = (): boolean => snap?.error?.code === "NotConfigured";
+  // The codes of a page snapshot arrive as plain strings.
+  const way = (): WayOut | null =>
+    wayOut(snap?.error as TrackerErrorInfo | undefined);
+  // A file never opened on this computer counts as no tracker: set-up opens it (excel LLD §12).
+  const notConfigured = (): boolean =>
+    snap?.error?.code === "NotConfigured" || way() === "openHere";
+  // Chrome withdrew the access to an Excel tracker; the stored copy still counts.
+  const fileAccess = (): boolean => way() === "allow";
   // Sheets sign-in lapsed (for example after Sign out); only the options page can sign in again.
-  const authExpired = (): boolean => snap?.error?.code === "AuthExpired";
+  const authExpired = (): boolean => way() === "signIn";
 
   function buttonState(): ButtonState {
     if (state === "orphaned")
@@ -97,11 +107,11 @@ export function startPage(env: PageEnv): PageHandle {
         description:
           "Sign in again. Google sign-in expired. Click to open settings.",
       };
-    if (error !== null)
+    if (error !== null && !(failure === null && fileAccess()))
       return {
         kind: "error",
         label: "Tracker error",
-        description: `Tracker error: ${error}. Click to try again.`,
+        description: `Tracker error: ${error.replace(/\.$/, "")}. Click to try again.`,
       };
     if (health === "layout-changed")
       return {
@@ -124,6 +134,12 @@ export function startPage(env: PageEnv): PageHandle {
     const n = snap.rows.length;
     const at =
       snap.loadedAt === null ? "" : ` ${env.formatTime(snap.loadedAt)}`;
+    if (fileAccess())
+      return {
+        kind: "loaded",
+        label: "Tracker",
+        description: `Tracker.${at && ` Showing the copy from${at}.`} Open ${PRODUCT_NAME} to update it.`,
+      };
     return {
       kind: "loaded",
       label: "Tracker",
@@ -229,6 +245,7 @@ export function startPage(env: PageEnv): PageHandle {
     b.addEventListener("click", () => {
       if (state === "orphaned") env.reload();
       else if (notConfigured() || authExpired()) env.openOptions();
+      else if (fileAccess()) env.openBoard();
       else void refresh(true);
     });
     document.body.appendChild(b);

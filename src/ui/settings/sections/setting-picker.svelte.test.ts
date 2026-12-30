@@ -39,6 +39,22 @@ describe("withCurrent", () => {
 });
 
 describe("createSettingPicker", () => {
+  it("“Not saved yet” goes once nothing waits, not before", async () => {
+    const rpc = vi.fn(async () => ({
+      status: "queued",
+      error: { code: "Offline", message: "x" },
+    }));
+    const t = make(rpc);
+    await t.picker.save("staleDays", "7");
+    t.set(snap({}, { loadedAt: 2 })); // from before the save
+    expect(t.picker.message).toMatch(/^Not saved yet/);
+    t.set(snap({}, { pendingWrites: 1 }));
+    expect(t.picker.message).toMatch(/^Not saved yet/);
+    t.set(snap({ staleDays: "7" }));
+    expect(t.picker.message).toBe("");
+    t.stop();
+  });
+
   function make(rpc: unknown) {
     let current = $state(snap());
     let picker!: ReturnType<typeof createSettingPicker>;

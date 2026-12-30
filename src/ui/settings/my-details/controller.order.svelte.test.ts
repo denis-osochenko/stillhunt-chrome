@@ -187,6 +187,14 @@ describe("“Not saved yet”", () => {
   });
 });
 
+it("text typed in a row that went is told in the words of the storage", () => {
+  const t = make();
+  t.push(detailsSnap(undefined, { backend: "excel" }));
+  t.ctl.type(t.row("GitHub").id, "value", "half a val");
+  t.push(detailsSnap([], { backend: "excel" }));
+  expect(t.ctl.status).toContain("“GitHub” is no longer in your file.");
+});
+
 it("a removal that waited and is refused later takes its Undo along", async () => {
   const t = make();
   t.worker.answers.push(offline());

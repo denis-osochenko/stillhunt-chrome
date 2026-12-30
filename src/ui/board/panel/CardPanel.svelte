@@ -11,7 +11,7 @@
   import { createFocusReturn } from "./focus-return";
   import PanelHistory from "./PanelHistory.svelte";
   import UpdatedOn from "./UpdatedOn.svelte";
-  import { CONFLICT_NOTE, LIMITS, NO_LONGER, footerText } from "./panel-text";
+  import { LIMITS, NO_LONGER, footerText } from "./panel-text";
   import {
     isFormula,
     isTyped,
@@ -37,7 +37,7 @@
   const key = $derived(ctl.selected);
   const row = $derived(ctl.selectedRow);
   const snapshot = $derived(ctl.snapshot);
-  const readOnly = $derived(snapshot?.readOnly === true);
+  const readOnly = $derived(!ctl.writable);
   const history = $derived(row !== undefined && row.status.length > 1);
   const current = $derived(
     row === undefined ? "" : (currentLabel(row.status) ?? ""),
@@ -109,7 +109,8 @@
     go: () => ReturnType<typeof ctl.edit>,
     s: typeof session,
   ) {
-    if (!ctl.rows.some((r) => r.ref.key === k)) return { error: NO_LONGER };
+    const now = ctl.keyNow(k);
+    if (!ctl.rows.some((r) => r.ref.key === now)) return { error: NO_LONGER };
     if (s === session) {
       saving++;
       failure = null;
@@ -139,7 +140,7 @@
     if (row === undefined) return;
     const s = session;
     const r = await edit("Updated on", s)(date, row.updatedOn ?? "");
-    if ("conflict" in r && s === session) failure = CONFLICT_NOTE;
+    if ("conflict" in r && s === session) failure = ctl.words.conflictNote;
   }
   /** A drag is on: the overlay or full panel steps aside so the board shows; docked covers nothing and stays (PRD §7.3). */
   const away = $derived(ctl.drag !== null && size.mode !== "docked");
@@ -172,6 +173,7 @@
     {:else}
       {#each [session] as s (s)}
         <PanelBand
+          words={ctl.words}
           column={ctl.selectedInfo?.column ?? ""}
           url={snapshot ? rowUrl(snapshot, row.ref.rowNumber) : null}
           {row}
@@ -201,6 +203,7 @@
               {/if}
             </div>
             <PanelField
+              words={ctl.words}
               label="Salary"
               value={row.salary ?? ""}
               limit={LIMITS.Salary}
@@ -211,6 +214,7 @@
             />
           </div>
           <PanelField
+            words={ctl.words}
             area
             label="Notes"
             value={row.notes ?? ""}
@@ -222,6 +226,7 @@
           />
           {#each Object.keys(row.extra) as header (header)}
             <PanelField
+              words={ctl.words}
               label={header}
               note="your column"
               value={row.extra[header] ?? ""}

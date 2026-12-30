@@ -3,7 +3,7 @@ import type { BackendConfig } from "./backend-config";
 import { clearAccess, readAccess, writeAccess, type Access } from "./access";
 import { readSnapshot, writeSnapshot } from "./contract/snapshot";
 import type { TrackerSnapshot } from "./contract/snapshot";
-import { failedStore } from "./published";
+import { failedStore } from "./queue/published";
 import { removedRows } from "./removed-rows";
 
 /** Everything the service keeps in storage, except the queue, behind one seam. The config lives in storage.sync, the rest in storage.local (the snapshot also gets a storage.session copy for pages). */

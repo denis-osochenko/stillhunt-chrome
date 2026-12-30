@@ -40,12 +40,17 @@ For a backend of type `<type>`:
 5. `src/service/backend-config.ts`: add the stored shape of `<type>` to the codec (the stored names may differ from `{ id, name }`), with a round-trip test.
 6. `src/service/validate.ts`: the id check for `tracker.create`, `tracker.open` and `tracker.inspect` params (for Google Sheets a Drive file id, `FILE_ID` from `picker/src/protocol`).
 
-Still Google-only, to be built for a second backend:
+**Errors.** A backend throws `TrackerError` with a code of `TRACKER_ERROR_CODES`, or adds one. `wayOut` (`src/errors.ts`) maps every code: null is a refusal, anything else means "unavailable" and keeps the change in the queue. `isShut` holds for allow, open here and set up again: pages are read-only, and the last good copy is shown with the error. Throw with `unsentError` when nothing can have been written, so the try is not counted. The queue and the pages use these two functions and no list of codes.
 
-- **Onboarding**: `src/ui/onboarding/google-steps.ts` holds every sign-in, account and Picker step; the step machine in `controller.svelte.ts` has no backend choice. A second backend needs its own steps file and a storage-choice step.
-- **Links to the tracker**: `src/ui/shared/sheet-url.ts` builds a Google Sheets URL (and reads `mainTabId`). A backend with no web view needs a link rule or none.
-- **Local files**: the service worker cannot hold a `FileSystemFileHandle` across restarts and cannot prompt for one, so a local-file backend has to keep the handle in an extension page (or an offscreen document) and route writes through it; the worker-side queue and drain assume the backend is reachable from the worker.
-- `tracker.inspect` and `TrackerService.inspect` use `DEFAULT_BACKEND`.
+**The storage UI.** What the pages say and do differently for `<type>` is one entry in `src/ui/storage/`:
+
+1. `ui/storage/<type>/entry.ts`: a `StorageUi` (`ui/storage/types.ts`) with its `words`, `link` (null where there is no page to open), `out` (text and button for each way out, also for those the storage never raises), `signIn`, `watched` and `asksAccess`.
+2. `ui/storage/index.ts`: add it to `STORAGES`. `ui/storage/settings.ts`: add its `trackerBlock` (or null) and `accountSection` to `SETTINGS_PARTS`. `ui/storage/setup.ts`: add its set-up to `SETUP_PARTS`. Typecheck lists all three while they are missing.
+3. Set-up (`StorageSetupUi`): the `card` on the storage step, `flow(host)`, the `steps` it owns by step name, `openHere` (where set-up starts for a tracker this computer has never opened), `checking`, `notMoved` and `doneNotes`. The flow (`ui/storage/<type>/flow.svelte.ts`) is a `SetupFlow` and holds its own state; its steps get `{ ctl: SetupView, flow }`. A new step name goes into `Step` (`ui/storage/types.ts`), with its heading in `ui/onboarding/headings.ts` and its segment in `progress.ts`. The set-up controller keeps the storage choice, the shared steps and the step machine and names no storage; a step's storage is the one whose entry lists it.
+4. `REQUEST_RULES` (`backends/types.ts`): the longest file name and whether `tracker.create` needs a picked file, which `service/validate.ts` checks.
+5. `ui/storage/index.test.ts` checks every way out of every entry. `test/guards/storage-types.test.ts` fails when a file outside the storage folders and the lists names a type.
+
+The popup and the board import `ui/storage` but neither `ui/storage/settings.ts` nor `ui/storage/setup.ts`, so they bundle nothing that only Settings or set-up shows; an entry imports no screen. Lint zones hold both. The content script takes only `wayOut` and keeps its own texts.
 
 ## 4. Add an app view
 

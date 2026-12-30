@@ -10,8 +10,8 @@ import {
   HEADER,
   NEW_ROW,
   normTable,
-  normTables,
   ref,
+  stored,
 } from "./harness";
 
 export function insertRowGroups(ctx: ContractCtx): void {
@@ -242,9 +242,9 @@ export function insertRowGroups(ctx: ContractCtx): void {
 
     it("load leaves a sorted sheet as it is", async () => {
       const h = await setup();
-      const before = normTables(await h.read());
+      const before = await stored(h);
       await h.backend.load();
-      expect(normTables(await h.read())).toEqual(before);
+      expect(await stored(h)).toEqual(before);
     });
   });
 }

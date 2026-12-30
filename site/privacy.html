@@ -70,10 +70,29 @@
         </p>
       </section>
       <section class="section">
+        <h2>A tracker in an Excel file</h2>
+        <div class="prose">
+          <p>
+            If you keep your tracker in an Excel file, Stillhunt reads and
+            writes only the file you choose and sends nothing to Google or
+            anyone else. If you keep the file in a folder your cloud storage
+            syncs, that service uploads it under your agreement with it.
+          </p>
+          <p>
+            The browser keeps a copy of the tracker and a reference to the file,
+            so Stillhunt can open it again. Both stay on this device. The file's
+            name and the storage type sync through your Chrome profile.
+          </p>
+        </div>
+        <p class="in-short">Only the file you choose, and nothing is sent.</p>
+      </section>
+      <section class="section">
         <h2>Google access</h2>
         <div class="prose">
           <p>
-            The extension asks for two Google permissions:
+            This section, the file-picker page and Google API Services apply
+            only if you keep your tracker in Google Sheets. The extension asks
+            for two Google permissions:
             <code>drive.file</code> and <code>openid</code>. The
             <code>drive.file</code> permission is its only access to your data.
             It reaches only the spreadsheets the extension created or you
@@ -87,8 +106,8 @@
           </p>
         </div>
         <p class="in-short">
-          Only spreadsheets Stillhunt created or you picked. No name, email or
-          profile.
+          Google Sheets only. Only spreadsheets Stillhunt created or you picked.
+          No name, email or profile.
         </p>
       </section>
       <section class="section">
@@ -96,16 +115,18 @@
         <div class="prose">
           <p>
             Stillhunt keeps a copy of your tracker, pending changes that haven't
-            reached the sheet yet, and which spreadsheet is connected. That last
-            item syncs through your Chrome profile. It also keeps the ID of the
-            Google account you signed in with; that stays on this device. It
-            also keeps a small page-health record: whether the last LinkedIn
-            page could be read, and when. That record holds no personal data.
+            reached your tracker yet, and which spreadsheet or Excel file is
+            connected. That last item syncs through your Chrome profile. With
+            Google Sheets it also keeps the ID of the Google account you signed
+            in with; that stays on this device. It also keeps a small
+            page-health record: whether the last LinkedIn page could be read,
+            and when. That record holds no personal data.
           </p>
           <p>
             The copy of your tracker includes the details you saved under My
             details, such as your email or phone number. A detail you remove is
-            kept for up to a day, so that Undo can bring it back.
+            kept with the rest of its row for up to a day, so that Undo can
+            bring it back.
           </p>
           <p>The board adds four more items:</p>
           <ul>
@@ -120,7 +141,7 @@
               discard it.
             </li>
             <li>
-              A list of changes that failed to save to the sheet, with the
+              A list of changes that failed to save to the tracker, with the
               company or detail name, the error and the time. It stays on this
               device.
             </li>
@@ -132,8 +153,8 @@
           </ul>
         </div>
         <p class="in-short">
-          It stays on this device, except the connected spreadsheet and your
-          theme, which sync through your Chrome profile.
+          It stays on this device, except which spreadsheet or file is connected
+          and your theme, which sync through your Chrome profile.
         </p>
       </section>
       <section class="section">
@@ -160,8 +181,8 @@
         <h2>The file-picker page</h2>
         <div class="prose">
           <p>
-            The file-picker page receives your Google token only to show
-            Google's own file picker. It stores nothing.
+            With Google Sheets, the file-picker page receives your Google token
+            only to show Google's own file picker. It stores nothing.
           </p>
         </div>
         <p class="in-short">
@@ -172,8 +193,14 @@
         <h2>How to remove everything</h2>
         <div class="prose">
           <ul>
-            <li>Click "Disconnect tracker" in the extension settings.</li>
-            <li>Sign out with Google from the settings page.</li>
+            <li>
+              Click "Sign out and disconnect" (Google Sheets) or "Disconnect"
+              (Excel file) in the extension settings. The spreadsheet or file
+              itself is not changed.
+            </li>
+            <li>
+              With Google Sheets, sign out with Google from the settings page.
+            </li>
             <li>Uninstall the extension.</li>
             <li>
               Remove Stillhunt's access at

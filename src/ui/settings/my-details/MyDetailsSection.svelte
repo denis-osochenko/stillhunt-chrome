@@ -3,6 +3,7 @@
   import { onDestroy, tick, untrack } from "svelte";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import { DETAILS_TITLE } from "@/tracker/details";
+  import { wordsFor } from "@/ui/storage/words";
   import Section from "@/ui/kit/Section.svelte";
   import { canWrite } from "@/ui/shared/can-write";
   import { getServices } from "@/ui/shared/services";
@@ -73,7 +74,10 @@
   onpagehide={leaveField}
 />
 
-<Section title={DETAILS_TITLE} description={DESCRIPTION}>
+<Section
+  title={DETAILS_TITLE}
+  description={[DESCRIPTION, wordsFor(snapshot.backend).detailsNote]}
+>
   {#if writable}
     {#if ctl.rows.length > 0}
       <div class="heads" aria-hidden="true">

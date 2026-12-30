@@ -119,6 +119,71 @@ describe("Card panel", () => {
     releases[1]?.({ status: "done", result: {} });
   });
 
+  it.each([
+    ["is still being saved", false],
+    ["was saved meanwhile", true],
+  ])(
+    "a follow-up save goes to its own row when the new Company %s",
+    async (_, saved) => {
+      const releases: ((v: unknown) => void)[] = [];
+      const t = mountPanel(tabSnap([panelRow("Acme", ["Saved"], 2)]), {
+        "tracker.updateCells": () => new Promise((r) => releases.push(r)),
+      });
+      const type = async (field: string, value: string) => {
+        await fireEvent.input(panelField(field), { target: { value } });
+        await fireEvent.blur(panelField(field));
+      };
+      await openAcme();
+      await type("Salary", "1");
+      await waitFor(() => expect(releases).toHaveLength(1));
+      await type("Salary", "2");
+      await type("Company", "A2");
+      await waitFor(() => expect(releases).toHaveLength(2));
+      if (saved) {
+        t.set(tabSnap([panelRow("A2", ["Saved"], 2)]));
+        releases[1]?.({ status: "done", result: {} });
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      releases[0]?.({ status: "done", result: {} });
+      await waitFor(() => expect(releases).toHaveLength(3));
+      expect(t.calls("tracker.updateCells")[2]).toMatchObject({
+        ref: { key: rowKey("A2", "") },
+        changes: { Salary: "2" },
+        expected: { Salary: "1" },
+      });
+      for (const r of releases) r({ status: "done", result: {} });
+    },
+  );
+
+  it("a follow-up save goes to the old name again when the new Company was refused", async () => {
+    const releases: ((v: unknown) => void)[] = [];
+    const t = mountPanel(tabSnap([panelRow("Acme", ["Saved"], 2)]), {
+      "tracker.updateCells": () => new Promise((r) => releases.push(r)),
+    });
+    const type = async (field: string, value: string) => {
+      await fireEvent.input(panelField(field), { target: { value } });
+      await fireEvent.blur(panelField(field));
+    };
+    await openAcme();
+    await type("Salary", "1");
+    await waitFor(() => expect(releases).toHaveLength(1));
+    await type("Salary", "2");
+    await type("Company", "A2");
+    await waitFor(() => expect(releases).toHaveLength(2));
+    releases[1]?.({
+      status: "failed",
+      error: { code: "Duplicate", message: "x" },
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    releases[0]?.({ status: "done", result: {} });
+    await waitFor(() => expect(releases).toHaveLength(3));
+    expect(t.calls("tracker.updateCells")[2]).toMatchObject({
+      ref: { key: rowKey("Acme", "") },
+      changes: { Salary: "2" },
+    });
+    releases[2]?.({ status: "done", result: {} });
+  });
+
   it("a Company follow-up after a rename goes to the new key with the new text", async () => {
     const releases: ((v: unknown) => void)[] = [];
     const t = mountPanel(tabSnap([panelRow("Acme", ["Saved"], 2)]), {

@@ -8,8 +8,8 @@ import {
   dateAt,
   historyTables,
   NEW_ROW,
-  normTables,
   ref,
+  stored,
 } from "./harness";
 
 export function setStatusGroups(ctx: ContractCtx): void {
@@ -68,14 +68,14 @@ export function setStatusGroups(ctx: ContractCtx): void {
 
     it("the current label again writes nothing", async () => {
       const h = await setup();
-      const before = normTables(await h.read());
+      const before = await stored(h);
       const res = await h.backend.setStatus(
         ref("Globex", "Designer", 2),
         "saved",
         ["Saved"],
       );
       expect(res.transition.changed).toBe(false);
-      expect(normTables(await h.read())).toEqual(before);
+      expect(await stored(h)).toEqual(before);
     });
 
     it("compares expected trimmed and case-insensitively", async () => {

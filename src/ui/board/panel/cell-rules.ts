@@ -1,7 +1,8 @@
 /** board HLD §7, §8.3: what the panel may edit in a cell, pure. */
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
-import { fold, rowKey } from "@/tracker/keys";
+import { fold, jobKey, renamedKey } from "@/tracker/keys";
 import { labelCategory } from "@/tracker/tone";
+import { canWrite } from "@/ui/shared/can-write";
 import { labelTone } from "../model";
 import { toLocalDate } from "@/tracker/dates";
 import type { LocalDate, TrackerRow } from "@/tracker/types";
@@ -24,8 +25,10 @@ export function makesDuplicate(
   text: string,
 ): boolean {
   const k =
-    field === "company" ? rowKey(text, row.title) : rowKey(row.company, text);
-  return rows.some((r) => r.ref.key === k && r.ref.key !== row.ref.key);
+    field === "company"
+      ? renamedKey(row.ref.key, text, row.title)
+      : renamedKey(row.ref.key, row.company, text);
+  return k !== row.ref.key && rows.some((r) => jobKey(r.ref.key) === k);
 }
 
 /**
@@ -65,9 +68,8 @@ export function canSetUpdated(
   row: TrackerRow,
 ): boolean {
   return (
-    s !== null &&
-    !s.readOnly &&
-    s.schema?.columns["Updated on"] !== undefined &&
+    canWrite(s) &&
+    s?.schema?.columns["Updated on"] !== undefined &&
     !isFormula(row, "Updated on")
   );
 }

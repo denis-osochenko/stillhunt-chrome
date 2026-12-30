@@ -26,7 +26,8 @@ export function settingsGroups(ctx: ContractCtx): void {
       expect((await h.backend.load()).schema.statusMode).toBe("history");
       const t = await h.read();
       expect(settingAt(t, "Status mode")).toBe("History");
-      expect(settingAt(t, "Formatting version")).toBe("abcd1234");
+      if (!h.tidies)
+        expect(settingAt(t, "Formatting version")).toBe("abcd1234");
       await h.backend.setStatus(ref("Acme", "Engineer", 3), "Offer", [
         "Applied",
       ]);
@@ -72,14 +73,13 @@ export function settingsGroups(ctx: ContractCtx): void {
       const t = await h.read();
       expect(settingAt(t, "Fresh posts window (hours)")).toBe("24");
       expect(settingAt(t, "Status mode")).toBe("History");
-      expect(settingAt(t, "Formatting version")).toBe("abcd1234");
+      if (!h.tidies)
+        expect(settingAt(t, "Formatting version")).toBe("abcd1234");
       expect((await h.backend.load()).schema.settings?.freshHours).toBe("24");
     });
 
     it.each([
       ["defaultStatus", "No such label"],
-      ["freshHours", "0"],
-      ["freshHours", "abc"],
       ["freshHours", "169"],
     ] as const)("refuses %s=%s with SchemaInvalid", async (key, value) => {
       const h = await setup();

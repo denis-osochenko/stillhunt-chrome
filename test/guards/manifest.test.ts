@@ -16,6 +16,9 @@ describe.skipIf(!built)("built manifest", () => {
   it("has the expected identity and permissions", () => {
     expect(m.manifest_version).toBe(3);
     expect(m.name).toBe(PRODUCT_NAME);
+    expect(m.description).toBe(
+      "Organise your job search in an Excel file or Google Sheet you own. Optionally, see each job's status on job sites like LinkedIn.",
+    );
     expect(m.permissions).toEqual([
       "storage",
       "identity",

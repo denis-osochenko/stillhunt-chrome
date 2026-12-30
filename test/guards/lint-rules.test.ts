@@ -48,6 +48,9 @@ const stubs = [
   "src/sites/linkedin/mod.ts",
   "src/sites/other/mod.ts",
   "src/backends/mod.ts",
+  "src/backends/google-sheets/mod.ts",
+  "src/backends/excel/mod.ts",
+  "src/backends/excel/ooxml/mod.ts",
   "src/service/mod.ts",
   "src/platform/mod.ts",
   "picker/src/protocol.ts",
@@ -130,6 +133,31 @@ describe("import zones", () => {
         "import '../../content/mod';",
       ),
     ).toBe(0);
+  });
+
+  it("the two storage backends may not import each other", async () => {
+    expect(
+      await zoneErrors(
+        "src/backends/excel/a.ts",
+        "import '../google-sheets/mod';",
+      ),
+    ).toBe(1);
+    expect(
+      await zoneErrors(
+        "src/backends/google-sheets/a.ts",
+        "import '../excel/mod';",
+      ),
+    ).toBe(1);
+    expect(
+      await zoneErrors("src/backends/excel/a.ts", "import './ooxml/mod';"),
+    ).toBe(0);
+  });
+
+  it("the file format code imports nothing from outside its folder", async () => {
+    const file = "src/backends/excel/ooxml/a.ts";
+    expect(await zoneErrors(file, "import './mod';")).toBe(0);
+    expect(await zoneErrors(file, "import '../mod';")).toBe(1);
+    expect(await zoneErrors(file, "import '../../../tracker/b';")).toBe(1);
   });
 
   it("a site may not import another site but may import itself", async () => {
@@ -233,7 +261,7 @@ describe("import zones", () => {
 
   it("the popup may not import the onboarding or settings UI", async () => {
     for (const mod of [
-      "onboarding/focus",
+      "onboarding/flag",
       "settings/outcome",
       "settings/Settings.svelte",
     ])
@@ -297,7 +325,7 @@ describe("import zones", () => {
     for (const mod of [
       "settings/outcome",
       "settings/Settings.svelte",
-      "onboarding/focus",
+      "onboarding/flag",
       "popup/services",
     ])
       expect(await zoneErrors("src/ui/board/a.ts", `import '../${mod}';`)).toBe(
@@ -324,6 +352,26 @@ describe("import zones", () => {
       expect(await zoneErrors(file, "import '../Settings.svelte';")).toBe(1);
       expect(await zoneErrors(file, `import '../${other}';`)).toBe(1);
     }
+  });
+
+  it("the popup and the board may not import what only Settings or set-up shows of a storage", async () => {
+    for (const file of ["src/ui/popup/a.ts", "src/ui/board/a.ts"]) {
+      expect(await zoneErrors(file, "import '@/ui/storage/settings';")).toBe(1);
+      expect(await zoneErrors(file, "import '@/ui/storage/setup';")).toBe(1);
+      expect(await zoneErrors(file, "import '@/ui/storage';")).toBe(0);
+    }
+  });
+
+  it("a storage UI imports no screen", async () => {
+    const file = "src/ui/storage/excel/a.ts";
+    expect(await zoneErrors(file, "import '../words';")).toBe(0);
+    for (const screen of [
+      "board/model/search",
+      "onboarding/flag",
+      "popup/services",
+      "settings/outcome",
+    ])
+      expect(await zoneErrors(file, `import '@/ui/${screen}';`)).toBe(1);
   });
 
   it("the popup may not import the board or the app UI", async () => {
@@ -390,7 +438,7 @@ describe("import zones", () => {
 
   it("pages read the service through its contract only", async () => {
     expect(
-      await zoneErrors("src/ui/board/a.ts", "import '@/service/queue';"),
+      await zoneErrors("src/ui/board/a.ts", "import '@/service/queue/queue';"),
     ).toBe(1);
     expect(
       await zoneErrors(
@@ -401,7 +449,7 @@ describe("import zones", () => {
     expect(
       await zoneErrors(
         "src/entrypoints/popup/a.ts",
-        "import '@/service/drain';",
+        "import '@/service/queue/drain';",
       ),
     ).toBe(1);
     expect(
@@ -419,11 +467,14 @@ describe("import zones", () => {
     expect(
       await zoneErrors(
         "src/ui/board/a.test.ts",
-        "import '@/service/published';",
+        "import '@/service/queue/published';",
       ),
     ).toBe(0);
     expect(
-      await zoneErrors("src/ui/board/a.ts", "import '../../service/queue';"),
+      await zoneErrors(
+        "src/ui/board/a.ts",
+        "import '../../service/queue/queue';",
+      ),
     ).toBe(1);
     expect(
       await zoneErrors(
@@ -435,7 +486,7 @@ describe("import zones", () => {
 
   it("the contract imports nothing from the worker files", async () => {
     expect(
-      await zoneErrors("src/service/contract/a.ts", "import '../queue';"),
+      await zoneErrors("src/service/contract/a.ts", "import '../queue/queue';"),
     ).toBe(1);
     expect(
       await zoneErrors(
@@ -591,7 +642,7 @@ describe("import zones", () => {
     expect(
       await zoneErrors(
         "src/entrypoints/linkedin.content.ts",
-        "import '../service/queue';",
+        "import '../service/queue/queue';",
       ),
     ).toBe(2);
     expect(
@@ -665,7 +716,7 @@ describe("the board model takes only types from the service", () => {
     expect(
       await serviceImportErrors(
         "src/ui/board/model/x.ts",
-        'import { failedStore } from "../../../service/published";\nexport const store = failedStore;\n',
+        'import { failedStore } from "../../../service/queue/published";\nexport const store = failedStore;\n',
       ),
     ).toBe(1);
   });
@@ -683,7 +734,7 @@ describe("the board model takes only types from the service", () => {
 describe("the @/ and @@/ aliases", () => {
   it("zones hold for @/ imports", async () => {
     expect(
-      await zoneErrors("src/content/a.ts", "import '@/service/queue';"),
+      await zoneErrors("src/content/a.ts", "import '@/service/queue/queue';"),
     ).toBe(1);
     expect(
       await zoneErrors(

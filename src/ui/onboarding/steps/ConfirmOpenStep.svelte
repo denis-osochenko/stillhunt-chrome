@@ -1,6 +1,7 @@
 <script lang="ts">
   import { PRODUCT_NAME } from "@/config";
-  import { focusOnMount } from "../focus";
+  import { wordsFor } from "@/ui/storage/words";
+  import { focusOnMount } from "@/ui/storage/focus";
   import type { Onboarding } from "../controller.svelte";
 
   let { ctl }: { ctl: Onboarding } = $props();
@@ -32,7 +33,7 @@
 {/if}
 <div class="actions">
   <button class="primary" onclick={ctl.confirmOpen}>
-    Use this spreadsheet
+    {wordsFor(ctl.storage).useThis}
   </button>
   <button onclick={ctl.pickAnother}>Pick another</button>
 </div>

@@ -536,6 +536,9 @@ describe("optional Title and setSetting (add-page HLD §6)", () => {
     ["defaultStatus", "nope"],
     ["freshHours", "0"],
     ["freshHours", "abc"],
+    ["boardColumns", "Offer, Nope"],
+    ["staleDays", "0"],
+    ["staleDays", "1.5"],
   ] as const)("setSetting %s=%s is SchemaInvalid", (k, v) => {
     expect(() => setSetting(seeded(), k, v)).toThrowError(
       expect.objectContaining({ code: "SchemaInvalid" }),
@@ -600,21 +603,10 @@ describe("optional Title and setSetting (add-page HLD §6)", () => {
     expect(value(doc, "Stale after (days)")).toBe("40");
   });
 
-  it.each([
-    ["boardColumns", "Nope"],
-    ["boardColumns", "Offer, Nope"],
-    ["staleDays", "400"],
-    ["staleDays", "0"],
-    ["staleDays", "1.5"],
-  ] as const)("refuses board setting %s=%s with SchemaInvalid", (k, v) => {
-    expect(() => setSetting(seeded(), k, v)).toThrowError(
-      expect.objectContaining({ code: "SchemaInvalid" }),
-    );
-  });
-
   it("boardColumns refuses a name that is not a category, quoting it", () => {
     expect(() => setSetting(seeded(), "boardColumns", "Nope")).toThrowError(
       expect.objectContaining({
+        code: "SchemaInvalid",
         message: '"Nope" is not a category.',
       }),
     );
@@ -623,6 +615,7 @@ describe("optional Title and setSetting (add-page HLD §6)", () => {
   it("staleDays refuses anything but 1..365 whole days", () => {
     expect(() => setSetting(seeded(), "staleDays", "400")).toThrowError(
       expect.objectContaining({
+        code: "SchemaInvalid",
         message:
           "The stale threshold must be a whole number of days from 1 to 365.",
       }),
@@ -645,12 +638,6 @@ describe("optional Title and setSetting (add-page HLD §6)", () => {
     expect(() => setSetting(seeded(), "linkedinPages", "yes")).toThrowError(
       expect.objectContaining({ code: "SchemaInvalid" }),
     );
-  });
-
-  it("seededSettings holds no LinkedIn page changes row", () => {
-    expect(
-      seededSettings().every((r) => r[0] !== "LinkedIn page changes"),
-    ).toBe(true);
   });
 
   it("setSetting on a blank Settings tab seeds first", () => {

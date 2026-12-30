@@ -143,32 +143,6 @@ describe("siteView", () => {
   it.each(cases)("$title", ({ input, expected }) => {
     expect(siteView(input)).toEqual(expected);
   });
-
-  it("sheet On, not granted, not dismissed → nudge and notAllowed line", () => {
-    expect(
-      siteView({
-        sheet: "On",
-        granted: false,
-        notHere: false,
-        readOnly: false,
-      }),
-    ).toEqual({ switchOn: false, line: "notAllowed", nudge: true });
-  });
-
-  it("Not here hides the nudge but keeps the line", () => {
-    expect(
-      siteView({ sheet: "On", granted: false, notHere: true, readOnly: false }),
-    ).toEqual({ switchOn: false, line: "notAllowed", nudge: false });
-  });
-
-  it("view-only shows the viewOnly line and never nudges", () => {
-    expect(
-      siteView({ sheet: "On", granted: false, notHere: false, readOnly: true }),
-    ).toEqual({ switchOn: false, line: "viewOnly", nudge: false });
-    expect(
-      siteView({ sheet: "On", granted: true, notHere: false, readOnly: true }),
-    ).toEqual({ switchOn: true, line: "viewOnly", nudge: false });
-  });
 });
 
 describe("nudgeSite", () => {

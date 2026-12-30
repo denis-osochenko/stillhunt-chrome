@@ -3,9 +3,11 @@
   import { getServices } from "@/ui/shared/services";
   import { describeError } from "@/ui/shared/error-text";
   import { goTo } from "@/ui/shared/app-view";
+  import { storageOf } from "@/ui/storage";
   import type { BoardController } from "./state/controller.svelte";
 
-  let { ctl }: { ctl: BoardController } = $props();
+  let { ctl, onsetup }: { ctl: BoardController; onsetup?: () => void } =
+    $props();
   const { auth, rpc } = getServices();
   const notice = $derived(ctl.notice);
   /** PRD §4: a first load that fails shows the error with Try again (no snapshot yet). */
@@ -21,12 +23,11 @@
   // The sign-in problem belongs to the Sign in notice only.
   const problem = $derived(notice?.kind === "signIn" ? failed : "");
 
-  /** getToken(true) must be the click's first call to keep its user activation. */
+  /** The storage's sign-in must be the click's first call to keep its user activation. */
   async function signIn() {
     failed = "";
     try {
-      await auth.getToken(true);
-      await rpc("auth.changed", { signedIn: true });
+      await storageOf(ctl.snapshot?.backend).signIn({ auth, rpc });
     } catch (e) {
       if ((e as { code?: string } | null)?.code !== "SignInCancelled")
         failed = describeError(e).message;
@@ -37,6 +38,8 @@
     if (notice?.action === "Settings") goTo("settings");
     else if (notice?.action === "Sign in") void signIn();
     else if (notice?.action === "Try again") void ctl.refresh();
+    else if (notice?.action === "Set up again") onsetup?.();
+    else if (notice?.kind === "fileAccess") void ctl.allowFile();
     // permissions.request must be the click's first call.
     else if (notice?.action === "Allow" && notice.siteId)
       void ctl.allowSite(notice.siteId);

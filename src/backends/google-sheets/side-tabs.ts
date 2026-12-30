@@ -3,6 +3,8 @@ import { SEED_LABELS } from "@/tracker/labels";
 import type { Cell } from "@/tracker/parse";
 import { statusesTable } from "@/tracker/tabs";
 import * as ops from "../ops/table-ops";
+import { tableDiff } from "../ops/table-diff";
+import { SIDE_TITLES, type SideTab } from "../ops/tabs";
 import type { SheetProperties } from "./mapping";
 import {
   categoryFillRequests,
@@ -11,7 +13,7 @@ import {
   statusValidationRequest,
 } from "./format-requests";
 import { writeRowsRequest } from "./requests";
-import { SIDE_TITLES, text, type SideTab, type State } from "./sheet-state";
+import type { State } from "./sheet-state";
 
 /** Requests for side-tab work, plus what it added; `State` is never mutated (see `withAdded`). */
 export interface SideResult {
@@ -50,16 +52,9 @@ function tableDiffRequests(
   before: Cell[][],
   after: Cell[][],
 ): object[] {
-  const out: object[] = [];
-  after.forEach((row, r) => {
-    const old = before[r] ?? [];
-    const width = Math.max(row.length, old.length);
-    for (let c = 0; c < width; c++) {
-      if (text(row[c]) !== text(old[c]))
-        out.push(writeRowsRequest(sheetId, r, c, [[row[c] ?? ""]]));
-    }
-  });
-  return out;
+  return tableDiff(before, after).map((d) =>
+    writeRowsRequest(sheetId, d.rowIndex, d.columnIndex, [[d.value]]),
+  );
 }
 
 /** Writes a side tab's new table, adding the tab first when it is missing. */

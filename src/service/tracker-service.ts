@@ -1,16 +1,7 @@
-import { toErrorInfo, type TrackerErrorInfo } from "@/errors";
-import {
-  DEFAULT_BACKEND,
-  type TrackerPreview,
-  type WriteOp,
-} from "@/backends/types";
+import { type TrackerErrorInfo } from "@/errors";
+import type { BackendType, TrackerPreview, WriteOp } from "@/backends/types";
 import { configKey } from "./backend-config";
-import {
-  READ_ONLY_ERROR,
-  failQueued,
-  demoteIfViewOnly,
-  type Access,
-} from "./access";
+import { READ_ONLY_ERROR, type Access } from "./access";
 import { TrackerConnection } from "./connection";
 import {
   DISCARDED,
@@ -23,16 +14,16 @@ import {
   type OpenParams,
   type WriteOutcome,
 } from "./contract/outcomes";
-import { expectedRow, nameGoes } from "./detail-writes";
-import { EndedNames } from "./ended-names";
-import { runDrain, type DrainContext } from "./drain";
-import { WriteQueue, type QueueEntry } from "./queue";
-import { publishedQueue, toFailedWrite } from "./published";
+import { expectedRow, nameGoes } from "./queue/detail-writes";
+import { PublishedCopy } from "./published-copy";
+import { runDrain, type DrainContext } from "./queue/drain";
+import { EndedNames } from "./queue/ended-names";
+import { WriteQueue, type QueueEntry } from "./queue/queue";
+import { toFailedWrite } from "./queue/published";
 import { chromeStores, type ServiceStores } from "./stores";
 import type { BackendHandle, TrackerServiceDeps, WriteOrigin } from "./types";
-import { type Detail } from "@/tracker/details";
-import { emptySnapshot, type TrackerSnapshot } from "./contract/snapshot";
-import { freshSnapshot, staleSnapshot } from "./stale-snapshot";
+import type { TrackerSnapshot } from "./contract/snapshot";
+import { freshSnapshot } from "./stale-snapshot";
 
 /**
  * HLD §7. The one owner of tracker state, living in the worker. Loads and queue
@@ -43,10 +34,18 @@ export class TrackerService {
   private readonly stores: ServiceStores;
   private readonly queue: WriteQueue;
   private readonly connection: TrackerConnection;
+  private readonly copy: PublishedCopy;
   private chain: Promise<unknown> = Promise.resolve();
   private inflight:
     // the load running or queued; later callers share it
-    { promise: Promise<TrackerSnapshot>; maxAgeMs: number } | undefined;
+    | {
+        promise: Promise<TrackerSnapshot>;
+        maxAgeMs: number;
+        live: boolean;
+      }
+    | undefined;
+  /** A poll waits on the chain or runs. */
+  private polling = false;
   /** Outcome of each entry run by this instance until its caller takes it; entries of an earlier worker have no caller and are dropped with it. */
   private readonly outcomes = new Map<string, WriteOutcome>();
   /** Entry ids whose `write()` call still waits for an answer (board HLD §8.4). */
@@ -58,6 +57,14 @@ export class TrackerService {
     this.deps = deps;
     this.stores = deps.stores ?? chromeStores();
     this.queue = new WriteQueue({ now: deps.now });
+    this.copy = new PublishedCopy({
+      deps,
+      stores: this.stores,
+      queue: this.queue,
+      ended: this.ended,
+      access: () => this.access(),
+      fail: (entry, error) => this.fail(entry, error),
+    });
     this.connection = new TrackerConnection({
       backends: deps.backends,
       stores: this.stores,
@@ -68,7 +75,8 @@ export class TrackerService {
         this.inflight = undefined; // later loads must see the change
       },
       handle: () => this.handle(),
-      loadNow: (handle) => this.loadNow(handle),
+      catchUp: (handle) => this.catchUp(handle),
+      loadNow: (handle) => this.copy.load(handle),
     });
   }
 
@@ -77,16 +85,24 @@ export class TrackerService {
    * fresh, error-free stored snapshot of the current tracker is returned
    * without a fetch (queue empty). A `maxAgeMs: 0` caller never joins a load
    * that may still resolve from cache; it queues its own fetch, which later
-   * callers then share.
+   * callers then share. `live` (the extension's own pages): a watched file is
+   * read however fresh the copy, and only a load that reads it too is shared.
    */
-  load(opts?: { maxAgeMs?: number }): Promise<TrackerSnapshot> {
+  load(opts?: { maxAgeMs?: number; live?: boolean }): Promise<TrackerSnapshot> {
     const maxAgeMs = opts?.maxAgeMs ?? 0;
+    const live = opts?.live === true;
     const shared = this.inflight;
-    if (shared && (maxAgeMs > 0 || shared.maxAgeMs === 0))
+    if (
+      shared &&
+      (shared.maxAgeMs === 0 || (maxAgeMs > 0 && (!live || shared.live)))
+    )
       return shared.promise;
     const promise: Promise<TrackerSnapshot> = this.serial(async () => {
       const handle = await this.handle();
-      if (maxAgeMs > 0 && handle !== null) {
+      const cached =
+        maxAgeMs > 0 &&
+        !(live && handle !== null && this.deps.backends.watched(handle.config));
+      if (cached && handle !== null) {
         const hit = freshSnapshot(
           await this.stores.snapshot.read(),
           handle,
@@ -96,12 +112,43 @@ export class TrackerService {
         );
         if (hit) return hit;
       }
-      return this.loadNow(handle);
+      // A read alone would take the reason away while the changes still wait.
+      const shut = await this.copy.shutWith();
+      if (shut !== null) return shut;
+      return this.copy.load(handle);
     }).finally(() => {
       if (this.inflight?.promise === promise) this.inflight = undefined;
     });
-    this.inflight = { promise, maxAgeMs };
+    this.inflight = { promise, maxAgeMs, live };
     return promise;
+  }
+
+  /** excel LLD §10.2: reads the tracker again when its file or the access to it changed. */
+  async poll(): Promise<void> {
+    if (this.polling) return;
+    this.polling = true;
+    try {
+      await this.serial(async () => {
+        const handle = await this.handle();
+        if (
+          handle !== null &&
+          (await this.deps.backends.changed(handle.config))
+        )
+          await this.catchUp(handle);
+      });
+    } finally {
+      this.polling = false;
+    }
+  }
+
+  /** Runs what waits, which ends with a load, or only loads. On the chain. */
+  private async catchUp(handle: BackendHandle): Promise<TrackerSnapshot> {
+    if ((await this.queue.length()) > 0) {
+      await runDrain(this.drainContext());
+      const shown = await this.stores.snapshot.read();
+      if (shown !== null) return shown;
+    }
+    return this.copy.load(handle);
   }
 
   /** add-page HLD §4: the stored access of the current tracker. */
@@ -116,12 +163,15 @@ export class TrackerService {
   }
 
   /** What opening the file as a tracker would add; reads only. */
-  inspect(params: { fileId: string }): Promise<TrackerPreview> {
-    return this.deps.backends.inspect(DEFAULT_BACKEND, params.fileId);
+  inspect(params: {
+    type: BackendType;
+    fileId: string;
+  }): Promise<TrackerPreview> {
+    return this.deps.backends.inspect(params.type, params.fileId);
   }
 
-  disconnect(): Promise<TrackerSnapshot> {
-    return this.connection.disconnect();
+  disconnect(params?: { discardPending: boolean }): Promise<TrackerSnapshot> {
+    return this.connection.disconnect(params);
   }
 
   /** Drains every persisted entry, including ones left by an earlier worker. */
@@ -139,7 +189,7 @@ export class TrackerService {
       await this.queue.clear();
       await this.stores.failed.clear();
       await this.stores.removed.clear();
-      await this.loadNow(await this.handle()); // pendingWrites -> 0
+      await this.copy.load(await this.handle()); // pendingWrites -> 0
     });
   }
 
@@ -212,7 +262,7 @@ export class TrackerService {
     }
     // An earlier drain may already have run (or held back) this entry.
     if (!this.outcomes.has(id)) {
-      await this.publishNow(); // board HLD §8.4: shown before the first attempt
+      await this.copy.refresh(); // board HLD §8.4: shown before the first attempt
       await runDrain(this.drainContext());
     }
     const outcome = this.outcomes.get(id);
@@ -260,7 +310,7 @@ export class TrackerService {
       const there = (await this.queue.load()).some((e) => e.id === params.id);
       if (!there) return "notFound";
       await this.queue.remove(params.id);
-      await this.publishNow();
+      await this.copy.refresh();
       return "cancelled";
     });
   }
@@ -269,7 +319,7 @@ export class TrackerService {
   ackFailed(params: { ids: string[] }): Promise<void> {
     return this.serial(async () => {
       await this.stores.failed.ack(params.ids);
-      await this.publishNow();
+      await this.copy.refresh();
     });
   }
 
@@ -290,19 +340,6 @@ export class TrackerService {
     if (w) await this.stores.failed.append(w);
   }
 
-  /** board HLD §8.4: re-stores the snapshot with the current `pending` and `failed`, and the new `details` after a detail change. Runs on the chain. */
-  private async publishNow(
-    done: readonly QueueEntry[] = [],
-    details?: readonly Detail[],
-  ): Promise<void> {
-    const snap = await this.stores.snapshot.read();
-    if (snap === null) return;
-    await this.stores.snapshot.write({
-      ...(await this.withQueue(snap, done, snap)),
-      ...(details ? { details: [...details] } : {}),
-    });
-  }
-
   /** The service as `runDrain` sees it: the only way the drain reaches in. */
   private drainContext(): DrainContext {
     return {
@@ -314,27 +351,10 @@ export class TrackerService {
       settle: (id, outcome) => this.settle(id, outcome),
       awaited: (id) => this.waiters.has(id),
       written: (entry) => this.ended.add(entry),
-      loadNow: (handle, done) => this.loadNow(handle, done),
+      loadNow: (handle, done) => this.copy.load(handle, done),
+      publishShut: (handle, error, done) => this.copy.shut(handle, error, done),
       fail: (entry, error) => this.fail(entry, error),
-      publishNow: (done, details) => this.publishNow(done, details),
-    };
-  }
-
-  private async withQueue(
-    snap: TrackerSnapshot,
-    done: readonly QueueEntry[],
-    prev: TrackerSnapshot | null,
-  ): Promise<TrackerSnapshot> {
-    const queued = await this.queue.load();
-    const current = configKey(await this.stores.config.read());
-    const stored = await this.stores.snapshot.read();
-    return {
-      ...snap,
-      ...publishedQueue(snap, queued, done, current, prev),
-      failed: await this.stores.failed.read(),
-      endedNames: this.ended.publish(stored, snap, current),
-      // The clock keeps it rising when the stored copy was lost.
-      rev: Math.max((stored?.rev ?? 0) + 1, this.deps.now()),
+      publishNow: (done, details) => this.copy.refresh(done, details),
     };
   }
 
@@ -346,75 +366,5 @@ export class TrackerService {
 
   private settle(id: string, outcome: WriteOutcome): void {
     this.outcomes.set(id, outcome);
-  }
-
-  private async loadNow(
-    handle: BackendHandle | null,
-    done: readonly QueueEntry[] = [],
-  ): Promise<TrackerSnapshot> {
-    const pendingWrites = await this.queue.length();
-    const droppedWrites = await this.queue.dropped();
-    const access = handle === null ? "edit" : await this.access();
-    let snapshot: TrackerSnapshot; // built without undefined-valued keys (JSON-safe)
-    const counts = { pendingWrites, droppedWrites };
-    let kept: readonly QueueEntry[] = []; // written, rows not loaded
-    let prev: TrackerSnapshot | null = null; // its written marks carry over
-    if (handle === null) {
-      snapshot = emptySnapshot(NOT_CONFIGURED, counts);
-    } else {
-      try {
-        const {
-          schema,
-          rows,
-          unknownLabels,
-          details,
-          writeRefused,
-          mainTabId,
-        } = await handle.backend.load();
-        // add-page HLD §4.2: a refused cosmetic write may mean view-only.
-        const flipped =
-          writeRefused === true &&
-          access === "edit" &&
-          (await demoteIfViewOnly(
-            () => this.deps.backends.canEdit(handle.config),
-            () =>
-              this.stores.access.write(
-                configKey(handle.config) ?? "",
-                "read-only",
-                this.deps.now(),
-              ),
-          ));
-        if (flipped) {
-          await failQueued(this.queue, (e) => this.fail(e, READ_ONLY_ERROR));
-          counts.pendingWrites = 0;
-        }
-        snapshot = {
-          backend: handle.kind,
-          source: handle.source,
-          schema,
-          rows,
-          unknownLabels,
-          details,
-          readOnly: flipped || access === "read-only",
-          loadedAt: this.deps.now(),
-          stale: false,
-          ...counts,
-          ...(mainTabId !== undefined ? { mainTabId } : {}),
-        };
-      } catch (err) {
-        kept = done; // rows still old: overlay stays until a load succeeds
-        prev = await this.stores.snapshot.read();
-        snapshot = staleSnapshot(
-          handle,
-          prev,
-          access === "read-only",
-          toErrorInfo(err),
-          counts,
-        );
-      }
-    }
-    snapshot = await this.withQueue(snapshot, kept, prev);
-    await this.stores.snapshot.write(snapshot);
-    return snapshot;
   }
 }

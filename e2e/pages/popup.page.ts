@@ -1,4 +1,4 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { ExtensionPage } from "./extension-page";
 
 /** The toolbar popup: add the current job to the tracker. Opened as a tab, not by a toolbar click. */
@@ -6,6 +6,11 @@ export class PopupPage extends ExtensionPage {
   /** Opens the popup. */
   override async open(): Promise<void> {
     await super.open("popup.html");
+  }
+
+  /** The browser page itself. */
+  get tab(): Page {
+    return this.page;
   }
 
   get company(): Locator {
@@ -37,7 +42,7 @@ export class PopupPage extends ExtensionPage {
   /** The confirmation view's heading after a queued add. */
   get queuedConfirmation(): Locator {
     return this.page.getByRole("heading", {
-      name: "Saved here. It will be added when the tracker is reachable.",
+      name: /^Saved here\..* will be added when/,
     });
   }
   get addAnotherButton(): Locator {

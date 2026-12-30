@@ -2,6 +2,7 @@ import { render } from "@testing-library/svelte";
 import type { Component } from "svelte";
 import { vi } from "vitest";
 import { SERVICES_KEY, type Services } from "@/ui/shared/services";
+import type { FileServices } from "@/ui/storage/excel/services";
 import type { SiteServices } from "@/ui/shared/site-access";
 
 export const ABOUT = {
@@ -26,6 +27,22 @@ export function fakeSiteServices(
   };
 }
 
+/** Fake file services: both dialogs exist, the user picks a file and Chrome gives access without asking. */
+export function fakeFileServices(
+  over: Partial<FileServices> = {},
+): FileServices {
+  return {
+    supported: vi.fn(() => true),
+    pickNew: vi.fn(async (name: string) => ({ fileId: "new-file", name })),
+    pickExisting: vi.fn(async () => ({
+      fileId: "old-file",
+      name: "Jobs.xlsx",
+    })),
+    ask: vi.fn(async () => true),
+    ...over,
+  };
+}
+
 /** A Services object whose pieces can be replaced one by one. */
 export function fakeServices(over: Partial<Services> = {}): Services {
   return {
@@ -35,6 +52,8 @@ export function fakeServices(over: Partial<Services> = {}): Services {
       signOut: vi.fn(async () => {}),
     },
     pick: { spreadsheet: vi.fn(), folder: vi.fn() },
+    files: fakeFileServices(),
+    connection: { subscribe: vi.fn(() => () => {}) },
     snapshots: {
       read: vi.fn(async () => null),
       subscribe: vi.fn(() => () => {}),

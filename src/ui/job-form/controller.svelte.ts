@@ -1,5 +1,6 @@
 /** add-page HLD §5, board HLD §8.5, §10: the add form's state, validation, duplicate check, draft and submit. */
 import type { callRpc } from "@/service/contract/tracker-rpc";
+import type { TrackerErrorInfo } from "@/errors";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { WriteOutcome } from "@/service/contract/outcomes";
 import { resolveDefaultStatus } from "@/tracker/settings";
@@ -22,8 +23,11 @@ import {
 } from "./types";
 
 const DRAFT_DELAY_MS = 200;
-const QUEUED_TEXT =
-  "Saved here. It will be added when the tracker is reachable.";
+/** A file that cannot be used has a reason the user can do something about. */
+const queuedText = (error: TrackerErrorInfo): string =>
+  error.code === "FileProblem"
+    ? `Saved here. ${describeError(error).message} The job will be added when the file can be used again.`
+    : "Saved here. It will be added when the tracker is reachable.";
 
 export interface JobFormDeps {
   rpc: typeof callRpc;
@@ -31,6 +35,10 @@ export interface JobFormDeps {
   draft: DraftAdapter;
   /** Link for an empty form; status "" means the sheet's default status. */
   prefill: { link: string; status: string };
+  /** Runs first in a submit, inside the click; a text means the add failed with it. null: nothing to wait for. */
+  prepare?: () => Promise<string | null> | null;
+  /** Keeps the stored draft until the row is written: a host that closes meanwhile loses nothing. */
+  keepDraft?: () => boolean;
   /** Called with the row sent, once it was written or queued. */
   onSubmitted?: (row: NewRow) => void;
 }
@@ -195,7 +203,8 @@ export function createJobForm(deps: JobFormDeps) {
       const v = form[k].trim();
       if (v !== "") row[k] = v;
     }
-    // Drop the draft first: a popup closed during the add must not bring it back.
+    const keepDraft = deps.keepDraft?.() ?? false;
+    if (keepDraft) writeDraft();
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
     let keep = false;
@@ -203,7 +212,17 @@ export function createJobForm(deps: JobFormDeps) {
     adding = true;
     result = null;
     try {
-      await dropDraft();
+      const asked = deps.prepare?.();
+      if (asked) {
+        const refused = await asked;
+        if (refused !== null) {
+          result = { kind: "failed", text: refused };
+          keep = true;
+          return null;
+        }
+      }
+      // Dropped first: a popup closed during the add must not bring it back.
+      if (!keepDraft) await dropDraft();
       const out = await rpc("tracker.insertRow", row);
       if (out.status === "done") {
         submitted = { outcome: out, row };
@@ -213,11 +232,13 @@ export function createJobForm(deps: JobFormDeps) {
           text: `Added to ${snap()?.source?.name ?? "the tracker"}.`,
         };
         reset();
+        if (keepDraft) await dropDraft();
       } else if (out.status === "queued") {
         submitted = { outcome: out, row };
         deps.onSubmitted?.(row);
-        result = { kind: "queued", text: QUEUED_TEXT };
+        result = { kind: "queued", text: queuedText(out.error) };
         reset();
+        if (keepDraft) await dropDraft(); // the queue has the job now
       } else if (out.error.code === "Duplicate") {
         result = { kind: "duplicate", text: duplicateText() };
         keep = true;
@@ -230,11 +251,11 @@ export function createJobForm(deps: JobFormDeps) {
       keep = true;
     } finally {
       adding = false;
-    }
-    // The form stays, so its draft comes back.
-    if (keep) {
-      dirty = true;
-      writeDraft();
+      // The form stays, so its draft comes back.
+      if (keep) {
+        dirty = true;
+        writeDraft();
+      }
     }
     return submitted;
   }

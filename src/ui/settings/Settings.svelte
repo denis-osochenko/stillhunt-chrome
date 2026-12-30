@@ -7,7 +7,10 @@
   import Notice from "@/ui/kit/Notice.svelte";
   import { getServices } from "@/ui/shared/services";
   import { goTo, type SettingsSection } from "@/ui/shared/app-view";
-  import AccountSection from "./sections/AccountSection.svelte";
+  import { storageOf } from "@/ui/storage";
+  import { createFileAccess } from "@/ui/storage/access.svelte";
+  import FileNotice from "@/ui/storage/FileNotice.svelte";
+  import { settingsPartsOf } from "@/ui/storage/settings";
   import { sheetUrl } from "@/ui/shared/sheet-url";
   import AppearanceSection from "./sections/AppearanceSection.svelte";
   import BoardSection from "./sections/BoardSection.svelte";
@@ -37,11 +40,17 @@
     section = null,
     onSectionShown,
   }: Props = $props();
-  const { about } = getServices();
+  const { about, files, rpc } = getServices();
+  const access = createFileAccess(files);
+  // The answer arrives as a pushed snapshot, also a failed one.
+  const readAgain = () =>
+    void rpc("tracker.refresh", undefined).catch(() => undefined);
 
   // Reconnect, Refresh, Discard or Sign in is running in the Tracker section.
   let trackerWorking = $state(false);
   const sheet = $derived(sheetUrl(snapshot));
+  const words = $derived(storageOf(snapshot.backend).words);
+  const parts = $derived(settingsPartsOf(snapshot.backend));
   const toBoard = () => goTo("board");
 
   /** Scrolls to the section's heading and focuses it; a section that is not on the page is ignored. */
@@ -69,7 +78,7 @@
           target="_blank"
           rel="noreferrer"
         >
-          Open sheet
+          {words.openTracker}
         </a>
       {/if}
       <button class="bar-solid" onclick={toBoard}> ← Board </button>
@@ -90,6 +99,14 @@
       </Notice>
     </div>
   {/each}
+  <div class="banner">
+    <FileNotice
+      {snapshot}
+      {access}
+      onAllowed={readAgain}
+      onSetUpAgain={onSwitch}
+    />
+  </div>
   <StorageSection
     {snapshot}
     {onSwitch}
@@ -108,7 +125,7 @@
   <JobSitesSection {snapshot} />
   <!-- board HLD §9.2: Board goes right after Adding jobs. -->
   <BoardSection {snapshot} />
-  <AccountSection {snapshot} disabled={trackerWorking} {onDisconnected} />
+  <parts.accountSection {snapshot} disabled={trackerWorking} {onDisconnected} />
 </main>
 <AboutFooter />
 
@@ -123,7 +140,7 @@
     margin: 0 auto;
     padding: var(--sh-space-4) var(--sh-space-5) var(--sh-space-7);
   }
-  .banner {
+  .banner:not(:empty) {
     margin-top: var(--sh-space-4);
   }
   .banner :global(p:not(.title)) {

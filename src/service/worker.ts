@@ -28,14 +28,18 @@ export interface WorkerDeps {
     | "cancelPending"
     | "undoRemoval"
     | "ackFailed"
+    | "poll"
   >;
   /** Drops the cached backend (account switch). */
   invalidate?: () => void;
   openOptions: () => Promise<void>;
+  openBoard: () => Promise<void>;
   /** Subscribes to the `online` event. */
   onOnline: (cb: () => void) => void;
   /** Storage setup (idempotent, never throws); resolves false while storage is not restricted: then every tracker call fails and the stored snapshot is dropped. */
   ready?: () => Promise<boolean>;
+  /** Runs once at start, after the storage setup; a failure is only logged. */
+  cleanUp?: () => Promise<void>;
   /** Clock for the site health stamp; defaults to Date.now. */
   now?: () => number;
   /** Opt-in job sites; without it the site RPCs refuse. */
@@ -60,8 +64,10 @@ export function startWorker({
   service,
   invalidate,
   openOptions,
+  openBoard,
   onOnline,
   ready,
+  cleanUp,
   now = Date.now,
   siteAccess,
   grants,
@@ -102,9 +108,9 @@ export function startWorker({
     await dropSnapshot();
     throw new TrackerError("Unknown", UNPROTECTED);
   };
-  const reload = async (maxAgeMs: number) => {
+  const reload = async (maxAgeMs: number, live = false) => {
     await service.retry();
-    return service.load({ maxAgeMs });
+    return service.load({ maxAgeMs, ...(live ? { live } : {}) });
   };
   type Write = Parameters<typeof service.write>[0];
   type WriteName = Exclude<Write["type"], "insertRow">;
@@ -125,7 +131,10 @@ export function startWorker({
       service.write({ type: "changeDetail", change }, from),
   } as const;
   const handlers: RpcHandlers<RpcMap> = {
-    "tracker.load": () => reload(30_000),
+    "tracker.load": () => reload(30_000, true),
+    "tracker.poll": async () => {
+      await service.poll();
+    },
     "tracker.refresh": () => reload(0),
     "page.load": async ({ force }, { caller }) => {
       let maxAge = force ? 0 : 30_000;
@@ -151,8 +160,8 @@ export function startWorker({
     "site.health": ({ siteId, state }) =>
       reportHealth(siteId, state).then(() => undefined),
     "tracker.inspect": (params) => service.inspect(params),
-    "tracker.disconnect": async () => {
-      const snapshot = await service.disconnect();
+    "tracker.disconnect": async (params) => {
+      const snapshot = await service.disconnect(params);
       try {
         await siteAccess?.disconnect();
       } catch (e) {
@@ -182,6 +191,9 @@ export function startWorker({
     "ui.openOptions": async () => {
       await openOptions();
     },
+    "ui.openBoard": async () => {
+      await openBoard();
+    },
   };
   const gated = Object.fromEntries(
     Object.entries(handlers).map(([name, fn]) => [
@@ -199,5 +211,9 @@ export function startWorker({
   ) as RpcHandlers<RpcMap>;
   registerRpc(gated, { callers: RPC_CALLERS, validate: VALIDATORS });
   retryQuietly();
+  const cleanUpQuietly = async (): Promise<void> => {
+    if ((await ready?.()) !== false) await cleanUp?.();
+  };
+  cleanUpQuietly().catch((e: unknown) => console.warn("Clean-up failed", e));
   onOnline(retryQuietly);
 }

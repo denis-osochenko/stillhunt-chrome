@@ -6,7 +6,7 @@ import type { Access } from "./access";
 import type { BackendConfig } from "./backend-config";
 import { TrackerConnection, type ConnectionCore } from "./connection";
 import { emptySnapshot, type TrackerSnapshot } from "./contract/snapshot";
-import type { WriteQueue } from "./queue";
+import type { WriteQueue } from "./queue/queue";
 import type { ServiceStores } from "./stores";
 import type { BackendFactory, BackendHandle } from "./types";
 
@@ -83,6 +83,7 @@ async function setup(
     source: { name: "Mem", id: config.id },
   });
   const invalidate = vi.fn();
+  const keepOnly = vi.fn(async (c: BackendConfig | null) => void c);
   const forConfig = vi.fn((c: BackendConfig) => handleFor(c));
   const createBackend = vi.fn(async (...args: [string, unknown]) => {
     void args;
@@ -96,6 +97,11 @@ async function setup(
     moveToFolder: async () => {},
     inspect: () => Promise.reject(new TrackerError("NotConfigured")),
     canEdit: async () => opts.canEdit ?? true,
+    watched: () => false,
+    changed: async () => false,
+    sameFile: async () => undefined,
+    rekey: async () => {},
+    keepOnly,
     invalidate,
   };
   const mem = memoryStores();
@@ -117,6 +123,7 @@ async function setup(
       const c = await mem.stores.config.read();
       return c === null ? null : handleFor(c);
     },
+    catchUp: loadNow,
     loadNow,
   };
   return {
@@ -128,6 +135,8 @@ async function setup(
     invalidate,
     forConfig,
     createBackend,
+    keepOnly,
+    backends,
   };
 }
 
@@ -165,6 +174,34 @@ describe("TrackerConnection", () => {
     expect(t.mem.state().config).toBeNull();
     expect(t.q.clear).not.toHaveBeenCalled();
   });
+
+  it("create with discardPending empties the queue of the old tracker", async () => {
+    const t = await setup({ queued: 2 });
+    await t.conn.create({
+      statusMode: "tracker",
+      discardPending: true,
+    } as never);
+    expect(t.q.clear).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["jobs.xlsx", "old"],
+    ["other.xlsx", "new"],
+  ])(
+    "the same file picked as %s leaves the tracker with id %s",
+    async (name, id) => {
+      const t = await setup();
+      await t.mem.stores.config.write({
+        type: "excel",
+        id: "old",
+        name: "jobs.xlsx",
+      });
+      t.backends.watched = () => true;
+      t.backends.sameFile = async () => true;
+      await t.conn.open({ type: "excel", fileId: "new", name });
+      expect(t.mem.state().config?.id).toBe(id);
+    },
+  );
 
   it("open of an editable file stores edit access", async () => {
     const t = await setup();

@@ -2,7 +2,7 @@
 import type { TrackerErrorInfo } from "@/errors";
 import type { WriteOutcome } from "@/service/contract/outcomes";
 import type { PendingWrite } from "@/service/contract/snapshot";
-import { fold, rowKey } from "@/tracker/keys";
+import { fold, renamedKey } from "@/tracker/keys";
 import type { TrackerRow } from "@/tracker/types";
 import { describeError } from "@/ui/shared/error-text";
 import type { Services } from "@/ui/shared/services";
@@ -26,6 +26,8 @@ export interface EditDeps {
   track(write: PendingWrite): Tracked;
   untrack(e: Tracked): void;
   reload(): Promise<void>;
+  /** After a failed write: reads again unless the file itself is the problem. */
+  reloadAfter(e: TrackerErrorInfo): Promise<void>;
   selected(): string | null;
   select(key: string | null): void;
   toast(text: string): void;
@@ -50,24 +52,44 @@ export function failedSaveText(company: string, error: unknown): string {
 export function createEdits(d: EditDeps) {
   // Plain bookkeeping, never read reactively.
   const conflicts = new Map<string, string>();
+  /** Rows renamed on this page: the key before to the key after. */
+  const renames = new Map<string, string>();
   const slot = (key: string, header: string) => `${key}\n${fold(header)}`;
 
+  /** The key the row has now: a save made under its old name still goes to it. */
+  function keyNow(key: string): string {
+    let at = key;
+    const passed = new Set<string>(); // refused renames can cross and form a circle
+    while (d.rowOf(at) === undefined) {
+      passed.add(at);
+      const next = renames.get(at);
+      if (next === undefined || passed.has(next)) return key;
+      at = next;
+    }
+    return at;
+  }
+
   async function write(
-    key: string,
+    from: string,
     header: string,
     value: string,
     expected: string | undefined,
   ): Promise<EditResult> {
+    const key = keyNow(from);
     const row = d.rowOf(key);
     if (row === undefined) return { error: describeError(undefined).message };
     const was = cellText(row, header);
     const renamed = ["company", "title"].includes(fold(header));
     const next = renamed
-      ? rowKey(
+      ? renamedKey(
+          key,
           fold(header) === "company" ? value : row.company,
           fold(header) === "title" ? value : row.title,
         )
       : key;
+    const before = renames.get(next);
+    renames.delete(next); // no circles: the row has this name again
+    if (next !== key) renames.set(key, next);
     const entry = d.track({
       id: d.nextId(),
       type: "updateCells",
@@ -90,11 +112,13 @@ export function createEdits(d: EditDeps) {
       return { ok: true, key: next };
     }
     d.untrack(entry);
+    if (renames.get(key) === next) renames.delete(key);
+    if (before !== undefined) renames.set(next, before);
     if (d.selected() === next) d.select(key);
     // The field that would show the failure is gone (panel closed or on another card): say it here (PRD §3).
     if (d.selected() !== key)
       d.toast(failedSaveText(row.company, outcome.error));
-    await d.reload();
+    await d.reloadAfter(outcome.error);
     if (outcome.error.code === "Conflict") {
       const cur = outcome.error.current ?? {};
       const theirs = Object.hasOwn(cur, header)
@@ -107,6 +131,7 @@ export function createEdits(d: EditDeps) {
   }
 
   return {
+    keyNow,
     /** `expected`: the value the edit started from; the row's current value when omitted. */
     edit: (key: string, header: string, value: string, expected?: string) =>
       write(key, header, value, expected),

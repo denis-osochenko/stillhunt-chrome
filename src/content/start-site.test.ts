@@ -39,6 +39,7 @@ function services(over: Partial<SiteServices> = {}): SiteServices {
       tones: {},
     })),
     openOptions: vi.fn(async () => {}),
+    openBoard: vi.fn(async () => {}),
     reportHealth: vi.fn(async () => {}),
     readSiteOn: vi.fn(async () => ({})),
     watchSiteOn: vi.fn(() => () => {}),
@@ -139,13 +140,16 @@ describe("startSite", () => {
     expect(s.reportHealth).toHaveBeenCalledWith("demo", "ok");
   });
 
-  it("opens options through the guard and forwards load", async () => {
+  it("opens options and the board through the guard and forwards load", async () => {
     const s = services();
     startSite({ adapter, ctx, services: s });
     await flush();
     env().openOptions();
     await env().load(true);
     expect(s.openOptions).toHaveBeenCalled();
+    expect(s.openBoard).not.toHaveBeenCalled();
+    env().openBoard();
+    expect(s.openBoard).toHaveBeenCalledTimes(1);
     expect(s.load).toHaveBeenCalledWith(true);
   });
 });

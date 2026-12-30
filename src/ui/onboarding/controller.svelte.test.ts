@@ -6,23 +6,17 @@ import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { SiteServices } from "@/ui/shared/site-access";
 import type { Services } from "@/ui/shared/services";
 import { until as poll } from "@@/test/helpers/until";
-import { fakeSiteServices } from "@@/test/helpers/services";
+import { fakeFileServices, fakeSiteServices } from "@@/test/helpers/services";
+import { settingsSnap } from "@@/test/helpers/settings";
+import { withFlows } from "@@/test/helpers/setup-flows";
 import { createOnboarding } from "./controller.svelte";
 
-function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
-  return {
-    backend: "google-sheets",
+const snap = (over: Partial<TrackerSnapshot> = {}) =>
+  settingsSnap({
     source: { name: "Job tracker", id: "sheet123" },
     schema: null,
-    rows: [],
-    unknownLabels: [],
-    loadedAt: 1,
-    stale: false,
-    pendingWrites: 0,
-    readOnly: false,
     ...over,
-  };
-}
+  });
 
 function preview(over: Partial<TrackerPreview> = {}): TrackerPreview {
   return {
@@ -71,8 +65,10 @@ function setup(
     pick: { spreadsheet: fakes.spreadsheet, folder: fakes.folder },
     snapshots: { read: vi.fn(), subscribe: vi.fn() },
     sites: fakes.sites,
+    files: fakeFileServices(),
   } as unknown as Services;
-  const ctl = createOnboarding(services, opts);
+  const ctl = withFlows(createOnboarding(services, opts));
+  void ctl.chooseGoogle(); // the Google steps are tested here, the rest in excel/
   return { ctl, ...fakes };
 }
 
@@ -262,7 +258,8 @@ describe("onboarding controller", () => {
       const rpc = rpcFor(foreign);
       const { ctl } = await toChoice({ rpc, spreadsheet: picked() });
       await ctl.chooseExisting();
-      expect(rpc).toHaveBeenCalledWith("tracker.inspect", { fileId: "f1" });
+      const file = { type: "google-sheets", fileId: "f1" };
+      expect(rpc).toHaveBeenCalledWith("tracker.inspect", file);
       expect(ctl.step).toBe("confirmOpen");
       expect(ctl.heading).toBe("Use “Mine” as your tracker?");
       expect(ctl.confirm?.preview).toEqual(foreign);

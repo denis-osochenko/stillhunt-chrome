@@ -52,6 +52,8 @@ interface Services {
   draft: DraftAdapter;
   prefill: { link: string; status: string };
   onSubmitted: ReturnType<typeof vi.fn>;
+  prepare?: () => Promise<string | null> | null;
+  keepDraft?: () => boolean;
 }
 
 function setup(
@@ -75,6 +77,8 @@ function setup(
     draft: services.draft,
     prefill: services.prefill,
     onSubmitted: services.onSubmitted as never,
+    ...(services.prepare ? { prepare: services.prepare } : {}),
+    ...(services.keepDraft ? { keepDraft: services.keepDraft } : {}),
   });
   return { ctl, services };
 }
@@ -383,6 +387,26 @@ describe("submit", () => {
     expect(services.draft.drop).toHaveBeenCalled();
   });
 
+  it("queued because of the file says what is wrong with it, and is no draft any more", async () => {
+    const { ctl, services } = await ready({
+      keepDraft: () => true,
+      rpc: vi.fn(async () => ({
+        status: "queued",
+        error: {
+          code: "FileProblem",
+          message: "Can't use “Jobs.xlsx”: another program is using it.",
+        },
+      })) as never,
+    });
+    ctl.setField("company", "A");
+    await ctl.submit();
+    expect(ctl.status).toEqual({
+      kind: "queued",
+      text: "Saved here. Can't use “Jobs.xlsx”: another program is using it. The job will be added when the file can be used again.",
+    });
+    expect(services.draft.drop).toHaveBeenCalled();
+  });
+
   it("failed Duplicate shows the duplicate line and keeps the form", async () => {
     const { ctl } = await ready({
       rpc: vi.fn(async () => ({
@@ -595,5 +619,70 @@ describe("hooks", () => {
     ctl.setField("status", "Saved");
     ctl.addAnother();
     expect(ctl.form.status).toBe("Applied");
+  });
+});
+
+describe("a host that must ask before it can add", () => {
+  function asking(
+    answer: () => Promise<string | null> | null,
+    status = "done",
+  ) {
+    const order: string[] = [];
+    const write = vi.fn<DraftAdapter["write"]>(async () => {
+      order.push("write");
+    });
+    const s = setup({
+      rpc: vi.fn(async () => {
+        order.push("rpc");
+        return status === "done"
+          ? { status, result: null }
+          : { status, error: { code: "FileProblem", message: "In use" } };
+      }),
+      draft: {
+        read: vi.fn(async () => null),
+        write,
+        drop: vi.fn(async () => void order.push("drop")),
+      },
+      prepare: () => {
+        order.push("ask");
+        return answer();
+      },
+      keepDraft: () => true,
+    });
+    return { ...s, order, write };
+  }
+
+  it("stores what was typed, asks inside the click, adds, and only then drops the draft", async () => {
+    const { ctl, order, write } = asking(async () => null);
+    await ctl.init();
+    ctl.setField("company", "Acme");
+    const added = ctl.submit();
+    expect(order).toEqual(["write", "ask"]);
+    expect(write.mock.calls[0]?.[0].company).toBe("Acme");
+    expect(ctl.status.kind).toBe("adding");
+    await added;
+    expect(order).toEqual(["write", "ask", "rpc", "drop"]);
+    expect(ctl.status.kind).toBe("added");
+  });
+
+  it("a refusal fails the add with its text and keeps form and draft", async () => {
+    const { ctl, order, services } = asking(async () => "Needs access.");
+    await ctl.init();
+    ctl.setField("company", "Acme");
+    expect(await ctl.submit()).toBeNull();
+    expect(ctl.status).toEqual({ kind: "failed", text: "Needs access." });
+    expect(ctl.form.company).toBe("Acme");
+    expect(services.rpc).not.toHaveBeenCalled();
+    expect(order).not.toContain("drop");
+    expect(ctl.canSubmit).toBe(true);
+  });
+
+  it("a failed save keeps the draft too; nothing to ask goes straight on", async () => {
+    const { ctl, order } = asking(() => null, "failed");
+    await ctl.init();
+    ctl.setField("company", "Acme");
+    await ctl.submit();
+    expect(ctl.status).toEqual({ kind: "failed", text: "In use" });
+    expect(order).toEqual(["write", "ask", "rpc", "write"]);
   });
 });

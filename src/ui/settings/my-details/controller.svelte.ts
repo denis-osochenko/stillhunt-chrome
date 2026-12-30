@@ -14,7 +14,6 @@ import {
   detailNameError,
   detailValueError,
   duplicateDetail,
-  missingDetail,
   type Detail,
   type DetailEdit,
 } from "@/tracker/details";
@@ -36,7 +35,7 @@ import {
   type Field,
   type Row,
 } from "./detail-rows";
-import { failedLaterText, savedText } from "./detail-text";
+import { failedLaterText, goneText, savedText } from "./detail-text";
 import { createLayoutHold } from "./layout-hold";
 import { createRemovals, type MoveFocus } from "./removals.svelte";
 import { createRowErrors } from "./row-errors";
@@ -147,7 +146,7 @@ export function createDetailsController(o: {
         // The row goes; what was typed in it must not go without a word.
         isTyped(row)
       )
-        line.refuse(missingDetail(row.saved.name));
+        line.refuse(goneText(row.saved.name, newest));
     showList();
   }
 

@@ -45,6 +45,7 @@ export function mountPopup(
     rpc: vi.fn(async () => ({ status: "done", result: null })) as never,
     snapshots: { read: vi.fn(async () => s), subscribe: () => () => {} },
     sites: fakeSiteServices(),
+    files: { ask: vi.fn(async () => true) },
     activeTab: async () => ({ id: 1, url: "https://x.test/j" }),
     drafts: {
       read: async () => null,

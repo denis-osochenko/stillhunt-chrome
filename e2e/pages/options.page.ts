@@ -1,4 +1,4 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { ExtensionPage } from "./extension-page";
 
 /** The options page: sheet settings and tracker access. */
@@ -6,6 +6,11 @@ export class OptionsPage extends ExtensionPage {
   /** Opens the options page (`#settings` by default, the Settings view). */
   override async open(): Promise<void> {
     await super.open("options.html#settings");
+  }
+
+  /** The browser page itself. */
+  get tab(): Page {
+    return this.page;
   }
 
   /** Goes from the Settings view back to the board. */

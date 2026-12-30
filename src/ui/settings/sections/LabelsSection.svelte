@@ -4,14 +4,14 @@
   import { findLabel, validateLabel } from "@/tracker/labels";
   import { toneFromColour } from "@/tracker/tone";
   import type { LabelDef } from "@/tracker/types";
+  import { wordsFor } from "@/ui/storage/words";
   import { canWrite } from "@/ui/shared/can-write";
-  import { describeError } from "@/ui/shared/error-text";
   import Section from "@/ui/kit/Section.svelte";
   import StatusPill from "@/ui/kit/StatusPill.svelte";
   import StatusSelect from "@/ui/kit/StatusSelect.svelte";
   import { toneStyle } from "@/ui/kit/tone-style";
   import { getServices } from "@/ui/shared/services";
-  import { describeOutcome } from "../outcome";
+  import { createSaveMessage } from "../save-message.svelte";
 
   type Props = { snapshot: TrackerSnapshot };
   let { snapshot }: Props = $props();
@@ -50,18 +50,18 @@
     })),
   );
   let error = $state("");
-  let message = $state("");
+  const message = createSaveMessage(() => snapshot);
   let busy = $state(false);
 
   async function send(def: LabelDef): Promise<boolean> {
     busy = true;
-    message = "";
+    message.clear();
     try {
       const out = await rpc("tracker.addLabels", { defs: [def] });
-      message = describeOutcome(out) ?? "";
+      message.outcome(out);
       return out.status !== "failed";
     } catch (e) {
-      message = describeError(e).message;
+      message.error(e);
       return false;
     } finally {
       busy = false;
@@ -92,7 +92,7 @@
 
 <Section
   title="Statuses"
-  description="Labels you give each job, grouped by category. A category's colour comes from the Categories tab in your sheet and tints its rows and status pills."
+  description={wordsFor(snapshot.backend).statusesDescription}
 >
   {#each groups as g (g.name)}
     <div class="group">
@@ -182,7 +182,7 @@
     </form>
     <p role="alert" id="label-error">{error}</p>
   {/if}
-  <p role="status">{message}</p>
+  <p role="status">{message.text}</p>
 </Section>
 
 <style>

@@ -1,9 +1,10 @@
-import { CATEGORIES_TITLE, rgbToHex } from "@/tracker/categories";
+import { rgbToHex } from "@/tracker/categories";
 import { DETAILS_TITLE } from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { TrackerError } from "@/errors";
 import { typedCells } from "../ops/formula-cells";
 import type { TrackerDocument } from "../ops/table-ops";
+import { findTab, sideTabs, type SideTab } from "../ops/tabs";
 import type { SheetsClient } from "./client";
 import {
   CATEGORY_FILL_FIELDS,
@@ -12,24 +13,13 @@ import {
   type Metadata,
 } from "./api-types";
 import {
-  findSheet,
   pickMainSheet,
   quoteTitle,
-  SETTINGS_TITLE,
-  STATUSES_TITLE,
   tablesFromBatchGet,
   type BatchGetResponse,
   type SheetProperties,
   type ValueRange,
 } from "./mapping";
-
-export type SideTab = "statuses" | "settings" | "categories";
-
-export const SIDE_TITLES: Record<SideTab, string> = {
-  statuses: STATUSES_TITLE,
-  settings: SETTINGS_TITLE,
-  categories: CATEGORIES_TITLE,
-};
 
 /** A batchUpdate the API refused (Unknown); `retryStale` may run the write once more. */
 class WriteRejected extends TrackerError {
@@ -95,25 +85,20 @@ export class SheetSession {
     if (
       cached &&
       opts.details &&
-      findSheet(meta.sheets ?? [], DETAILS_TITLE) === undefined
+      findTab(
+        (meta.sheets ?? []).map((s) => s.properties),
+        DETAILS_TITLE,
+      ) === undefined
     )
       return this.read(true, opts);
     const sheets = meta.sheets ?? [];
     const main = pickMainSheet(sheets)?.properties;
     if (main === undefined)
       throw new TrackerError("SchemaInvalid", "The spreadsheet has no sheets.");
-    const tabs: State["tabs"] = {};
-    const statuses = findSheet(sheets, STATUSES_TITLE)?.properties;
-    const settings = findSheet(sheets, SETTINGS_TITLE)?.properties;
-    if (statuses && statuses.sheetId !== main.sheetId) tabs.statuses = statuses;
-    const categories = findSheet(sheets, CATEGORIES_TITLE)?.properties;
-    if (settings && settings.sheetId !== main.sheetId) tabs.settings = settings;
-    if (categories && categories.sheetId !== main.sheetId)
-      tabs.categories = categories;
-    const found = opts.details
-      ? findSheet(sheets, DETAILS_TITLE)?.properties
-      : undefined;
-    const details = found?.sheetId === main.sheetId ? undefined : found;
+    const props = sheets.map((s) => s.properties);
+    const tabs = sideTabs(props, main);
+    const found = opts.details ? findTab(props, DETAILS_TITLE) : undefined;
+    const details = found === main ? undefined : found;
     const ranges = [
       main,
       tabs.statuses,

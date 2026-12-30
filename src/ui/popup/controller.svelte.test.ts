@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { toneFromColour } from "@/tracker/tone";
+import { sheetUrlOf } from "@/ui/storage/google-sheets/link";
 import { createPopup } from "./controller.svelte";
 import { fakeSiteServices } from "@@/test/helpers/services";
 import type { PopupServices } from "./services";
@@ -47,6 +48,7 @@ function setup(
       }),
     },
     sites: fakeSiteServices(),
+    files: { ask: vi.fn(async () => true) },
     activeTab: vi.fn(async () => ({ id: 7, url: "https://x.test/job" })),
     drafts: {
       read: vi.fn(async () => null),
@@ -208,7 +210,7 @@ describe("navigation", () => {
     const { ctl, services } = setup();
     await ctl.init();
     await ctl.openSheet();
-    expect(services.openSheet).toHaveBeenCalledWith("sheet1");
+    expect(services.openSheet).toHaveBeenCalledWith(sheetUrlOf("sheet1"));
     expect(services.close).toHaveBeenCalled();
   });
 });

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { SchemaError } from "@/tracker/parse";
-import { RETRYABLE, TrackerError, toErrorInfo } from "@/errors";
+import {
+  isShut,
+  TRACKER_ERROR_CODES,
+  TrackerError,
+  toErrorInfo,
+  wayOut,
+} from "@/errors";
 
 describe("TrackerError", () => {
   it("carries code, message and current", () => {
@@ -53,45 +59,68 @@ describe("toErrorInfo", () => {
   });
 });
 
-describe("RETRYABLE", () => {
-  it("RETRYABLE is Offline, RateLimited and AuthExpired", () => {
-    expect([...RETRYABLE].sort()).toEqual([
-      "AuthExpired",
-      "Offline",
-      "RateLimited",
-    ]);
+describe("the way out of an error", () => {
+  const ways = Object.fromEntries(
+    TRACKER_ERROR_CODES.map((code) => [code, wayOut({ code })] as const).filter(
+      ([, way]) => way !== null,
+    ),
+  );
+  it("is known for every unavailable storage; everything else is a refusal", () => {
+    expect(ways).toEqual({
+      Offline: "wait",
+      RateLimited: "wait",
+      AuthExpired: "signIn",
+      FileAccess: "allow",
+      FileNotHere: "openHere",
+      FileProblem: "setUpAgain",
+    });
+    expect([wayOut(null), wayOut(undefined)]).toEqual([null, null]);
+  });
+  it("a storage is shut when only the user can open it up", () => {
+    expect(
+      TRACKER_ERROR_CODES.filter((code) => isShut({ code })).sort(),
+    ).toEqual(["FileAccess", "FileNotHere", "FileProblem"]);
+    expect(isShut(undefined)).toBe(false);
+  });
+  it("a code of a newer version is a refusal", () => {
+    expect(wayOut({ code: "Later" as never })).toBeNull();
   });
 });
 
-describe("new error codes", () => {
+describe("a known code", () => {
   it.each([
     "Forbidden",
     "RateLimited",
     "PopupBlocked",
     "PickerUnavailable",
     "BadRequest",
-  ])("toErrorInfo keeps each new code: %s", (code) => {
+    "ReadOnly",
+    "FormulaCell",
+    "TypedCell",
+    "FileAccess",
+    "FileProblem",
+    "FileNotHere",
+  ])("toErrorInfo keeps it: %s", (code) => {
     expect(toErrorInfo({ code, message: "m" })).toEqual({ code, message: "m" });
   });
-  it("ReadOnly is a known code and not retryable", () => {
-    expect(toErrorInfo({ code: "ReadOnly", message: "m" }).code).toBe(
-      "ReadOnly",
-    );
-    expect(RETRYABLE.has("ReadOnly")).toBe(false);
-  });
-  it("Locked is gone", () => {
+  it("Locked is not one", () => {
     expect(toErrorInfo({ code: "Locked", message: "m" }).code).toBe("Unknown");
   });
-  it("FormulaCell is a known code and not retryable", () => {
-    expect(toErrorInfo({ code: "FormulaCell", message: "m" }).code).toBe(
-      "FormulaCell",
+});
+
+describe("file errors", () => {
+  const file = { reason: "unsupported", what: "a digital signature" } as const;
+  it("a FileProblem keeps its reason through JSON", () => {
+    const info = toErrorInfo(
+      new TrackerError("FileProblem", "m", undefined, undefined, false, file),
     );
-    expect(RETRYABLE.has("FormulaCell")).toBe(false);
+    expect(info).toEqual({ code: "FileProblem", message: "m", file });
+    expect(toErrorInfo(JSON.parse(JSON.stringify(info)))).toEqual(info);
   });
-  it("TypedCell is a known code and not retryable", () => {
-    expect(toErrorInfo({ code: "TypedCell", message: "m" }).code).toBe(
-      "TypedCell",
-    );
-    expect(RETRYABLE.has("TypedCell")).toBe(false);
+  it("no other code carries one", () => {
+    expect(toErrorInfo({ code: "Offline", message: "m", file })).toEqual({
+      code: "Offline",
+      message: "m",
+    });
   });
 });

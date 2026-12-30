@@ -40,6 +40,22 @@ describe("bandOf", () => {
     expect(bandOf(view, detailsSnap(EMPTY, over))).toEqual(none);
   });
 
+  it.each<[View, "FileAccess" | "FileProblem"]>([
+    ["form", "FileAccess"],
+    ["problem", "FileProblem"],
+  ])(
+    "%s over a file that cannot be written (%s): the copy, without Edit",
+    (view, code) => {
+      const over = {
+        backend: "excel",
+        stale: true,
+        error: { code, message: "x" },
+      } as const;
+      expect(bandOf(view, detailsSnap(FILLED, over))).toEqual(buttons(false));
+      expect(bandOf(view, detailsSnap(EMPTY, over))).toEqual(hidden);
+    },
+  );
+
   it("without a copy of the tracker there is nothing", () => {
     expect(bandOf("signin", null)).toEqual(hidden);
     expect(bandOf("setup", null)).toEqual(hidden);

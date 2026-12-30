@@ -6,7 +6,8 @@ import { must } from "@@/test/helpers/must";
 import { until } from "@@/test/helpers/until";
 import { fixedFactory } from "@@/test/helpers/fixed-factory";
 import type { TrackerBackend } from "@/backends/types";
-import { WriteQueue } from "./queue";
+import { MAX_ATTEMPTS } from "./contract/outcomes";
+import { WriteQueue } from "./queue/queue";
 import { TrackerService } from "./tracker-service";
 import {
   deferred,
@@ -208,6 +209,21 @@ describe("TrackerService robustness (T19)", () => {
     expect((await q.load())[0]?.attempts).toBe(1);
   });
 
+  it("a signed-out try at the attempt cap keeps the entry", async () => {
+    const b = await seeded();
+    const q = new WriteQueue({ now: () => 1000 });
+    const { id } = await q.push(insert("Waiting"));
+    for (let i = 0; i < MAX_ATTEMPTS; i++) await q.bump(id);
+    vi.spyOn(b, "insertRow").mockRejectedValue(
+      unsentError("AuthExpired", "Not signed in to Google"),
+    );
+    await serviceFor(b).retry();
+    expect(await q.load()).toMatchObject([
+      { id, attempts: MAX_ATTEMPTS, held: true },
+    ]);
+    expect(await q.dropped()).toBe(0);
+  });
+
   it("an entry dropped at the attempt cap is counted in the snapshot until the queue is cleared", async () => {
     const { stuck, svc } = await stuckThenNext(async (id) => {
       const q = new WriteQueue({ now: () => 1000 });
@@ -253,6 +269,22 @@ describe("TrackerService robustness (T19)", () => {
     const out = await serviceFor(b, () => 1000 + 7 * DAY).write(insert("Next"));
     expect(out.status).toBe("queued");
     expect(await queueLen()).toBe(2);
+  });
+
+  it("disconnect keeps everything while changes wait, unless they may be lost", async () => {
+    const b = await seeded();
+    const svc = serviceFor(b);
+    await svc.load();
+    vi.spyOn(b, "insertRow").mockRejectedValue(
+      new TrackerError("Offline", "x"),
+    );
+    await svc.write({ type: "insertRow", fields: { company: "A", title: "" } });
+    await expect(
+      svc.disconnect({ discardPending: false }),
+    ).rejects.toMatchObject({ code: "PendingWrites" });
+    expect((await stored())?.pendingWrites).toBe(1);
+    expect((await svc.disconnect({ discardPending: true })).backend).toBeNull();
+    expect((await stored())?.pendingWrites).toBe(0);
   });
 
   it("disconnect clears config, queue and snapshot", async () => {
