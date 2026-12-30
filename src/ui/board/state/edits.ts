@@ -85,6 +85,7 @@ export function createEdits(d: EditDeps) {
           fold(header) === "title" ? value : row.title,
         )
       : key;
+    const before = renames.get(next);
     renames.delete(next); // no circles: the row has this name again
     if (next !== key) renames.set(key, next);
     const entry = d.track({
@@ -110,6 +111,7 @@ export function createEdits(d: EditDeps) {
     }
     d.untrack(entry);
     if (renames.get(key) === next) renames.delete(key);
+    if (before !== undefined) renames.set(next, before);
     if (d.selected() === next) d.select(key);
     // The field that would show the failure is gone (panel closed or on another card): say it here (PRD §3).
     if (d.selected() !== key)
