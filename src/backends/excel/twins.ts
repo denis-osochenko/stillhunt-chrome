@@ -17,10 +17,10 @@ function hash(s: string): string {
   return h.toString(16).padStart(8, "0");
 }
 
-/** The row's cells without formulas, whose values change on their own. */
+/** Every cell of the row, so that rows with one mark look the same to the user. */
 function markOf(doc: TrackerDocument, rowNumber: number): string {
-  const cells = (doc.tables.main[rowNumber - 1] ?? []).map((c, i) =>
-    doc.formulas?.has(`${rowNumber - 1}:${i}`) ? "" : String(c ?? "").trim(),
+  const cells = (doc.tables.main[rowNumber - 1] ?? []).map((c) =>
+    String(c ?? "").trim(),
   );
   while (cells[cells.length - 1] === "") cells.pop();
   return JSON.stringify(cells);

@@ -73,12 +73,18 @@ describe("TwinKeys", () => {
     expect(second).not.toBe(b);
   });
 
-  it("ignores a formula's value", () => {
+  it("tells apart rows that differ only in a formula's value", () => {
     const formulas = new Set(["1:8", "2:8"]);
     const twins = new TwinKeys();
-    const before = keys(twins.read(docOf(["a", "b"], { formulas, extra: 1 })));
-    expect(keys(twins.read(docOf(["a", "b"], { formulas, extra: 2 })))).toEqual(
-      before,
-    );
+    const doc = docOf(["a", "a"], { formulas, extra: "x" });
+    (doc.tables.main[2] as Cell[])[8] = "y";
+    const [x, y] = keys(twins.read(doc));
+    // Another program swaps the two rows.
+    const [header, first, second] = doc.tables.main as [Cell[], Cell[], Cell[]];
+    const swapped = {
+      ...doc,
+      tables: { ...doc.tables, main: [header, second, first] },
+    };
+    expect(keys(twins.read(swapped))).toEqual([y, x]);
   });
 });
