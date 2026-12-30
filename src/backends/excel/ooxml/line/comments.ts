@@ -167,7 +167,9 @@ export function readThreads(wb: Workbook, path: string, row: number): Thread[] {
 }
 
 /** The id of this person in the file, who is added when not there. */
-function personId(wb: Workbook, person: Person): string {
+function personId(wb: Workbook, given: Person): string {
+  // Excel wants a name on every person.
+  const person = { ...given, displayName: given.displayName || "Unknown" };
   const all = persons(wb);
   const same =
     all.find((p) => p.id === person.id) ??

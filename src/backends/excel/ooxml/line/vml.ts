@@ -4,7 +4,7 @@
  */
 import type { Workbook } from "../workbook";
 import type { Worksheet } from "../worksheet";
-import { escape, unescape } from "../xml";
+import { appendTo, escape, parseXml, splice, unescape } from "../xml";
 import type { Box } from "./line-data";
 
 const REL_NS =
@@ -65,30 +65,75 @@ export function readBox(
   };
 }
 
-/** A shape number no drawing uses; Excel numbers them in blocks of 1024 per drawing. */
-function nextShape(wb: Workbook, text: string): number {
-  const ids = (t: string): number[] =>
-    [...t.matchAll(/_x0000_s(\d+)/g)].map((m) => Number(m[1]));
-  const own = ids(text);
-  if (own.length > 0) return Math.max(...own) + 1;
-  const block = /idmap\b[^>]*\bdata\s*=\s*["'](\d+)/.exec(text)?.[1];
-  if (block !== undefined) return Number(block) * 1024 + 1;
-  const all = wb.pkg
+const IDMAP = /(<(?:\w+:)?idmap\b[^>]*?\bdata\s*=\s*["'])([\d\s,]*)/;
+/** Excel numbers the shapes of a drawing in blocks of this size, named in its idmap. */
+const BLOCK = 1024;
+
+const shapeIds = (text: string): number[] =>
+  [...text.matchAll(/_x0000_s(\d+)/g)].map((m) => Number(m[1]));
+const blocksOf = (text: string): number[] =>
+  (IDMAP.exec(text)?.[2]?.match(/\d+/g) ?? []).map(Number);
+
+/** A block no drawing has in its idmap or uses a number of. */
+function freeBlock(wb: Workbook): number {
+  const used = wb.pkg
     .names()
     .filter((n) => /\.vml$/i.test(n))
-    .flatMap((n) => ids(wb.pkg.text(n)));
-  return (Math.floor(Math.max(0, ...all) / 1024) + 1) * 1024 + 1;
+    .flatMap((n) => {
+      const text = wb.pkg.text(n);
+      return [
+        ...blocksOf(text),
+        ...shapeIds(text).map((id) => Math.floor(id / BLOCK)),
+      ];
+    });
+  return Math.max(0, ...used) + 1;
+}
+
+/** A free shape number for this drawing, and its text with the block of it. */
+function nextShape(wb: Workbook, text: string): { id: number; text: string } {
+  const used = new Set(shapeIds(text));
+  const blocks = blocksOf(text);
+  for (const block of blocks) {
+    const first = block * BLOCK + 1;
+    const end = (block + 1) * BLOCK;
+    const own = [...used].filter((id) => id >= first && id < end);
+    const after = Math.max(first - 1, ...own) + 1;
+    if (after < end) return { id: after, text };
+    for (let id = first; id < end; id++) if (!used.has(id)) return { id, text };
+  }
+  // No idmap: nothing to stay inside of.
+  if (blocks.length === 0 && used.size > 0)
+    return { id: Math.max(...used) + 1, text };
+  const block = freeBlock(wb);
+  return {
+    id: block * BLOCK + 1,
+    text: text.replace(
+      IDMAP,
+      (_, open: string, list: string) => `${open}${list},${block}`,
+    ),
+  };
+}
+
+/** The drawing with `xml` at the end of its root; it need not be well-formed XML. */
+function addShapes(text: string, xml: string): string | null {
+  try {
+    return splice(text, [appendTo(parseXml(text), xml)]);
+  } catch {
+    const end = [...text.matchAll(/<\/xml\s*>/g)].pop();
+    return end === undefined
+      ? null
+      : text.slice(0, end.index) + xml + text.slice(end.index);
+  }
 }
 
 function newDrawing(wb: Workbook, path: string, sheet: Worksheet): string {
   const dir = wb.path.slice(0, wb.path.lastIndexOf("/") + 1);
-  const block = Math.floor(nextShape(wb, "") / 1024);
   const made = wb.pkg.addPart(
     path,
     (n) => `${dir}drawings/vmlDrawing${n}.vml`,
     "vmlDrawing",
     VML_TYPE,
-    `<xml ${NS}><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="${block}"/></o:shapelayout>${SHAPE_TYPE}</xml>`,
+    `<xml ${NS}><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="${freeBlock(wb)}"/></o:shapelayout>${SHAPE_TYPE}</xml>`,
   );
   const old = sheet.frame.child("legacyDrawing");
   if (old) sheet.remove([old]);
@@ -108,9 +153,7 @@ export function writeBox(
   box: Box | undefined,
 ): void {
   const drawing = drawingOf(wb, path, sheet) ?? newDrawing(wb, path, sheet);
-  const text = wb.pkg.text(drawing);
-  const end = text.lastIndexOf("</xml>");
-  if (end < 0) return;
+  const { id, text } = nextShape(wb, wb.pkg.text(drawing));
   const anchor = [...(box?.anchor ?? [col, 15, 0, 2, col + 2, 15, 4, 4])];
   for (const i of [2, 6])
     anchor[i] = Math.max(0, (anchor[i] as number) + row - 1);
@@ -119,6 +162,7 @@ export function writeBox(
   // A box without a fill of its own stays without one.
   const own = box && box.fill === undefined ? "" : `fillcolor="${fill}"`;
   const type = text.includes("_x0000_t202") ? "" : SHAPE_TYPE;
-  const shape = `<v:shape ${NS} id="_x0000_s${nextShape(wb, text)}" type="#_x0000_t202" style="${escape(style)}" ${own} o:insetmode="auto"><v:fill color2="${fill}"/><v:shadow color="black" obscured="t"/><v:path o:connecttype="none"/><v:textbox style="mso-direction-alt:auto"><div style="text-align:left"></div></v:textbox><x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>${anchor.join(", ")}</x:Anchor><x:AutoFill>False</x:AutoFill><x:Row>${row - 1}</x:Row><x:Column>${col - 1}</x:Column>${box?.visible ? "<x:Visible/>" : ""}</x:ClientData></v:shape>`;
-  wb.pkg.setText(drawing, text.slice(0, end) + type + shape + text.slice(end));
+  const shape = `<v:shape ${NS} id="_x0000_s${id}" type="#_x0000_t202" style="${escape(style)}" ${own} o:insetmode="auto"><v:fill color2="${fill}"/><v:shadow color="black" obscured="t"/><v:path o:connecttype="none"/><v:textbox style="mso-direction-alt:auto"><div style="text-align:left"></div></v:textbox><x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>${anchor.join(", ")}</x:Anchor><x:AutoFill>False</x:AutoFill><x:Row>${row - 1}</x:Row><x:Column>${col - 1}</x:Column>${box?.visible ? "<x:Visible/>" : ""}</x:ClientData></v:shape>`;
+  const next = addShapes(text, type + shape);
+  if (next !== null) wb.pkg.setText(drawing, next);
 }

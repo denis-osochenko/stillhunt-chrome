@@ -3,7 +3,12 @@
  * before all of it has passed here (excel LLD §6).
  */
 import { MAX_COL, MAX_ROW } from "../refs";
-import { STYLE_ELEMENTS, type StyleDef, type StyleNode } from "./style-node";
+import {
+  isSize,
+  STYLE_ELEMENTS,
+  type StyleDef,
+  type StyleNode,
+} from "./style-node";
 
 export interface Run {
   t: string;
@@ -141,6 +146,8 @@ const node =
   (x) =>
     isObject(x) &&
     x.n === name &&
+    (name !== "sz" ||
+      (isObject(x.a) && typeof x.a.val === "string" && isSize(x.a.val))) &&
     shape({
       n: str,
       "a?": (a) =>
@@ -173,6 +180,19 @@ const value: Check = (x) =>
     ? shape({ t: str, runs })(x)
     : shape({ t: str, v: VALUES.get(x.t) ?? (() => false) })(x));
 
+const flag = match(/^(0|1|true|false)$/);
+
+/** The row attributes that are kept, and their form; also what is read from a file. */
+export const LOOK = {
+  ht: number,
+  customHeight: flag,
+  hidden: flag,
+  outlineLevel: match(/^[0-7]$/),
+  collapsed: flag,
+  thickTop: flag,
+  thickBot: flag,
+} as const;
+
 const person = shape({
   id: str,
   displayName: str,
@@ -187,7 +207,9 @@ const line = shape({
   row: int(1, MAX_ROW),
   styles: list(
     shape({
-      num: (x) => shape({ code: str })(x) || shape({ id: int(0, 163) })(x),
+      num: (x) =>
+        shape({ code: (c) => str(c) && c !== "" })(x) ||
+        shape({ id: int(0, 163) })(x),
       font: node("font"),
       fill: node("fill"),
       border: node("border"),
@@ -197,13 +219,9 @@ const line = shape({
     }),
   ),
   look: shape({
-    "ht?": str,
-    "customHeight?": str,
-    "hidden?": str,
-    "outlineLevel?": str,
-    "collapsed?": str,
-    "thickTop?": str,
-    "thickBot?": str,
+    ...Object.fromEntries(
+      Object.entries(LOOK).map(([name, check]) => [`${name}?`, check]),
+    ),
     "style?": int(0, Number.MAX_SAFE_INTEGER),
   }),
   cells: list(
@@ -214,7 +232,7 @@ const line = shape({
       "formula?": shape({ text: str, "array?": int(0, MAX_COL - 1) }),
     }),
   ),
-  merges: list(shape(span)),
+  merges: list((x) => shape(span)(x) && (x as Span).left < (x as Span).right),
   links: list(
     shape({
       ...span,
@@ -274,6 +292,8 @@ export function readLine(data: string): Line | null {
   const read = x as Line;
   const styles = [read.look.style, ...read.cells.map((c) => c.style)];
   if (styles.some((s) => s !== undefined && s >= read.styles.length))
+    return null;
+  if (read.cells.some((c) => c.col + (c.formula?.array ?? 0) > MAX_COL))
     return null;
   return new Set(read.cells.map((c) => c.col)).size === read.cells.length
     ? read

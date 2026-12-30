@@ -4,83 +4,27 @@ import {
   makeBook,
   solidFill,
   type BookSpec,
-  type BookValue,
   type SheetSpec,
 } from "@@/test/fakes/excel/make-book";
-import { checkXlsx, unzip } from "@@/test/helpers/check-xlsx";
+import { unzip } from "@@/test/helpers/check-xlsx";
+import {
+  MAIN,
+  TAB,
+  NS,
+  TC,
+  TYPE,
+  open,
+  book,
+  blank,
+  type Pasted,
+  paste,
+  copy,
+  again,
+  cellOf,
+  COMMENTED,
+} from "@@/test/helpers/line-book";
 import { Package } from "../package";
-import { Workbook } from "../workbook";
-import { copyLine, pasteLine } from "./line-copy";
-
-const MAIN = "xl/worksheets/sheet1.xml";
-const TAB = { path: MAIN };
-const NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-const TC =
-  "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments";
-const TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml";
-
-const open = async (bytes: Uint8Array): Promise<Workbook> => {
-  expect(checkXlsx(bytes)).toEqual([]);
-  return new Workbook(await Package.open(bytes));
-};
-
-/** A book with one tab `Tracker`: a header, the row under test, and a neighbour. */
-function book(
-  cells: BookValue[],
-  sheet: Partial<SheetSpec> = {},
-  spec: Partial<BookSpec> = {},
-): Uint8Array {
-  return makeBook({
-    sheets: [
-      { name: "Tracker", rows: [["Company"], cells, ["Next"]], ...sheet },
-    ],
-    ...spec,
-  });
-}
-
-/** The same tab with nothing on row 2: no cells, links, merges or comments. */
-const blank = (spec: Partial<BookSpec> = {}): Uint8Array => book([], {}, spec);
-
-interface Pasted {
-  wb: Workbook;
-  xml: (path: string) => string;
-  names: string[];
-}
-
-async function paste(
-  target: Uint8Array,
-  data: string,
-  row = 2,
-): Promise<Pasted> {
-  const wb = await open(target);
-  expect(pasteLine(wb, TAB, row, data)).toBe(true);
-  wb.commit();
-  const out = await wb.pkg.bytes(new Date(2026, 0, 1));
-  expect(checkXlsx(out)).toEqual([]);
-  const files = unzip(out);
-  return {
-    wb: await open(out),
-    xml: (path) => files.get(path)?.toString("utf8") ?? "",
-    names: [...files.keys()],
-  };
-}
-
-const copy = async (bytes: Uint8Array, row = 2): Promise<string> =>
-  copyLine(await open(bytes), TAB, row);
-
-/** Copy row 2, paste it into `target`, and expect the copy of the result to be the same. */
-async function again(
-  source: Uint8Array,
-  target: Uint8Array = blank(),
-): Promise<Pasted> {
-  const data = await copy(source);
-  const out = await paste(target, data);
-  expect(JSON.parse(copyLine(out.wb, TAB, 2))).toEqual(JSON.parse(data));
-  return out;
-}
-
-const cellOf = (xml: string, ref: string): string =>
-  new RegExp(`<c r="${ref}"(?:[^>]*/>|[^>]*>.*?</c>)`).exec(xml)?.[0] ?? "";
+import { pasteLine } from "./line-copy";
 
 describe("a line: values and formulas", () => {
   it("values keep their type", async () => {
@@ -294,150 +238,6 @@ describe("a line: merged cells and links", () => {
   });
 });
 
-const VML = `<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="1"/></o:shapelayout><v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"/><v:shape id="_x0000_s1025" type="#_x0000_t202" style="position:absolute;width:300pt;height:90pt;visibility:hidden" fillcolor="#ffffcc"><x:ClientData ObjectType="Note"><x:Anchor>2, 15, 0, 2, 4, 15, 5, 4</x:Anchor><x:Row>1</x:Row><x:Column>1</x:Column><x:Visible/></x:ClientData></v:shape><v:shape id="_x0000_s1026" type="#_x0000_t202" style="position:absolute;visibility:hidden"><x:ClientData ObjectType="Note"><x:Anchor>3, 15, 0, 2, 5, 15, 4, 4</x:Anchor><x:Row>1</x:Row><x:Column>2</x:Column></x:ClientData></v:shape></xml>`;
-
-const PERSON = "{11111111-1111-1111-1111-111111111111}";
-const ROOT = "{22222222-2222-2222-2222-222222222222}";
-const REPLY = "{33333333-3333-3333-3333-333333333333}";
-
-const COMMENTED: [Partial<SheetSpec>, Partial<BookSpec>] = [
-  {
-    after: `<legacyDrawing r:id="rId1"/>`,
-    rels: [
-      { id: "rId1", kind: "vmlDrawing", target: "../drawings/vmlDrawing1.vml" },
-      { id: "rId2", kind: "comments", target: "../comments1.xml" },
-      {
-        id: "rId3",
-        kind: "threadedComment",
-        target: "../threadedComments/threadedComment1.xml",
-      },
-    ],
-  },
-  {
-    parts: [
-      { path: "xl/drawings/vmlDrawing1.vml", data: VML },
-      {
-        path: "xl/comments1.xml",
-        type: `${TYPE}.comments+xml`,
-        data: `<comments xmlns="${NS}"><authors><author>me</author><author>tc=${ROOT}</author></authors><commentList><comment ref="B2" authorId="1"><text><r><rPr><b/><sz val="9"/></rPr><t>on &lt;Acme&gt;</t></r></text></comment><comment ref="C2" authorId="0"><text><t>a note</t></text></comment><comment ref="A3" authorId="0"><text><t>next row</t></text></comment></commentList></comments>`,
-      },
-      {
-        path: "xl/threadedComments/threadedComment1.xml",
-        type: "application/vnd.ms-excel.threadedcomments+xml",
-        data: `<ThreadedComments xmlns="${TC}"><threadedComment ref="B2" dT="2026-12-01T10:00:00.00" personId="${PERSON}" id="${ROOT}" done="1"><text>@Ann look</text><mentions><mention mentionpersonId="${PERSON}" mentionId="{44444444-4444-4444-4444-444444444444}" startIndex="0" length="4"/></mentions></threadedComment><threadedComment ref="B2" dT="2026-12-02T10:00:00.00" personId="${PERSON}" id="${REPLY}" parentId="${ROOT}"><text>done</text></threadedComment></ThreadedComments>`,
-      },
-      {
-        path: "xl/persons/person.xml",
-        type: "application/vnd.ms-excel.person+xml",
-        kind: "person",
-        data: `<personList xmlns="${TC}"><person displayName="Ann &amp; Co" id="${PERSON}" userId="ann@example.com" providerId="None"/></personList>`,
-      },
-    ],
-  },
-];
-
-describe("a line: comments", () => {
-  it("notes, threads, replies and persons, with the parts made anew", async () => {
-    const out = await again(book(["a", "b"], ...COMMENTED));
-    const find = (part: RegExp): string =>
-      out.xml(out.names.find((n) => part.test(n)) ?? "");
-    const comments = find(/comments\d*\.xml$/);
-    expect(comments).toContain("on &lt;Acme&gt;");
-    expect(comments).toContain("a note");
-    expect(comments).not.toContain("next row");
-    const threads = find(/threadedComment\d+\.xml$/);
-    expect(threads).toContain(`id="${REPLY}" parentId="${ROOT}"`);
-    expect(threads).toContain(`done="1"`);
-    expect(find(/person\d*\.xml$/)).toContain(`displayName="Ann &amp; Co"`);
-    const vml = find(/\.vml$/);
-    expect(vml).toContain("width:300pt");
-    expect(vml).toContain(`fillcolor="#ffffcc"`);
-    expect(vml).toContain("<x:Anchor>2, 15, 0, 2, 4, 15, 5, 4</x:Anchor>");
-    expect(vml.match(/<x:Row>1<\/x:Row>/g)).toHaveLength(2);
-    expect(out.xml(MAIN)).toMatch(/<legacyDrawing [^>]*r:id="rId\d+"\/>/);
-  });
-
-  it("into the parts that are there, with the box moved to the row", async () => {
-    const data = await copy(book(["a", "b"], ...COMMENTED));
-    const target = blank();
-    const first = await paste(target, data, 2);
-    const wb = first.wb;
-    expect(pasteLine(wb, TAB, 7, data)).toBe(true);
-    wb.commit();
-    const bytes = await wb.pkg.bytes(new Date(2026, 0, 1));
-    expect(checkXlsx(bytes)).toEqual([]);
-    const files = unzip(bytes);
-    const all = [...files.keys()];
-    expect(all.filter((n) => /comments\d*\.xml$/i.test(n))).toHaveLength(1);
-    expect(all.filter((n) => /person\d*\.xml$/.test(n))).toHaveLength(1);
-    const vml = files
-      .get(all.find((n) => n.endsWith(".vml")) ?? "")
-      ?.toString();
-    expect(vml).toContain("<x:Anchor>2, 15, 5, 2, 4, 15, 10, 4</x:Anchor>");
-    const ids = [...(vml ?? "").matchAll(/id="(_x0000_s\d+)"/g)].map(
-      (m) => m[1],
-    );
-    expect(new Set(ids).size).toBe(4);
-    const threads = files
-      .get(all.find((n) => /threadedComment\d+\.xml$/.test(n)) ?? "")
-      ?.toString();
-    const threadIds = [...(threads ?? "").matchAll(/ id="([^"]+)"/g)].map(
-      (m) => m[1],
-    );
-    expect(new Set(threadIds).size).toBe(4);
-    const roots = [...(threads ?? "").matchAll(/parentId="([^"]+)"/g)];
-    expect(threadIds).toContain(roots[1]?.[1]);
-    expect(roots[1]?.[1]).not.toBe(ROOT);
-  });
-
-  it("a cell that has a comment keeps it", async () => {
-    const data = await copy(book(["a", "b"], ...COMMENTED));
-    const out = await paste(book([], ...COMMENTED), data);
-    expect(out.xml("xl/comments1.xml").match(/ref="B2"/g)).toHaveLength(1);
-    expect(
-      out.xml("xl/drawings/vmlDrawing1.vml").match(/<v:shape /g),
-    ).toHaveLength(2);
-  });
-});
-
-/** What Remove does to row 2 itself: its cells and whatever hangs on them alone are gone. */
-async function clearRow(bytes: Uint8Array): Promise<Uint8Array> {
-  const pkg = await Package.open(bytes);
-  const drop = (part: RegExp, what: RegExp): void => {
-    for (const name of pkg.names().filter((n) => part.test(n)))
-      pkg.setText(name, pkg.text(name).replace(what, ""));
-  };
-  drop(/sheet1\.xml$/, /<row r="2".*?<\/row>/g);
-  drop(/comments1\.xml$/, /<comment ref="[A-Z]+2".*?<\/comment>/g);
-  drop(
-    /threadedComment1\.xml$/,
-    /<threadedComment ref="[A-Z]+2".*?<\/threadedComment>/g,
-  );
-  drop(
-    /\.vml$/,
-    /<v:shape [^>]*>(?:(?!<\/v:shape>).)*<x:Row>1<\/x:Row>.*?<\/v:shape>/g,
-  );
-  return pkg.bytes(new Date(2026, 0, 1));
-}
-
-describe("a line: back into the file it left", () => {
-  it("is the same line, with the parts and persons that are there", async () => {
-    const source = book(["a", "b"], ...COMMENTED);
-    const cleared = await clearRow(source);
-    expect(await copy(cleared)).not.toContain("a note");
-    const out = await again(source, cleared);
-    const count = (part: RegExp): number =>
-      out.names.filter((n) => part.test(n)).length;
-    expect(count(/comments1\.xml$/)).toBe(1);
-    expect(count(/threadedComment\d+\.xml$/)).toBe(1);
-    expect(count(/person\d*\.xml$/)).toBe(1);
-    expect(count(/\.vml$/)).toBe(1);
-    expect(out.xml("xl/threadedComments/threadedComment1.xml")).toContain(
-      `id="${ROOT}"`,
-    );
-  });
-});
-
 describe("a line: what is not a copy", () => {
   it.each<[string, (good: Record<string, unknown>) => unknown]>([
     ["a later version", (g) => ({ ...g, v: 2 })],
@@ -544,6 +344,12 @@ describe("a line: what other programs write can always be pasted", () => {
             type: "application/vnd.ms-excel.threadedcomments+xml",
             data: `<ThreadedComments xmlns="${TC}"><threadedComment ref="A2" personId="p1" id="t1"><text>hi</text><mentions><mention mentionpersonId="p1" mentionId="m1" startIndex="x" length="-1"/></mentions></threadedComment></ThreadedComments>`,
           },
+          {
+            path: "xl/persons/person.xml",
+            type: "application/vnd.ms-excel.person+xml",
+            kind: "person",
+            data: `<personList xmlns="${TC}"><person displayName="P" id="p1"/></personList>`,
+          },
         ],
       },
     );
@@ -598,5 +404,150 @@ describe("a line: what other programs write can always be pasted", () => {
     const out = await paste(target, data);
     expect(out.names.filter((n) => n.includes("threadedComment"))).toEqual([]);
     expect(out.xml("xl/comments1.xml")).toContain("mine");
+  });
+});
+
+const styleXml = (p: Pasted, style: number): string =>
+  /<cellXfs[^>]*>(.*)<\/cellXfs>/
+    .exec(p.xml("xl/styles.xml"))?.[1]
+    ?.match(/<xf [^>]*?(?:\/>|>.*?<\/xf>)/g)?.[style] ?? "";
+
+describe("a line: number formats that depend on the region", () => {
+  const xf = (id: number): string =>
+    `<xf numFmtId="${id}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`;
+  const fmt = (id: number, code: string): string =>
+    `<numFmt numFmtId="${id}" formatCode="${code}"/>`;
+  const formatOf = (p: Pasted, col: number): string =>
+    /numFmtId="(\d+)"/.exec(
+      styleXml(p, p.wb.sheet(MAIN).styleAt(2, col)),
+    )?.[1] ?? "";
+
+  it.each([
+    [14, "m/d/yyyy"],
+    [22, "m/d/yyyy h:mm"],
+  ])("built-in %i and a custom %s stay apart", async (id, code) => {
+    const both: Partial<BookSpec> = {
+      numFmts: [fmt(164, code)],
+      xfs: [xf(164), xf(id)],
+    };
+    const source = book(
+      [
+        { v: 46000, s: OWN },
+        { v: 46000, s: OWN + 1 },
+      ],
+      {},
+      both,
+    );
+    const same = await again(source, blank(both));
+    expect([formatOf(same, 1), formatOf(same, 2)]).toEqual(["164", `${id}`]);
+    const fresh = await again(source);
+    expect(formatOf(fresh, 1)).not.toBe(`${id}`);
+    expect(formatOf(fresh, 2)).toBe(`${id}`);
+    expect(fresh.xml("xl/styles.xml")).toContain(`formatCode="${code}"`);
+    // A file that has only one of the two does not lend it to the other.
+    const custom = await again(
+      source,
+      blank({ numFmts: [fmt(170, code)], xfs: [xf(170)] }),
+    );
+    expect([formatOf(custom, 1), formatOf(custom, 2)]).toEqual([
+      "170",
+      `${id}`,
+    ]);
+    const builtin = await again(source, blank({ xfs: [xf(id)] }));
+    expect(formatOf(builtin, 1)).not.toBe(`${id}`);
+    expect(formatOf(builtin, 2)).toBe(`${id}`);
+  });
+
+  it("a built-in format without a code keeps its number", async () => {
+    const source = book([{ v: 5, s: OWN }], {}, { xfs: [xf(44)] });
+    const out = await again(source);
+    expect(formatOf(out, 1)).toBe("44");
+  });
+
+  it("goes by its code where the file has redefined the number", async () => {
+    const source = book([{ v: 46000, s: OWN }], {}, { xfs: [xf(14)] });
+    const out = await paste(
+      blank({ numFmts: [fmt(14, "0.00")] }),
+      await copy(source),
+    );
+    expect(out.wb.styles.numberFormat(out.wb.sheet(MAIN).styleAt(2, 1))).toBe(
+      "m/d/yyyy",
+    );
+  });
+});
+
+it("a link with an address keeps its location on another row", async () => {
+  const source = book(["a"], {
+    after: `<hyperlinks><hyperlink ref="A2" r:id="rId1" location="A2"/></hyperlinks>`,
+    rels: [
+      {
+        id: "rId1",
+        kind: "hyperlink",
+        target: "https://a.example/",
+        external: true,
+      },
+    ],
+  });
+  const out = await paste(blank(), await copy(source), 9);
+  expect(out.xml(MAIN)).toContain(`ref="A9"`);
+  expect(out.xml(MAIN)).toContain(`location="A2"`);
+});
+
+describe("a line: values of a wrong form", () => {
+  const def = {
+    num: { code: "0" },
+    font: { n: "font" },
+    fill: { n: "fill" },
+    border: { n: "border" },
+  };
+  it.each<[string, object]>([
+    ["a merge of one cell", { merges: [{ left: 2, right: 2 }] }],
+    ["a merge backwards", { merges: [{ left: 3, right: 2 }] }],
+    ["a height that is no number", { look: { ht: "tall" } }],
+    ["hidden that is no flag", { look: { hidden: "yes" } }],
+    ["an outline level of 9", { look: { outlineLevel: "9" } }],
+    ["a column past the last", { links: [{ left: 1, right: 16385 }] }],
+    [
+      "an array past the last column",
+      { cells: [{ col: 2, style: 0, formula: { text: "1", array: 16383 } }] },
+    ],
+    [
+      "a font size that is no number",
+      {
+        styles: [
+          { ...def, font: { n: "font", c: [{ n: "sz", a: { val: "big" } }] } },
+        ],
+      },
+    ],
+    ["an empty format code", { styles: [{ ...def, num: { code: "" } }] }],
+  ])("%s: false", async (_, spoiled) => {
+    const good = JSON.parse(await copy(book(["a"]))) as object;
+    const wb = await open(blank());
+    expect(pasteLine(wb, TAB, 2, JSON.stringify({ ...good, ...spoiled }))).toBe(
+      false,
+    );
+    expect(wb.changed).toBe(false);
+  });
+
+  it("a file that has them still gives a copy that pastes", async () => {
+    const source = book(
+      [{ v: 1, s: OWN }],
+      {
+        rowAttrs: { 2: `ht="tall" hidden="yes" outlineLevel="9"` },
+        after: `<mergeCells count="1"><mergeCell ref="C2"/></mergeCells>`,
+      },
+      {
+        fills: [],
+        numFmts: [`<numFmt numFmtId="170" formatCode=""/>`],
+        xfs: [`<xf numFmtId="170" fontId="0" fillId="0" borderId="0"/>`],
+      },
+    );
+    const pkg = await Package.open(source);
+    pkg.setText(
+      "xl/styles.xml",
+      pkg.text("xl/styles.xml").replace(`<sz val="11"/>`, `<sz val="big"/>`),
+    );
+    const data = await copy(await pkg.bytes(new Date(2026, 0, 1)));
+    await paste(blank(), data);
   });
 });

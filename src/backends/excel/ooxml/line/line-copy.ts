@@ -64,7 +64,7 @@ export function pasteLine(
   const line = readLine(data);
   if (line === null) return false;
   const sheet = wb.sheet(tab.path);
-  const styles = line.styles.map((def) => wb.styles.styleLike(def));
+  const styles = wb.styles.stylesLike(line.styles);
   const rowStyle =
     line.look.style === undefined ? undefined : styles[line.look.style];
   writeLook(sheet, row, line.look, rowStyle);
