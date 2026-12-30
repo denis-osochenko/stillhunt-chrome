@@ -322,7 +322,9 @@ describe("a change whose answer was lost", () => {
     const change: DetailChange = { kind: "remove", name: "GitHub" };
     const { attempt } = changeDetail(table(), change);
     const now = [H, ["Email", "a@b.example"], ["GitHub", "new"]];
-    expect(changeDetail(now, change, attempt).edit).toEqual({ kind: "none" });
+    expect(() => changeDetail(now, change, attempt)).toThrow(
+      "“GitHub” has another value now, so it was not removed.",
+    );
   });
 
   it("another row with the new name is not taken for the renamed one", () => {

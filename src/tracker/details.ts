@@ -161,6 +161,10 @@ export function detailValueError(text: string): string | null {
 export const duplicateDetail = (typed: string): string =>
   `“${typed.trim()}” is already in the list.`;
 
+/** A removal is tried again, and the row is not the one the user removed. */
+export const changedDetail = (name: string): string =>
+  `“${name.trim()}” has another value now, so it was not removed.`;
+
 /** `where` is what the user calls the tracker: a Google one is a sheet. */
 export const missingDetail = (
   name: string,

@@ -300,6 +300,18 @@ describe("undoing a removal", () => {
     expect(tab(b)).toEqual(ROWS);
   });
 
+  it("a waiting removal says so when the value was changed meanwhile", async () => {
+    const { b, svc } = await opened();
+    loseAnswer(b);
+    await svc.write(remove, { id: ID });
+    await b.changeDetail({ kind: "add", name: "Phone", value: "2" });
+    await svc.retry();
+    expect(await failed()).toMatchObject([
+      { id: ID, company: "Phone", error: { code: "Conflict" } },
+    ]);
+    expect(tab(b)?.at(-1)).toContain("2");
+  });
+
   it("that never went out drops it", async () => {
     const { b, svc } = await opened();
     offlineOnce(b);

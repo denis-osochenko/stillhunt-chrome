@@ -118,7 +118,7 @@ Its description is "Save what you paste often and copy it from the popup. A deta
   - Name left empty: "Give this detail a name."
   - Name already used: "“GitHub” is already in the list."
 - **A write that cannot reach Google now** says it will be saved when the tracker is reachable, and a failed one shows the reason, like the other sections (initial §4.3).
-- **The detail changed in the sheet meanwhile:** a change is applied to the row with that name. If that row is gone, nothing is written, and the section says "“GitHub” is no longer in your sheet." and shows the current list.
+- **The detail changed in the sheet meanwhile:** a change is applied to the row with that name. If that row is gone, nothing is written, and the section says "“GitHub” is no longer in your sheet." and shows the current list. A **Remove** that had to wait is not made when the value was changed meanwhile, and the section says "“GitHub” has another value now, so it was not removed."
 - **Read-only tracker** (add-page §4.3): names and values as plain text, "Not set" for an empty value, no write controls.
 - Below 720px wide, the section's heading and list stack, and Name and Value stay side by side.
 
