@@ -1,5 +1,5 @@
 /** board HLD §7, §8.1–8.2, §8.4: the board's state, its writes and its freshness. The components only render it. */
-import { isFileError, type TrackerErrorInfo } from "@/errors";
+import { isShut, type TrackerErrorInfo } from "@/errors";
 import type { WriteOutcome } from "@/service/contract/outcomes";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { todayLocal } from "@/tracker/dates";
@@ -160,7 +160,7 @@ export function createBoard(
 
   /** After a failed write. A file error is published already, and a read could take its notice away unseen. */
   async function reloadAfter(e: TrackerErrorInfo): Promise<void> {
-    if (!isFileError(e.code)) return reload();
+    if (!isShut(e)) return reload();
     overlay.dropSettled();
     tick++;
   }

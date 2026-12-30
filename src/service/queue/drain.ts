@@ -1,7 +1,8 @@
 import {
-  RETRYABLE,
+  isShut,
   isUnsent,
   toErrorInfo,
+  wayOut,
   type TrackerErrorInfo,
 } from "@/errors";
 import { READ_ONLY_ERROR, demoteIfViewOnly, type Access } from "../access";
@@ -34,6 +35,12 @@ export interface DrainContext {
     handle: BackendHandle | null,
     done?: readonly QueueEntry[],
   ): Promise<TrackerSnapshot>;
+  /** Shows the last good copy with the error, without a read: a file that can be read may still not be changed. */
+  publishShut(
+    handle: BackendHandle,
+    error: TrackerErrorInfo,
+    done: readonly QueueEntry[],
+  ): Promise<void>;
   /** board HLD §8.4: settles `failed`; records it in `sh:failed` when no caller waits for the entry. */
   fail(entry: QueueEntry, error: TrackerErrorInfo): Promise<void>;
   /**
@@ -80,7 +87,7 @@ async function discard(
  * Runs persisted entries in order. Stops at the first retryable failure: that
  * entry stays (attempts bumped, or held when the try sent no request) and it
  * and every later entry report `queued`; the later ones are held.
- * Reloads the snapshot once afterwards if there was anything to run.
+ * Reloads the snapshot once afterwards if there was anything to run, unless the storage is shut.
  */
 export async function runDrain(ctx: DrainContext): Promise<void> {
   const entries = await ctx.queue.load();
@@ -155,7 +162,7 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
         readOnly = true;
         error = READ_ONLY_ERROR;
       }
-      const retryable = RETRYABLE.has(error.code);
+      const retryable = wayOut(error) !== null;
       const exhausted =
         // A try that sent no request (signed out) is not an attempt.
         (e.attempts >= MAX_ATTEMPTS && !isUnsent(err)) ||
@@ -172,6 +179,8 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       }
     }
   }
+  if (blocked !== undefined && isShut(blocked))
+    return ctx.publishShut(handle, blocked, written);
   if (held) await ctx.publishNow(written);
   if (readOnly) handle = (await ctx.handle()) ?? handle;
   await ctx.loadNow(handle, written);

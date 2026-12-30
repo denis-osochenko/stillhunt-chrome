@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { SchemaError } from "@/tracker/parse";
-import { isFileError, RETRYABLE, TrackerError, toErrorInfo } from "@/errors";
+import {
+  isShut,
+  TRACKER_ERROR_CODES,
+  TrackerError,
+  toErrorInfo,
+  wayOut,
+} from "@/errors";
 
 describe("TrackerError", () => {
   it("carries code, message and current", () => {
@@ -53,13 +59,31 @@ describe("toErrorInfo", () => {
   });
 });
 
-describe("RETRYABLE", () => {
-  it("RETRYABLE is Offline, RateLimited and AuthExpired", () => {
-    expect([...RETRYABLE].sort()).toEqual([
-      "AuthExpired",
-      "Offline",
-      "RateLimited",
-    ]);
+describe("the way out of an error", () => {
+  const ways = Object.fromEntries(
+    TRACKER_ERROR_CODES.map((code) => [code, wayOut({ code })] as const).filter(
+      ([, way]) => way !== null,
+    ),
+  );
+  it("is known for every unavailable storage; everything else is a refusal", () => {
+    expect(ways).toEqual({
+      Offline: "wait",
+      RateLimited: "wait",
+      AuthExpired: "signIn",
+      FileAccess: "allow",
+      FileNotHere: "openHere",
+      FileProblem: "setUpAgain",
+    });
+    expect([wayOut(null), wayOut(undefined)]).toEqual([null, null]);
+  });
+  it("a storage is shut when only the user can open it up", () => {
+    expect(
+      TRACKER_ERROR_CODES.filter((code) => isShut({ code })).sort(),
+    ).toEqual(["FileAccess", "FileNotHere", "FileProblem"]);
+    expect(isShut(undefined)).toBe(false);
+  });
+  it("a code of a newer version is a refusal", () => {
+    expect(wayOut({ code: "Later" as never })).toBeNull();
   });
 });
 
@@ -77,7 +101,7 @@ describe("new error codes", () => {
     expect(toErrorInfo({ code: "ReadOnly", message: "m" }).code).toBe(
       "ReadOnly",
     );
-    expect(RETRYABLE.has("ReadOnly")).toBe(false);
+    expect(wayOut({ code: "ReadOnly" })).toBeNull();
   });
   it("Locked is gone", () => {
     expect(toErrorInfo({ code: "Locked", message: "m" }).code).toBe("Unknown");
@@ -86,13 +110,13 @@ describe("new error codes", () => {
     expect(toErrorInfo({ code: "FormulaCell", message: "m" }).code).toBe(
       "FormulaCell",
     );
-    expect(RETRYABLE.has("FormulaCell")).toBe(false);
+    expect(wayOut({ code: "FormulaCell" })).toBeNull();
   });
   it("TypedCell is a known code and not retryable", () => {
     expect(toErrorInfo({ code: "TypedCell", message: "m" }).code).toBe(
       "TypedCell",
     );
-    expect(RETRYABLE.has("TypedCell")).toBe(false);
+    expect(wayOut({ code: "TypedCell" })).toBeNull();
   });
 });
 
@@ -112,15 +136,9 @@ describe("file errors", () => {
     });
   });
   it.each(["FileAccess", "FileProblem", "FileNotHere"] as const)(
-    "%s is a file error and never retried",
+    "%s crosses JSON",
     (code) => {
-      expect(isFileError(code)).toBe(true);
-      expect(RETRYABLE.has(code)).toBe(false);
       expect(toErrorInfo({ code, message: "m" }).code).toBe(code);
     },
   );
-  it("nothing else is a file error", () => {
-    expect(isFileError("NotFound")).toBe(false);
-    expect(isFileError(undefined)).toBe(false);
-  });
 });

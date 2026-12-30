@@ -123,6 +123,7 @@ async function setup(
       const c = await mem.stores.config.read();
       return c === null ? null : handleFor(c);
     },
+    catchUp: loadNow,
     loadNow,
   };
   return {

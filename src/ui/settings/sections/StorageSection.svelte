@@ -3,7 +3,7 @@
   import { trackingSummary } from "./tracker-stats";
   import Notice from "@/ui/kit/Notice.svelte";
   import Section from "@/ui/kit/Section.svelte";
-  import { isFileError } from "@/errors";
+  import { isShut } from "@/errors";
   import { wordsFor } from "@/ui/file/words";
   import { canWrite } from "@/ui/shared/can-write";
   import { describeError } from "@/ui/shared/error-text";
@@ -61,7 +61,7 @@
   const alertText = $derived(
     problem ||
       // The page's notice speaks about a file problem.
-      (authExpired || isFileError(snapshot.error?.code)
+      (authExpired || isShut(snapshot.error)
         ? ""
         : snapshot.error
           ? describeError(snapshot.error).message

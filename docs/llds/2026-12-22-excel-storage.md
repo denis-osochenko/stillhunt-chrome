@@ -1,6 +1,6 @@
 # Stillhunt: low-level design (Excel file storage)
 
-Date: 2026-12-22. What to know before changing the code of this feature. Extends the earlier LLDs; where they differ, this file wins. In particular it replaces §3 "Add a storage backend" of the [extension points LLD](2026-12-19-extension-points.md) where that calls local files, the storage choice and `tracker.inspect` still to be built. Requirements: [PRD](../prds/2026-12-22-excel-storage.md). Architecture: [HLD](../hlds/2026-12-22-excel-storage.md). "M1"–"M15" are the must-haves of PRD §14.1.
+Date: 2026-12-22. What to know before changing the code of this feature. Extends the earlier LLDs; where they differ, this file wins. Requirements: [PRD](../prds/2026-12-22-excel-storage.md). Architecture: [HLD](../hlds/2026-12-22-excel-storage.md). "M1"–"M15" are the must-haves of PRD §14.1.
 
 ## 1. Rules that must not be broken
 
@@ -10,7 +10,7 @@ Date: 2026-12-22. What to know before changing the code of this feature. Extends
 4. **A part Stillhunt does not change keeps its compressed bytes.** Never parse and print a whole part; splice text (§4.3).
 5. **A read that fails, or finds content of §7, writes nothing.** Neither does a check with nothing out of place (M7).
 6. **Unknown content that names the main tab refuses the file** (§7, last row). A new kind of reference is added to the table of §6.3 first, with its preservation test.
-7. **An Excel write never enters `sh:queue`**, and no file error is in `RETRYABLE`.
+7. **Every write goes through the queue** (§10.1). A file error is thrown "unsent": nothing was written, so the try is not counted.
 8. **`requestPermission` and the pickers run at the start of the click handler.** Only the read of the handle and, in the popup, the write of the draft come before: Chrome takes them only for a few seconds after a click, and never after a network call or an RPC to the worker.
 9. **Pickers are looked up on `window` at the click** (PRD §14.3), never saved in a constant at load. Only `src/platform/file-picker.ts` names them.
 10. **No `identity` call and no request on any path of an Excel tracker** (M14). The silent Google check runs only after the click on Google Sheets.
@@ -54,7 +54,6 @@ Date: 2026-12-22. What to know before changing the code of this feature. Extends
 | `src/backends/excel/ooxml/move-parts.ts` | `RowMover`: applies a `RowMap` to every place of §6.3. Its pieces: `move-formulas.ts` (formulas, and the texts of §7), `move-sheet.ts` (one tab), `move-edits.ts` (areas and `sqref` elements) |
 | `src/backends/ops/tabs.ts`, `sorting.ts`, `table-diff.ts`, `preview.ts` | Shared by both backends: tab titles, `pickMain`, `findTab`; `orderOf`, `finalRowNumber`, `sortedDocument`; `tableDiff` (cells whose trimmed text differs); `previewOf` |
 | `src/tracker/file-rules.ts` | `fileRuleFormulas(spec, statusCol): string[]` (§8.1) |
-| `src/service/direct-write.ts` | `runDirect` (§10.1) |
 | `src/platform/file-handles.ts` | `FileHandles`, `browserFileHandles()` |
 | `src/platform/file-picker.ts` | `canOpenFiles`, `pickNewFile`, `pickExistingFile`, `askAccess` |
 | `src/file-system-access.d.ts` | Types TypeScript's DOM library lacks: the pickers, `queryPermission`, `requestPermission` |
@@ -392,10 +391,9 @@ export interface TrackerErrorInfo {
   /** FileProblem only. */
   file?: { reason: FileReason; what?: string };
 }
-export const isFileError = (code: TrackerErrorCode | undefined): boolean => …;
 ```
 
-`toErrorInfo`, `callRpc` and `toPageSnapshot` hand `file` on; it survives JSON.
+`toErrorInfo`, `callRpc` and `toPageSnapshot` hand `file` on; it survives JSON. What the three codes mean to the queue and the pages comes from `wayOut` and `isShut` (extension points LLD §3): `FileAccess` allow, `FileNotHere` open here, `FileProblem` set up again.
 
 ### 9.2 From the browser to a reason
 
@@ -435,41 +433,30 @@ export const isFileError = (code: TrackerErrorCode | undefined): boolean => …;
 
 ## 10. Service
 
-### 10.1 Direct writes
+### 10.1 The queue on a file
 
-`BackendHandle` takes `queued: false` from the provider; absent means queued. In `TrackerService.write`, after the checks for no tracker and view-only:
+The queue and the drain are those of every storage (board LLD §3, my-details LLD §5). What a file adds:
 
-```ts
-if (handle.queued === false)
-  return this.serial(() => runDirect(this.directContext(), op, target));
-```
-
-`runDirect` takes the handle again: a switch or a disconnect meanwhile answers `failed` and writes nothing. Else it calls `runOp`, then:
-
-| Result | Then | Answer |
-| --- | --- | --- |
-| Saved | `loadNow(handle, [entry])`. The unsaved entry object only marks the row as written if that load fails (board HLD §8.4). | `done` |
-| An error of the operation (`Conflict`, `Duplicate`, `RowNotFound`, …) | `loadNow(handle)`: the page sees what the file has | `failed` |
-| A file error | The stale snapshot with this error is published, without a new read | `failed` |
-
-`addLabels` needs no `formatQuietly`: the save tidied. `sh:failed` stays empty: the caller always gets the answer.
+- **Unsent.** `problem.ts` throws all three file errors with `unsent`, so the drain holds the entry instead of counting a try. Only the age of 7 days ends it.
+- **Shut.** When a drain stops at an error for which `isShut` holds, it publishes the last good copy with that error (`PublishedCopy.shut`) instead of loading. A file that another program locks can often still be read: a load would take the reason away, and would tell `TrackerFile` that the lock is over, so nothing would try again. For the same reason `load` answers with that copy as long as changes wait.
+- **Trying again.** `poll` calls `catchUp`: the queue if something waits, else a load. **Allow**, Refresh and a page that opens go through `retry`, a new worker does at its start.
 
 ### 10.2 Loads and poll
 
 - `load({ maxAgeMs, live })`: the page methods pass `live: true`, which skips the stored copy for a provider with `changed`. `page.load` does not. A `live` caller joins only a running load that is `live` or has `maxAgeMs: 0`.
-- `poll()`: no tracker, or a provider without `changed`: nothing. Else on the chain `if (await backends.changed(config)) await this.loadNow(handle)`. A poll that arrives while one is waiting is dropped.
+- `poll()`: no tracker, or a provider without `changed`: nothing. Else on the chain `if (await backends.changed(config)) await this.catchUp(handle)`. A poll that arrives while one is waiting is dropped.
 
 ### 10.3 Connection
 
 - `create`: `backends.create(type, { title, statusMode, fileId })`; the config's name is the handle's name. The rest is as for Sheets.
-- `open`: after `ensureSchema` succeeded, the id is decided. The current config's id is kept when that is also Excel with the same name and `backends.sameFile` (`isSameEntry` on the two stored handles) says it is the same file. When it says another file, the id is kept only if the current one is `missing`, so moved. When there is nothing to compare, it is kept if the current tracker is `FileNotHere`, `FileProblem` or `FileAccess`. The problem is that of its snapshot, else of a look at the file. In every other case the picked id is stored. A kept id gets `backends.rekey(picked, current)` and a new handle object.
+- `open`: `joined` decides the id before anything is written. The current config's id is kept when that is also Excel with the same name and `backends.sameFile` (`isSameEntry` on the two stored handles) says it is the same file. When it says another file, the id is kept only if the current one is `missing`, so moved. When there is nothing to compare, it is kept if the current tracker is `FileNotHere`, `FileProblem` or `FileAccess`. The problem is that of its snapshot, else of a look at the file. In every other case the picked id is stored. A kept id gets `backends.rekey(picked, current)` and a new handle object, after `ensureSchema` succeeded. It is the same tracker, so its waiting changes, failures and removed rows stay and run on the new handle; any other file asks about them first (`PendingWrites`).
 - Both call `backends.keepOnly(config)` after the config is stored; `disconnect` calls `keepOnly(null)`. A failure there is logged only. A failed open leaves the present tracker and its handle as they were.
 - At worker start, handles that are not the config's and older than a day are removed.
 - `inspect` passes the type through.
 
 ### 10.4 Site access
 
-`onSnapshot` does nothing while `isFileError(snapshot.error?.code)`: a site choice that cannot reach the file is kept, as for a view-only sheet, and a stale copy never revokes access.
+`onSnapshot` does nothing while `isShut(snapshot.error)`: a site choice that cannot reach the file is kept, as for a view-only sheet, and a stale copy never revokes access.
 
 ## 11. Pages
 
@@ -562,7 +549,7 @@ The private file system's handles store in IndexedDB, open in the worker, surviv
 | `backends/excel/tidy.test.ts` | Each row of HLD §4.3 alone causes one write; a second read none; a downloaded Google Sheet: labels, colours and settings kept, rules replaced once; a file without `Company` not written |
 | `backends/excel/provider.test.ts` | Create, no handle, one file state per id, `rekey`, `keepOnly` |
 | `backends/excel/tracker-file.test.ts` | Each row of §9.2; change or deletion between read and close; three changes in a row; `abort` on every failure; the file equal after each; own save not seen as a change |
-| `service/direct-write.test.ts`, `tracker-service.excel.test.ts` | §10.1 table; ten quick changes in order (M10); a page's load reads, a job site's uses the copy; poll only on change; `sh:queue` never written; the id kept and new (§10.3); a failed open keeps the tracker |
+| `tracker-service.excel.test.ts` | §10.1 table; ten quick changes in order (M10); a page's load reads, a job site's uses the copy; poll only on change; a change that waits: locked file, withdrawn access, restart, 7 days, the same file picked again; the id kept and new (§10.3); a failed open keeps the tracker |
 | `service/site-access.test.ts`, `validate.test.ts`, `backend-config.test.ts`, `connection.test.ts` | §10.4; new params and wrong ones; round trip of the Excel config; `keepOnly` at each end |
 | `platform/file-handles.test.ts`, `file-picker.test.ts`, `app-page.test.ts` | Store calls against a small in-memory IndexedDB fake; late lookup of the pickers, closed dialog, options passed; `restart` |
 | `ui/file/*.test.ts` | Every text of §9.3 and §9.4 word for word; `asking` after 300 ms; watch starts, stops, never overlaps |

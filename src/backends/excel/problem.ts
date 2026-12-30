@@ -1,6 +1,6 @@
 /** The errors of a tracker file, with the finished sentences of PRD §7 (excel LLD §9.3). */
 import { PRODUCT_NAME } from "@/config";
-import { TrackerError, type FileReason } from "@/errors";
+import { TrackerError, unsentError, type FileReason } from "@/errors";
 
 const REASONS: Record<Exclude<FileReason, "unsupported">, string> = {
   missing: "it was moved, renamed or deleted",
@@ -25,14 +25,14 @@ export function fileProblem(
     `Can't use “${name}”: ${why}.`,
     undefined,
     undefined,
-    false,
+    true,
     what === undefined ? { reason } : { reason, what },
   );
 }
 
 /** Chrome withdrew the access. */
 export function noAccess(name: string): TrackerError {
-  return new TrackerError(
+  return unsentError(
     "FileAccess",
     `Allow access to “${name}” to see the latest copy and make changes.`,
   );
@@ -40,7 +40,7 @@ export function noAccess(name: string): TrackerError {
 
 /** This browser has never opened the file. */
 export function notHere(name: string): TrackerError {
-  return new TrackerError(
+  return unsentError(
     "FileNotHere",
     `Your tracker is the Excel file “${name}”. Open it on this computer.`,
   );

@@ -1,5 +1,5 @@
 /** Opt-in job sites: keeps content-script registration, the siteOn flags and the per-site choice in step (job-sites HLD §5). */
-import { isFileError, TrackerError } from "@/errors";
+import { isShut, TrackerError } from "@/errors";
 import type { SiteGrants } from "@/platform/site-grants";
 import { SITES, scriptId, siteById } from "@/sites/catalog";
 import type { SiteEntry, SiteSettingKey } from "@/sites/catalog";
@@ -114,7 +114,7 @@ export function createSiteAccess(d: SiteAccessDeps): SiteAccess {
     onSnapshot: (s) =>
       serial(async () => {
         // A stale copy beside a file problem decides nothing: a choice waits, access stays.
-        if (!s.schema || isFileError(s.error?.code)) return;
+        if (!s.schema || isShut(s.error)) return;
         const record = await d.sites.read();
         const next: SitesRecord = { ...record };
         let changed = false;

@@ -1,7 +1,7 @@
 import {
+  isShut,
   toErrorInfo,
   TrackerError,
-  type TrackerErrorCode,
   type TrackerErrorInfo,
 } from "@/errors";
 import { trackerTitle } from "@/tracker/title";
@@ -19,13 +19,6 @@ import type { WriteQueue } from "./queue/queue";
 import type { ServiceStores } from "./stores";
 import type { BackendFactory, BackendHandle } from "./types";
 
-/** The errors that leave this browser unable to use its file. */
-const UNUSABLE: readonly TrackerErrorCode[] = [
-  "FileNotHere",
-  "FileProblem",
-  "FileAccess",
-];
-
 /** What the connection calls need from the service. */
 export interface ConnectionCore {
   backends: BackendFactory;
@@ -37,6 +30,8 @@ export interface ConnectionCore {
   /** Later loads must not join a load started before a connection change. */
   dropInflight(): void;
   handle(): Promise<BackendHandle | null>;
+  /** Runs the changes that wait, then loads. */
+  catchUp(handle: BackendHandle): Promise<TrackerSnapshot>;
   loadNow(handle: BackendHandle | null): Promise<TrackerSnapshot>;
 }
 
@@ -123,35 +118,42 @@ export class TrackerConnection {
         id: params.fileId,
         name: params.name,
       };
-      const discard = await this.guardPending(params.discardPending);
+      const current = await this.joined(picked);
+      const discard =
+        current === null && (await this.guardPending(params.discardPending));
       const editable = await c.backends.canEdit(picked);
       const opts = editable ? undefined : { readOnly: true };
       let handle = c.backends.forConfig(picked, opts);
       if (editable) await handle.backend.ensureSchema();
       else await requireTracker(handle, params.name); // read again by loadNow: accepted cost
-      const config = await this.sameFile(picked);
-      if (config !== picked) handle = c.backends.forConfig(config, opts);
+      const config = current ?? picked;
+      if (current !== null) {
+        await c.backends.rekey(picked.id, current);
+        handle = c.backends.forConfig(current, opts);
+      }
       const target = configKey(config) ?? "";
       if (discard) await c.queue.clear(); // a failed open keeps the old writes
       // Stored only now: a failed open leaves the current tracker untouched.
       const access = editable ? "edit" : "read-only";
       await c.stores.access.write(target, access, c.now()); // before the config: a crash between the two leaves the old tracker reading as `edit`, which the Forbidden check corrects
       await c.stores.config.write(config);
-      await c.queue.clearDropped(); // a count about the previous tracker
-      await c.stores.failed.clear();
+      if (current === null) {
+        await c.queue.clearDropped(); // a count about the previous tracker
+        await c.stores.failed.clear();
+        await c.stores.removed.clear();
+      }
       await this.keepOnly(config);
-      await c.stores.removed.clear();
       if (editable) await formatQuietly(handle);
-      return c.loadNow(handle);
+      return c.catchUp(handle);
     });
   }
 
   /**
-   * excel LLD §10.3: keeps the current tracker's id when the picked file is that tracker. Then a
+   * excel LLD §10.3: the current tracker when the picked file is that tracker, else null. Then a
    * moved file, a file whose access was withdrawn, or a second computer joins the tracker instead
-   * of switching every other computer to a new one.
+   * of switching every other computer to a new one, and its waiting changes stay.
    */
-  private async sameFile(picked: BackendConfig): Promise<BackendConfig> {
+  private async joined(picked: BackendConfig): Promise<BackendConfig | null> {
     const c = this.core;
     const current = await c.stores.config.read();
     if (
@@ -161,20 +163,15 @@ export class TrackerConnection {
       current.id === picked.id ||
       !c.backends.watched(current)
     )
-      return picked;
+      return null;
     const same = await c.backends.sameFile(current, picked.id);
-    if (same !== true) {
-      const problem = await this.problemOf(current);
-      // Another file under the same name is the tracker only if the tracker's own is gone, so
-      // moved. With no file to compare here, the name has to do.
-      const joins =
-        same === false
-          ? problem?.file?.reason === "missing"
-          : problem !== undefined && UNUSABLE.includes(problem.code);
-      if (!joins) return picked;
-    }
-    await c.backends.rekey(picked.id, current);
-    return current;
+    if (same === true) return current;
+    const problem = await this.problemOf(current);
+    // Another file under the same name is the tracker only if the tracker's own is gone, so
+    // moved. With no file to compare here, the name has to do.
+    const joins =
+      same === false ? problem?.file?.reason === "missing" : isShut(problem);
+    return joins ? current : null;
   }
 
   /** What stops this browser from using the current tracker: as last shown, else as it is now. */

@@ -1,4 +1,4 @@
-import { isFileError } from "@/errors";
+import { isShut } from "@/errors";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 
 /**
@@ -7,10 +7,5 @@ import type { TrackerSnapshot } from "@/service/contract/snapshot";
  * cannot be written either (excel HLD §5.3).
  */
 export function canWrite(s: TrackerSnapshot | null): boolean {
-  return (
-    s !== null &&
-    s.backend !== null &&
-    !s.readOnly &&
-    !isFileError(s.error?.code)
-  );
+  return s !== null && s.backend !== null && !s.readOnly && !isShut(s.error);
 }

@@ -40,12 +40,7 @@ For a backend of type `<type>`:
 5. `src/service/backend-config.ts`: add the stored shape of `<type>` to the codec (the stored names may differ from `{ id, name }`), with a round-trip test.
 6. `src/service/validate.ts`: the id check for `tracker.create`, `tracker.open` and `tracker.inspect` params (for Google Sheets a Drive file id, `FILE_ID` from `picker/src/protocol`).
 
-Still Google-only, to be built for a second backend:
-
-- **Onboarding**: `src/ui/onboarding/google-steps.ts` holds every sign-in, account and Picker step; the step machine in `controller.svelte.ts` has no backend choice. A second backend needs its own steps file and a storage-choice step.
-- **Links to the tracker**: `src/ui/shared/sheet-url.ts` builds a Google Sheets URL (and reads `mainTabId`). A backend with no web view needs a link rule or none.
-- **Local files**: the service worker cannot hold a `FileSystemFileHandle` across restarts and cannot prompt for one, so a local-file backend has to keep the handle in an extension page (or an offscreen document) and route writes through it; the worker-side queue and drain assume the backend is reachable from the worker.
-- `tracker.inspect` and `TrackerService.inspect` use `DEFAULT_BACKEND`.
+**Errors.** A backend throws `TrackerError` with a code of `TRACKER_ERROR_CODES`, or adds one. `wayOut` (`src/errors.ts`) maps every code: null is a refusal, anything else means "unavailable" and keeps the change in the queue. `isShut` holds for allow, open here and set up again: pages are read-only, and the last good copy is shown with the error. Throw with `unsentError` when nothing can have been written, so the try is not counted. The queue and the pages use these two functions and no list of codes.
 
 ## 4. Add an app view
 

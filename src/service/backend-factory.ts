@@ -29,7 +29,6 @@ export function createBackendFactory(deps: {
       kind: p.type,
       config,
       source: { id: config.id, name: config.name ?? "" },
-      ...(p.queued === false ? { queued: false } : {}),
     };
   };
   let cached: { key: string; handle: BackendHandle } | undefined;

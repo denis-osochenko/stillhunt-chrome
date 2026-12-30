@@ -14,8 +14,6 @@ export interface BackendHandle {
   source: TrackerSnapshot["source"];
   /** The config this handle was built from. */
   config: BackendConfig;
-  /** false: writes run at once (excel LLD §10.1). Absent: queued. */
-  queued?: false;
 }
 
 /** Everything the service needs from a storage backend; hides the concrete one. */

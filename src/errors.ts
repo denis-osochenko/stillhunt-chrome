@@ -59,15 +59,46 @@ export interface FileProblemInfo {
   what?: string;
 }
 
-const FILE_CODES: ReadonlySet<string> = new Set<TrackerErrorCode>([
-  "FileAccess",
-  "FileProblem",
-  "FileNotHere",
-]);
+/** What makes a storage usable again: it comes back by itself, or one thing the user does. */
+export type WayOut = "wait" | "signIn" | "allow" | "openHere" | "setUpAgain";
 
-/** The three states of a tracker file that cannot be used now (excel HLD §5.3). */
-export function isFileError(code: string | undefined): boolean {
-  return code !== undefined && FILE_CODES.has(code);
+/** Every storage maps its failures to these codes; null: the change is refused, trying again does not help. */
+const WAYS_OUT: Record<TrackerErrorCode, WayOut | null> = {
+  Offline: "wait",
+  RateLimited: "wait",
+  AuthExpired: "signIn",
+  FileAccess: "allow",
+  FileNotHere: "openHere",
+  FileProblem: "setUpAgain",
+  SignInCancelled: null,
+  Forbidden: null,
+  PopupBlocked: null,
+  PickerUnavailable: null,
+  BadRequest: null,
+  Conflict: null,
+  RowNotFound: null,
+  AmbiguousRow: null,
+  SchemaInvalid: null,
+  Duplicate: null,
+  FormulaCell: null,
+  TypedCell: null,
+  NotConfigured: null,
+  NotFound: null,
+  ReadOnly: null,
+  PendingWrites: null,
+  Unknown: null,
+};
+
+type Coded = { code: TrackerErrorCode } | null | undefined;
+
+/** The way out while the storage is unavailable (extension points HLD §4.1); null: it is not, or the change was refused. */
+export const wayOut = (e: Coded): WayOut | null =>
+  e ? (WAYS_OUT[e.code] ?? null) : null;
+
+/** The storage itself has to be opened up by the user; until then nothing can be changed here. */
+export function isShut(e: Coded): boolean {
+  const way = wayOut(e);
+  return way === "allow" || way === "openHere" || way === "setUpAgain";
 }
 
 /** Serializable form of a TrackerError (crosses RPC and storage). */
@@ -79,15 +110,12 @@ export interface TrackerErrorInfo {
   file?: FileProblemInfo;
 }
 
-export const RETRYABLE: ReadonlySet<TrackerErrorCode> =
-  new Set<TrackerErrorCode>(["Offline", "RateLimited", "AuthExpired"]);
-
 export class TrackerError extends Error {
   readonly code: TrackerErrorCode;
   declare readonly current?: CellValues;
   /** HTTP status of the rejected request, when the error came from one. */
   declare readonly status?: number;
-  /** True when it was raised before any request was sent (no token, offline); the queue does not count such a try. */
+  /** True when nothing can have been written (no token, offline, a file that cannot be used); the queue does not count such a try. */
   declare readonly unsent?: boolean;
   /** FileProblem only. */
   declare readonly file?: FileProblemInfo;

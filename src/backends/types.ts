@@ -65,8 +65,6 @@ export interface TrackerPreview {
 /** What the service needs from one kind of storage; the factory picks the provider by `BackendConfig.type`. */
 export interface BackendProvider {
   readonly type: BackendType;
-  /** false: writes run at once and are never queued. Absent: queued. */
-  readonly queued?: false;
   build(config: BackendConfig, opts?: { readOnly?: boolean }): TrackerBackend;
   /** `fileId`: the file the page picked; required by Excel, unknown to Google Sheets. */
   create(opts: {

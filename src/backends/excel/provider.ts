@@ -55,7 +55,6 @@ export function excelProvider(
 
   return {
     type: "excel",
-    queued: false,
     build(config) {
       if (!config.id)
         throw new TrackerError("NotConfigured", "Could not open the tracker.");

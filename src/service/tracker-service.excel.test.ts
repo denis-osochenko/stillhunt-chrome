@@ -56,31 +56,27 @@ beforeEach(() => {
   fakeBrowser.reset();
 });
 
+const LOCKED = { code: "FileProblem", file: { reason: "locked" } };
+const note = (Notes: string, ref = acme) => ({
+  type: "updateCells" as const,
+  ref,
+  changes: { Notes },
+  expected: {},
+});
+const notes = async () =>
+  (await saved()).rows.find((r) => r.company === "Acme")?.notes;
+
 describe("writes to an Excel tracker", () => {
-  it("ten at once end in their order, and none is ever queued", async () => {
+  it("ten at once end in their order", async () => {
     const f = file();
     const { service } = await setup({ a: f });
     await service.load();
-    const queue = vi.spyOn(fakeBrowser.storage.local, "set");
-    const texts = Array.from({ length: 10 }, (_, i) => `note ${i}`);
     const outcomes = await Promise.all(
-      texts.map((Notes) =>
-        service.write({
-          type: "updateCells",
-          ref: acme,
-          changes: { Notes },
-          expected: {},
-        }),
-      ),
+      Array.from({ length: 10 }, (_, i) => service.write(note(`note ${i}`))),
     );
-    expect(outcomes.map((o) => o.status)).toEqual(texts.map(() => "done"));
-    const row = (await saved()).rows.find((r) => r.company === "Acme");
-    expect(row?.notes).toBe("note 9");
+    expect(outcomes.map((o) => o.status)).toEqual(Array(10).fill("done"));
+    expect(await notes()).toBe("note 9");
     expect(f.saves).toBe(11); // the first load tidied
-    const names = queue.mock.calls.flatMap(([v]) => Object.keys(v));
-    expect(names).not.toContain("sh:queue");
-    expect(names).not.toContain("sh:failed");
-    queue.mockRestore();
   });
 
   it("answers with the row and publishes the new rows", async () => {
@@ -93,31 +89,6 @@ describe("writes to an Excel tracker", () => {
     ).toMatchObject({ status: "done", result: { rowNumber: 6 } });
     expect(await companies()).toContain("New");
     expect((await saved()).pendingWrites).toBe(0);
-  });
-
-  it("a failed save shows its reason with the last copy until something reads", async () => {
-    const f = file();
-    const { service } = await setup({ a: f });
-    await service.load();
-    f.fail("createWritable", "NoModificationAllowedError");
-    const outcome = await service.write({
-      type: "setStatus",
-      ref: acme,
-      label: "Offer",
-      expected: ["Applied"],
-    });
-    const problem = { code: "FileProblem", file: { reason: "locked" } };
-    expect(outcome).toMatchObject({ status: "failed", error: problem });
-    const shown = await saved();
-    expect(shown).toMatchObject({ stale: true, error: problem });
-    expect(shown.rows).toHaveLength(4);
-    // While the file is locked, the poll keeps the notice.
-    await service.poll();
-    expect((await saved()).error).toMatchObject(problem);
-    f.heal();
-    await service.poll();
-    expect((await saved()).error).toBeUndefined();
-    expect(f.saves).toBe(1); // only the tidying of the first load
   });
 
   it("a conflict brings the rows of the file", async () => {
@@ -138,6 +109,137 @@ describe("writes to an Excel tracker", () => {
     expect((await saved()).rows.every((r) => r.status[0] === "Offer")).toBe(
       true,
     );
+  });
+});
+
+describe("a change waits while the file cannot be used", () => {
+  const lock = (f: FakeFile) =>
+    f.fail("createWritable", "NoModificationAllowedError");
+  /** A tracker with one change that met a locked file. */
+  async function waiting(files: Record<string, FakeFile> = {}) {
+    const f = file();
+    const t = await setup({ a: f, ...files });
+    await t.service.load();
+    lock(f);
+    const outcome = await t.service.write(note("later"));
+    return { ...t, f, outcome };
+  }
+
+  it("is shown with the reason and the last copy, and saved when the lock ends", async () => {
+    const { service, f, outcome } = await waiting();
+    expect(outcome).toMatchObject({ status: "queued", error: LOCKED });
+    const shown = await saved();
+    expect(shown).toMatchObject({
+      stale: true,
+      error: LOCKED,
+      pendingWrites: 1,
+      waitingWrites: 1,
+      pending: [{ held: true }],
+    });
+    expect(shown.rows).toHaveLength(4);
+    await service.poll();
+    expect(await saved()).toMatchObject({ error: LOCKED, pendingWrites: 1 });
+    f.heal();
+    await service.poll();
+    expect(await saved()).toMatchObject({ stale: false, pendingWrites: 0 });
+    expect(await notes()).toBe("later");
+  });
+
+  it("a page that opens meanwhile keeps the notice, and the poll still saves", async () => {
+    const { service, f } = await waiting();
+    // As the worker answers `tracker.load` and `tracker.refresh`.
+    for (const maxAgeMs of [30_000, 0]) {
+      await service.retry();
+      const s = await service.load({ maxAgeMs, live: true });
+      expect(s).toMatchObject({ error: LOCKED, pendingWrites: 1 });
+    }
+    f.heal();
+    await service.poll();
+    expect(await notes()).toBe("later");
+  });
+
+  it("a cancelled change takes the notice away", async () => {
+    const { service, outcome, f } = await waiting();
+    await service.cancelPending({ id: must((outcome as { id?: string }).id) });
+    f.heal();
+    await service.poll();
+    expect(await saved()).toMatchObject({ stale: false, pendingWrites: 0 });
+    expect(await notes()).not.toBe("later");
+  });
+
+  it("survives a restart of the worker, and tries are not counted", async () => {
+    const { f } = await waiting();
+    for (let i = 0; i < 25; i++) {
+      const { service } = await setup({ a: f });
+      await service.retry();
+      expect(await saved()).toMatchObject({ error: LOCKED, pendingWrites: 1 });
+    }
+    f.heal();
+    const { service } = await setup({ a: f });
+    await service.poll();
+    expect(await notes()).toBe("later");
+  });
+
+  it("ends after 7 days, and is counted", async () => {
+    const { service, wait } = await waiting();
+    wait(7 * 86_400_000 + 1);
+    await service.retry();
+    expect(await saved()).toMatchObject({ pendingWrites: 0, droppedWrites: 1 });
+  });
+
+  it("access withdrawn: the changes run in order once Chrome allows again", async () => {
+    const f = file();
+    const { service } = await setup({ a: f });
+    await service.load();
+    f.permission = "prompt";
+    const gone = { key: rowKey("Nobody", "x"), rowNumber: 9 };
+    const [first, second] = await Promise.all([
+      service.write(note("x", gone)),
+      service.write(note("second")),
+    ]);
+    expect([first, second].map((o) => o?.status)).toEqual(["queued", "queued"]);
+    expect(await saved()).toMatchObject({
+      error: { code: "FileAccess" },
+      pendingWrites: 2,
+    });
+    f.permission = "granted";
+    await service.poll();
+    expect(await saved()).toMatchObject({
+      stale: false,
+      pendingWrites: 0,
+      failed: [{ error: { code: "RowNotFound" } }],
+    });
+    expect(await notes()).toBe("second");
+  });
+
+  const pick = (service: TrackerService, fileId: string, name: string) =>
+    service.open({ type: "excel", fileId, name });
+
+  it("the same file picked again saves them", async () => {
+    const { service, f, handles } = await waiting();
+    f.heal();
+    handles.map.set("b", f);
+    const s = await pick(service, "b", "jobs.xlsx");
+    expect(s).toMatchObject({ source: { id: "a" }, pendingWrites: 0 });
+    expect(await notes()).toBe("later");
+  });
+
+  it("another file asks first, and then never gets them", async () => {
+    const other = file();
+    const { service, f } = await waiting({ b: other });
+    const before = other.bytes;
+    await expect(pick(service, "b", "other.xlsx")).rejects.toMatchObject({
+      code: "PendingWrites",
+    });
+    expect(other.bytes).toBe(before);
+    f.heal();
+    await service.open({
+      type: "excel",
+      fileId: "b",
+      name: "other.xlsx",
+      discardPending: true,
+    });
+    expect(await notes()).not.toBe("later");
   });
 });
 
