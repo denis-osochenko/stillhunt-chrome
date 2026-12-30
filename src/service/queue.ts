@@ -78,14 +78,20 @@ export class WriteQueue {
     return (await this.load()).length;
   }
 
-  /** `id`: made by the caller, so that it can name the entry before it is answered. */
+  /**
+   * `id`: made by the caller, so that it can name the entry before it is answered. `needs`: the entry
+   * this one builds on, if it still waits; without it the queue looks for one itself.
+   */
   push(
     op: WriteOp,
     target?: string,
-    id: string = crypto.randomUUID(),
+    given: { id?: string | undefined; needs?: string | undefined } = {},
   ): Promise<QueueEntry> {
+    const { id = crypto.randomUUID() } = given;
     return this.update((entries) => {
-      const needs = neededBy(op, target, entries);
+      const needs = entries.some((e) => e.id === given.needs)
+        ? given.needs
+        : neededBy(op, target, entries);
       const entry: QueueEntry = {
         id,
         op,

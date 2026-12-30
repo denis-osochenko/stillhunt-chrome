@@ -44,6 +44,7 @@ function memoryStores() {
     removed: {
       keep: async () => {},
       find: async () => undefined,
+      prune: async () => {},
       clear: removedClear,
     },
     failed: {

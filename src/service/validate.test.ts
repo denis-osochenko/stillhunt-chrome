@@ -421,6 +421,7 @@ describe("tracker.changeDetail", () => {
   const VALUE = "v".repeat(DETAIL_VALUE_MAX);
   const SHEET = "s".repeat(50_000);
   const id = "123e4567-e89b-42d3-a456-426614174000";
+  const FROM = { id, tracker: "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEf" };
 
   it.each([
     [{ kind: "set", name: "GitHub", field: "name", text: NAME }],
@@ -429,13 +430,13 @@ describe("tracker.changeDetail", () => {
     [{ kind: "add", name: NAME, value: VALUE }],
     [{ kind: "remove", name: SHEET }],
   ])("accepts change %#", (change) => {
-    expect(check({ id, change })).toEqual({ id, change });
+    expect(check({ ...FROM, change })).toEqual({ ...FROM, change });
   });
 
   it("drops unknown keys", () => {
     expect(
-      check({ id, y: 1, change: { kind: "remove", name: "A", row: 4 } }),
-    ).toEqual({ id, change: { kind: "remove", name: "A" } });
+      check({ ...FROM, y: 1, change: { kind: "remove", name: "A", row: 4 } }),
+    ).toEqual({ ...FROM, change: { kind: "remove", name: "A" } });
   });
 
   it.each([
@@ -468,13 +469,18 @@ describe("tracker.changeDetail", () => {
       { kind: "restore", name: "A", value: "", after: null, offset: 1, row: 1 },
     ],
   ])("refuses %s", (_, change) => {
-    rejects("tracker.changeDetail", { id, change });
+    rejects("tracker.changeDetail", { ...FROM, change });
   });
 
   it("refuses an id that is no queue entry's", () => {
     const change = { kind: "remove", name: "A" };
-    rejects("tracker.changeDetail", { change });
-    rejects("tracker.changeDetail", { id: "q1", change });
+    rejects("tracker.changeDetail", {
+      tracker: "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEf",
+      change,
+    });
+    rejects("tracker.changeDetail", { ...FROM, id: "q1", change });
+    rejects("tracker.changeDetail", { ...FROM, after: "q1", change });
+    rejects("tracker.changeDetail", { id, change });
     rejects("tracker.undoRemoval", { id: "q1" });
     expect(VALIDATORS["tracker.undoRemoval"]({ id, x: 1 })).toEqual({ id });
   });

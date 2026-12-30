@@ -1,10 +1,10 @@
 /** What the worker answers to a change of the My details section, and what it means there (my-details LLD §8.2). */
 import type { WriteOutcome } from "@/service/contract/outcomes";
+import type { DetailRequest } from "@/service/contract/tracker-rpc";
 import {
   applyDetailChange,
   type Detail,
   type DetailChange,
-  type DetailEdit,
   type DetailResult,
 } from "@/tracker/details";
 import { describeError } from "@/ui/shared/error-text";
@@ -22,12 +22,11 @@ async function answered(call: Promise<WriteOutcome>): Promise<Answer> {
   }
 }
 
-/** Sends a change under a new id, or the one given; never throws. */
+/** Sends a change; never throws. */
 export const ask = (
   rpc: Services["rpc"],
-  change: DetailEdit,
-  id: string = crypto.randomUUID(),
-): Promise<Answer> => answered(rpc("tracker.changeDetail", { id, change }));
+  request: DetailRequest,
+): Promise<Answer> => answered(rpc("tracker.changeDetail", request));
 
 /** Undoes the removal that was sent with this id; never throws. */
 export const askUndo = (rpc: Services["rpc"], id: string): Promise<Answer> =>

@@ -42,10 +42,10 @@
   });
   // The click comes after the pointer is up; only then may the rows move.
   const pointerUp = () => setTimeout(() => ctl.pointer(false));
-  function leavePage(): void {
+  /** Closing the page does not leave the field by itself. */
+  function leaveField(): void {
     const field = document.activeElement;
     if (field instanceof HTMLElement && list?.contains(field)) field.blur();
-    ctl.flush();
   }
 </script>
 
@@ -53,7 +53,7 @@
   onpointerdowncapture={() => ctl.pointer(true)}
   onpointerup={pointerUp}
   onpointercancel={pointerUp}
-  onpagehide={leavePage}
+  onpagehide={leaveField}
 />
 
 <Section title={DETAILS_TITLE} description={DESCRIPTION}>

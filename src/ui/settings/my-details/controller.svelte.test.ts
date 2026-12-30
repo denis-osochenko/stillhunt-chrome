@@ -1,68 +1,17 @@
 // @vitest-environment happy-dom
-import { flushSync } from "svelte";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
-import type { Detail } from "@/tracker/details";
 import {
   DETAILS,
   detailsSnap,
-  fakeWorker,
   offline,
   refusal,
 } from "@@/test/helpers/my-details";
+import { make, settled } from "@@/test/helpers/details-controller.svelte";
 import { must } from "@@/test/helpers/must";
-import {
-  createDetailsController,
-  type FocusTarget,
-  type Leave,
-} from "./controller.svelte";
-import type { Field } from "./detail-rows";
-
-let stop = () => {};
-afterEach(() => stop());
 
 const WAITS =
   "Not saved yet (Can't reach Google right now. Check your connection and try again.). It will be saved when the tracker is reachable again.";
-
-function make(details: readonly Detail[] = DETAILS) {
-  let current = $state.raw(detailsSnap(details));
-  const worker = fakeWorker(details);
-  const focus: Array<FocusTarget & { ifOnUndo?: boolean }> = [];
-  let ctl!: ReturnType<typeof createDetailsController>;
-  stop = $effect.root(() => {
-    ctl = createDetailsController({
-      rpc: worker.rpc as never,
-      snapshot: () => current,
-      focus: (to, ifOnUndo) =>
-        focus.push({ ...to, ...(ifOnUndo ? { ifOnUndo } : {}) }),
-    });
-  });
-  flushSync();
-  const row = (name: string) => must(ctl.rows.find((r) => r.name === name));
-  return {
-    ctl,
-    worker,
-    focus,
-    row,
-    list: () => ctl.rows.map((r) => [r.name, r.value]),
-    push: (s: TrackerSnapshot) => {
-      current = s;
-      flushSync();
-    },
-    /** Types into a field and leaves it. */
-    edit(id: number, field: Field, text: string, how: Leave = "field") {
-      ctl.type(id, field, text);
-      ctl.leave(id, field, how);
-    },
-    /** A new row; returns its id. */
-    add(): number {
-      ctl.add();
-      return must(ctl.rows.at(-1)).id;
-    },
-  };
-}
-/** Lets every running send finish. */
-const settled = () => new Promise((r) => setTimeout(r));
 
 describe("saving a field", () => {
   it("saves a changed value on leave and says so", async () => {
@@ -148,8 +97,6 @@ describe("saving a field", () => {
     const { id } = t.row("GitHub");
     t.edit(id, "name", "Git");
     t.edit(id, "value", "v");
-    await settled();
-    expect(t.worker.changes).toHaveLength(1);
     open();
     await settled();
     expect(t.worker.changes[1]).toEqual({
@@ -341,7 +288,7 @@ describe("a new row", () => {
     expect(t.ctl.rows.at(-1)).toMatchObject({ wrong: "value" });
   });
 
-  it("a refused add leaves the waiting value unsent, and a new name takes it along", async () => {
+  it("a refused add ends the value sent after it, and a new name takes it along", async () => {
     const t = make();
     t.worker.answers.push(
       refusal("Duplicate", "“Site” is already in the list."),
@@ -350,7 +297,7 @@ describe("a new row", () => {
     t.edit(id, "name", "Site");
     t.edit(id, "value", "v");
     await settled();
-    expect(t.worker.changes).toHaveLength(1);
+    expect(t.worker.changes).toHaveLength(2);
     expect(t.ctl.rows.at(-1)).toMatchObject({
       id,
       wrong: "name",
@@ -359,7 +306,7 @@ describe("a new row", () => {
     });
     t.edit(id, "name", "My site");
     await settled();
-    expect(t.worker.changes[1]).toEqual({
+    expect(t.worker.changes[2]).toEqual({
       kind: "add",
       name: "My site",
       value: "v",
@@ -481,14 +428,13 @@ describe("Remove", () => {
     expect(t.worker.changes[1]).toEqual({ kind: "remove", name: "Git" });
   });
 
-  it("of a new row whose add runs waits for it; a refused add ends it", async () => {
+  it("of a new row whose add runs ends with a refused add", async () => {
     const t = make();
     t.worker.answers.push(refusal("ReadOnly", "View only."));
     const id = t.add();
     t.edit(id, "name", "Site");
     t.ctl.remove(id);
     await settled();
-    expect(t.worker.changes).toHaveLength(1);
     expect(t.ctl.canUndo).toBe(false);
     expect(t.ctl.status).toBe("Could not save: View only.");
     expect(t.list()).toHaveLength(3);
@@ -601,90 +547,6 @@ describe("Undo", () => {
     expect(t.ctl.status).toBe("Email removed.");
     t.edit(t.row("GitHub").id, "value", "v");
     expect(t.ctl.canUndo).toBe(false);
-  });
-});
-
-describe("a refusal", () => {
-  it("stays beside the success of a change made before it was known", async () => {
-    const t = make();
-    const open = t.worker.hold();
-    t.worker.answers.push(
-      refusal("RowNotFound", "“Email” is no longer in your sheet."),
-    );
-    t.edit(t.row("Email").id, "value", "x");
-    t.edit(t.row("GitHub").id, "value", "y");
-    open();
-    await settled();
-    expect(t.ctl.status).toBe(
-      "“Email” is no longer in your sheet. GitHub saved.",
-    );
-    t.edit(t.row("GitHub").id, "value", "z");
-    expect(t.ctl.status).toBe("");
-  });
-
-  it("tells of typed text whose row went from the sheet, once", () => {
-    const t = make();
-    t.ctl.type(t.row("GitHub").id, "value", "octo");
-    t.push(detailsSnap(DETAILS.slice(0, 2)));
-    expect(t.list().map(([n]) => n)).toEqual(["Full name", "Email"]);
-    expect(t.ctl.status).toBe("“GitHub” is no longer in your sheet.");
-    expect(t.worker.changes).toEqual([]);
-  });
-
-  it("of a waiting rename gives the row up: the sheet's row of that name is another", async () => {
-    const t = make();
-    t.worker.answers.push(offline());
-    const { id } = t.row("GitHub");
-    t.edit(id, "name", "Mobile");
-    await settled();
-    t.ctl.type(id, "value", "mine");
-    t.push(
-      detailsSnap([{ name: "Mobile", value: "theirs" }], {
-        failed: [
-          {
-            id: "f",
-            type: "detail",
-            key: "github",
-            company: "GitHub",
-            gave: "Mobile",
-            error: {
-              code: "RowNotFound",
-              message: "“GitHub” is no longer in your sheet.",
-            },
-            at: 1,
-          },
-        ],
-      }),
-    );
-    expect(t.list()).toEqual([["Mobile", "theirs"]]);
-    expect(t.ctl.status).toContain("“GitHub” is no longer in your sheet.");
-  });
-});
-
-describe("when the page goes away", () => {
-  it("everything that waits is sent at once, by the names it will find", async () => {
-    const t = make();
-    const open = t.worker.hold();
-    const { id } = t.row("GitHub");
-    t.edit(id, "name", "Git");
-    t.edit(id, "value", "gh");
-    t.edit(t.row("Full name").id, "value", "Ann");
-    t.ctl.remove(t.row("Email").id);
-    t.ctl.undo();
-    await settled();
-    expect(t.worker.calls).toHaveLength(1);
-    t.ctl.flush();
-    expect(t.worker.changes).toEqual([
-      { kind: "set", name: "GitHub", field: "name", text: "Git" },
-      { kind: "set", name: "Git", field: "value", text: "gh" },
-      { kind: "set", name: "Full name", field: "value", text: "Ann" },
-      { kind: "remove", name: "Email" },
-    ]);
-    expect(t.worker.calls.at(-1)).toBe("tracker.undoRemoval");
-    open();
-    await settled();
-    // A page that stays after all sends nothing twice.
-    expect(t.worker.calls).toHaveLength(5);
   });
 });
 

@@ -254,7 +254,7 @@ describe("undoing a removal", () => {
 
   it("that was written brings the whole row back; the answer has no row data", async () => {
     const { b, svc } = await opened();
-    const out = await svc.write(remove, ID);
+    const out = await svc.write(remove, { id: ID });
     expect(out).toEqual({
       status: "done",
       result: { details: [{ name: "GitHub", value: "g" }] },
@@ -266,7 +266,7 @@ describe("undoing a removal", () => {
   it("that never went out drops it", async () => {
     const { b, svc } = await opened();
     offlineOnce(b);
-    await svc.write(remove, ID);
+    await svc.write(remove, { id: ID });
     const out = await svc.undoRemoval({ id: ID });
     expect(out).toMatchObject({
       status: "done",
@@ -279,7 +279,7 @@ describe("undoing a removal", () => {
   it("that waited and was written since brings the whole row back", async () => {
     const { b, svc } = await opened();
     offlineOnce(b);
-    await svc.write(remove, ID);
+    await svc.write(remove, { id: ID });
     await svc.retry();
     expect(tab(b)).toHaveLength(2);
     await svc.undoRemoval({ id: ID });
@@ -289,7 +289,9 @@ describe("undoing a removal", () => {
   it("whose answer was lost brings the row back, also after a restart of the worker", async () => {
     const { b, svc } = await opened();
     loseAnswer(b);
-    expect(await svc.write(remove, ID)).toMatchObject({ status: "queued" });
+    expect(await svc.write(remove, { id: ID })).toMatchObject({
+      status: "queued",
+    });
     expect(tab(b)).toHaveLength(2);
     expect(await serviceFor(b).undoRemoval({ id: ID })).toMatchObject({
       status: "done",
@@ -300,7 +302,7 @@ describe("undoing a removal", () => {
 
   it("is itself made once when its answer is lost", async () => {
     const { b, svc } = await opened();
-    await svc.write(remove, ID);
+    await svc.write(remove, { id: ID });
     loseAnswer(b);
     expect(await svc.undoRemoval({ id: ID })).toMatchObject({
       status: "queued",
@@ -312,7 +314,7 @@ describe("undoing a removal", () => {
 
   it("that failed can be tried again", async () => {
     const { b, svc } = await opened();
-    await svc.write(remove, ID);
+    await svc.write(remove, { id: ID });
     vi.spyOn(b, "changeDetail").mockRejectedValueOnce(
       new TrackerError("Unknown", "x"),
     );
@@ -331,9 +333,50 @@ describe("undoing a removal", () => {
     });
   });
 
+  it("asked for right behind the removal comes after it", async () => {
+    const { b, svc } = await opened();
+    const outs = await Promise.all([
+      svc.write(remove, { id: ID }),
+      svc.undoRemoval({ id: ID }),
+    ]);
+    expect(outs.map((o) => o.status)).toEqual(["done", "done"]);
+    expect(tab(b)).toEqual(ROWS);
+  });
+
+  it("is written although the last try of the removal had failed", async () => {
+    const { b, svc } = await opened();
+    loseAnswer(b);
+    await svc.write(remove, { id: ID });
+    offlineOnce(b);
+    await svc.retry();
+    expect(await svc.undoRemoval({ id: ID })).toMatchObject({
+      status: "done",
+    });
+    expect(tab(b)).toEqual(ROWS);
+  });
+
+  it("the row is deleted from the browser after a day, and with a discard", async () => {
+    let now = 1000;
+    const b = await seeded();
+    const svc = serviceFor(b, () => now);
+    await svc.load();
+    const kept = async () =>
+      (await fakeBrowser.storage.local.get("sh:removed"))["sh:removed"];
+    await svc.write(op({ kind: "remove", name: "Email" }), { id: ID });
+    now += 23 * 60 * 60 * 1000;
+    await svc.retry();
+    expect(await kept()).toHaveLength(1);
+    now += 2 * 60 * 60 * 1000;
+    await svc.retry();
+    expect(await kept()).toBeUndefined();
+    await svc.write(op({ kind: "remove", name: "Phone" }), { id: ID });
+    await svc.discardPending();
+    expect(await kept()).toBeUndefined();
+  });
+
   it("is over with the tracker it was made in, and the row is not kept", async () => {
     const { svc } = await opened();
-    await svc.write(remove, ID);
+    await svc.write(remove, { id: ID });
     const kept = async () =>
       (await fakeBrowser.storage.local.get("sh:removed"))["sh:removed"];
     expect(await kept()).toHaveLength(1);
@@ -379,4 +422,36 @@ describe("changes that need a waiting rename", () => {
     await svc.write(setValue("Mobile", "111"));
     expect(tab(b)).toEqual([H, ["Mobile", "111"]]);
   });
+
+  it("end also when they arrive after it was refused", async () => {
+    const { b, svc } = await start();
+    const rows = [H, ["Phone", "1"], ["Mobile", "999 precious"]];
+    edited(b, rows);
+    const rename = op({
+      kind: "set",
+      name: "Phone",
+      field: "name",
+      text: "Mobile",
+    });
+    const error = { code: "Duplicate" };
+    expect(await svc.write(rename, { id: ID })).toMatchObject({ error });
+    const next = "223e4567-e89b-42d3-a456-426614174000";
+    expect(
+      await svc.write(setValue("Mobile", "111"), { id: next, after: ID }),
+    ).toMatchObject({ status: "failed", error });
+    expect(
+      await svc.write(op({ kind: "remove", name: "Mobile" }), { after: next }),
+    ).toMatchObject({ status: "failed", error });
+    expect(tab(b)).toEqual(rows);
+  });
+});
+
+it("a change made for another tracker is refused", async () => {
+  fakeBrowser.reset();
+  const { b, svc } = await start();
+  expect(
+    await svc.write(setValue("GitHub", "x"), { tracker: "another" }),
+  ).toMatchObject({ status: "failed", error: { code: "Conflict" } });
+  expect(tab(b)).toBeUndefined();
+  expect((await snap()).pendingWrites).toBe(0);
 });

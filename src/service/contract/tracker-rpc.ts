@@ -30,9 +30,14 @@ const rpc = <P, R>(callers: readonly Caller[]): RpcDef<P, R> => ({ callers });
 type ParamsOf<D> = D extends { types?: { params: infer P } } ? P : never;
 type ResultOf<D> = D extends { types?: { result: infer R } } ? R : never;
 
-/** One change to My details. The page makes the id, so that it can undo a removal that is not answered yet. */
+/** One change to My details. */
 export interface DetailRequest {
+  /** Made by the page, so that it can undo a removal that is not answered yet. */
   id: string;
+  /** `source.id` of the tracker on the page. */
+  tracker: string;
+  /** The request that gives the row the name this one addresses, while it is not answered. */
+  after?: string;
   change: DetailEdit;
 }
 

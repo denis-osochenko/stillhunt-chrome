@@ -10,13 +10,15 @@ import { accepted, ask, refusal } from "./answers";
 
 const change: DetailEdit = { kind: "remove", name: "Email" };
 
+const request = { id: "r1", tracker: "sheet1", change };
+
 describe("ask", () => {
   it("answers what the worker says, and a call that broke as lost", async () => {
     const worker = fakeWorker();
     worker.answers.push(offline(), new Error("port closed"));
     const rpc = worker.rpc as never;
-    expect(await ask(rpc, change)).toEqual(offline());
-    expect(await ask(rpc, change)).toEqual({
+    expect(await ask(rpc, request)).toEqual(offline());
+    expect(await ask(rpc, request)).toEqual({
       status: "lost",
       message: "Something went wrong. Try again.",
     });

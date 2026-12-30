@@ -39,6 +39,15 @@ export const removedRows = {
     const row = (await read(now)).find((k) => k.id === id);
     return row?.target === target ? row?.removed : undefined;
   },
+  /** Deletes what is too old; the user was told so. */
+  async prune(now: number): Promise<void> {
+    const all = await readKey<Kept[]>("local", STORAGE_KEYS.removed);
+    if (all === undefined || all === null) return;
+    const left = await read(now);
+    if (left.length === 0) await this.clear();
+    else if (left.length < all.length)
+      await writeKey("local", STORAGE_KEYS.removed, left);
+  },
   clear(): Promise<void> {
     return removeKey("local", STORAGE_KEYS.removed);
   },

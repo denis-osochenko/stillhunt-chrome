@@ -120,8 +120,8 @@ export function startWorker({
     "tracker.addLabels": forward("addLabels"),
     "tracker.setSetting": forward("setSetting"),
     // Not forwarded flat: a DetailChange has its own discriminator.
-    "tracker.changeDetail": ({ id, change }: DetailRequest) =>
-      service.write({ type: "changeDetail", change }, id),
+    "tracker.changeDetail": ({ change, ...from }: DetailRequest) =>
+      service.write({ type: "changeDetail", change }, from),
   } as const;
   const handlers: RpcHandlers<RpcMap> = {
     "tracker.load": () => reload(30_000),

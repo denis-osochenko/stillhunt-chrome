@@ -44,6 +44,8 @@ export function fakeWorker(start: readonly Detail[] = DETAILS) {
   const changes: DetailEdit[] = [];
   /** What the worker kept of each removal. */
   const kept = new Map<string, DetailChange>();
+  /** The answers of refused changes: those that build on them get the same. */
+  const refused = new Map<string, WriteOutcome>();
   const calls: string[] = [];
   const acked: string[][] = [];
 
@@ -53,11 +55,12 @@ export function fakeWorker(start: readonly Detail[] = DETAILS) {
       acked.push((params as { ids: string[] }).ids);
       return undefined;
     }
-    const { id, change } = params as DetailRequest;
+    const { id, after = "", change } = params as DetailRequest;
     if (method === "tracker.changeDetail") changes.push(change);
     await gate;
-    const set = answers.shift();
+    const set = refused.get(after) ?? answers.shift();
     if (set instanceof Error) throw set;
+    if (set?.status === "failed") refused.set(id, set);
     if (set !== undefined) return set;
     if (method === "tracker.undoRemoval") {
       list = applyDetailChange(list, must(kept.get(id)));

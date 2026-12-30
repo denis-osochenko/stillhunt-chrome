@@ -289,7 +289,14 @@ export const VALIDATORS: Validators = {
   },
   "tracker.changeDetail": (p) => {
     const o = obj(p, "params");
-    return { id: queueId(o["id"], "id"), change: detailEdit(o["change"]) };
+    return {
+      id: queueId(o["id"], "id"),
+      tracker: id(o["tracker"], "tracker"),
+      ...(o["after"] === undefined
+        ? {}
+        : { after: queueId(o["after"], "after") }),
+      change: detailEdit(o["change"]),
+    };
   },
   "tracker.undoRemoval": (p) => ({
     id: queueId(obj(p, "params")["id"], "id"),

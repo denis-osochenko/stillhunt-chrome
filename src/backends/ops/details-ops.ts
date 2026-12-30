@@ -114,7 +114,9 @@ function alreadyMade(
   if (change.kind === "remove")
     return (
       tried.removed !== undefined &&
-      valuesOf(table, t, change.name).length <= tried.removed.twins
+      // Another value: not the row the user removed, whoever wrote it.
+      (find(t, change.name)?.value !== tried.value ||
+        valuesOf(table, t, change.name).length <= tried.removed.twins)
     );
   // A value is simply written again, and a `restore` counts the rows itself.
   const given = change.kind === "restore" ? null : givenName(change);

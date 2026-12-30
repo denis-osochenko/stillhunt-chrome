@@ -41,7 +41,7 @@ All rules of initial §1, add-page §1 and board §1 hold, with one exception: t
 | `src/ui/shared/shown-details.ts` | `shownDetails(snapshot)`, `filledDetails(snapshot)` |
 | `src/ui/popup/DetailsBand.svelte`, `details-band.svelte.ts` | §7 |
 | `src/ui/popup/Popup.svelte`, `controller.svelte.ts`, `services.ts`, `src/entrypoints/popup/App.svelte` | Mounting the band; `copy` and `openDetails` services |
-| `src/ui/settings/my-details/` | `MyDetailsSection.svelte`, `DetailRow.svelte`, `controller.svelte.ts`, `send-chain.ts`, `status-line.svelte.ts`, `layout-hold.ts`, `answers.ts`, `detail-rows.ts`, `detail-text.ts` (§8) |
+| `src/ui/settings/my-details/` | `MyDetailsSection.svelte`, `DetailRow.svelte`, `controller.svelte.ts`, `sender.ts`, `status-line.svelte.ts`, `layout-hold.ts`, `answers.ts`, `detail-rows.ts`, `detail-text.ts` (§8) |
 | `src/ui/settings/outcome.ts` | `describeOutcome`, shared by `sections/` and `my-details/` |
 | `src/ui/board/state/controller.svelte.ts` | Skips `failed` entries of type `detail`: no toast, no acknowledgement |
 
@@ -133,7 +133,7 @@ export type DetailsEdit =
 
 - `details` is the list read back from the edited table, not the old list with the change applied. So removing the first of two rows with the same name lists the second one, as the next read would.
 - **Row of a `restore`.** The row of `after` plus `offset`. With `after: null`, the header plus `offset`. When `after` is not listed any more, `row`. The result is never below `lastRow + 1` and never above row 1 (0-based). A row that has the name while the removal had left none, or one more than it had left (`twins`): `none` when one of them has the value too, else `Duplicate`.
-- **`tried`** is the attempt of an earlier try without an answer. The change counts as made, and the edit is `none`, when: for a `remove`, no more rows have the name than `twins`; for an `add` or a rename, a row has exactly the new name and the attempt's value. A `set` of a value is written again. On a blank tab `tried` does not count.
+- **`tried`** is the attempt of an earlier try without an answer. The change counts as made, and the edit is `none`, when: for a `remove`, no more rows have the name than `twins`; for an `add` or a rename, a row has exactly the new name and the attempt's value; for a `remove` also when the listed row of that name has another value. A `set` of a value is written again. On a blank tab `tried` does not count.
 - `append` and `insert` cells are placed by `columns`, so they are right in a tab with moved columns.
 
 ## 4. Google Sheets
@@ -170,11 +170,13 @@ export type DetailsEdit =
 
 ## 5. Service
 
-- **RPC** `tracker.changeDetail`: params `{ id, change: DetailEdit }`, and `tracker.undoRemoval`: params `{ id }`; result `WriteOutcome`, `PAGE_ONLY`. The op is `{ type: "changeDetail"; change: DetailChange }`, because `DetailChange` has its own discriminator. The page makes the id, a UUID, so that it can name a removal whose answer it never got. It is the id of the queue entry.
+- **RPC** `tracker.changeDetail`: params `{ id, tracker, after?, change: DetailEdit }`, and `tracker.undoRemoval`: params `{ id }`; result `WriteOutcome`, `PAGE_ONLY`. The op is `{ type: "changeDetail"; change: DetailChange }`, because `DetailChange` has its own discriminator. The page makes the id, a UUID, so that it can name a removal whose answer it never got. It is the id of the queue entry.
+- **Order.** `write` and `undoRemoval` pass `arrive` first, which takes calls in the order they came however long each one reads. So an Undo sent right behind its removal finds it.
+- **`tracker`** is `source.id` on the page; another current tracker answers `SWITCHED`. **`after`** is the id of the unanswered change that names the row. The service remembers why entries of this worker ended unwritten (`refused`) and gives a change that comes `after` one of them the same error.
 - **Attempts.** `drain.ts` passes `sending`, which stores the attempt as `QueueEntry.tried` and a removed row with `stores.removed.keep`. The next try gets it as `tried`.
-- **Removed rows** (`sh:removed`, `storage.local`): the last 5, each for 24 hours, with the target they were in; `find` answers only for the current target. Cleared where `sh:failed` is. Not in `storage.session`: a content script can read it (M14).
+- **Removed rows** (`sh:removed`, `storage.local`): the last 5, each for 24 hours, with the target they were in; `find` answers only for the current target. Cleared where `sh:failed` is; `retry`, which runs at every worker start, deletes what is older. Not in `storage.session`: a content script can read it (M14).
 - **Undo.** `undoRemoval` runs on the chain, so never beside a drain. With a stored row it makes a `restore`, in the place of the removal when that still waits. Without one, a waiting removal is dropped, and nothing waiting is `NOTHING_TO_UNDO`.
-- **`QueueEntry.needs`** is set at the push: the last waiting entry of the same target whose `givenName` is the name the change addresses. `discard` in `drain.ts` ends those entries with the refused one, with the same error and without a record of their own in `sh:failed`.
+- **`QueueEntry.needs`** is set at the push: the entry of `after`, else the last waiting entry of the same target whose `givenName` is the name the change addresses. `discard` in `drain.ts` ends those entries with the refused one, with the same error and without a record of their own in `sh:failed`.
 - **Validator.** `kind` and `field` from their fixed sets. `text` of a name, and `name` of an `add`: 1 to 40 characters. `text` of a value, and `value` of an `add`: up to 500. Names that address a row: up to 50,000, a cell's own limit, because a name typed in the sheet can be long. New text has no line break. `id`: a UUID. Everything else, a `restore` included, is `BadRequest`, and unknown keys are dropped.
 - **Publishing.** `publishedQueue` returns `pendingDetails` next to `pending`: the queued `changeDetail` entries of the current target, with `data` left out. It is always an array, so an old list never survives a re-store.
 - **Drain.** After `runOp` of a `changeDetail`, `publishNow(written, result.details)` stores the new list in the same write that drops the entry from `pendingDetails`. `toPendingWrite` answers `null` for it, so it leaves no `written` mark.
@@ -257,13 +259,15 @@ export function adopt(rows: readonly Row[], list: readonly Detail[], nextId: () 
 | Remove | A saved row leaves the list, a new row is dropped without a send and focus goes to Add a detail. For a saved row: status "GitHub removed." with Undo, focus on Undo. |
 | Undo | `tracker.undoRemoval` with the id of the removal. Then focus in the row's Name and status "GitHub put back." |
 
-- **The chain.** Sends run one after another. Each builds its change when its turn comes, from `row.saved` and the text at the moment the field was left. The controller remembers the texts on their way, so a field left twice is sent once, and a refused text is sent again the next time the field is left. A row whose `add` was refused has no `saved`, so its waiting value is not sent and cannot land on another detail with that name.
-- **The page goes away** (`pagehide`): the section takes the focus from its field, which saves it, and `chain.flush()` sends everything that waits. Earlier answers are missing then, so each change is built for the name the row has once everything before it is written; §5's `needs` covers the case that it is not. A page that stays after all sends nothing twice.
+- **Sending** (`sender.ts`). A change goes to the worker when the field is left, for the name the row has once everything sent before is written (`nameToBe`). The sender adds `after`, the unanswered change that gives this name, and takes the answers in the order of the changes. The controller remembers the texts on their way, so a field left twice is sent once, and a refused text is sent again the next time the field is left.
+- **A change that built on a refused one** is refused with it and says nothing of its own. The controller sends it again under `row.saved.name`, if the row is in the sheet, its text is still in the field and, for a removal, Undo was not pressed. The value of a refused `add` stays in the row and goes with the next `add`.
+- **The page goes away** (`pagehide`): the section takes the focus from its field, which saves it.
+- **A removal whose answer is lost** may have gone through. The row stays off the list until a snapshot brings it, and Undo stays.
 - **After a send.** `done`: `saved` takes the new text, `adopt(result.details)`, status "GitHub saved." with the name as saved. `queued`: the same with the overlay list, and the text of `describeOutcome`. `Duplicate` and `SchemaInvalid`: the error under the row. `RowNotFound`: the message as is, without "Could not save:", and the list of the next snapshot. Anything else: `describeOutcome`, typed text stays, and a removed row comes back. `answers.ts` turns the worker's answer into the new list and the text.
 - **The status line** (`status-line.svelte.ts`) shows the refusals since the last action, then the last outcome. A refusal is never replaced by a success that was already on its way.
 - **The message of a success** never replaces the message of a later action: a slow save that ends after a Remove keeps "GitHub removed." on screen. A row whose removal has not run yet stays off the list that an earlier send brings.
 - **Used by another row** means the name another row has in the sheet or on its way there, not text that is still being typed.
-- **Snapshots** that arrive while a send runs are kept and the last one adopted when the chain is empty.
+- **Snapshots** that arrive before the last answer are kept, and the last one is adopted then.
 - **Unsaved text whose row went** from the sheet: the status line says that the detail is no longer there.
 - **A refused rename that waited** was adopted under its new name. The row is dropped before the sheet's list is adopted (`FailedWrite.gave`), so its typed text cannot be saved into another row of that name.
 - **Undo** goes away at the next change of any row, not when a snapshot arrives. After a failed Undo it stays, so it can be tried again.
@@ -297,7 +301,7 @@ export function adopt(rows: readonly Row[], list: readonly Detail[], nextId: () 
 | `src/platform/app-page.test.ts`, `src/ui/shared/app-view.test.ts`, `src/ui/app/App.section.test.ts` | Address with a section for a new and an open tab; unknown sections; heading focused; address back to `#settings`; a second request; from the board, from the last set-up step, from an unfinished Switch; no tracker |
 | `src/ui/popup/details-band.svelte.test.ts` | Every row of HLD §8; 2 seconds; a second copy restarts them; a slow first failure after a fast second success; a missing clipboard; `destroy` |
 | `src/ui/popup/DetailsBand.test.ts`, `Popup.details.test.ts` | Names, tooltips, icons, outcome text, one region for outcomes, focus stays on the button, tab order after the footer, Company focused first, the form draft and the `insertRow` params unchanged by a copy, band under the confirmation |
-| `src/ui/settings/my-details/detail-rows.test.ts`, `controller.svelte.test.ts` | `adopt` with unsaved text, renamed, gone and new rows; each row of the table in §8.2 with each outcome; rename then value; a refused `add` with a value waiting; snapshots during a send; Undo; a refusal beside a later success; the page going away |
+| `src/ui/settings/my-details/detail-rows.test.ts`, `controller.svelte.test.ts`, `controller.order.svelte.test.ts` | `adopt` with unsaved text, renamed, gone and new rows; each row of the table in §8.2 with each outcome; rename then value; a refused `add` with a value sent after it; snapshots during a send; Undo; a refusal beside a later success; changes that build on a refused one; a removal whose answer is lost |
 | `src/ui/settings/my-details/answers.test.ts` | The new list and text of a written and a waiting change; the words of each refusal |
 | `src/ui/settings/my-details/MyDetailsSection.test.ts` | Texts of PRD §6 word for word, accessible names, focus after Add, Remove and Undo, read-only without controls, the status line across a turn to read-only |
 | `src/ui/board/state/controller.view.svelte.test.ts` | A failed `detail` is neither toasted nor acknowledged |
@@ -313,7 +317,7 @@ Playwright routes the service worker's requests, so a spec can stand in for Goog
 2. A copy puts the exact value on the clipboard, shows the outcome for 2 seconds, keeps the typed form, and shows the failure text when `writeText` rejects.
 3. Edit uses the open tab, also one that is still on the set-up page, and leaves the heading focused below the sticky header.
 4. Against the stand-in: a value typed in Settings reaches one cell and the popup; Remove and Undo bring the row back with its extra column.
-5. A tab closed during a save: the waiting change and the text in the focused field reach the sheet.
+5. A tab closed during a save, on Settings and on the board: every change and the text in the focused field reach the sheet.
 
 ### 9.2 Live and manual checks
 

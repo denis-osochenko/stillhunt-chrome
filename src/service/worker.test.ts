@@ -393,9 +393,20 @@ describe("startWorker", () => {
       text: "gh",
     } as const;
     const id = "123e4567-e89b-42d3-a456-426614174000";
-    expect(await callRpc("tracker.changeDetail", { id, change })).toEqual(done);
+    const tracker = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEf";
+    expect(
+      await callRpc("tracker.changeDetail", {
+        id,
+        tracker,
+        after: id,
+        change,
+      }),
+    ).toEqual(done);
     expect(service.write.mock.calls).toEqual([
-      [{ type: "changeDetail", change }, id],
+      [
+        { type: "changeDetail", change },
+        { id, tracker, after: id },
+      ],
     ]);
     expect(await callRpc("tracker.undoRemoval", { id })).toEqual(done);
     expect(service.undoRemoval).toHaveBeenCalledWith({ id });
