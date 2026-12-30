@@ -3,6 +3,7 @@ import { checkXlsx } from "@@/test/helpers/check-xlsx";
 import { must } from "@@/test/helpers/must";
 import { categoriesTable, SEED_CATEGORIES } from "@/tracker/categories";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
+import { seedDetailsTable } from "@/tracker/details";
 import { SEED_LABELS } from "@/tracker/labels";
 import { SEED_SETTINGS } from "@/tracker/settings";
 import { parseSettings, statusesTable } from "@/tracker/tabs";
@@ -19,7 +20,7 @@ describe.each(MODES)("a new tracker, %s mode", (mode) => {
     return { bytes, book: await Book.open(bytes) };
   };
 
-  it("is a valid file with the four tabs and the seed", async () => {
+  it("is a valid file with its tabs and the seed", async () => {
     const { bytes, book } = await make();
     expect(checkXlsx(bytes)).toEqual([]);
     expect(book.wb.tabs.map((t) => t.title)).toEqual([
@@ -27,7 +28,11 @@ describe.each(MODES)("a new tracker, %s mode", (mode) => {
       "Statuses",
       "Categories",
       "Settings",
+      "My details",
     ]);
+    expect(book.doc.tables.details).toEqual(
+      seedDetailsTable().map((r) => r.filter((c) => c !== "")),
+    );
     const { tables } = book.doc;
     expect(tables.main).toEqual([[...STANDARD_COLUMNS]]);
     expect(tables.statuses).toEqual(statusesTable(SEED_LABELS));
@@ -49,6 +54,18 @@ describe.each(MODES)("a new tracker, %s mode", (mode) => {
     expect(mainSheet.text).toContain(`<pane ySplit="1"`);
     const statuses = wb.sheet(must(book.sides.statuses).path);
     expect(statuses.text).toContain("Categories!$A$2:$A$6");
+  });
+
+  it("has My details with both columns as text", async () => {
+    const { book } = await make();
+    const sheet = book.wb.sheet(must(book.details).path);
+    const format = (row: number, col: number) =>
+      book.wb.styles.numberFormat(sheet.styleAt(row, col));
+    expect([sheet.columnStyle(1), sheet.columnStyle(2)]).not.toContain(0);
+    // The last row has no value, the one below has no cell at all.
+    for (const row of [2, 7, 8])
+      expect([format(row, 1), format(row, 2)]).toEqual(["@", "@"]);
+    expect(book.wb.styles.fillColor(sheet.styleAt(1, 1))).toBe("#F1F3F4");
   });
 
   it("is in order: reading it writes nothing", async () => {

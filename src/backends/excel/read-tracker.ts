@@ -93,10 +93,38 @@ function dropTotals(
     }
 }
 
+/** A number or boolean as the cell shows it; `row` and `col` are 0-based. */
+function shown(
+  wb: Workbook,
+  sheet: Worksheet,
+  value: Cell | undefined,
+  row: number,
+  col: number,
+): string {
+  return typeof value === "number"
+    ? displayText(
+        value,
+        wb.styles.numberFormat(sheet.styleAt(row + 1, col + 1)),
+        wb.date1904,
+      )
+    : value === true
+      ? "TRUE"
+      : "FALSE";
+}
+
+/** My details is text the user copies, so every cell reads as the file shows it. */
+function detailsOf(wb: Workbook, path: string): Cell[][] {
+  const sheet = wb.sheet(path);
+  return tableOf(wb, path).map((row, r) =>
+    row.map((v, c) => (typeof v === "string" ? v : shown(wb, sheet, v, r, c))),
+  );
+}
+
 export function readTracker(
   wb: Workbook,
   main: string,
   sides: Partial<Record<SideTab, string>>,
+  details?: string,
 ): TrackerDocument {
   const table = tableOf(wb, main);
   const formulas = formulaCells(wb, main);
@@ -113,19 +141,7 @@ export function readTracker(
   const sheet = wb.sheet(main);
   for (const key of typed.keys()) {
     const [r, c] = key.split(":").map(Number) as [number, number];
-    const value = table[r]?.[c];
-    typed.set(
-      key,
-      typeof value === "number"
-        ? displayText(
-            value,
-            wb.styles.numberFormat(sheet.styleAt(r + 1, c + 1)),
-            wb.date1904,
-          )
-        : value === true
-          ? "TRUE"
-          : "FALSE",
-    );
+    typed.set(key, shown(wb, sheet, table[r]?.[c], r, c));
   }
   const side = (path: string | undefined): Cell[][] =>
     path === undefined ? [] : tableOf(wb, path);
@@ -144,6 +160,7 @@ export function readTracker(
       statuses: side(sides.statuses),
       settings: side(sides.settings),
       categories,
+      ...(details === undefined ? {} : { details: detailsOf(wb, details) }),
     },
     rules: [],
     ...(formulas.size > 0 ? { formulas } : {}),

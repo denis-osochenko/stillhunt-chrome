@@ -27,7 +27,7 @@ Date: 2026-12-22. What to know before changing the code of this feature. Extends
 | `src/backends/excel/backend.ts` | `ExcelBackend implements TrackerBackend`: each method is an operation from `backends/ops/` run through `change` (§5) |
 | `src/backends/excel/tracker-file.ts` | `TrackerFile`: `read`, `replace`, `probe`, `changed`; exceptions to errors (§9.2) |
 | `src/backends/excel/book.ts` | `Book`: a workbook opened from bytes, its `TrackerDocument`, `apply(plan)`, `bytes()` |
-| `src/backends/excel/read-tracker.ts` | Tabs to `TrackerDocument`: tables, formula and typed cells, category colours |
+| `src/backends/excel/read-tracker.ts` | Tabs to `TrackerDocument`: tables, formula and typed cells, category colours, My details as the file shows it |
 | `src/backends/excel/new-tab.ts` | `blankTab(width, look)`: the XML of a new tab with a frozen header; the header fill |
 | `src/backends/excel/twins.ts` | `TwinKeys`: a key for each of several rows of one job (§5) |
 | `src/backends/excel/tidy.ts` | `tidy(book)`: §4.3 of the HLD |
@@ -161,11 +161,15 @@ export interface Plan {
   header?: readonly Cell[];
   /** New side tables; only cells whose text differs are written, a missing tab is added. */
   sides?: Partial<Record<SideTab, Cell[][]>>;
+  /** One change to My details (my-details LLD §3.3); a missing tab is added. */
+  details?: DetailsEdit;
 }
 
 export class Book {
   static open(bytes: Uint8Array): Promise<Book>;
   readonly doc: TrackerDocument;
+  /** The tab `My details`, any case; never the job list. */
+  readonly details: TabRef | undefined;
   readonly changed: boolean;
   apply(plan: Plan): void;
   /** Sorts by `order` (src/tracker/sort.ts) through the row map. */
@@ -174,7 +178,7 @@ export class Book {
 }
 ```
 
-The side tabs are those of `SIDE_TITLES` (`ops/tabs.ts`), shared with Google Sheets. `Workbook.addSheet` throws for a name a tab already has, compared without case.
+The side tabs are those of `SIDE_TITLES` (`ops/tabs.ts`), shared with Google Sheets. `My details` is not one of them: it is read with them, and only `changeDetail` writes or makes it. `Workbook.addSheet` throws for a name a tab already has, compared without case.
 
 `ooxml/` throws `OoxmlError { kind: "unreadable" | "password" | "unsupported"; what?: string }`; `backend.ts` turns it into the error of §9 with the file name.
 
@@ -253,6 +257,9 @@ export interface FileServices {
 | Date | A serial number (less 1,462 with `date1904`). A cell whose format is not a date gets `yyyy-mm-dd` on top of its own style. |
 | Empty | The cell without a value, style kept |
 
+- **My details.** The written cells are text cells and keep their format; a formula there is replaced, and a link whose address was the old text goes. An appended row takes the formats of the row above, unless that is the header; in the user's own columns it gets the format only, and a formula waiting in the new row stays when there is nothing to write over it.
+- A tab made for My details is added last, with the header style and the text format `@` for both columns, as column style and on each seeded cell. A blank tab that exists keeps its place and look; its seeded cells below row 1 get the text format on top of their style.
+- `delete` and `insert` of a detail: `Book.apply` throws `Error("not built")`.
 - A new job's cells take the styles of the first job's row, column by column, or the column's style when there are no jobs: what Google does for an inserted row.
 - Editing a cell with a hyperlink whose address is the cell's old text removes that hyperlink; any other hyperlink stays.
 - `<calcPr fullCalcOnLoad="1">` is set on a write when any tab has a formula. When rows move, the `calcChain` part goes with its relationship and content type; Excel builds a new one.
@@ -270,12 +277,15 @@ for attempt 1..3:
   book.apply(plan)
   tidy(book)                                    // seed tabs, order, rules, dropdowns, version
   if not book.changed: return result
-  if file.replace(await book.bytes(), stamp): return result
+  bytes = await book.bytes()
+  await opts.sending(attempt)                   // changeDetail only
+  if file.replace(bytes, stamp): return result
 throw locked
 ```
 
 - `op` is a function of `src/backends/ops/`. Its `FormulaCell` and `TypedCell` messages speak of the sheet; `ExcelBackend` replaces them with the same sentences about the file, so Google Sheets keeps its texts.
-- `insertRow` gives the new row, the others `CellEdit`s or a side table; `ref`s in results get the row number after the sort (`finalRowNumber`). A new job is written last and then moved to where the shared operation puts it: above the others of its day.
+- `changeDetail` takes its edit from `ops/details-ops.ts` with `opts.tried`, so a try after a lost answer writes nothing. `opts.sending` gets the attempt of each try right before the file is replaced. `RowNotFound` for a detail says "file".
+- `insertRow` gives the new row, `changeDetail` a `DetailsEdit`, the others `CellEdit`s or a side table; `ref`s in results get the row number after the sort (`finalRowNumber`). A new job is written last and then moved to where the shared operation puts it: above the others of its day.
 - `replace`: `createWritable()` → `write` → `getFile()` and compare with `expected` → `close()`. A difference or `NotFoundError` there: `abort()` and `false`. After `close`, `getFile()` again for the stamp of our own file, so `changed()` does not see our save as a change.
 - **Twin rows** (several rows of one job) get a key each, the job's key and a mark, in the `keys` of the document `op` and `load` see. `jobKey` gives the job part; duplicate checks and the board's mark compare that, and `renamedKey` keeps a row's key while its job stays.
   - `TwinKeys` lives as long as the backend. It remembers what each twin row held: an unchanged row keeps its key wherever it moves, and the row just written keeps its key with its new content. So quick changes made with one `ref` reach one row.
@@ -349,8 +359,8 @@ A single reference that is one side of `:` with something other than a reference
 | A table with a totals row on the main tab | "a table with a totals row" |
 | Scenarios that change, data consolidation that reads, or form controls linked to a job or a row that can become one | "a scenario or form control tied to a job" |
 | `_xmlsignatures` | "a digital signature" |
-| The main tab has a side tab's name, compared without case, and no other worksheet has it | "a job list in a tab named “Settings”" (or `Statuses`, `Categories`) |
-| A chart or dialog sheet has a side tab's name and no worksheet has it | "a chart or dialog in a tab named “Settings”" (likewise) |
+| The main tab has a side tab's name or `My details`, compared without case, and no other worksheet has it | "a job list in a tab named “Settings”" (or `Statuses`, `Categories`, `My details`) |
+| A chart or dialog sheet has one of those names and no worksheet has it | "a chart or dialog in a tab named “Settings”" (likewise) |
 | More than §4.1 allows | "too much data" |
 | Any other XML part, also a drawing, with a reference to the jobs by the main tab's name in an attribute or text; a text box or picture of the main tab that shows a job without naming the tab (`textlink`, `cellRange`); a relationship to a job (`Target="#Tracker!A3"`), of a cell or a shape; an extension of the main tab (`extLst`) not named in §6.3 whose `ref` or `sqref` lies in the data rows | "content that points at the jobs in a way it doesn't know" |
 
@@ -374,7 +384,7 @@ Accepted without a look: images, themes, printer settings, document properties, 
 
 ### 8.3 New file
 
-Header cells: fill `#F1F3F4`, bold, bottom border; row 1 frozen; column widths as in Sheets; date columns with a `yyyy-mm-dd` column style; `autoFilter` `A1:H1` with its hidden `_xlnm._FilterDatabase` name; `Categories` fills from `SEED_CATEGORIES`; settings from `settingsTable({ statusMode, ...SEED_SETTINGS })` plus `Formatting version`. Parts: `[Content_Types].xml`, `_rels/.rels`, `docProps/core.xml`, `docProps/app.xml`, workbook, its relationships, styles, theme, four sheets.
+Header cells: fill `#F1F3F4`, bold, bottom border; row 1 frozen; column widths as in Sheets; date columns with a `yyyy-mm-dd` column style; `autoFilter` `A1:H1` with its hidden `_xlnm._FilterDatabase` name; `Categories` fills from `SEED_CATEGORIES`; settings from `settingsTable({ statusMode, ...SEED_SETTINGS })` plus `Formatting version`; `My details` last, with `seedDetailsTable()`. Parts: `[Content_Types].xml`, `_rels/.rels`, `docProps/core.xml`, `docProps/app.xml`, workbook, its relationships, styles, theme, five sheets.
 
 ## 9. Errors and texts
 
@@ -542,8 +552,9 @@ The private file system's handles store in IndexedDB, open in the worker, surviv
 | `ooxml/move-parts.test.ts` | One case per row of §6.3, with the formula base of a split area |
 | `tracker/file-rules.test.ts` | Agrees with `matchesSpec` over the cells of `formulas.test.ts` through a small evaluator of the functions used; length for 16, 60 and 200 labels; the split; quotes; no text over 255 |
 | `backends/excel/book.test.ts`, `rule-parts.test.ts`, `dropdowns.test.ts` | Reading and each kind of write (§3.2), a file check after each; our rules and dropdowns found, compared and replaced beside the user's |
-| `backends/excel/template.test.ts` | Both modes: file check, four tabs, seed, dropdowns; reading it writes nothing |
+| `backends/excel/template.test.ts` | Both modes: file check, tabs, seed, text columns of My details, dropdowns; reading it writes nothing |
 | `backends/excel/backend.test.ts` | `runBackendContract`; a file check after each write |
+| `backends/excel/backend.details.test.ts` | My details beyond the contract: a hand-made tab, a made and a blank one, formats of written cells, the attempt before each save, the refusals |
 | `backends/excel/book.preserve.test.ts` | One file per kind of §6.3 plus pictures, extra tabs, pivot, protection, custom XML: add, sort and edit; untouched parts byte-equal, references at their job |
 | `backends/excel/content-check.test.ts` | One file per row of §7: its `<what>`, no write; the near miss of each row is accepted |
 | `backends/excel/tidy.test.ts` | Each row of HLD §4.3 alone causes one write; a second read none; a downloaded Google Sheet: labels, colours and settings kept, rules replaced once; a file without `Company` not written |

@@ -2,7 +2,12 @@
 import { TrackerError } from "@/errors";
 import { todayLocal } from "@/tracker/dates";
 import { mapHeader } from "@/tracker/columns";
-import type { DetailResult } from "@/tracker/details";
+import {
+  missingDetail,
+  parseDetails,
+  type DetailChange,
+  type DetailResult,
+} from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { rowToCells, type NewRow } from "@/tracker/rows";
 import type { SettingKey } from "@/tracker/settings";
@@ -13,6 +18,7 @@ import type {
   StatusMode,
   UndoRecord,
 } from "@/tracker/types";
+import { changeDetail } from "../ops/details-ops";
 import { withFormulas, withTyped } from "../ops/formula-cells";
 import * as rowOps from "../ops/row-ops";
 import { finalRowNumber, orderOf } from "../ops/sorting";
@@ -21,6 +27,7 @@ import { SIDE_TABS } from "../ops/tabs";
 import type {
   CellChanges,
   CellValues,
+  DetailOptions,
   LoadResult,
   StatusResult,
   TrackerBackend,
@@ -33,7 +40,12 @@ import { OoxmlError } from "./ooxml/error";
 import { fileProblem } from "./problem";
 import { tidy } from "./tidy";
 import { TwinKeys } from "./twins";
-import { RETRY_MS, type Sleep, type TrackerFile } from "./tracker-file";
+import {
+  RETRY_MS,
+  type FileStamp,
+  type Sleep,
+  type TrackerFile,
+} from "./tracker-file";
 
 const ATTEMPTS = 3;
 
@@ -44,6 +56,8 @@ interface Change<T> {
   after: ops.TrackerDocument;
   /** The row written, by the key it was found with and its number before the sort. */
   edited?: RowRef;
+  /** Runs right before the file is replaced, and is waited for. */
+  send?: (() => Promise<void>) | undefined;
   /** `place` gives a row's number after the sort. */
   result: (place: (ref: RowRef) => RowRef) => T;
 }
@@ -135,10 +149,10 @@ export class ExcelBackend implements TrackerBackend {
     const file = await this.open();
     for (let i = 0; i < ATTEMPTS; i++) {
       const { book, stamp } = await this.read(file, "readwrite");
-      const { plan, after, edited, result } = op(this.keyed(book.doc));
+      const { plan, after, edited, send, result } = op(this.keyed(book.doc));
       if (plan) this.write(book, plan, after);
       tidy(book);
-      if (!book.changed || (await file.replace(await book.bytes(), stamp))) {
+      if (!book.changed || (await this.save(file, book, stamp, send))) {
         const order = orderIn(after);
         const place = (ref: RowRef): RowRef => ({
           ...ref,
@@ -156,6 +170,17 @@ export class ExcelBackend implements TrackerBackend {
       }
     }
     throw fileProblem(file.name, "locked");
+  }
+
+  private async save(
+    file: TrackerFile,
+    book: Book,
+    stamp: FileStamp,
+    send: Change<unknown>["send"],
+  ): Promise<boolean> {
+    const bytes = await book.bytes();
+    await send?.();
+    return file.replace(bytes, stamp);
   }
 
   private write(book: Book, plan: Plan, after: ops.TrackerDocument): void {
@@ -184,14 +209,34 @@ export class ExcelBackend implements TrackerBackend {
       schema,
       rows: withTyped(doc, withFormulas(doc, rows)),
       unknownLabels,
-      details: [],
+      details: parseDetails(doc.tables.details),
     };
   }
 
-  changeDetail(): Promise<DetailResult> {
-    return Promise.reject(
-      new TrackerError("BadRequest", "My details needs a Google Sheet."),
-    );
+  async changeDetail(
+    change: DetailChange,
+    { tried, sending }: DetailOptions = {},
+  ): Promise<DetailResult> {
+    const { result } = await this.change((doc) => {
+      try {
+        const { edit, details, attempt } = changeDetail(
+          doc.tables.details,
+          change,
+          tried,
+        );
+        return {
+          plan: { details: edit },
+          after: doc,
+          send: attempt && sending && (() => sending(attempt)),
+          result: (): DetailResult => ({ details }),
+        };
+      } catch (e) {
+        if (e instanceof TrackerError && e.code === "RowNotFound")
+          throw new TrackerError(e.code, missingDetail(change.name, "file"));
+        throw e;
+      }
+    });
+    return result;
   }
 
   async insertRow(fields: NewRow): Promise<RowRef> {
