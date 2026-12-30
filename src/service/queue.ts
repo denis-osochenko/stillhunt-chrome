@@ -136,14 +136,15 @@ export class WriteQueue {
     return typeof v === "number" && Number.isInteger(v) && v > 0 ? v : 0;
   }
 
-  /** Removes an entry that hit its retry cap and counts it. */
-  async drop(id: string): Promise<void> {
-    await this.remove(id);
+  /** Ends an entry that hit its retry cap and counts it. */
+  async drop(id: string, kept?: string): Promise<QueueEntry[]> {
+    const ended = await this.end(id, kept);
     const run = this.lock.then(async () =>
       writeKey("local", STORAGE_KEYS.dropped, (await this.readDropped()) + 1),
     );
     this.lock = run.catch(() => undefined);
     await run;
+    return ended;
   }
 
   async clearDropped(): Promise<void> {
@@ -180,18 +181,20 @@ export class WriteQueue {
   }
 
   /**
-   * `id` ended unwritten: the changes that build on it go on under `kept`, the name its row still has.
-   * Without one they end too, with those that build on them; returns them.
+   * Removes `id`, which ends unwritten. The changes that build on it go on under `kept`, the name its
+   * row still has; without one they end too, with those that build on them, and are returned.
+   * One storage write, so a worker that stops never leaves them without the entry they need.
    */
-  release(id: string, kept?: string): Promise<QueueEntry[]> {
+  end(id: string, kept?: string): Promise<QueueEntry[]> {
     return this.update((entries) => {
       if (kept !== undefined)
         return {
-          entries: entries.map((e) => {
-            if (e.needs !== id) return e;
+          entries: entries.flatMap((e) => {
+            if (e.id === id) return [];
+            if (e.needs !== id) return [e];
             const next = { ...e, op: readdressed(e.op, kept) };
             delete next.needs;
-            return next;
+            return [next];
           }),
           value: [],
         };
@@ -201,7 +204,7 @@ export class WriteQueue {
         gone.add(e.id);
         return true;
       });
-      return { entries: entries.filter((e) => !value.includes(e)), value };
+      return { entries: entries.filter((e) => !gone.has(e.id)), value };
     });
   }
 

@@ -67,11 +67,11 @@ async function discard(
   how: "remove" | "drop",
   done: readonly QueueEntry[],
 ): Promise<void> {
-  if (how === "drop") await ctx.queue.drop(e.id);
-  else await ctx.queue.remove(e.id);
+  // Recorded first: a worker that stops here leaves the entry, and the next one ends it again.
   await ctx.fail(e, error);
+  const { kept } = refusalOf(e.op, error);
   // Their failure is that of `e`, which is recorded already.
-  for (const n of await ctx.queue.release(e.id, refusalOf(e.op, error).kept))
+  for (const n of await ctx.queue[how === "drop" ? "drop" : "end"](e.id, kept))
     ctx.settle(n.id, { status: "failed", error });
   await ctx.publishNow(done);
 }

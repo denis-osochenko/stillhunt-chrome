@@ -190,7 +190,9 @@ export const failedStore = {
     return Array.isArray(v) ? v.filter(isFailedWrite) : [];
   },
   async append(w: FailedWrite): Promise<void> {
-    const list = [w, ...(await failedStore.read())].slice(0, FAILED_CAP);
+    // A worker that stopped midway may have recorded it before.
+    const others = (await failedStore.read()).filter((f) => f.id !== w.id);
+    const list = [w, ...others].slice(0, FAILED_CAP);
     await writeKey("local", STORAGE_KEYS.failed, list);
   },
   async ack(ids: string[]): Promise<void> {

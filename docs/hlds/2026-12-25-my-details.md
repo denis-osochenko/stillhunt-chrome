@@ -329,6 +329,8 @@ The changes are: a new text (`set`), a new detail (`add`), Remove, and Undo of a
 - **Can overwrite data.** Two people who change the same value: the later one wins, as PRD §6 asks. The same holds for a value that waited offline.
 - **Can lose data.** Text typed in the last field can be lost when the browser itself is killed, or when the page closes while the worker is starting and Chrome does not deliver its messages.
 - **Can lose data.** When a new detail had to wait and is refused later, because its name was added by hand meanwhile, the value typed for it is gone. The user is told that the detail couldn't be saved.
+- **Can lose data.** When the worker stops before a new detail or a rename has reached it, and a row of that name was added by hand that Settings has not shown yet, a value typed right after goes to that row.
+- A formula in the user's own column of a removed row comes back as it was written. If rows above were added or removed before Undo, it can point to another row.
 - A refusal that comes while the user is on the board or after the page closed is told only if the change had been waiting.
 - A row whose cells take over 200,000 characters comes back with its name and value only.
 - A retry takes a row that another person gave the same name and the same value meanwhile for its own. The list then holds what was asked for, in their row.
