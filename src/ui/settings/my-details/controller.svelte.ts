@@ -114,6 +114,7 @@ export function createDetailsController(o: {
     },
   );
   function takeSnapshot(s: TrackerSnapshot): void {
+    line.synced((s.pendingDetails ?? []).length > 0);
     if (sender.busy) waiting = s;
     else adoptSnapshot(s);
   }
@@ -148,7 +149,6 @@ export function createDetailsController(o: {
         (r) => f.gave === undefined || fold(r.saved?.name) !== fold(f.gave),
       );
     }
-    line.synced((s.pendingDetails ?? []).length > 0);
     adoptList(shownDetails(s));
     if (failed.length === 0) return;
     o.rpc("tracker.ackFailed", { ids: failed.map((f) => f.id) }).catch(

@@ -147,7 +147,7 @@ export function toFailedWrite(
   if (entry.op.type === "changeDetail") {
     const { change } = entry.op;
     const { name } = change;
-    const gave = change.kind === "set" ? givenName(change) : null;
+    const gave = change.kind === "restore" ? null : givenName(change);
     return {
       id: entry.id,
       type: "detail",

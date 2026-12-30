@@ -207,4 +207,28 @@ describe("“Not saved yet”", () => {
     t.push(detailsSnap());
     expect(t.ctl.status).toBe("");
   });
+
+  it("goes also when it was written while a later change is not answered", async () => {
+    const t = make();
+    t.worker.answers.push(offline());
+    t.edit(t.row("Email").id, "value", "v");
+    let answer!: (o: unknown) => void;
+    t.worker.rpc.mockReturnValueOnce(
+      new Promise((resolve) => (answer = resolve)) as never,
+    );
+    t.edit(t.row("GitHub").id, "value", "g");
+    await settled();
+    expect(t.ctl.status).toMatch(/^Not saved yet/);
+    const change = {
+      kind: "set",
+      name: "Email",
+      field: "value",
+      text: "v",
+    } as const;
+    t.push(detailsSnap(DETAILS, { pendingDetails: [change] }));
+    t.push(detailsSnap());
+    answer(refusal("RowNotFound", "Gone."));
+    await settled();
+    expect(t.ctl.status).toBe("Gone.");
+  });
 });

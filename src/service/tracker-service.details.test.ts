@@ -469,7 +469,7 @@ describe("changes that need a waiting rename", () => {
     edited(b, theirs);
     await svc.retry();
     expect(tab(b)).toEqual(theirs);
-    expect(await failed()).toHaveLength(1);
+    expect(await failed()).toMatchObject([{ company: "Site", gave: "Site" }]);
   });
 
   it("are written after it when it goes through", async () => {

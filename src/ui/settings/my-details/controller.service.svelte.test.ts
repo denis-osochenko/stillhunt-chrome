@@ -74,6 +74,22 @@ it("edits right after Remove and Undo stay on screen as they are in the sheet", 
   expect(t.row("Phone").saved?.value).toBe("+1 999");
 });
 
+it("text typed for a refused new detail never reaches the row somebody else added", async () => {
+  const t = await open();
+  fail(t.b, false);
+  const id = t.add();
+  t.edit(id, "name", "Site");
+  for (let i = 0; i < 10; i++) await settled();
+  const theirs = [...START, ["Site", "theirs"]];
+  t.b.doc = { ...t.b.doc, tables: { ...t.b.doc.tables, details: theirs } };
+  t.edit(id, "value", "mine");
+  await t.end();
+  expect(t.row("Site").value).toBe("theirs");
+  t.edit(t.row("Site").id, "value", t.row("Site").value);
+  await t.end();
+  expect(t.b.doc.tables.details).toEqual(theirs);
+});
+
 /** Numbers below `n`, the same for the same seed. */
 function dice(seed: number) {
   let x = seed * 2654435761;

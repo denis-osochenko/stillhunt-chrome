@@ -316,7 +316,7 @@ The changes are: a new text (`set`), a new detail (`add`), Remove, and Undo of a
 
 | Case | What the user sees | What happens to the data |
 | --- | --- | --- |
-| The write succeeds, its answer is lost, it is retried | The section says that the change is saved when the tracker is reachable; then the list is right, without an error | Written once (§6.1). Undo pressed in between brings the row back whole (§6.2). |
+| The write succeeds, its answer is lost, it is retried | The section says that the change is saved when the tracker is reachable; then the list is right, without an error | Written once (§6.1), except for a very late request (Known limitations). Undo pressed in between brings the row back whole (§6.2). |
 | Google is down, slow or signed out | The change stays in the list, marked as waiting | It waits in the queue, in order, also across a restart. After the retry cap it is dropped, and the Tracker section says so. |
 | Google or the rules refuse the change | The reason, in the status line or under the row; typed text stays; a removed row comes back | Nothing is written. Waiting changes that build on a refused rename go on under the old name, those that build on a refused new detail end with it (§6.3). All others go on. |
 | Two changes overlap, or one starts before the other ended | Both outcomes; a refusal is not replaced by a later success | One after another in the order made, in the page and in the worker, also from two open pages |
@@ -328,6 +328,8 @@ The changes are: a new text (`set`), a new detail (`add`), Remove, and Undo of a
 
 - **Can overwrite data.** Two people who change the same value: the later one wins, as PRD §6 asks. The same holds for a value that waited offline.
 - **Can lose data.** Text typed in the last field can be lost when the browser itself is killed, or when the page closes while the worker is starting and Chrome does not deliver its messages.
+- **Can lose data.** A request has 20 seconds. When Google carries out a Remove only after that, and a retry has removed the row meanwhile, the row below it is deleted too, and the user is not told. Undo of a Remove can put the row back twice in the same way. Google Sheets cannot tie a deletion to what the row holds.
+- **Can lose data.** A change is lost when the worker is killed in the moment before it stored it. The section says "Something went wrong. Try again." and shows the old text.
 - **Can lose data.** When a new detail had to wait and is refused later, because its name was added by hand meanwhile, the value typed for it is gone. The user is told that the detail couldn't be saved.
 - **Can lose data.** When the worker stops before a new detail or a rename has reached it, and a row of that name was added by hand that Settings has not shown yet, a value typed right after goes to that row.
 - A formula in the user's own column of a removed row comes back as it was written. If rows above were added or removed before Undo, it can point to another row.
