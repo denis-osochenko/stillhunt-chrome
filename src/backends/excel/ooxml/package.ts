@@ -3,7 +3,7 @@
  * A part that is not changed keeps its packed bytes.
  */
 import { unreadable } from "./error";
-import { appendTo, type El, escape, parseXml, splice } from "./xml";
+import { appendTo, type El, escape, parseXml, setAttr, splice } from "./xml";
 import {
   MAX_UNPACKED,
   packEntry,
@@ -268,6 +268,32 @@ export class Package {
       ]),
     );
     return `rId${n}`;
+  }
+
+  /** Gives a relationship a type that is not one of the office document's. */
+  setRelationshipType(from: string, id: string, type: string): void {
+    this.setRelationship(from, id, "Type", type);
+  }
+
+  /** A relationship of `from` to an address outside the file; its id. */
+  addExternal(from: string, kind: string, address: string): string {
+    const id = this.addRelationship(from, kind, address);
+    this.setRelationship(from, id, "TargetMode", "External");
+    return id;
+  }
+
+  private setRelationship(
+    from: string,
+    id: string,
+    name: string,
+    value: string,
+  ): void {
+    const path = relsPath(from);
+    const rel = this.xml(path)
+      .all("Relationship")
+      .find((r) => r.attr("Id") === id);
+    if (rel === undefined) throw unreadable(`no relationship ${id}`);
+    this.setText(path, splice(this.text(path), [setAttr(rel, name, value)]));
   }
 
   /** Removes a part with `from`'s relationship to it and its content type. */

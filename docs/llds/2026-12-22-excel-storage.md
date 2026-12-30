@@ -40,18 +40,19 @@ Date: 2026-12-22. What to know before changing the code of this feature. Extends
 | `src/backends/excel/ooxml/error.ts` | `OoxmlError`, `unreadable()`, `unsupported()` |
 | `src/backends/excel/ooxml/zip.ts` | `readZip(bytes)` → entries with raw data; `writeZip(entries)` |
 | `src/backends/excel/ooxml/xml.ts` | `parseXml(text)` → elements with their offsets, `escape`, `unescape`, `splice(text, edits)` |
-| `src/backends/excel/ooxml/package.ts` | Parts by path, relationships, content types; `addPart`, `dropPart` |
+| `src/backends/excel/ooxml/package.ts` | Parts by path, relationships, content types; `addPart`, `addExternal`, `setRelationshipType`, `dropPart` |
 | `src/backends/excel/ooxml/workbook.ts` | The tabs, styles and strings of a package; `addSheet`; `commit` writes what changed into the parts |
 | `src/backends/excel/ooxml/worksheet.ts` | Rows and cells of one tab with their offsets; cell and row edits; block order (§4.3) |
 | `src/backends/excel/ooxml/cells.ts` | Cell element to value and back; `_xHHHH_` escapes |
 | `src/backends/excel/ooxml/strings.ts` | Shared strings, read only |
-| `src/backends/excel/ooxml/styles.ts` | Number format and fill of a style; `withNumberFormat`, `withFill`, `dxf` add entries |
+| `src/backends/excel/ooxml/styles.ts` | Number format and fill of a style; `withNumberFormat`, `withFill`, `dxf` add entries; `describe` and `styleLike` take a style to its look and back |
 | `src/backends/excel/ooxml/colors.ts` | rgb, indexed, theme and tint to `#RRGGBB` |
 | `src/backends/excel/ooxml/number-format.ts` | `displayText(value, format, date1904)` |
 | `src/backends/excel/ooxml/refs.ts` | A1 cells, areas and `sqref` lists; column letters |
 | `src/backends/excel/ooxml/formula.ts` | `tokens(formula)`, `mapRefs(formula, host, fn)` |
 | `src/backends/excel/ooxml/row-map.ts` | `RowPlan`, what a change of rows does; `RowMap`, the one of a sort and an add, with `mapRow`, `mapSpan`, `mapList` (§6); `line.ts` and `line-map.ts` delete and insert one row (§6.4) |
 | `src/backends/excel/ooxml/move-parts.ts` | `RowMover`: applies a `RowPlan` to every place of §6.3; `checkStrays`: references nobody rewrites (§7). Its pieces: `move-formulas.ts` (formulas, areas and `sqref` elements), `move-sheet.ts` (one tab) |
+| `src/backends/excel/ooxml/line/` | `copyLine`, `pasteLine` (`line-copy.ts`): one row as text and back (§6.5). Its pieces: `line-data.ts` (shape of the text), `cells.ts`, `rich.ts`, `links.ts`, `comments.ts`, `vml.ts`, `style-node.ts` |
 | `src/backends/ops/tabs.ts`, `sorting.ts`, `table-diff.ts`, `preview.ts` | Shared by both backends: tab titles, `pickMain`, `findTab`; `orderOf`, `finalRowNumber`, `sortedDocument`; `tableDiff` (cells whose trimmed text differs); `previewOf` |
 | `src/tracker/file-rules.ts` | `fileRuleFormulas(spec, statusCol): string[]` (§8.1) |
 | `src/platform/file-handles.ts` | `FileHandles`, `browserFileHandles()` |
@@ -376,6 +377,26 @@ A single reference that is one side of `:` with something other than a reference
 | `_xmlsignatures` | "a digital signature" |
 | Anything else that §7 calls unknown | "content that points at this tab in a way it doesn't know" |
 
+### 6.5 A line kept for Undo
+
+`ooxml/line/`: `copyLine` gives everything on one row as JSON, and `pasteLine` writes it onto a blank row. The text waits in `storage.local` while other programs may save the file, so it holds no style number, shared string number, relationship id or part path, and `line-data.ts` checks all of its shape before anything is changed. A text of another shape or version (`v`) gives `false` and changes nothing.
+
+| On the row | How it is kept |
+| --- | --- |
+| Cell formats and the row's own format | Font, fill, border, number format, alignment, protection, `quotePrefix`, with theme and indexed colours as RGB. An equal format of the file is used, else one is added. |
+| Values | By type: text with its rich runs, number, boolean, error, date |
+| Formulas | As text, a shared one as its cell reads it. Relative rows move by the distance between the old and the new row. The last result is kept with them. |
+| Row | `ht`, `customHeight`, `hidden`, `outlineLevel`, `collapsed`, `thickTop`, `thickBot` |
+| Merged cells and links | Those on this row alone. A link to a place on its own row moves with it. |
+| Notes | Author, rich text, and of the box its anchor, style, fill and whether it shows |
+| Threads | Replies, mentions, persons. An id another comment of the tab has is replaced. |
+
+Missing parts (comments, drawing, threaded comments, persons) are made. A cell that has a comment or lies under a merge or a link already keeps what it has.
+
+Not kept: phonetic hints, a cell's named style and metadata (`cm`, `vm`: a dynamic array formula comes back as a plain array formula, a picture in a cell as its fallback value), data table formulas (their value stays), the box's inner text settings, and formatting rules, validations, ignored errors and protected ranges that cover this row alone.
+
+`Worksheet` offers no access to a row's attributes: `cells.ts` reads and sets the row's element through the slot `eachRow` yields.
+
 ## 7. Content that refuses a file
 
 `<what>` completes "contains <what>, which Stillhunt can't keep safely" (PRD §4.4, §7.2). `content-check.ts` runs at every read: `RowMover` with a map that moves nothing finds the first seven rows, the check itself the others. A reference to whole columns, or to all jobs and rows below them, needs no change and never refuses a file. "Some of the jobs" includes what later adds would turn into that (§6.2): an accepted file takes any number of adds.
@@ -583,6 +604,7 @@ The private file system's handles store in IndexedDB, open in the worker, surviv
 | `ooxml/row-map.test.ts` | Each row of §6.2, for a sort, an insert and both; one job; no jobs; split and joined areas |
 | `ooxml/line.test.ts`, `ooxml/line-map.test.ts` | §6.4: each place and refusal, split rules; 200 random books whose formulas and rules read the same cells after a delete and an insert, judged by `test/fakes/excel/line-eval.ts` |
 | `ooxml/move-parts.test.ts` | One case per row of §6.3, with the formula base of a split area |
+| `ooxml/line/line-copy.test.ts` | Each row of §6.5 copied, pasted and copied again, into a blank file and into the file it left; renumbered styles; refused and hostile texts |
 | `tracker/file-rules.test.ts` | Agrees with `matchesSpec` over the cells of `formulas.test.ts` through a small evaluator of the functions used; length for 16, 60 and 200 labels; the split; quotes; no text over 255 |
 | `backends/excel/book.test.ts`, `rule-parts.test.ts`, `dropdowns.test.ts` | Reading and each kind of write (§3.2), a file check after each; our rules and dropdowns found, compared and replaced beside the user's |
 | `backends/excel/template.test.ts` | Both modes: file check, tabs, seed, text columns of My details, dropdowns; reading it writes nothing |
