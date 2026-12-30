@@ -5,12 +5,15 @@ import {
   type TrackerBackend,
   type WriteOp,
 } from "@/backends/types";
+import type { TrackerErrorInfo } from "@/errors";
 import {
+  freedName,
   listWith,
   removedAt,
   type DetailResult,
   type RemovedDetail,
 } from "@/tracker/details";
+import { fold } from "@/tracker/keys";
 import type { TrackerSnapshot } from "./contract/snapshot";
 import type { QueueEntry, WriteQueue } from "./queue";
 import type { ServiceStores } from "./stores";
@@ -57,6 +60,36 @@ function detailOptions(ctx: DetailContext, e: QueueEntry): DetailOptions {
   };
 }
 
+const restoreOf = (removed: RemovedDetail): WriteOp => ({
+  type: "changeDetail",
+  change: { kind: "restore", ...removed },
+});
+
+/**
+ * §6.3: why the change cannot be queued. A waiting change takes the name it is for away from the
+ * row: the page that made it had not seen that yet, and another row can have the name by then.
+ */
+export function nameGoes(
+  op: WriteOp,
+  entries: readonly QueueEntry[],
+  target: string | undefined,
+): TrackerErrorInfo | null {
+  if (op.type !== "changeDetail" || op.change.kind === "add") return null;
+  const { name } = op.change;
+  const goes = entries.some(
+    (e) =>
+      e.target === target &&
+      e.op.type === "changeDetail" &&
+      fold(freedName(e.op.change) ?? "") === fold(name),
+  );
+  return goes
+    ? {
+        code: "Conflict",
+        message: `“${name}” is being changed in another tab. Try again when that is saved.`,
+      }
+    : null;
+}
+
 /** Writes an entry. `entries` is the queue as it is now. */
 export async function runEntry(
   ctx: DetailContext,
@@ -65,13 +98,19 @@ export async function runEntry(
   entries: readonly QueueEntry[],
 ): Promise<unknown> {
   // §6.2: a removal whose Undo waits behind it is not made; the Undo sees to an earlier try.
-  if (entries.some((x) => x.undoes?.id === e.id)) return current(ctx);
+  const undo = entries.find((x) => x.undoes?.id === e.id);
+  if (undo !== undefined) {
+    const { removed } = e.tried ?? {};
+    if (removed) await ctx.queue.undoFinds(undo.id, restoreOf(removed));
+    return current(ctx);
+  }
   let { op } = e;
   if (e.undoes !== undefined && !e.undoes.found) {
     const { id } = e.undoes;
     const removed = await ctx.stores.removed.find(id, e.target, ctx.deps.now());
     if (removed === undefined) return current(ctx); // it took nothing out
-    op = { type: "changeDetail", change: { kind: "restore", ...removed } };
+    op = restoreOf(removed);
+    await ctx.queue.undoFinds(e.id, op); // it may have to wait for longer than the row is kept
   }
   return runOp(backend, op, detailOptions(ctx, e));
 }

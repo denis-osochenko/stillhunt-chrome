@@ -238,6 +238,47 @@ describe("any order of actions, answered or not", () => {
   );
 });
 
+describe("Google made the change and its answer was lost", () => {
+  /** The name change is made, and waits in the queue as if it were not. */
+  async function made(act: "add" | "rename" | "undo") {
+    const t = await open();
+    if (act === "undo") {
+      t.ctl.remove(t.row("Phone").id);
+      for (let i = 0; i < 10; i++) await settled();
+    }
+    fail(t.b, true);
+    if (act === "undo") t.ctl.undo();
+    else {
+      const id = act === "add" ? t.add() : t.row("Phone").id;
+      if (act === "add") t.ctl.type(id, "value", "mine");
+      t.edit(id, "name", "Site", "row");
+    }
+    for (let i = 0; i < 20; i++) await settled();
+    await t.show();
+    const name = act === "undo" ? "Phone" : "Site";
+    expect(t.sheet().filter(([n]) => n === name)).toHaveLength(1);
+    return { ...t, name };
+  }
+
+  it.each(["add", "rename", "undo"] as const)(
+    "%s: the row is on screen once",
+    async (act) => {
+      const t = await made(act);
+      expect(t.list()).toEqual(t.sheet());
+    },
+  );
+
+  it("the last value typed is the one in the sheet", async () => {
+    const t = await made("add");
+    t.edit(t.row("Site").id, "value", "older");
+    await t.show();
+    t.edit(t.row("Site").id, "value", "newer");
+    await t.end();
+    expect(t.sheet().at(-1)).toEqual(["Site", "newer"]);
+    expect(t.list()).toEqual(t.sheet());
+  });
+});
+
 describe("somebody else has a row of the same name", () => {
   const wait = async () => {
     for (let i = 0; i < 10; i++) await settled();

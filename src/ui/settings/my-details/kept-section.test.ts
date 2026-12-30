@@ -168,7 +168,48 @@ describe("while the user is on the board", () => {
       error: taken.message,
     });
     expect(ctl.status).toContain(taken.message);
+    // It stays until the user does something about it.
     leave();
+    const later = p.open(detailsSnap([{ name: "Site", value: "theirs" }]));
+    expect(later.ctl.rows.at(-1)).toMatchObject({
+      value: "mine",
+      error: taken.message,
+    });
+    later.ctl.remove(id);
+    later.close();
+    expect(p.subscribers.size).toBe(0);
+  });
+
+  it("text that was refused under its row is still there on the way back, with the reason", async () => {
+    const p = page();
+    const { ctl, close } = p.open();
+    ctl.pointer(true); // the click on "Board" is not over when the section goes
+    ctl.add();
+    const { id } = must(ctl.rows.at(-1));
+    ctl.type(id, "name", "Email");
+    edit(ctl, id, "value", "a second address");
+    const github = row(ctl, "GitHub").id;
+    edit(ctl, github, "value", "x".repeat(501));
+    close();
+    const again = p.open();
+    expect(again.ctl.rows.at(-1)).toMatchObject({
+      name: "Email",
+      value: "a second address",
+      wrong: "name",
+    });
+    expect(row(again.ctl, "GitHub")).toMatchObject({
+      value: "x".repeat(501),
+      wrong: "value",
+    });
+    expect(p.sent()).toEqual([]);
+    expect(p.asks()).toBe(true);
+  });
+
+  it("an empty new row does not stay", () => {
+    const p = page();
+    const { ctl, close } = p.open();
+    ctl.add();
+    close();
     expect(p.subscribers.size).toBe(0);
   });
 
@@ -213,6 +254,15 @@ it("a section with nothing to keep starts anew", () => {
   expect(p.subscribers.size).toBe(0);
   const again = p.open();
   expect(again.ctl).not.toBe(ctl);
+});
+
+it("Chrome does not ask about the field the user is in: closing the page saves it", () => {
+  const p = page();
+  const { ctl } = p.open();
+  const { id } = row(ctl, "GitHub");
+  ctl.enter(id);
+  ctl.type(id, "value", "gh");
+  expect(p.asks()).toBe(false);
 });
 
 it("Chrome asks before the page closes only while a text waits for a name", async () => {

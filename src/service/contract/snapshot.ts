@@ -101,6 +101,10 @@ export interface TrackerSnapshot {
   rev?: number;
 }
 
+/** The answer to `load` can reach a page after a copy that was stored later. */
+export const isOlder = (a: TrackerSnapshot, b: TrackerSnapshot): boolean =>
+  (a.rev ?? Infinity) < (b.rev ?? 0);
+
 /** Stored values are untrusted after an upgrade or a bad write: no rows array reads as null. */
 function valid(v: unknown): v is TrackerSnapshot {
   return (

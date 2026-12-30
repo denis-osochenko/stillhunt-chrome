@@ -44,6 +44,7 @@
     aria-label="Name"
     data-row={row.id}
     value={row.name}
+    readonly={row.kept.remove}
     oninput={(e) => ontype("name", e.currentTarget.value)}
     {onkeydown}
     aria-invalid={row.wrong === "name" ? "true" : undefined}
@@ -55,6 +56,7 @@
     aria-label={label ? `${label} value` : "Value"}
     placeholder={NOT_SET}
     value={row.value}
+    readonly={row.kept.remove}
     oninput={(e) => ontype("value", e.currentTarget.value)}
     {onkeydown}
     aria-invalid={row.wrong === "value" ? "true" : undefined}
