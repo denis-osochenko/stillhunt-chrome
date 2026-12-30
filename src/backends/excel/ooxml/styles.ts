@@ -1,5 +1,11 @@
 /** The styles part (excel LLD §4.4, §4.5): entries are read by index and only ever added. */
 import { resolveColor } from "./colors";
+import {
+  nodeXml,
+  styleNode,
+  type StyleDef,
+  type StyleNode,
+} from "./line/style-node";
 import { BUILTIN_FORMATS } from "./number-format";
 import {
   appendTo,
@@ -214,6 +220,103 @@ export class Styles {
     return this.ensure(
       "dxfs",
       `<dxf><fill><patternFill patternType="solid"><fgColor rgb="${rgb}"/><bgColor rgb="${rgb}"/></patternFill></fill></dxf>`,
+    );
+  }
+
+  /** An element of this file, or of a string of it, as data with its colours resolved. */
+  node(el: El): StyleNode {
+    return styleNode(el, this.theme, this.palette());
+  }
+
+  /** What a style looks like, without any number of this file. */
+  describe(style: number): StyleDef {
+    const xf = this.xf(style);
+    const item = (block: string, name: string, id: string): StyleNode => {
+      const el = this.items(block)[Number(xf?.attr(id) ?? 0)];
+      return el === undefined ? { n: name } : this.node(el);
+    };
+    const own = (name: "alignment" | "protection"): object => {
+      const el = xf?.child(name);
+      return el === undefined ? {} : { [name]: this.node(el) };
+    };
+    const id = Number(xf?.attr("numFmtId") ?? 0);
+    const quoted = xf?.attr("quotePrefix");
+    return {
+      // A number with no code is one of the built-in ones, or points at nothing.
+      num:
+        id > 0 && id < 164 && this.formatCode(id) === undefined
+          ? { id }
+          : { code: this.numberFormat(style) },
+      font: item("fonts", "font", "fontId"),
+      fill: item("fills", "fill", "fillId"),
+      border: item("borders", "border", "borderId"),
+      ...own("alignment"),
+      ...own("protection"),
+      ...(quoted === "1" || quoted === "true" ? { quotePrefix: true } : {}),
+    };
+  }
+
+  private formatCode(id: number): string | undefined {
+    const own = this.items("numFmts").find(
+      (f) => Number(f.attr("numFmtId")) === id,
+    );
+    return own?.attr("formatCode") ?? BUILTIN_FORMATS[id];
+  }
+
+  /** The number of a format code here, added when it is not there. */
+  private formatId(code: string): number {
+    if (code === "General") return 0;
+    const builtin = Object.keys(BUILTIN_FORMATS)
+      .map(Number)
+      .find((id) => this.formatCode(id) === code);
+    if (builtin !== undefined) return builtin;
+    const own = this.items("numFmts");
+    const found = own.find((f) => f.attr("formatCode") === code);
+    if (found !== undefined) return Number(found.attr("numFmtId"));
+    const id =
+      Math.max(163, ...own.map((f) => Number(f.attr("numFmtId") ?? 0))) + 1;
+    this.add(
+      "numFmts",
+      `<numFmt numFmtId="${id}" formatCode="${escape(code)}"/>`,
+    );
+    return id;
+  }
+
+  private itemLike(block: string, node: StyleNode): number {
+    const wanted = JSON.stringify(node);
+    const found = this.items(block).findIndex(
+      (el) => JSON.stringify(this.node(el)) === wanted,
+    );
+    return found >= 0 ? found : this.add(block, nodeXml(node));
+  }
+
+  /** A style of this file that looks like `def`: an equal one, or a new one. */
+  styleLike(def: StyleDef): number {
+    const wanted = JSON.stringify(def);
+    const count = Math.max(1, this.items("cellXfs").length);
+    for (let style = 0; style < count; style++)
+      if (JSON.stringify(this.describe(style)) === wanted) return style;
+    const num = "id" in def.num ? def.num.id : this.formatId(def.num.code);
+    const font = this.itemLike("fonts", def.font);
+    const fill = this.itemLike("fills", def.fill);
+    const border = this.itemLike("borders", def.border);
+    const flag = (name: string, on: unknown): string =>
+      on ? ` ${name}="1"` : "";
+    const inner = [def.alignment, def.protection]
+      .map((n) => (n === undefined ? "" : nodeXml(n)))
+      .join("");
+    const attrs =
+      `numFmtId="${num}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0"` +
+      flag("quotePrefix", def.quotePrefix) +
+      flag("applyNumberFormat", num) +
+      flag("applyFont", font) +
+      flag("applyFill", fill) +
+      flag("applyBorder", border) +
+      flag("applyAlignment", def.alignment) +
+      flag("applyProtection", def.protection);
+    return this.add(
+      "cellXfs",
+      inner === "" ? `<xf ${attrs}/>` : `<xf ${attrs}>${inner}</xf>`,
     );
   }
 }

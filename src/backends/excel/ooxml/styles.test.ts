@@ -112,3 +112,20 @@ describe("adding styles", () => {
         expect(Number(block.attr("count"))).toBe(block.children.length);
   });
 });
+
+describe("a style by its look", () => {
+  it("is found again, and made where it is not", () => {
+    const from = book(SAMPLE);
+    for (const style of [0, 1, 2, 3, 4])
+      expect(from.styleLike(from.describe(style))).toBe(style);
+    const to = new Styles(EMPTY_STYLES, THEME);
+    const made = [1, 3].map((i) => to.styleLike(from.describe(i)));
+    expect(made.map((i) => to.numberFormat(i))).toEqual([`yyyy"x"`, "#,##0"]);
+    expect(to.fillColor(made[1] as number)).toBe("#4F81BD");
+    expect(to.styleLike(from.describe(3))).toBe(made[1]);
+  });
+
+  it("takes a number that points at no format for General", () => {
+    expect(book(SAMPLE).describe(5).num).toEqual({ code: "General" });
+  });
+});
