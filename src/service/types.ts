@@ -42,6 +42,8 @@ export interface BackendFactory {
   watched(config: BackendConfig): boolean;
   /** Whether the file or the access to it changed since the last read or save; false for a backend that cannot tell. */
   changed(config: BackendConfig): Promise<boolean>;
+  /** undefined: nothing to compare with, or a storage without files. */
+  sameFile(config: BackendConfig, id: string): Promise<boolean | undefined>;
   /** Lets `config` have what this browser holds for the file `from`. */
   rekey(from: string, config: BackendConfig): Promise<void>;
   /** Drops what this browser holds for every other tracker; null: for all. */

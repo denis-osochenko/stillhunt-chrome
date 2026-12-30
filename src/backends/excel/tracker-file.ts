@@ -10,7 +10,8 @@ export type TrackerFileHandle = Pick<
   | "createWritable"
   | "queryPermission"
   | "requestPermission"
->;
+> &
+  Partial<Pick<FileSystemFileHandle, "isSameEntry">>;
 
 export interface FileStamp {
   lastModified: number;

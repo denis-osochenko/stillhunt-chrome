@@ -87,6 +87,7 @@ async function setup(
     canEdit: async () => opts.canEdit ?? true,
     watched: () => false,
     changed: async () => false,
+    sameFile: async () => undefined,
     rekey: async () => {},
     keepOnly,
     invalidate,

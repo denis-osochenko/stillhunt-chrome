@@ -72,6 +72,8 @@ export interface BackendProvider {
   moveToFolder?(id: string, folderId: string): Promise<void>;
   /** Whether the file or the access to it differs from the last read or save. Absent: not watched. */
   changed?(id: string): Promise<boolean>;
+  /** Whether both ids lead to one and the same file; undefined when this browser cannot compare them. */
+  sameFile?(id: string, other: string): Promise<boolean | undefined>;
   /** Moves what this browser holds for `from` to `to`. */
   rekey?(from: string, to: string): Promise<void>;
   /** Drops what this browser holds for every tracker but `id`. */

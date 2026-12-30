@@ -20,6 +20,7 @@ export function fixedFactory(
       typeof canEdit === "function" ? canEdit() : Promise.resolve(canEdit),
     watched: () => false,
     changed: () => Promise.resolve(false),
+    sameFile: () => Promise.resolve(undefined),
     rekey: () => Promise.resolve(),
     keepOnly: () => Promise.resolve(),
     invalidate: () => {},

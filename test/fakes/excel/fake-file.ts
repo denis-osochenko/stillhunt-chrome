@@ -57,6 +57,11 @@ export class FakeFile implements TrackerFileHandle {
     return this.permission;
   }
 
+  /** One object is one file on disk. */
+  async isSameEntry(other: FileSystemHandle): Promise<boolean> {
+    return (other as unknown) === this;
+  }
+
   async requestPermission(): Promise<PermissionState> {
     return (this.permission = this.answer);
   }

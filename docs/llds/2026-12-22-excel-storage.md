@@ -114,6 +114,8 @@ export interface BackendProvider {
   moveToFolder?(id: string, folderId: string): Promise<void>;
   /** Whether the file or the access to it differs from the last read or save attempt. Absent: not watched. */
   changed?(id: string): Promise<boolean>;
+  /** Whether both ids lead to one and the same file; undefined when this browser cannot compare them. */
+  sameFile?(id: string, other: string): Promise<boolean | undefined>;
   /** Moves what this browser holds for `from` to `to`. */
   rekey?(from: string, to: string): Promise<void>;
   /** Drops what this browser holds for every tracker but `id`. */
@@ -126,11 +128,12 @@ The Excel provider has no `canEdit` and no `moveToFolder`: a file that cannot be
 ### 3.2 File and workbook (`src/backends/excel/`)
 
 ```ts
-/** The four methods PRD §14.3 allows, and the name. */
+/** The four methods PRD §14.3 allows, the name, and `isSameEntry`, which reads nothing. */
 export type TrackerFileHandle = Pick<
   FileSystemFileHandle,
   "name" | "getFile" | "createWritable" | "queryPermission" | "requestPermission"
->;
+> &
+  Partial<Pick<FileSystemFileHandle, "isSameEntry">>;
 
 /** What the provider needs from the platform. */
 export interface HandleStore {
@@ -443,7 +446,7 @@ if (handle.queued === false)
 ### 10.3 Connection
 
 - `create`: `backends.create(type, { title, statusMode, fileId })`; the config's name is the handle's name. The rest is as for Sheets.
-- `open`: after `ensureSchema` succeeded, the id is decided: the current config's id when it is also Excel, has the same name, and it has no file here (`FileNotHere`) or a file with a `FileProblem`: by its snapshot, else by a look at the file; otherwise the picked one. In the first case `backends.rekey(picked, current)` and a new handle object for that id.
+- `open`: after `ensureSchema` succeeded, the id is decided. The current config's id is kept when that is also Excel with the same name and `backends.sameFile` (`isSameEntry` on the two stored handles) says it is the same file. When it says another file, the id is kept only if the current one is `missing`, so moved. When there is nothing to compare, it is kept if the current tracker is `FileNotHere`, `FileProblem` or `FileAccess`. The problem is that of its snapshot, else of a look at the file. In every other case the picked id is stored. A kept id gets `backends.rekey(picked, current)` and a new handle object.
 - Both call `backends.keepOnly(config)` after the config is stored; `disconnect` calls `keepOnly(null)`. A failure there is logged only. A failed open leaves the present tracker and its handle as they were.
 - At worker start, handles that are not the config's and older than a day are removed.
 - `inspect` passes the type through.

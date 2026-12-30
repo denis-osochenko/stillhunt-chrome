@@ -177,7 +177,7 @@ A save changes only the parts in the left column; every other part is copied byt
 
 A page stores a picked handle under a new random id and passes the id to `tracker.create`, `tracker.inspect` or `tracker.open`. The worker reads the handle from IndexedDB for every operation. A finished connection removes all other handles; a disconnect removes all. Picks that led to nothing are removed at a later worker start.
 
-**The id on two computers.** Opening a file with the name of the connected tracker keeps the id when this computer has no handle for it or its file has a problem. So a second computer, or a file that was moved, joins the tracker instead of switching every other computer. Any other file gets a new id and is a switch (PRD §7.3).
+**The id on two computers.** Opening a file with the name of the connected tracker keeps the id when it is the very file of this computer's handle, when the handle's file is gone (moved), or when this computer has no handle and so only the name can tell. So a second computer, a moved file, or a file picked again after Chrome withdrew access joins the tracker instead of switching every other computer. Any other file gets a new id and is a switch (PRD §7.3).
 
 ### 5.2 Permission
 
