@@ -21,7 +21,7 @@ import { fold } from "@/tracker/keys";
 import { describeError } from "@/ui/shared/error-text";
 import type { Services } from "@/ui/shared/services";
 import { settledDetails } from "@/ui/shared/shown-details";
-import { accepted, refusal, type Answer } from "./answers";
+import { accepted, refusal } from "./answers";
 import {
   adopt,
   endNaming,
@@ -268,13 +268,21 @@ export function createDetailsController(o: {
     if (row === undefined || row.naming !== null) return;
     const { name, value, remove, action } = row.kept;
     row.kept = { ...NOTHING_KEPT };
-    if (remove) return removals.takeOut(row, action, id);
+    if (remove && row.saved === null) return removals.takeOut(row, action, id);
+    // A Remove comes last: Undo brings back what was typed before it.
+    const told = remove ? 0 : action;
     if (row.saved !== null && value !== null && value !== row.saved.value)
-      sendValue(row, value, action);
-    if (name === null || name === row.saved?.name) return;
-    const problem = nameProblem(id, name);
-    if (problem !== null) setError(id, "name", problem);
-    else sendName(row, name, action);
+      sendValue(row, value, told);
+    if (name !== null && name !== row.saved?.name) {
+      const problem = nameProblem(id, name);
+      if (problem === null) {
+        sendName(row, name, told);
+        if (remove) row.kept = { ...NOTHING_KEPT, remove, action };
+        return;
+      }
+      if (!remove) setError(id, "name", problem);
+    }
+    if (remove) removals.takeOut(row, action, id);
   }
 
   function sendValue(row: Row, text: string, action: number): void {
@@ -289,22 +297,13 @@ export function createDetailsController(o: {
       if (sent.get(id) === text) sent.delete(id);
       const now = find(id);
       const ok = accepted(answer, change, list);
-      if (ok === null) return valueRefused(now, answer);
+      if (ok === null)
+        return errors.blamesValue(now, answer) || line.refuse(refusal(answer));
       if (now?.saved) now.saved = { ...now.saved, value: text };
       adoptList(ok.next);
       line.tell(action, ok.note ?? savedText(name), ok.waits);
       if (ok.waits) queued.set(changeId, { row: id, text });
     });
-  }
-  /** Under the row when the text is to blame. */
-  function valueRefused(row: Row | undefined, answer: Answer): void {
-    if (
-      row !== undefined &&
-      answer.status === "failed" &&
-      answer.error.code === "SchemaInvalid"
-    )
-      setError(row.id, "value", describeError(answer.error).message);
-    else line.refuse(refusal(answer));
   }
 
   // ---- What the user does.

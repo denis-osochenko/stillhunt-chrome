@@ -279,6 +279,61 @@ describe("Google made the change and its answer was lost", () => {
   });
 });
 
+describe("what was typed while the name was saved, then Remove and Undo", () => {
+  const settle = async () => {
+    for (let i = 0; i < 40; i++) await settled();
+  };
+
+  it.each<[string, string[]]>([
+    ["a value", ["Mobile", "+49"]],
+    ["a second name", ["Cell", "+48"]],
+    ["both", ["Cell", "+49"]],
+  ])("a renamed row comes back with %s", async (_, row) => {
+    const t = await open();
+    const { id } = t.row("Phone");
+    t.edit(id, "name", "Mobile");
+    if (row[1] !== "+48") t.edit(id, "value", must(row[1]));
+    if (row[0] !== "Mobile") t.edit(id, "name", must(row[0]));
+    t.ctl.remove(id);
+    await settle();
+    expect(t.sheet()).toHaveLength(2);
+    expect(t.ctl.status).toBe(`${row[0]} removed.`);
+    t.ctl.undo();
+    await settle();
+    expect(t.sheet().at(-1)).toEqual(row);
+    expect(t.list().at(-1)).toEqual(row);
+  });
+
+  it("a new row comes back with its value, also after a time offline", async () => {
+    const t = await open();
+    fail(t.b, false);
+    const id = t.add();
+    t.edit(id, "name", "Site", "enter");
+    t.edit(id, "value", "mine");
+    t.ctl.remove(id);
+    await t.end();
+    expect(t.sheet()).toHaveLength(3);
+    t.ctl.undo();
+    await settle();
+    expect(t.sheet().at(-1)).toEqual(["Site", "mine"]);
+  });
+
+  it("a second name that is taken does not keep the row", async () => {
+    const t = await open();
+    const { id } = t.row("Phone");
+    t.edit(id, "name", "Mobile");
+    t.addTheirs("Cell", "theirs");
+    t.edit(id, "name", "Cell");
+    t.ctl.remove(id);
+    await t.end();
+    expect(t.sheet().map(([name]) => name)).toEqual([
+      "Full name",
+      "Email",
+      "Cell",
+    ]);
+  });
+});
+
 describe("somebody else has a row of the same name", () => {
   const wait = async () => {
     for (let i = 0; i < 10; i++) await settled();
