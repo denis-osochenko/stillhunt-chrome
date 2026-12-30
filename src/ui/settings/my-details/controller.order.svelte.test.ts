@@ -275,3 +275,28 @@ describe("“Not saved yet”", () => {
     expect(t.ctl.status).toBe("Gone.");
   });
 });
+
+it("a removal that waited and is refused later takes its Undo along", async () => {
+  const t = make();
+  t.worker.answers.push(offline());
+  t.ctl.remove(t.row("GitHub").id);
+  await settled();
+  expect(t.ctl.canUndo).toBe(true);
+  const id = must(t.requests().at(-1)).id;
+  t.push(
+    detailsSnap(undefined, {
+      failed: [
+        {
+          id,
+          type: "detail",
+          key: "github",
+          company: "GitHub",
+          error: { code: "Forbidden", message: "x" },
+          at: 1,
+        },
+      ],
+    }),
+  );
+  expect(t.row("GitHub")).toBeDefined();
+  expect(t.ctl.canUndo).toBe(false);
+});

@@ -271,10 +271,10 @@ export function adopt(rows: readonly Row[], list: readonly Detail[], nextId: () 
 - **Snapshots** that arrive before the last answer are kept, and the last one is adopted then.
 - **Unsaved text whose row went** from the sheet: the status line says that the detail is no longer there.
 - **A refused name that waited** was adopted, and another row of the sheet may have it. Before the sheet's list is adopted, `withoutName` gives a renamed row its old name back, with the text that is being typed, and drops the row of a refused new detail or Undo (`FailedWrite.gave`).
-- **Undo** goes away at the next change of any row, not when a snapshot arrives. After a failed Undo it stays, so it can be tried again.
+- **Undo** goes away at the next change of any row, not when a snapshot arrives, unless the snapshot says that its removal was refused. A click on Undo that saves the field it leaves still undoes. After a failed Undo it stays, so it can be tried again.
 - **Enter and blur.** Enter during an IME composition (`event.isComposing`) is not a save. A blur after Enter finds the text unchanged.
 - **Blur without leaving.** When the window loses focus, `document.activeElement` is still the field. Changed text is saved, but a new row does not disappear and "Give this detail a name." does not show.
-- **Blur by a click.** An error that appears, or a row that disappears, on blur moves the button under the pointer, and the click is lost. These two changes wait until the click is over when a pointer is down: for the task after `pointerup`, because the click comes after it. A row that got the focus back meanwhile stays.
+- **Blur by a click.** An error that appears, or a row that disappears, on blur moves the button under the pointer, and the click is lost. The same goes for Undo and the text beside it, which the save of the field takes away. These changes wait until the click is over when a pointer is down: for the task after `pointerup`, because the click comes after it. A row that got the focus back meanwhile stays.
 - **Waiting failures.** Entries of type `detail` in `snapshot.failed` are shown once in the status line as "A change to GitHub couldn't be saved: " and the reason, then acknowledged with `tracker.ackFailed`.
 
 ### 8.3 Components
