@@ -30,13 +30,8 @@ const tables = (details?: Cell[][]): TrackerTables => ({
 });
 const stored = async (h: ContractHarness) => normTables(await h.read()).details;
 
-/** `noRows`: the backend cannot delete or insert a row, so the tests that need it are left out. */
-export function detailsGroups(
-  ctx: ContractCtx,
-  { noRows = false }: { noRows?: boolean } = {},
-): void {
+export function detailsGroups(ctx: ContractCtx): void {
   const { setup, expectRefused } = ctx;
-  const itRows = it.skipIf(noRows);
 
   describe("My details: load", () => {
     it.each<[string, Cell[][] | undefined]>([
@@ -115,7 +110,7 @@ export function detailsGroups(
         ]);
       });
 
-      itRows("without the removed one, which Undo puts back", async () => {
+      it("without the removed one, which Undo puts back", async () => {
         const h = await setup(tables(blank));
         const res = await removeDetail(h.backend, "Email");
         expect(res.details).toEqual(
@@ -189,21 +184,18 @@ export function detailsGroups(
       );
     });
 
-    itRows(
-      "Remove and Undo leave the tab as it was, own columns included",
-      async () => {
-        const h = await setup(tables(HAND));
-        for (const name of ["GitHub", "Email", "Phone"]) {
-          const row = HAND.findIndex((r) => r[0] === name);
-          const res = await removeDetail(h.backend, name);
-          expect(await stored(h)).toEqual(after((t) => t.splice(row, 1)));
-          await h.backend.changeDetail(undoOf(res));
-          expect(await stored(h)).toEqual(normTable(HAND));
-        }
-      },
-    );
+    it("Remove and Undo leave the tab as it was, own columns included", async () => {
+      const h = await setup(tables(HAND));
+      for (const name of ["GitHub", "Email", "Phone"]) {
+        const row = HAND.findIndex((r) => r[0] === name);
+        const res = await removeDetail(h.backend, name);
+        expect(await stored(h)).toEqual(after((t) => t.splice(row, 1)));
+        await h.backend.changeDetail(undoOf(res));
+        expect(await stored(h)).toEqual(normTable(HAND));
+      }
+    });
 
-    itRows("Undo follows the detail above to where it is now", async () => {
+    it("Undo follows the detail above to where it is now", async () => {
       const h = await setup(tables([H, ["A", "1"], ["B", "2"], ["C", "3"]]));
       const res = await removeDetail(h.backend, "B");
       const first = await removeDetail(h.backend, "A");
@@ -213,42 +205,37 @@ export function detailsGroups(
       expect(details.map((d) => d.name)).toEqual(["A", "B", "C", "D"]);
     });
 
-    itRows(
-      "a restore without the row's data puts back the name and the value",
-      async () => {
-        const h = await setup(tables(HAND));
-        const res = await removeDetail(h.backend, "GitHub");
-        const { data, ...rest } = res.removed;
-        expect(data).toBeTypeOf("string");
-        await h.backend.changeDetail({ kind: "restore", ...rest });
-        expect(await stored(h)).toEqual(
-          after((t) => {
-            t[3] = ["GitHub", "", "gh", ""];
-          }),
-        );
-      },
-    );
-
-    itRows(
-      "removing every detail leaves the header, and the tab stays empty",
-      async () => {
-        const h = await setup(tables([H, ["A", "1"], ["B", ""]]));
-        await h.backend.changeDetail({ kind: "remove", name: "A" });
-        const res = await h.backend.changeDetail({ kind: "remove", name: "B" });
-        expect(res.details).toEqual([]);
-        expect(await stored(h)).toEqual([H]);
-        expect((await h.backend.load()).details).toEqual([]);
-        const added = await h.backend.changeDetail({
-          kind: "add",
-          name: "C",
-          value: "",
-        });
-        expect(added.details).toEqual([{ name: "C", value: "" }]);
-      },
-    );
-
-    itRows("leaves the tracker's other tabs alone", async () => {
+    it("a restore without the row's data puts back the name and the value", async () => {
       const h = await setup(tables(HAND));
+      const res = await removeDetail(h.backend, "GitHub");
+      const { data, ...rest } = res.removed;
+      expect(data).toBeTypeOf("string");
+      await h.backend.changeDetail({ kind: "restore", ...rest });
+      expect(await stored(h)).toEqual(
+        after((t) => {
+          t[3] = ["GitHub", "", "gh", ""];
+        }),
+      );
+    });
+
+    it("removing every detail leaves the header, and the tab stays empty", async () => {
+      const h = await setup(tables([H, ["A", "1"], ["B", ""]]));
+      await h.backend.changeDetail({ kind: "remove", name: "A" });
+      const res = await h.backend.changeDetail({ kind: "remove", name: "B" });
+      expect(res.details).toEqual([]);
+      expect(await stored(h)).toEqual([H]);
+      expect((await h.backend.load()).details).toEqual([]);
+      const added = await h.backend.changeDetail({
+        kind: "add",
+        name: "C",
+        value: "",
+      });
+      expect(added.details).toEqual([{ name: "C", value: "" }]);
+    });
+
+    it("leaves the tracker's other tabs alone", async () => {
+      const h = await setup(tables(HAND));
+      await h.backend.load(); // it puts a file in order
       const before = { ...normTables(await h.read()), details: null };
       const res = await removeDetail(h.backend, "Email");
       await h.backend.changeDetail(undoOf(res));

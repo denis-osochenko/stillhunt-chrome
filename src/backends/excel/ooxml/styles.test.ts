@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { EMPTY_STYLES, Styles } from "./styles";
 import { parseXml } from "./xml";
 
@@ -110,5 +110,37 @@ describe("adding styles", () => {
     for (const block of root.children)
       if (block.attr("count") !== undefined)
         expect(Number(block.attr("count"))).toBe(block.children.length);
+  });
+});
+
+describe("a style by its look", () => {
+  const like = (s: Styles, ...styles: number[]): number[] =>
+    s.stylesLike(styles.map((i) => book(SAMPLE).describe(i)));
+
+  it("is found again, and made where it is not", () => {
+    expect(like(book(SAMPLE), 0, 1, 2, 3, 4)).toEqual([0, 1, 2, 3, 4]);
+    const to = new Styles(EMPTY_STYLES, THEME);
+    const made = like(to, 1, 3, 1);
+    expect(made[2]).toBe(made[0]);
+    expect(made.map((i) => to.numberFormat(i))).toEqual([
+      `yyyy"x"`,
+      "#,##0",
+      `yyyy"x"`,
+    ]);
+    expect(to.fillColor(made[1] as number)).toBe("#4F81BD");
+    expect(like(to, 3)).toEqual([made[1]]);
+  });
+
+  it("describes each style of the file once, however many are wanted", () => {
+    const s = book(SAMPLE);
+    const wanted = [1, 2, 3].map((i) => book(SAMPLE).describe(i));
+    const spy = vi.spyOn(s, "describe");
+    s.stylesLike(wanted);
+    expect(spy).toHaveBeenCalledTimes(6);
+    spy.mockRestore();
+  });
+
+  it("takes a number that points at no format for General", () => {
+    expect(book(SAMPLE).describe(5).num).toEqual({ code: "General" });
   });
 });

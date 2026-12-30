@@ -1,5 +1,11 @@
 /** The styles part (excel LLD §4.4, §4.5): entries are read by index and only ever added. */
 import { resolveColor } from "./colors";
+import {
+  nodeXml,
+  styleNode,
+  type StyleDef,
+  type StyleNode,
+} from "./line/style-node";
 import { BUILTIN_FORMATS } from "./number-format";
 import {
   appendTo,
@@ -35,6 +41,9 @@ interface Difference {
   fillId?: number;
   borderId?: number;
 }
+
+/** Built-in formats Excel shows as the user's region writes them; a code of the same text does not. */
+const REGIONAL: ReadonlySet<number> = new Set([14, 22]);
 
 const WHITE = "#FFFFFF";
 const argb = (hex: string): string => `FF${hex.slice(1).toUpperCase()}`;
@@ -214,6 +223,154 @@ export class Styles {
     return this.ensure(
       "dxfs",
       `<dxf><fill><patternFill patternType="solid"><fgColor rgb="${rgb}"/><bgColor rgb="${rgb}"/></patternFill></fill></dxf>`,
+    );
+  }
+
+  /** An element of this file, or of a string of it, as data with its colours resolved. */
+  node(el: El): StyleNode {
+    return styleNode(el, this.theme, this.palette());
+  }
+
+  /** What a style looks like, without any number of this file. */
+  describe(style: number): StyleDef {
+    const xf = this.xf(style);
+    const item = (block: string, name: string, id: string): StyleNode => {
+      const el = this.items(block)[Number(xf?.attr(id) ?? 0)];
+      return el === undefined ? { n: name } : this.node(el);
+    };
+    const own = (name: "alignment" | "protection"): object => {
+      const el = xf?.child(name);
+      return el === undefined ? {} : { [name]: this.node(el) };
+    };
+    const id = Number(xf?.attr("numFmtId") ?? 0);
+    const quoted = xf?.attr("quotePrefix");
+    return {
+      num: this.isNumbered(id)
+        ? { id }
+        : { code: this.numberFormat(style) || "General" },
+      font: item("fonts", "font", "fontId"),
+      fill: item("fills", "fill", "fillId"),
+      border: item("borders", "border", "borderId"),
+      ...own("alignment"),
+      ...own("protection"),
+      ...(quoted === "1" || quoted === "true" ? { quotePrefix: true } : {}),
+    };
+  }
+
+  private ownFormat(id: number): string | undefined {
+    return this.items("numFmts")
+      .find((f) => Number(f.attr("numFmtId")) === id)
+      ?.attr("formatCode");
+  }
+
+  /** Whether a format is known by its number and not by a code. */
+  private isNumbered(id: number): boolean {
+    if (id <= 0 || id >= 164 || this.ownFormat(id) !== undefined) return false;
+    return REGIONAL.has(id) || BUILTIN_FORMATS[id] === undefined;
+  }
+
+  /** The number of a format code here, added when it is not there. */
+  private formatId(code: string): number {
+    if (code === "General") return 0;
+    const builtin = Object.keys(BUILTIN_FORMATS)
+      .map(Number)
+      .find(
+        (id) =>
+          !REGIONAL.has(id) &&
+          this.ownFormat(id) === undefined &&
+          BUILTIN_FORMATS[id] === code,
+      );
+    if (builtin !== undefined) return builtin;
+    const own = this.items("numFmts");
+    const found = own.find((f) => f.attr("formatCode") === code);
+    if (found !== undefined) return Number(found.attr("numFmtId"));
+    const id =
+      Math.max(163, ...own.map((f) => Number(f.attr("numFmtId") ?? 0))) + 1;
+    this.add(
+      "numFmts",
+      `<numFmt numFmtId="${id}" formatCode="${escape(code)}"/>`,
+    );
+    return id;
+  }
+
+  /** Items of a block by their look; the first of equal ones. */
+  private lookup(
+    block: string,
+    look: (el: El, index: number) => unknown,
+  ): Map<string, number> {
+    const found = new Map<string, number>();
+    this.items(block).forEach((el, i) => {
+      const key = JSON.stringify(look(el, i));
+      if (!found.has(key)) found.set(key, i);
+    });
+    return found;
+  }
+
+  /** For each look a style of this file: an equal one, or a new one. */
+  stylesLike(defs: readonly StyleDef[]): number[] {
+    const styles = this.lookup("cellXfs", (_, i) => this.describe(i));
+    // A file without the block has its one default style.
+    if (styles.size === 0) styles.set(JSON.stringify(this.describe(0)), 0);
+    const itemsOf = (block: string): ((node: StyleNode) => number) => {
+      const known = this.lookup(block, (el) => this.node(el));
+      return (node) => {
+        const key = JSON.stringify(node);
+        const index = known.get(key) ?? this.add(block, nodeXml(node));
+        known.set(key, index);
+        return index;
+      };
+    };
+    const font = itemsOf("fonts");
+    const fill = itemsOf("fills");
+    const border = itemsOf("borders");
+    return defs.map((def) => {
+      const key = JSON.stringify(def);
+      let style = styles.get(key);
+      if (style === undefined) {
+        style = this.addStyle(
+          def,
+          font(def.font),
+          fill(def.fill),
+          border(def.border),
+        );
+        styles.set(key, style);
+      }
+      return style;
+    });
+  }
+
+  private addStyle(
+    def: StyleDef,
+    font: number,
+    fill: number,
+    border: number,
+  ): number {
+    let num: number;
+    if ("code" in def.num) num = this.formatId(def.num.code);
+    // A file that redefines the number would show its own code; without a known one it is still closest.
+    else if (
+      this.ownFormat(def.num.id) === undefined ||
+      BUILTIN_FORMATS[def.num.id] === undefined
+    )
+      num = def.num.id;
+    else num = this.formatId(BUILTIN_FORMATS[def.num.id] as string);
+    const flag = (name: string, on: unknown): string =>
+      on ? ` ${name}="1"` : "";
+    const inner = [def.alignment, def.protection]
+      .map((n) => (n === undefined ? "" : nodeXml(n)))
+      .join("");
+    const attrs =
+      `numFmtId="${num}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0"` +
+      flag("quotePrefix", def.quotePrefix) +
+      flag("applyNumberFormat", num) +
+      flag("applyFont", font) +
+      flag("applyFill", fill) +
+      flag("applyBorder", border) +
+      flag("applyAlignment", def.alignment) +
+      flag("applyProtection", def.protection);
+    return this.add(
+      "cellXfs",
+      inner === "" ? `<xf ${attrs}/>` : `<xf ${attrs}>${inner}</xf>`,
     );
   }
 }

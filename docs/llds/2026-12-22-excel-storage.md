@@ -38,20 +38,21 @@ Date: 2026-12-22. What to know before changing the code of this feature. Extends
 | `src/backends/excel/inspect.ts` | `inspectBook(book)` → `TrackerPreview` with `canEdit: true` |
 | `src/backends/excel/problem.ts` | `fileProblem(name, reason, what?)`, `noAccess(name)`, `notHere(name)` |
 | `src/backends/excel/ooxml/error.ts` | `OoxmlError`, `unreadable()`, `unsupported()` |
-| `src/backends/excel/ooxml/zip.ts`, `crc32.ts` | `readZip(bytes)` → entries with raw data; `writeZip(entries)` |
+| `src/backends/excel/ooxml/zip.ts` | `readZip(bytes)` → entries with raw data; `writeZip(entries)` |
 | `src/backends/excel/ooxml/xml.ts` | `parseXml(text)` → elements with their offsets, `escape`, `unescape`, `splice(text, edits)` |
-| `src/backends/excel/ooxml/package.ts` | Parts by path, relationships, content types; `addPart`, `dropPart` |
+| `src/backends/excel/ooxml/package.ts` | Parts by path, relationships, content types; `addPart`, `addExternal`, `setRelationshipType`, `dropPart` |
 | `src/backends/excel/ooxml/workbook.ts` | The tabs, styles and strings of a package; `addSheet`; `commit` writes what changed into the parts |
 | `src/backends/excel/ooxml/worksheet.ts` | Rows and cells of one tab with their offsets; cell and row edits; block order (§4.3) |
 | `src/backends/excel/ooxml/cells.ts` | Cell element to value and back; `_xHHHH_` escapes |
 | `src/backends/excel/ooxml/strings.ts` | Shared strings, read only |
-| `src/backends/excel/ooxml/styles.ts` | Number format and fill of a style; `withNumberFormat`, `withFill`, `dxf` add entries |
+| `src/backends/excel/ooxml/styles.ts` | Number format and fill of a style; `withNumberFormat`, `withFill`, `dxf` add entries; `describe` and `styleLike` take a style to its look and back |
 | `src/backends/excel/ooxml/colors.ts` | rgb, indexed, theme and tint to `#RRGGBB` |
 | `src/backends/excel/ooxml/number-format.ts` | `displayText(value, format, date1904)` |
 | `src/backends/excel/ooxml/refs.ts` | A1 cells, areas and `sqref` lists; column letters |
 | `src/backends/excel/ooxml/formula.ts` | `tokens(formula)`, `mapRefs(formula, host, fn)` |
-| `src/backends/excel/ooxml/row-map.ts` | `RowMap` with `mapRow`, `mapSpan`, `mapList` (§6) |
-| `src/backends/excel/ooxml/move-parts.ts` | `RowMover`: applies a `RowMap` to every place of §6.3. Its pieces: `move-formulas.ts` (formulas, and the texts of §7), `move-sheet.ts` (one tab), `move-edits.ts` (areas and `sqref` elements) |
+| `src/backends/excel/ooxml/row-map.ts` | `RowPlan`, what a change of rows does; `RowMap`, the one of a sort and an add, with `mapRow`, `mapSpan`, `mapList` (§6); `line.ts` and `line-map.ts` delete and insert one row (§6.4) |
+| `src/backends/excel/ooxml/move-parts.ts` | `RowMover`: applies a `RowPlan` to every place of §6.3; `line/strays.ts`: `checkStrays`, references nobody rewrites (§7). Its pieces: `move-formulas.ts` (formulas, areas and `sqref` elements), `move-sheet.ts` (one tab) |
+| `src/backends/excel/ooxml/line/` | `copyLine`, `pasteLine` (`line-copy.ts`): one row as text and back (§6.5). Its pieces: `line-data.ts` (shape of the text), `cells.ts`, `rich.ts`, `links.ts`, `comments.ts`, `vml.ts`, `style-node.ts` |
 | `src/backends/ops/tabs.ts`, `sorting.ts`, `table-diff.ts`, `preview.ts` | Shared by both backends: tab titles, `pickMain`, `findTab`; `orderOf`, `finalRowNumber`, `sortedDocument`; `tableDiff` (cells whose trimmed text differs); `previewOf` |
 | `src/tracker/file-rules.ts` | `fileRuleFormulas(spec, statusCol): string[]` (§8.1) |
 | `src/platform/file-handles.ts` | `FileHandles`, `browserFileHandles()` |
@@ -265,7 +266,7 @@ export interface FileServices {
 
 - **My details.** The written cells are text cells and keep their format; a formula there is replaced, and a link whose address was the old text goes. An appended row takes the formats of the row above, unless that is the header; in the user's own columns it gets the format only, and a formula waiting in the new row stays when there is nothing to write over it.
 - A tab made for My details is added last, with the header style and the text format `@` for both columns, as column style and on each seeded cell. A blank tab that exists keeps its place and look; its seeded cells below row 1 get the text format on top of their style.
-- `delete` and `insert` of a detail: `Book.apply` throws `Error("not built")`.
+- `delete` and `insert` of a detail are §6.4, with the copy of the row of §6.5 (`removedLine`, `DetailsEdit.data`).
 - A new job's cells take the styles of the first job's row, column by column, or the column's style when there are no jobs: what Google does for an inserted row.
 - Editing a cell with a hyperlink whose address is the cell's old text removes that hyperlink; any other hyperlink stays.
 - `<calcPr fullCalcOnLoad="1">` is set on a write when any tab has a formula. When rows move, the `calcChain` part goes with its relationship and content type; Excel builds a new one.
@@ -291,6 +292,7 @@ throw locked
 
 - `op` is a function of `src/backends/ops/`. Its `FormulaCell` and `TypedCell` messages speak of the sheet; `ExcelBackend` replaces them with the same sentences about the file, so Google Sheets keeps its texts.
 - `changeDetail` takes its edit from `ops/details-ops.ts` with `opts.tried`, so a try after a lost answer writes nothing. `opts.sending` gets the attempt of each try right before the file is replaced. `RowNotFound` for a detail says "file".
+- **A removed detail.** `Book` takes a copy of the row (`copyLine`) before `deleteLine`, and `opts.sending` gets it as `attempt.removed.data` unless it is longer than `REMOVED_DATA_MAX`. A `restore` makes a blank row and pastes the copy; without one it can read, it writes the name and the value with the formats of the row above. An `OoxmlError` of a change of a detail refuses that change with `SchemaInvalid`, not the file: "Can't remove “<name>”: the file contains <what>, which Stillhunt can't keep safely. Delete the row in Excel." Undo says "Can't put “<name>” back: ".
 - `insertRow` gives the new row, `changeDetail` a `DetailsEdit`, the others `CellEdit`s or a side table; `ref`s in results get the row number after the sort (`finalRowNumber`). A new job is written last and then moved to where the shared operation puts it: above the others of its day.
 - `replace`: `createWritable()` → `write` → `getFile()` and compare with `expected` → `close()`. A difference or `NotFoundError` there: `abort()` and `false`. After `close`, `getFile()` again for the stamp of our own file, so `changed()` does not see our save as a change.
 - **Twin rows** (several rows of one job) get a key each, the job's key and a mark, in the `keys` of the document `op` and `load` see. `jobKey` gives the job part; duplicate checks and the board's mark compare that, and `renamedKey` keeps a row's key while its job stays.
@@ -349,6 +351,60 @@ A single reference that is one side of `:` with something other than a reference
 - **`OFFSET`.** A single cell or row that starts an `OFFSET` (with `$`, or outside the main tab) is a place to count from, not a job: on row 1 or 2 it stays, on a later row the jobs can reach it is unsupported.
 - **Hyperlinks** over several jobs are split into one element per run of rows; a new job does not get the link.
 - **Formula tokens:** strings, quoted tab names (`''` inside), structured references in brackets, errors and names are never touched. References to external books (`[1]Tab!B2`) do not move with the jobs, but shift like any other where a shared formula is written out. A reference without a tab name belongs to the tab the formula stands in.
+
+### 6.4 One line
+
+`deleteLine` and `insertLine` (`ooxml/line.ts`) change one row of any worksheet, as Excel does it. They use the movers of §6.3 with a `LineMap` (`ooxml/line-map.ts`): both maps are a `RowPlan`, and a `follows` plan has an answer for every area, so it never refuses for what a sort cannot order. Every reference follows its cell, with `$` or without, and an `OFFSET` or an open range is only a reference.
+
+| Place | Delete | Insert |
+| --- | --- | --- |
+| Rows below, with height, format, comments and note shapes | Up by one | From the row down by one |
+| Reference to a cell below | Follows | Follows |
+| Range that includes the row | One shorter; a merge (also one left with one cell), rule, validation or link over this row only goes | Grows by one with the row strictly inside; one that starts at the row moves |
+| Reference to this row only | `#REF!` in formulas, names, charts and link targets; a sparkline loses its data, a group its date axis | – |
+| Comment, note, watched cell, sparkline on the row | Goes | – |
+| Names, table column formulas | A row without `$` in a name is an offset and stays; a column keeps the formula most of its cells read | Likewise |
+| Filter | Goes, with its hidden name, when its header goes | Moves or grows |
+| `dimension`, frozen rows, selection, manual page breaks, also those of custom views with their filter | Follow; the last frozen row takes the split along, one selection per pane; the selected place stays where it is; breaks that come together are one | Follow |
+| Table without a header row | Its first row is data | A row at its first moves it |
+| Pivot table | Its page fields and the blank row under them are part of it | Likewise |
+
+**Rules and validations.** Each cell goes on reading the cells it read, so cells on two sides of the line may stop sharing a formula (`A2=A1` under a deleted row reads `#REF!` in one cell only). `followRows` cuts the areas where a cell or a cell it reads changes sides, and writes one copy of the rule per formula, each for its own top row and leftmost column. In a conditional format only the rules that stop reading alike are split; a colour scale, data bar, icon set and the rules on top, average, unique and duplicate values compare their whole range and are never split (`ooxml/line/follow-rule.ts`). Priorities are then numbered again in their order; a further copy gets a new 2010 `id`, no `xr:uid` and no link to a 2010 form. A rule of another tab is treated alike, its cells staying put. Shared formulas are written out per cell.
+
+**Refused** with `OoxmlError` `unsupported`; the workbook is then half changed and is not written. The content check of §7 for parts nobody rewrites runs first (`ooxml/line/strays.ts`), here for any reference to a row that moves.
+
+| Found | `<what>` |
+| --- | --- |
+| Delete of a table's header row | "a table's header row" |
+| Delete of a table's only data row | "a table with no other row" |
+| Delete of a table's totals row | "a table with a totals row" |
+| An array formula or data table cut by the row, or the input of a data table on a deleted row | "a formula that fills several rows" |
+| A pivot table cut by the row, or the header of its source deleted | "a pivot table that the row runs through" |
+| A reference across several tabs, this one included, to the row or below | "a formula across several tabs" |
+| Insert while the sheet's last row has content | "content in the last row of the sheet" |
+| Scenarios, data consolidation or form controls on a row that moves | "a scenario or form control tied to a row" |
+| `_xmlsignatures` | "a digital signature" |
+| Anything else that §7 calls unknown | "content that points at this tab in a way it doesn't know" |
+
+### 6.5 A line kept for Undo
+
+`ooxml/line/`: `copyLine` gives everything on one row as JSON, and `pasteLine` writes it onto a blank row. The text waits in `storage.local` while other programs may save the file, so it holds no style number, shared string number, relationship id or part path, and `line-data.ts` checks all of its shape before anything is changed. A text of another shape or version (`v`) gives `false` and changes nothing.
+
+| On the row | How it is kept |
+| --- | --- |
+| Cell formats and the row's own format | Font, fill, border, number format, alignment, protection, `quotePrefix`, with theme and indexed colours as RGB. An equal format of the file is used, else one is added. |
+| Values | By type: text with its rich runs, number, boolean, error, date |
+| Formulas | As text, a shared one as its cell reads it. Relative rows move by the distance between the old and the new row. The last result is kept with them. |
+| Row | `ht`, `customHeight`, `hidden`, `outlineLevel`, `collapsed`, `thickTop`, `thickBot` |
+| Merged cells and links | Those on this row alone. A link to a place on its own row moves with it. |
+| Notes | Author, rich text, and of the box its anchor, style, fill and whether it shows |
+| Threads | Replies, mentions, persons. An id another comment of the tab has is replaced. |
+
+Missing parts (comments, drawing, threaded comments, persons) are made. A cell that has a comment or lies under a merge or a link already keeps what it has.
+
+Not kept: phonetic hints, a cell's named style and metadata (`cm`, `vm`: a dynamic array formula comes back as a plain array formula, a picture in a cell as its fallback value), data table formulas (their value stays), the box's inner text settings, and formatting rules, validations, ignored errors and protected ranges that cover this row alone.
+
+
 
 ## 7. Content that refuses a file
 
@@ -556,7 +612,9 @@ The private file system's handles store in IndexedDB, open in the worker, surviv
 | `ooxml/number-format.test.ts`, `colors.test.ts`, `styles.test.ts` | Each supported format; the fallback; `date1904`; theme order, tint, palette, alpha, white; entries added once |
 | `ooxml/refs.test.ts`, `formula.test.ts` | `$`, whole rows and columns, quoted names with `''`, structured, external, 3-D, strings with references in them, `A2:INDEX(…)` |
 | `ooxml/row-map.test.ts` | Each row of §6.2, for a sort, an insert and both; one job; no jobs; split and joined areas |
+| `ooxml/line.test.ts`, `ooxml/line-map.test.ts` | §6.4: each place and refusal, split rules; 200 random books whose formulas and rules read the same cells after a delete and an insert, judged by `test/fakes/excel/line-eval.ts` |
 | `ooxml/move-parts.test.ts` | One case per row of §6.3, with the formula base of a split area |
+| `ooxml/line/line-copy.test.ts`, `comments.test.ts` | Each row of §6.5 copied, pasted and copied again, into a blank file and into the file it left; renumbered styles; refused and hostile texts |
 | `tracker/file-rules.test.ts` | Agrees with `matchesSpec` over the cells of `formulas.test.ts` through a small evaluator of the functions used; length for 16, 60 and 200 labels; the split; quotes; no text over 255 |
 | `backends/excel/book.test.ts`, `rule-parts.test.ts`, `dropdowns.test.ts` | Reading and each kind of write (§3.2), a file check after each; our rules and dropdowns found, compared and replaced beside the user's |
 | `backends/excel/template.test.ts` | Both modes: file check, tabs, seed, text columns of My details, dropdowns; reading it writes nothing |

@@ -1,10 +1,16 @@
 /** The cells of a tab and the blocks around them, for a row map (excel LLD §6.3). */
 import { unsupported } from "./error";
 import { shiftRefs } from "./formula";
-import { type FormulaMover, type Rule, WHAT } from "./move-formulas";
-import type { RowEdits } from "./move-edits";
-import { parseArea, parseSqref, printArea } from "./refs";
-import type { RowMap } from "./row-map";
+import { followRule } from "./line/follow-rule";
+import { LineMap } from "./line-map";
+import {
+  removal,
+  type FormulaMover,
+  type RowEdits,
+  type Rule,
+} from "./move-formulas";
+import { parseArea, parseCell, parseSqref, printArea } from "./refs";
+import { GONE, type RowPlan } from "./row-map";
 import type { Worksheet } from "./worksheet";
 import { escape, setAttr, setText, spliceEl, type Edit, type El } from "./xml";
 
@@ -55,7 +61,7 @@ export function expandShared(sheet: Worksheet): void {
 }
 
 export class SheetMover {
-  private readonly map: RowMap;
+  private readonly map: RowPlan;
 
   constructor(
     private readonly formulas: FormulaMover,
@@ -77,13 +83,18 @@ export class SheetMover {
       const f = el.child("f");
       if (f === undefined) return null;
       const type = f.attr("t");
+      if (isMain && this.map.gone(row)) {
+        // It goes with its row, unless it fills others too.
+        this.whole(f, type);
+        return null;
+      }
       if (type === "shared") {
         const from = masters.get(f.attr("si") ?? "");
         if (from === undefined) return null;
         const text = this.formulas.absolute(
           ownFormula(from, row, col),
           host,
-          WHAT.formula,
+          this.map.what.formula,
         );
         if (!this.map.moves) return null;
         // Written out: after a move the cells no longer follow one pattern.
@@ -93,24 +104,37 @@ export class SheetMover {
       if (isMain && type !== undefined && type !== "normal") {
         const area = parseArea(f.attr("ref") ?? "");
         if (area) {
-          if (area.top !== area.bottom && this.map.reaches(area))
-            throw unsupported(WHAT.fill);
+          this.whole(f, type);
           this.edits.areaAttr(
             f,
             "ref",
             edits,
             (a) => this.map.mapSpan(a),
-            WHAT.fill,
+            this.map.what.fill,
           );
         }
         for (const name of ["r1", "r2"])
-          if (type === "dataTable") this.edits.cellAttr(f, name, edits);
+          if (type === "dataTable") this.inputCell(f, name, edits);
       }
       this.edits.formulaText(f, edits, (t) =>
-        this.formulas.absolute(t, host, WHAT.formula),
+        this.formulas.absolute(t, host, this.map.what.formula),
       );
       return edits.length === 0 ? null : spliceEl(el, edits);
     });
+  }
+
+  /** An array formula or data table is not torn apart. */
+  private whole(f: El, type: string | undefined): void {
+    if (type !== "array" && type !== "dataTable") return;
+    const area = parseArea(f.attr("ref") ?? "");
+    if (area && this.map.cuts(area)) throw unsupported(this.map.what.fill);
+  }
+
+  /** An input of a data table, which cannot go. */
+  private inputCell(f: El, name: string, edits: Edit[]): void {
+    const at = parseCell(f.attr(name) ?? "");
+    if (at && this.map.gone(at.row)) throw unsupported(this.map.what.fill);
+    this.edits.cellAttr(f, name, edits);
   }
 
   // ---- around the cells ----
@@ -142,17 +166,7 @@ export class SheetMover {
   private mainBlock(block: El, edits: Edit[]): void {
     switch (block.name) {
       case "mergeCells":
-        for (const m of block.children)
-          this.edits.areaAttr(
-            m,
-            "ref",
-            edits,
-            (a) =>
-              a.top !== a.bottom && this.map.reaches(a)
-                ? null
-                : this.map.mapSpan(a),
-            WHAT.merge,
-          );
+        for (const m of block.children) this.merge(m, edits);
         break;
       case "autoFilter":
       case "sortState":
@@ -165,10 +179,35 @@ export class SheetMover {
       case "protectedRanges":
         for (const el of block.children)
           if (el.attr("sqref") !== undefined)
-            this.edits.moveSqref(el.attr("sqref") as string, (text) =>
-              edits.push(setAttr(el, "sqref", text)),
+            this.edits.moveSqref(
+              el.attr("sqref") as string,
+              (text) => edits.push(setAttr(el, "sqref", text)),
+              () => edits.push(removal(el)),
             );
     }
+  }
+
+  /** A sort cannot keep a merge over several jobs; a line shortens it, down to nothing. */
+  private merge(m: El, edits: Edit[]): void {
+    const area = parseArea(m.attr("ref") ?? "");
+    if (area && this.map.follows) {
+      const next = this.map.mapSpan(area);
+      if (
+        next === GONE ||
+        (next?.top === next?.bottom && area.left === area.right)
+      ) {
+        edits.push(removal(m));
+        return;
+      }
+    }
+    this.edits.areaAttr(
+      m,
+      "ref",
+      edits,
+      (a) =>
+        !this.map.follows && this.map.cuts(a) ? null : this.map.mapSpan(a),
+      this.map.what.merge,
+    );
   }
 
   private link(el: El, host: string, isMain: boolean, edits: Edit[]): void {
@@ -176,11 +215,15 @@ export class SheetMover {
     // With a relationship, `location` is the `#fragment` of an address elsewhere, not a cell.
     if (el.nsAttr("id") === undefined)
       this.edits.formulaAttr(el, "location", own, (f) =>
-        this.formulas.absolute(f, host, WHAT.formula),
+        this.formulas.absolute(f, host, this.map.what.formula),
       );
     const area = isMain ? parseArea(el.attr("ref") ?? "") : null;
     const spans = area ? this.map.splitSpan(area, false) : [];
     const [first, ...more] = spans;
+    if (area && first === undefined) {
+      edits.push(removal(el));
+      return;
+    }
     if (
       area === null ||
       first === undefined ||
@@ -213,24 +256,36 @@ export class SheetMover {
     const inner = own.find((d) => d.name === "sqref");
     const text = el.attr("sqref") ?? inner?.text;
     if (text === undefined) return;
+    if (this.map instanceof LineMap) {
+      const from = { title: host, own: isMain };
+      const xml = followRule(el, text, this.map, this.formulas, from);
+      if (xml !== el.outer)
+        edits.push({ start: el.start, end: el.end, text: xml });
+      return;
+    }
     let change: (f: string) => string;
     if (isMain) {
-      const delta = this.edits.moveSqref(text, (next) =>
-        edits.push(
-          inner && el.attr("sqref") === undefined
-            ? setText(inner, next)
-            : setAttr(el, "sqref", next),
-        ),
+      const delta = this.edits.moveSqref(
+        text,
+        (next) =>
+          edits.push(
+            inner && el.attr("sqref") === undefined
+              ? setText(inner, next)
+              : setAttr(el, "sqref", next),
+          ),
+        () => edits.push(removal(el)),
       );
       const rule = this.ruleOf(text, delta);
-      change = (f) => this.formulas.placed(f, host, WHAT.formula, rule);
+      change = (f) =>
+        this.formulas.placed(f, host, this.map.what.formula, rule);
     } else {
       const areas = parseSqref(text) ?? [];
       const height =
         Math.max(...areas.map((a) => a.bottom)) -
         Math.min(...areas.map((a) => a.top)) +
         1;
-      change = (f) => this.formulas.reaching(f, host, WHAT.formula, height);
+      change = (f) =>
+        this.formulas.reaching(f, host, this.map.what.formula, height);
     }
     for (const d of own) {
       if (["formula", "formula1", "formula2", "f"].includes(d.name)) {
@@ -263,13 +318,26 @@ export class SheetMover {
     isMain: boolean,
     edits: Edit[],
   ): void {
+    const own: Edit[] = [];
     const f = el.child("f");
-    if (f)
-      this.edits.formulaText(f, edits, (t) =>
-        this.formulas.absolute(t, host, WHAT.chart),
-      );
+    if (f) {
+      const next = this.formulas.absolute(f.text, host, this.map.what.chart);
+      // A line that takes all its data leaves the sparkline empty.
+      if (this.map.follows && next !== f.text && next.includes("#REF!")) {
+        own.push(removal(f));
+        // A group's dates are its axis.
+        if (el.attr("dateAxis") !== undefined)
+          own.push(setAttr(el, "dateAxis", undefined));
+      } else if (next !== f.text) own.push(setText(f, next));
+    }
+    let gone = false;
     const at = el.child("sqref");
     if (at && isMain)
-      this.edits.moveSqref(at.text, (text) => edits.push(setText(at, text)));
+      this.edits.moveSqref(
+        at.text,
+        (text) => own.push(setText(at, text)),
+        () => (gone = true),
+      );
+    edits.push(...(gone ? [removal(el)] : own));
   }
 }

@@ -159,3 +159,25 @@ describe("resolveTarget", () => {
     expect(resolveTarget("", "./xl/w.xml")).toBe("xl/w.xml");
   });
 });
+
+describe("relationships of other kinds", () => {
+  it("an address outside the file, and a type of its own", async () => {
+    const pkg = await open();
+    const sheet = "xl/worksheets/sheet1.xml";
+    const link = pkg.addExternal(sheet, "hyperlink", "https://a.example/?b&c");
+    const { id } = pkg.addPart(
+      sheet,
+      (n) => `xl/t${n}.xml`,
+      "threadedComment",
+      "application/x+xml",
+      "<t/>",
+    );
+    pkg.setRelationshipType(sheet, id, "http://example/2017/threadedComment");
+    expect(pkg.rels(sheet)).toMatchObject([
+      { id: link, target: "https://a.example/?b&c", external: true },
+      { id, kind: "threadedComment", target: "xl/t1.xml", external: false },
+    ]);
+    expect(() => pkg.setRelationshipType(sheet, "rId99", "x")).toThrow();
+    expect(checkXlsx(await pkg.bytes(NOW))).toEqual([]);
+  });
+});

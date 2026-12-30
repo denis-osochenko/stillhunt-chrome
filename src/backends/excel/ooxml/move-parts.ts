@@ -3,11 +3,11 @@
  * nothing it changes nothing and finds out what could not be kept.
  */
 import { unsupported } from "./error";
-import { FormulaMover, WHAT } from "./move-formulas";
-import { RowEdits } from "./move-edits";
+import { followRows, LineMap } from "./line-map";
+import { FormulaMover, removal, RowEdits } from "./move-formulas";
 import { SheetMover } from "./move-sheet";
 import { parseArea } from "./refs";
-import type { RowMap } from "./row-map";
+import { GONE, type RowPlan } from "./row-map";
 import type { Workbook } from "./workbook";
 import { splice, type Edit, type El } from "./xml";
 
@@ -20,7 +20,7 @@ export class RowMover {
   constructor(
     private readonly wb: Workbook,
     private readonly main: { title: string; path: string },
-    private readonly map: RowMap,
+    private readonly map: RowPlan,
   ) {
     this.formulas = new FormulaMover(
       wb.tabs.map((t) => t.title),
@@ -45,7 +45,9 @@ export class RowMover {
     this.movePivots();
     this.moveComments();
     if (this.map.moves)
-      this.wb.sheet(this.main.path).moveRows((r) => this.map.mapRow(r));
+      this.wb
+        .sheet(this.main.path)
+        .moveRows((r) => (this.map.gone(r) ? null : this.map.mapRow(r)));
   }
 
   // ---- other parts ----
@@ -74,40 +76,93 @@ export class RowMover {
       this.editPart(path, (root, edits) => {
         if (isMain) {
           const area = parseArea(root.attr("ref") ?? "");
-          if (
-            Number(root.attr("totalsRowCount") ?? 0) > 0 &&
-            area &&
-            area.bottom >= 2
-          )
-            throw unsupported(WHAT.totals);
-          this.edits.list(root, edits, false);
-        }
-        for (const el of root.descendants())
-          if (/^(calculatedColumn|totalsRow)Formula$/.test(el.name))
-            this.edits.formulaText(el, edits, (f) =>
-              this.formulas.placed(f, host, WHAT.formula),
+          if (area)
+            this.map.table(
+              area,
+              Number(root.attr("headerRowCount") ?? 1),
+              Number(root.attr("totalsRowCount") ?? 0),
             );
+          this.edits.list(
+            root,
+            edits,
+            false,
+            root.attr("headerRowCount") !== "0",
+          );
+        }
+        this.columnFormulas(root, edits, host, isMain);
       });
     if (!isMain) return;
     for (const path of this.targets(sheet, "pivotTable"))
       this.editPart(path, (root, edits) => {
         const location = root.child("location");
         if (location)
-          this.edits.areaAttr(location, "ref", edits, (a) =>
-            this.map.reaches(a) ? null : this.map.mapSpan(a),
-          );
+          this.edits.areaAttr(location, "ref", edits, (a) => {
+            // Page fields stand above the table, a blank row between: they are part of it.
+            const pages = Number(location.attr("rowPageCount") ?? 0);
+            const above = this.map.follows && pages > 0 ? pages + 1 : 0;
+            const next = this.map.rigid({ ...a, top: a.top - above });
+            return next && { top: next.top + above, bottom: next.bottom };
+          });
       });
+  }
+
+  /** The formulas of a table's columns, written as its first row of data reads them. */
+  private columnFormulas(
+    root: El,
+    edits: Edit[],
+    host: string,
+    isMain: boolean,
+  ): void {
+    const area = parseArea(root.attr("ref") ?? "");
+    for (const el of root.descendants()) {
+      if (!/^(calculatedColumn|totalsRow)Formula$/.test(el.name)) continue;
+      this.edits.formulaText(el, edits, (f) => {
+        const map = this.map;
+        if (!(map instanceof LineMap) || area === null)
+          return this.formulas.placed(f, host, map.what.formula);
+        const totals = el.name === "totalsRowFormula";
+        const rows = {
+          ...area,
+          top: totals
+            ? area.bottom
+            : area.top + Number(root.attr("headerRowCount") ?? 1),
+          bottom: totals
+            ? area.bottom
+            : area.bottom - Number(root.attr("totalsRowCount") ?? 0),
+        };
+        // The table keeps one formula for a column: the one most of its cells read.
+        const blocks = followRows(
+          map,
+          this.formulas,
+          { title: host, own: isMain },
+          [rows],
+          [f],
+        );
+        const size = (b: (typeof blocks)[number]): number =>
+          b.areas.reduce((n, a) => n + a.bottom - a.top + 1, 0);
+        return blocks.sort((a, b) => size(b) - size(a))[0]?.formulas[0] ?? f;
+      });
+    }
   }
 
   private moveNames(): void {
     this.editPart(this.wb.path, (root, edits) => {
       for (const el of root.child("definedNames")?.children ?? []) {
         const name = (el.attr("name") ?? "").toLowerCase();
-        this.edits.formulaText(el, edits, (f) => {
-          if (name === FILTER_NAME) return this.filterName(f);
-          const what = name.startsWith("_xlchart") ? WHAT.chart : WHAT.formula;
-          return this.formulas.placed(f, null, what);
-        });
+        if (name === FILTER_NAME) {
+          const next = this.filterName(el.text);
+          if (next === GONE) edits.push(removal(el));
+          else this.edits.formulaText(el, edits, () => next);
+          continue;
+        }
+        const { what } = this.map;
+        this.edits.formulaText(el, edits, (f) =>
+          this.formulas.placed(
+            f,
+            null,
+            name.startsWith("_xlchart") ? what.chart : what.formula,
+          ),
+        );
       }
     });
   }
@@ -120,7 +175,8 @@ export class RowMover {
     if (area === null || !this.formulas.isMain(tab.replaceAll("''", "'")))
       return formula;
     const next = this.map.mapList(area, true);
-    if (next === null) throw unsupported(WHAT.table);
+    if (next === null) throw unsupported(this.map.what.table);
+    if (next === GONE) return GONE;
     const [from = "", to = from] = formula.slice(cut).split(":");
     const row = (end: string, n: number): string => end.replace(/\d+$/, `${n}`);
     return `${formula.slice(0, cut)}${row(from, next.top)}:${row(to, next.bottom)}`;
@@ -147,7 +203,7 @@ export class RowMover {
         for (const el of root.descendants())
           if (el.name === "f" || el.name === "sqref")
             this.edits.formulaText(el, edits, (f) =>
-              this.formulas.absolute(f, null, WHAT.chart),
+              this.formulas.absolute(f, null, this.map.what.chart),
             );
       });
   }
@@ -161,9 +217,11 @@ export class RowMover {
             this.formulas.isMain(el.attr("sheet")) &&
             el.nsAttr("id") === undefined
           )
-            this.edits.areaAttr(el, "ref", edits, (a) =>
-              this.map.mapList(a, false),
-            );
+            this.edits.areaAttr(el, "ref", edits, (a) => {
+              const next = this.map.mapList(a, false);
+              // A pivot table without its source's header is broken.
+              return next === GONE ? null : next;
+            });
       });
   }
 
@@ -181,9 +239,21 @@ export class RowMover {
       this.wb.pkg.setText(path, this.noteShapes(this.wb.pkg.text(path)));
   }
 
+  /** The shapes of notes on a deleted row. */
+  private withoutGoneNotes(text: string): string {
+    return text.replace(
+      /<(\w+:)?shape\b(?:[^>]*[^>/])?>[\s\S]*?<\/\1?shape>/g,
+      (shape) => {
+        if (!/ObjectType\s*=\s*["']Note["']/.test(shape)) return shape;
+        const m = /<(?:\w+:)?Row>\s*(\d+)\s*</.exec(shape);
+        return m && this.map.gone(Number(m[1]) + 1) ? "" : shape;
+      },
+    );
+  }
+
   /** Notes in VML, which need not be well-formed XML: rows count from 0, the box goes along. */
   private noteShapes(text: string): string {
-    return text.replace(
+    return this.withoutGoneNotes(text).replace(
       /<(\w+:)?ClientData\b[^>]*ObjectType\s*=\s*["']Note["'][^>]*>[\s\S]*?<\/\1?ClientData>/g,
       (block) => {
         const m = /<((?:\w+:)?Row)>\s*(\d+)\s*<\//.exec(block);
