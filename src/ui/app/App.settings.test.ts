@@ -45,6 +45,7 @@ function optionsProps(first: TrackerSnapshot | null, over = {}) {
     about: ABOUT,
     sites: fakeSiteServices(),
     files: fakeFileServices(),
+    connection: { subscribe: () => () => {} },
     snapshots: {
       read: vi.fn(async () => first),
       subscribe: vi.fn((cb: (s: TrackerSnapshot) => void) => {
@@ -69,7 +70,7 @@ describe("Options page", () => {
     for (const [first, force] of [
       [null, false],
       [notConfigured, false],
-      [settingsSnap(), true],
+      [settingsSnap({ backend: "excel" }), true],
     ] as const) {
       const { props } = optionsProps(first, { forceOnboarding: force });
       render(App, props as never);

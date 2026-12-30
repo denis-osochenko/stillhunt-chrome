@@ -21,7 +21,8 @@ export interface FlowHost {
   services: Services;
   ui: OnboardingUi;
   form: OnboardingForm;
-  current: Current | null;
+  /** A function: a tracker can arrive by sync while set-up is open. */
+  current(): Current | null;
   go(step: Step): void;
   /** The shared error and "Discard pending writes?" steps. */
   fail(e: unknown, again: Action, backTo: Step): Promise<void>;
@@ -32,7 +33,7 @@ export interface FlowHost {
 const withDiscard = (d: boolean) => (d ? { discardPending: true } : {});
 
 export function createExcelFlow(host: FlowHost) {
-  const { ui, form, go, current } = host;
+  const { ui, form, go } = host;
   const { rpc, files, auth } = host.services;
   const access = createFileAccess(files);
   // Non-reactive: what goes on once Chrome gives access.
@@ -62,7 +63,7 @@ export function createExcelFlow(host: FlowHost) {
 
   /** Leaving a Google Sheets tracker ends its sign-in; a failure there does not undo the switch. */
   function leaveGoogle(): void {
-    if (current?.backend !== "google-sheets") return;
+    if (host.current()?.backend !== "google-sheets") return;
     auth
       .signOut()
       .catch((e: unknown) => console.warn("Could not sign out of Google", e));
@@ -147,7 +148,10 @@ export function createExcelFlow(host: FlowHost) {
   return {
     supported: files.supported(),
     /** The name of a tracker file this computer has never opened; null otherwise. */
-    notHere: current?.notHere ? current.name : null,
+    get notHere() {
+      const current = host.current();
+      return current?.notHere ? current.name : null;
+    },
     get nameOk() {
       return fileBase(form.name) !== "";
     },

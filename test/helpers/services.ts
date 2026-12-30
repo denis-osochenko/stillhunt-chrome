@@ -53,6 +53,7 @@ export function fakeServices(over: Partial<Services> = {}): Services {
     },
     pick: { spreadsheet: vi.fn(), folder: vi.fn() },
     files: fakeFileServices(),
+    connection: { subscribe: vi.fn(() => () => {}) },
     snapshots: {
       read: vi.fn(async () => null),
       subscribe: vi.fn(() => () => {}),

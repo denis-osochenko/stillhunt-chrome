@@ -6,6 +6,7 @@ import { readonlyView } from "@/ui/shared/readonly-view";
 import type { Services } from "@/ui/shared/services";
 import type {
   Action,
+  Current,
   OnboardingOptions,
   PickedFile,
   Result,
@@ -28,7 +29,7 @@ export function createOnboarding(
 ) {
   const { rpc, sites } = services;
 
-  const current = opts.current ?? null;
+  let current = $state.raw(opts.current ?? null);
   const ui = $state(initialUi(opts.start ?? "storage"));
   const form = $state(initialForm());
   const siteStep = createSitesStep(sites);
@@ -90,7 +91,7 @@ export function createOnboarding(
     services,
     ui,
     form,
-    current,
+    current: () => current,
     go,
     fail,
     connected,
@@ -264,6 +265,21 @@ export function createOnboarding(
     /** True while another tracker is connected: set-up is a switch. */
     get switchingFrom() {
       return current !== null;
+    },
+    /** A first set-up in which nothing is chosen yet. */
+    get untouched() {
+      return (
+        current === null &&
+        ui.step === "storage" &&
+        ui.storage === null &&
+        !ui.checking
+      );
+    },
+    /** A tracker file, new to this computer, has arrived by sync: set-up is now about it. */
+    follow(tracker: Current) {
+      current = tracker;
+      ui.storage = "excel";
+      go("excelChoose");
     },
     chooseGoogle,
     chooseExcel() {

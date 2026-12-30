@@ -41,6 +41,7 @@ it("a stored snapshot of a tracker that is no longer connected lands on set-up w
     sites: fakeSiteServices(),
     files: fakeFileServices(),
     about: { version: "1.0.0", privacyUrl: "", issuesUrl: "" },
+    connection: { subscribe: () => () => {} },
     snapshots: {
       read: vi.fn(async () => stored),
       subscribe: vi.fn(() => () => {}),
