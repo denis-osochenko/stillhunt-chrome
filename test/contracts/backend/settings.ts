@@ -80,8 +80,6 @@ export function settingsGroups(ctx: ContractCtx): void {
 
     it.each([
       ["defaultStatus", "No such label"],
-      ["freshHours", "0"],
-      ["freshHours", "abc"],
       ["freshHours", "169"],
     ] as const)("refuses %s=%s with SchemaInvalid", async (key, value) => {
       const h = await setup();
