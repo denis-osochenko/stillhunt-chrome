@@ -151,6 +151,18 @@ export class WriteQueue {
     }));
   }
 
+  /** What the removal took out is known: the Undo with this id keeps it itself. */
+  undoFinds(id: string, op: WriteOp): Promise<void> {
+    return this.update((entries) => ({
+      entries: entries.map((e) =>
+        e.id === id && e.undoes
+          ? { ...e, op, undoes: { ...e.undoes, found: true } }
+          : e,
+      ),
+      value: undefined,
+    }));
+  }
+
   private async read(): Promise<QueueEntry[]> {
     const v = await readKey<unknown>("local", STORAGE_KEYS.queue);
     return Array.isArray(v) ? v.filter(isEntry) : [];

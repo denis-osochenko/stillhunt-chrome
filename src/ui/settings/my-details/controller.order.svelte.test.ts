@@ -205,3 +205,39 @@ it("a removal that waited and is refused later takes its Undo along", async () =
   expect(t.row("GitHub")).toBeDefined();
   expect(t.ctl.canUndo).toBe(false);
 });
+
+it("a value that waited and is refused later stays in its field", async () => {
+  const t = make();
+  t.worker.answers.push(offline());
+  t.edit(t.row("GitHub").id, "value", "gh");
+  await settled();
+  const { id } = must(t.requests()[0]);
+  t.push(
+    detailsSnap(undefined, {
+      failed: [
+        {
+          id,
+          type: "detail",
+          key: "github",
+          company: "GitHub",
+          at: 1,
+          error: { code: "Forbidden", message: "x" },
+        },
+      ],
+    }),
+  );
+  expect(t.row("GitHub")).toMatchObject({
+    value: "gh",
+    saved: { name: "GitHub", value: "" },
+  });
+  expect(t.ctl.status).toContain("A change to GitHub couldn't be saved");
+});
+
+it("taking out an empty new row leaves Undo and its message", async () => {
+  const t = make();
+  t.ctl.remove(t.row("GitHub").id);
+  await settled();
+  t.ctl.remove(t.add());
+  expect(t.ctl.canUndo).toBe(true);
+  expect(t.ctl.status).toBe("GitHub removed.");
+});

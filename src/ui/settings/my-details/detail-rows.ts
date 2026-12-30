@@ -71,6 +71,13 @@ export const isEmptyNew = (r: Row): boolean =>
 export const isSaved = (r: Row, name: string): boolean =>
   r.saved !== null && fold(r.saved.name) === fold(name);
 
+/** The detail is what the row's name change makes of it: Google made the change, and only its answer was lost. */
+const isMade = (r: Row, d: Detail, listed: (name: string) => boolean) =>
+  r.naming !== null &&
+  fold(r.naming.name) === fold(d.name) &&
+  (r.naming.value ?? r.saved?.value) === d.value &&
+  (r.saved === null || !listed(r.saved.name));
+
 /**
  * The rows for the sheet's list, in its order. A field with unsaved text keeps it; a saved row
  * that is not listed goes, unless its rename is under way; rows not in the sheet yet stay at the
@@ -81,9 +88,12 @@ export function adopt(
   list: readonly Detail[],
   nextId: () => number,
 ): Row[] {
+  const names = new Set(list.map((d) => fold(d.name)));
+  const listed = (name: string) => names.has(fold(name));
   const next = list.map((d) => {
     const row = rows.find((r) => isSaved(r, d.name));
-    if (row === undefined || row.saved === null) return newRow(nextId(), d);
+    if (row === undefined || row.saved === null)
+      return rows.find((r) => isMade(r, d, listed)) ?? newRow(nextId(), d);
     return {
       ...row,
       saved: d,
@@ -102,6 +112,16 @@ export function adopt(
     else next.splice(above + 1, 0, row);
   }
   return next;
+}
+
+/** The row's name change is over. `written`: its name and value are what the sheet has now. */
+export function endNaming(row: Row, written = false): void {
+  if (written && row.naming !== null) {
+    const { name, value } = row.naming;
+    row.saved = { name, value: value ?? row.saved?.value ?? "" };
+  }
+  row.naming = null;
+  delete row.after;
 }
 
 /** The rows with the names that wait in the worker, also those another page gave. */

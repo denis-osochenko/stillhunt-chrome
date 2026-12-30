@@ -57,11 +57,12 @@
   const pointerUp = () => setTimeout(() => ctl.pointer(false));
   /** Closing the page does not leave the field by itself. */
   function leaveField(): void {
-    const field = document.activeElement;
-    if (!(field instanceof HTMLInputElement) || !list?.contains(field)) return;
-    const id = field.closest("li")?.querySelector<HTMLElement>("[data-row]");
+    const now = document.activeElement;
+    if (now === null || !list?.contains(now)) return;
+    const row = now.closest("li")?.querySelector<HTMLElement>("[data-row]");
+    const field = now instanceof HTMLInputElement ? (now.name as Field) : null;
     // Told directly: a page in the background sends no blur.
-    if (id) ctl.leave(Number(id.dataset["row"]), field.name as Field, "row");
+    if (row) ctl.leave(Number(row.dataset["row"]), field, "row");
   }
 </script>
 

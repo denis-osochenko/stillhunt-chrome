@@ -24,6 +24,5 @@ export function createRowErrors(
       settle(() => show(id));
     },
     field: (id: number): Field | undefined => errors.get(id)?.field,
-    clear: (): void => errors.clear(),
   };
 }

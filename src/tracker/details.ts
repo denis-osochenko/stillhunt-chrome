@@ -134,6 +134,15 @@ export function givenName(change: DetailChange): string | null {
   return change.kind === "set" && change.field === "name" ? change.text : null;
 }
 
+/** The name that no row has any more once the change is made, unless another one gets it. */
+export function freedName(change: DetailChange): string | null {
+  if (change.kind === "remove") return change.name;
+  const given = change.kind === "set" ? givenName(change) : null;
+  return given !== null && fold(given) !== fold(change.name)
+    ? change.name
+    : null;
+}
+
 /** Why the text cannot be a name, or null. */
 export function detailNameError(text: string): string | null {
   if (fold(text) === "") return "Give this detail a name.";

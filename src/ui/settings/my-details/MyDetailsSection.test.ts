@@ -5,6 +5,7 @@ import {
   DETAILS,
   detailsSnap,
   fakeWorker,
+  offline,
   refusal,
 } from "@@/test/helpers/my-details";
 import { must } from "@@/test/helpers/must";
@@ -145,6 +146,25 @@ describe("MyDetailsSection", () => {
     await fireEvent.focusOut(name);
     expect(names()).toHaveLength(4);
     expect(screen.queryByText("Give this detail a name.")).toBeNull();
+  });
+
+  it("closing the page saves a new row, also from its bin button", async () => {
+    const { worker } = show();
+    await clickButton("Add a detail");
+    const name = must(screen.getAllByRole("textbox", { name: "Name" }).at(-1));
+    await fill(name as HTMLInputElement, "Site", button("Remove"));
+    await fireEvent(window, new Event("pagehide"));
+    expect(worker.changes).toEqual([{ kind: "add", name: "Site", value: "" }]);
+  });
+
+  it("a row that is on its way out takes no more text", async () => {
+    const { worker } = show();
+    worker.answers.push(offline());
+    const name = must(screen.getAllByRole("textbox", { name: "Name" })[2]);
+    await fill(name as HTMLInputElement, "Git", button("Add a detail"));
+    await fireEvent.click(button("Remove GitHub"));
+    expect(screen.getByText("Removed once the name is saved.")).toBeTruthy();
+    expect(field("GitHub value").readOnly).toBe(true);
   });
 
   it("an error waits for the click that caused it", async () => {

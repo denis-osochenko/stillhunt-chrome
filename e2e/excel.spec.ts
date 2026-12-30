@@ -39,6 +39,8 @@ async function openTracker(
 
 const companies = async (files: ExcelFiles) =>
   (await files.jobs(NAME)).map((j) => j["Company"]);
+const job = async (files: ExcelFiles, company: string) =>
+  (await files.jobs(NAME)).find((j) => j["Company"] === company) ?? {};
 
 async function edit(page: Page, label: string, text: string): Promise<void> {
   const field = page
@@ -194,10 +196,10 @@ test("adding, moving and editing are saved at once, beside what is the user's ow
     await page.getByLabel("Company").fill("Umbrella");
     await page.getByRole("button", { name: "Add to tracker" }).click();
     await expect(board.card("Umbrella")).toBeVisible();
-    const added = (await files.jobs(NAME)).find(
-      (j) => j["Company"] === "Umbrella",
-    );
-    expect(added).toMatchObject({ Status: "Saved", "Added on": today() });
+    // The card is there before the file is written.
+    await expect
+      .poll(() => job(files, "Umbrella"))
+      .toMatchObject({ Status: "Saved", "Added on": today() });
   });
 
   await test.step("from the popup", async () => {
@@ -220,18 +222,19 @@ test("adding, moving and editing are saved at once, beside what is the user's ow
       .getByRole("menuitem", { name: "Offer", exact: true });
     if (await target.isVisible()) await target.click();
     await expect(page.getByText(/^Moved Acme to/)).toBeVisible();
-    const acme = (await files.jobs(NAME)).find((j) => j["Company"] === "Acme");
-    expect(acme?.["Status"]).toMatch(/^Applied, (Offer|Rejected)$/);
-    expect(acme?.["Updated on"]).toBe(today());
+    await expect
+      .poll(() => job(files, "Acme"))
+      .toMatchObject({
+        Status: expect.stringMatching(/^Applied, (Offer|Rejected)$/),
+        "Updated on": today(),
+      });
   });
 
   await test.step("an edit in the panel", async () => {
     await board.cardBody("Hooli").click();
     await edit(page, "Notes", "call back <soon> & =1+1");
     await expect
-      .poll(async () =>
-        (await files.jobs(NAME)).find((j) => j["Company"] === "Hooli"),
-      )
+      .poll(() => job(files, "Hooli"))
       .toMatchObject({ Notes: "call back <soon> & =1+1", Source: "Referral" });
   });
 

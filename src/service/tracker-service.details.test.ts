@@ -518,6 +518,95 @@ describe("how name changes ended (HLD §6.3)", () => {
   });
 });
 
+describe("a name that another page is changing (HLD §6.3)", () => {
+  beforeEach(() => fakeBrowser.reset());
+  const rename = op({
+    kind: "set",
+    name: "Phone",
+    field: "name",
+    text: "Mobile",
+  });
+  const remove = (name: string) => op({ kind: "remove", name });
+  const add = (name: string) => op({ kind: "add", name, value: "new" });
+
+  it.each([
+    ["a value for the old name", [rename], setValue(" phone ", "v")],
+    ["a removal under the old name", [rename], remove("Phone")],
+    ["a second rename", [rename], rename],
+    [
+      "a value for a detail that is being removed",
+      [remove("Phone")],
+      setValue("Phone", "v"),
+    ],
+    [
+      "a value for the old name when another row takes it",
+      [rename, add("Phone")],
+      setValue("Phone", "v"),
+    ],
+  ])("%s is refused at once", async (_, waiting, change) => {
+    const { b, svc } = await start();
+    edited(b, [H, ["Phone", "1"], ["Email", "e"]]);
+    vi.spyOn(b, "changeDetail").mockRejectedValue(
+      new TrackerError("Offline", "No connection."),
+    );
+    for (const w of waiting) await svc.write(w);
+    expect(await svc.write(change)).toEqual({
+      status: "failed",
+      error: {
+        code: "Conflict",
+        message: expect.stringContaining("is being changed"),
+      },
+    });
+    expect((await snap()).pendingWrites).toBe(waiting.length);
+  });
+
+  it("changes to other details, and a new detail under the old name, go on", async () => {
+    const { b, svc } = await start();
+    edited(b, [H, ["Phone", "1"], ["Email", "e"]]);
+    vi.spyOn(b, "changeDetail").mockRejectedValueOnce(
+      new TrackerError("Offline", "No connection."),
+    );
+    await svc.write(setValue("Phone", "2"));
+    await svc.write(rename);
+    await svc.write(setValue("Email", "f"));
+    await svc.write(add("Phone"));
+    expect(tab(b)).toEqual([
+      H,
+      ["Mobile", "2"],
+      ["Email", "f"],
+      ["Phone", "new"],
+    ]);
+  });
+});
+
+it("an Undo pressed while the removal was on its way has the row however long both wait", async () => {
+  await fakeBrowser.reset();
+  const b = await seeded();
+  let now = 1000;
+  const svc = serviceFor(b, () => now);
+  await svc.load();
+  edited(b, [H, ["Phone", "1"], ["Email", "e"]]);
+  const offline = () => new TrackerError("Offline", "No connection.");
+  const run = b.changeDetail.bind(b);
+  let undo: Promise<unknown> | undefined;
+  const calls = vi
+    .spyOn(b, "changeDetail")
+    .mockImplementationOnce(async (change, opts) => {
+      undo = svc.undoRemoval({ id: ID });
+      for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+      await run(change, opts);
+      throw offline();
+    })
+    .mockRejectedValue(offline());
+  await svc.write(op({ kind: "remove", name: "Phone" }), { id: ID });
+  await undo;
+  expect(tab(b)).toEqual([H, ["Email", "e"]]);
+  now += 2 * 24 * 60 * 60 * 1000;
+  calls.mockRestore();
+  await serviceFor(b, () => now).retry();
+  expect(tab(b)).toEqual([H, ["Phone", "1"], ["Email", "e"]]);
+});
+
 it("a change made for another tracker is refused", async () => {
   fakeBrowser.reset();
   const { b, svc } = await start();

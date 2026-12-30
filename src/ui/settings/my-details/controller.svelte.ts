@@ -5,9 +5,10 @@
  */
 /* eslint-disable svelte/prefer-svelte-reactivity -- the maps and sets are plain bookkeeping; what shows is $state */
 import type { TrackerErrorInfo } from "@/errors";
-import type {
-  PendingDetail,
-  TrackerSnapshot,
+import {
+  isOlder,
+  type PendingDetail,
+  type TrackerSnapshot,
 } from "@/service/contract/snapshot";
 import {
   detailNameError,
@@ -25,6 +26,7 @@ import { wordsFor } from "@/ui/storage/words";
 import { accepted, refusal, type Answer } from "./answers";
 import {
   adopt,
+  endNaming,
   isEmptyNew,
   isSettled,
   isSaved,
@@ -45,10 +47,6 @@ import { createStatusLine } from "./status-line.svelte";
 /** How a field is left: Enter, to another control of its row, out of the row, or with the whole window. */
 export type Leave = "enter" | "field" | "row" | "window";
 
-/** The answer to `load` can come after a copy that was stored later. */
-const isOlder = (a: TrackerSnapshot, b: TrackerSnapshot): boolean =>
-  (a.rev ?? Infinity) < (b.rev ?? 0);
-
 /** `snapshot`: the tracker as the page has it now; later copies come through `take`. */
 export function createDetailsController(o: {
   rpc: Services["rpc"];
@@ -64,6 +62,8 @@ export function createDetailsController(o: {
 
   /** Per row, the value already on its way to the sheet. */
   const sent = new Map<number, string>();
+  /** Values that wait in the queue, by change. */
+  const queued = new Map<string, { row: number; text: string }>();
   const announced = new Set<string>(); // failed changes already shown
 
   const find = (id: number): Row | undefined =>
@@ -177,11 +177,9 @@ export function createDetailsController(o: {
       if (now === "waits")
         Object.assign(row.naming, { waits: true, seen: true });
       else if (now === "doubt") {
-        const typed = isTyped(row);
-        row.naming = null;
+        if (row.after !== undefined && !isTyped(row)) drop(row.id);
         row.kept = { ...NOTHING_KEPT };
-        if (row.after !== undefined && !typed) drop(row.id);
-        delete row.after;
+        endNaming(row);
       } else {
         if (now === "written") nameWritten(row);
         else nameRefused(row, now.refused, announced.has(id));
@@ -190,6 +188,11 @@ export function createDetailsController(o: {
     }
     adoptList(settledDetails(s));
     showWaiting(pending);
+    for (const { id } of failed) {
+      const value = queued.get(id);
+      const row = value && find(value.row);
+      if (row && !isChange(row, "value")) row.value = value.text;
+    }
     for (const id of over) release(id);
     if (failed.length === 0) return;
     o.rpc("tracker.ackFailed", { ids: failed.map((f) => f.id) }).catch(
@@ -235,7 +238,7 @@ export function createDetailsController(o: {
 
   function nameWritten(row: Row): void {
     if (row.naming === null) return;
-    const { name, value } = row.naming;
+    const { name } = row.naming;
     // The list may have shown it already, as a row of its own.
     const twin = rows.find((r) => r.id !== row.id && isSaved(r, name));
     if (twin) {
@@ -243,9 +246,7 @@ export function createDetailsController(o: {
         row.value = twin.value;
       drop(twin.id);
     }
-    row.saved = { name, value: value ?? row.saved?.value ?? "" };
-    row.naming = null;
-    delete row.after;
+    endNaming(row, true);
   }
 
   /** `told`: the status line has it already. */
@@ -253,8 +254,7 @@ export function createDetailsController(o: {
     if (row.naming === null) return;
     const { name } = row.naming;
     const restored = row.after !== undefined && !isTyped(row);
-    row.naming = null;
-    delete row.after;
+    endNaming(row);
     if (restored) drop(row.id);
     else if (
       (error.code === "Duplicate" || error.code === "SchemaInvalid") &&
@@ -284,8 +284,9 @@ export function createDetailsController(o: {
     const { id } = row;
     const { name } = row.saved;
     const change: DetailEdit = { kind: "set", name, field: "value", text };
+    const changeId = crypto.randomUUID();
     sent.set(id, text);
-    sender.change(crypto.randomUUID(), change, (answer) => {
+    sender.change(changeId, change, (answer) => {
       // Leaving the field again sends a refused text again.
       if (sent.get(id) === text) sent.delete(id);
       const now = find(id);
@@ -294,6 +295,7 @@ export function createDetailsController(o: {
       if (now?.saved) now.saved = { ...now.saved, value: text };
       adoptList(ok.next);
       line.tell(action, ok.note ?? savedText(name), ok.waits);
+      if (ok.waits) queued.set(changeId, { row: id, text });
     });
   }
   /** Under the row when the text is to blame. */
@@ -363,6 +365,11 @@ export function createDetailsController(o: {
     row.kept = { ...kept, name, value: texts.value, action: startChange() };
   }
 
+  function pointer(down: boolean): void {
+    heldText = down ? line.text : null;
+    layout.pointer(down);
+  }
+
   adoptSnapshot(o.snapshot);
 
   return {
@@ -380,24 +387,19 @@ export function createDetailsController(o: {
     get keeps() {
       return line.refused || rows.some((r) => !isSettled(r) || isTyped(r));
     },
-    /** Text would be lost with the page: what waits for a name, or is being typed in such a row. */
+    /** Text would be lost with the page. What is being typed is not: the page saves it when it closes. */
     get keepsText() {
-      return rows.some((r) => r.naming !== null && isTyped(r));
+      const left = (r: Row) =>
+        r.naming !== null || r.error !== "" || r.id !== focused;
+      return rows.some((r) => left(r) && isTyped(r) && !isEmptyNew(r));
     },
-    /** The section goes from the screen: only what is kept stays. */
+    /** The section goes from the screen. What could not be saved yet stays in its field. */
     close(): void {
       removals.close();
       line.begin();
-      errors.clear();
-      rows = rows
-        .filter((r) => r.saved !== null || r.naming !== null)
-        .map((r) => ({
-          ...r,
-          error: "",
-          wrong: null,
-          name: r.kept.name ?? sentText(r, "name") ?? r.name,
-          value: r.kept.value ?? sentText(r, "value") ?? r.value,
-        }));
+      focused = null;
+      pointer(false); // its end does not come any more
+      rows = rows.filter((r) => !isEmptyNew(r));
     },
 
     type(id: number, field: Field, text: string): void {
@@ -425,10 +427,7 @@ export function createDetailsController(o: {
       else if (how === "row" && row.saved === null && row.naming === null)
         commit(row, "name", how);
     },
-    pointer(down: boolean): void {
-      heldText = down ? line.text : null;
-      layout.pointer(down);
-    },
+    pointer,
 
     add(): void {
       const row = rows.find(isEmptyNew) ?? newRow(nextId());
@@ -439,7 +438,8 @@ export function createDetailsController(o: {
     remove(id: number): void {
       const row = rows.find((r) => r.id === id);
       if (row === undefined || row.kept.remove) return;
-      if (row.naming === null) return removals.takeOut(row, line.begin());
+      if (row.naming === null)
+        return removals.takeOut(row, isEmptyNew(row) ? 0 : line.begin());
       row.kept = { ...row.kept, remove: true, action: startChange() };
     },
 
