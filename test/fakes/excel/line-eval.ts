@@ -5,7 +5,8 @@
 import { esc, type BookValue } from "./make-book";
 
 export const ROWS = 8;
-const COLS = "ABC";
+/** Formulas are written over the first three; the others are reached by shifting. */
+export const COLS = "ABCDEFGH";
 
 /** A repeatable stream of whole numbers below `n`. */
 export function dice(seed: number): (n: number) => number {
@@ -31,11 +32,18 @@ export function formula(roll: Roll, tab: string): string {
   }).join("+");
 }
 
-export interface Rule {
+export interface Shared {
   top: number;
   bottom: number;
-  /** Written for the cell in row `top` of column A. */
+  /** Written for the cell in row `top`. */
   f: string;
+}
+
+/** A conditional formatting block: areas of one column each, and its rules. */
+export interface Block {
+  areas: { col: number; top: number; bottom: number }[];
+  /** Written for the top row and the leftmost column of all areas. */
+  rules: { id: number; f: string }[];
 }
 
 export interface Sample {
@@ -43,8 +51,8 @@ export interface Sample {
   data: Map<string, string>;
   side: Map<string, string>;
   /** One shared formula, down column C of the tab. */
-  shared: Rule | null;
-  rules: Rule[];
+  shared: Shared | null;
+  blocks: Block[];
 }
 
 export function sample(seed: number): Sample {
@@ -60,11 +68,22 @@ export function sample(seed: number): Sample {
     if (roll(2)) data.set(`B${r}`, formula(roll, ""));
     if (roll(2)) side.set(`A${r}`, formula(roll, "Data!"));
   }
-  const rules = Array.from({ length: roll(3) }, () => ({
-    ...span(),
-    f: formula(roll, ""),
-  }));
-  return { data, side, shared, rules };
+  let id = 0;
+  const blocks = Array.from({ length: roll(3) }, () => {
+    // One column for each area, so that no cell is in two.
+    const cols = [0, 1, 2].filter(() => roll(2));
+    return {
+      areas: (cols.length ? cols : [roll(3)]).map((col) => ({
+        col,
+        ...span(),
+      })),
+      rules: Array.from({ length: 1 + roll(3) }, () => ({
+        id: id++,
+        f: formula(roll, ""),
+      })),
+    };
+  });
+  return { data, side, shared, blocks };
 }
 
 /** The rows of the tab of the line, with their formulas. */
@@ -92,25 +111,36 @@ export const sideRows = (s: Sample): BookValue[][] =>
     return [f === undefined ? "a" : { f, v: 1 }];
   });
 
+/** Each rule is marked with its number, which stays with it through a split. */
 export const rulesXml = (s: Sample): string =>
-  s.rules
-    .map(
-      (r, i) =>
-        `<conditionalFormatting sqref="A${r.top}:A${r.bottom}"><cfRule type="expression" priority="${i + 1}"><formula>${r.f}</formula></cfRule></conditionalFormatting>`,
-    )
+  s.blocks
+    .map((b) => {
+      const sqref = b.areas
+        .map((a) => `${COLS[a.col]}${a.top}:${COLS[a.col]}${a.bottom}`)
+        .join(" ");
+      const rules = b.rules
+        .map(
+          (r) =>
+            `<cfRule type="expression" priority="${r.id + 1}" data-rule="${r.id}"><formula>${r.f}</formula></cfRule>`,
+        )
+        .join("");
+      return `<conditionalFormatting sqref="${sqref}">${rules}</conditionalFormatting>`;
+    })
     .join("");
 
 const REF =
-  /(?:(Data)!)?(?:#REF!|(\$?)([A-C])(\$?)(\d+)(?::(\$?)([A-C])(\$?)(\d+))?)/g;
+  /(?:(Data)!)?(?:#REF!|(\$?)([A-H])(\$?)(\d+)(?::(\$?)([A-H])(\$?)(\d+))?)/g;
 
 /**
- * What each reference of a formula reads from a cell `down` rows below the one it is written
- * for: the cells, named by `id` of their row, or "#REF!" when none is left.
+ * What each reference of a formula reads from a cell `down` rows below and `right` columns
+ * beside the one it is written for: the cells, named by `id` of their row, or "#REF!" when none
+ * is left.
  */
 export function reads(
   f: string,
   down: number,
   id: (row: number) => number | null,
+  right = 0,
 ): string[] {
   return [...f.matchAll(REF)].map((m) => {
     if (m[3] === undefined) return "#REF!";
@@ -118,10 +148,11 @@ export function reads(
       Number(n) + (abs ? 0 : down);
     const a = row(m[4] as string, m[5] as string);
     const b = m[9] === undefined ? a : row(m[8] as string, m[9]);
-    const cols = [
-      COLS.indexOf(m[3]),
-      COLS.indexOf(m[7] ?? (m[3] as string)),
-    ].sort((x, y) => x - y);
+    const col = (abs: string, letter: string): number =>
+      COLS.indexOf(letter) + (abs ? 0 : right);
+    const one = col(m[2] as string, m[3]);
+    const two = m[7] === undefined ? one : col(m[6] as string, m[7]);
+    const cols = [one, two].sort((x, y) => x - y);
     const out: string[] = [];
     for (let r = Math.min(a, b); r <= Math.max(a, b); r++) {
       const was = id(r);

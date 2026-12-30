@@ -1,8 +1,9 @@
 /** A row deleted or inserted as Excel does it (excel LLD §6.4). */
 import { unsupported } from "./error";
 import { LineMap } from "./line-map";
-import { removal } from "./move-formulas";
-import { checkStrays, RowMover } from "./move-parts";
+import { removal, RowEdits } from "./move-formulas";
+import { checkStrays } from "./line/strays";
+import { RowMover } from "./move-parts";
 import { MAX_ROW, parseArea, parseCell, printArea, type Area } from "./refs";
 import { GONE } from "./row-map";
 import type { Workbook } from "./workbook";
@@ -54,10 +55,21 @@ function viewEdits(frame: El, map: LineMap): Edit[] {
     const ref = next === GONE ? "A1" : printArea({ ...area, ...next });
     if (ref !== printArea(area)) edits.push(setAttr(dimension, "ref", ref));
   }
-  for (const view of frame.child("sheetViews")?.children ?? [])
+  const custom = frame.child("customSheetViews")?.children ?? [];
+  for (const view of [
+    ...(frame.child("sheetViews")?.children ?? []),
+    ...custom,
+  ])
     viewRows(view, map, edits);
-  const breaks = frame.child("rowBreaks");
-  if (breaks) pageBreaks(breaks, map, edits);
+  // A custom view keeps breaks and a filter of its own.
+  for (const holder of [frame, ...custom]) {
+    const breaks = holder.child("rowBreaks");
+    if (breaks) pageBreaks(breaks, map, edits);
+  }
+  for (const view of custom) {
+    const filter = view.child("autoFilter");
+    if (filter) new RowEdits(map).list(filter, edits, false);
+  }
   return edits;
 }
 
@@ -114,17 +126,18 @@ function viewRows(view: El, map: LineMap, edits: Edit[]): void {
       ),
     );
   }
-  for (const selection of view.all("selection")) {
-    const at = selection.attr("pane");
-    if (unsplit && (at === "bottomLeft" || (!across && at !== undefined))) {
-      // Without a split there is one pane, and the selection of the lower one is the one to keep.
-      if (across || at !== "bottomLeft") {
+  const selections = view.all("selection");
+  const kept = unsplit ? merged(selections, across) : null;
+  for (const selection of selections) {
+    if (kept) {
+      const to = kept.get(selection);
+      if (to === undefined) {
         edits.push(removal(selection));
         continue;
       }
-      edits.push(setAttr(selection, "pane", undefined));
-    } else if (unsplit && at === "bottomRight")
-      set(selection, "pane", () => "topRight");
+      if (to !== selection.attr("pane"))
+        edits.push(setAttr(selection, "pane", to ?? undefined));
+    }
     set(selection, "activeCell", (v) => shownCell(v, (r) => shown(r, map)));
     set(selection, "sqref", (v) =>
       v
@@ -135,24 +148,51 @@ function viewRows(view: El, map: LineMap, edits: Edit[]): void {
   }
 }
 
+/**
+ * The selections that stay when the frozen rows go, with their new pane: one for each pane, the
+ * lower one's where two meet. Null is the pane that needs no name.
+ */
+function merged(
+  selections: readonly El[],
+  across: boolean,
+): Map<El, string | null> {
+  const lower = (s: El): number =>
+    s.attr("pane")?.startsWith("bottom") ? 0 : 1;
+  const out = new Map<El, string | null>();
+  const taken = new Set<string | null>();
+  for (const s of [...selections].sort((a, b) => lower(a) - lower(b))) {
+    const at = s.attr("pane");
+    const to =
+      across && (at === "topRight" || at === "bottomRight") ? "topRight" : null;
+    if (taken.has(to)) continue;
+    taken.add(to);
+    out.set(s, to);
+  }
+  return out;
+}
+
 /** A manual page break after row `id` stays after the same row. */
 function pageBreaks(block: El, map: LineMap, edits: Edit[]): void {
-  let gone = 0;
+  const taken = new Set<number>();
+  const gone: El[] = [];
   for (const brk of block.children) {
     const id = Number(brk.attr("id") ?? 0);
-    if (id < map.row) continue;
-    const next = id + (map.insert ? 1 : -1);
-    if (next > 0) edits.push(setAttr(brk, "id", String(next)));
-    else {
-      edits.push(removal(brk));
-      gone++;
-    }
+    const next = id < map.row ? id : id + (map.insert ? 1 : -1);
+    // Two breaks that come together are one.
+    if (next < 1 || taken.has(next)) gone.push(brk);
+    else if (next !== id) edits.push(setAttr(brk, "id", String(next)));
+    taken.add(next);
   }
-  if (gone === 0) return;
-  for (const name of ["count", "manualBreakCount"]) {
+  if (gone.length === 0) return;
+  edits.push(...gone.map(removal));
+  const manual = gone.filter((b) => b.attr("man") === "1").length;
+  for (const [name, less] of [
+    ["count", gone.length],
+    ["manualBreakCount", manual],
+  ] as const) {
     const count = block.attr(name);
     if (count !== undefined)
-      edits.push(setAttr(block, name, String(Number(count) - gone)));
+      edits.push(setAttr(block, name, String(Number(count) - less)));
   }
 }
 

@@ -51,7 +51,7 @@ Date: 2026-12-22. What to know before changing the code of this feature. Extends
 | `src/backends/excel/ooxml/refs.ts` | A1 cells, areas and `sqref` lists; column letters |
 | `src/backends/excel/ooxml/formula.ts` | `tokens(formula)`, `mapRefs(formula, host, fn)` |
 | `src/backends/excel/ooxml/row-map.ts` | `RowPlan`, what a change of rows does; `RowMap`, the one of a sort and an add, with `mapRow`, `mapSpan`, `mapList` (§6); `line.ts` and `line-map.ts` delete and insert one row (§6.4) |
-| `src/backends/excel/ooxml/move-parts.ts` | `RowMover`: applies a `RowPlan` to every place of §6.3; `checkStrays`: references nobody rewrites (§7). Its pieces: `move-formulas.ts` (formulas, areas and `sqref` elements), `move-sheet.ts` (one tab) |
+| `src/backends/excel/ooxml/move-parts.ts` | `RowMover`: applies a `RowPlan` to every place of §6.3; `line/strays.ts`: `checkStrays`, references nobody rewrites (§7). Its pieces: `move-formulas.ts` (formulas, areas and `sqref` elements), `move-sheet.ts` (one tab) |
 | `src/backends/excel/ooxml/line/` | `copyLine`, `pasteLine` (`line-copy.ts`): one row as text and back (§6.5). Its pieces: `line-data.ts` (shape of the text), `cells.ts`, `rich.ts`, `links.ts`, `comments.ts`, `vml.ts`, `style-node.ts` |
 | `src/backends/ops/tabs.ts`, `sorting.ts`, `table-diff.ts`, `preview.ts` | Shared by both backends: tab titles, `pickMain`, `findTab`; `orderOf`, `finalRowNumber`, `sortedDocument`; `tableDiff` (cells whose trimmed text differs); `previewOf` |
 | `src/tracker/file-rules.ts` | `fileRuleFormulas(spec, statusCol): string[]` (§8.1) |
@@ -355,15 +355,17 @@ A single reference that is one side of `:` with something other than a reference
 | Rows below, with height, format, comments and note shapes | Up by one | From the row down by one |
 | Reference to a cell below | Follows | Follows |
 | Range that includes the row | One shorter; a merge (also one left with one cell), rule, validation or link over this row only goes | Grows by one with the row strictly inside; one that starts at the row moves |
-| Reference to this row only | `#REF!` in formulas, names, charts and link targets; a sparkline loses its data | – |
+| Reference to this row only | `#REF!` in formulas, names, charts and link targets; a sparkline loses its data, a group its date axis | – |
 | Comment, note, watched cell, sparkline on the row | Goes | – |
 | Names, table column formulas | A row without `$` in a name is an offset and stays; a column keeps the formula most of its cells read | Likewise |
 | Filter | Goes, with its hidden name, when its header goes | Moves or grows |
-| `dimension`, frozen rows, selection, manual page breaks | Follow; the last frozen row takes the split along; the selected place stays where it is | Follow |
+| `dimension`, frozen rows, selection, manual page breaks, also those of custom views with their filter | Follow; the last frozen row takes the split along, one selection per pane; the selected place stays where it is; breaks that come together are one | Follow |
+| Table without a header row | Its first row is data | A row at its first moves it |
+| Pivot table | Its page fields and the blank row under them are part of it | Likewise |
 
-**Rules and validations.** Each cell goes on reading the cells it read, so cells on two sides of the line may stop sharing a formula (`A2=A1` under a deleted row reads `#REF!` in one cell only). `followRows` cuts the areas where a cell or a cell it reads changes sides, and writes one copy of the rule per formula, each for its own top cell. Priorities are then numbered again in their order; a further copy gets a new 2010 `id`, no `xr:uid` and no link to a 2010 form. A rule of another tab is treated alike, its cells staying put. Shared formulas are written out per cell.
+**Rules and validations.** Each cell goes on reading the cells it read, so cells on two sides of the line may stop sharing a formula (`A2=A1` under a deleted row reads `#REF!` in one cell only). `followRows` cuts the areas where a cell or a cell it reads changes sides, and writes one copy of the rule per formula, each for its own top row and leftmost column. In a conditional format only the rules that stop reading alike are split; a colour scale, data bar, icon set and the rules on top, average, unique and duplicate values compare their whole range and are never split (`ooxml/line/follow-rule.ts`). Priorities are then numbered again in their order; a further copy gets a new 2010 `id`, no `xr:uid` and no link to a 2010 form. A rule of another tab is treated alike, its cells staying put. Shared formulas are written out per cell.
 
-**Refused** with `OoxmlError` `unsupported`; the workbook is then half changed and is not written. The content check of §7 for parts nobody rewrites runs first (`checkStrays`), here for any reference to a row that moves.
+**Refused** with `OoxmlError` `unsupported`; the workbook is then half changed and is not written. The content check of §7 for parts nobody rewrites runs first (`ooxml/line/strays.ts`), here for any reference to a row that moves.
 
 | Found | `<what>` |
 | --- | --- |

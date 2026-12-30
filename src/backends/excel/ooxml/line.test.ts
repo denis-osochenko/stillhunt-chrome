@@ -370,7 +370,7 @@ describe("the blocks of the tab", () => {
       ),
     );
     expect(both(DATA)).toContain(
-      `<pane xSplit="1" topLeftCell="B1" activePane="topRight" state="frozen"/><selection pane="topRight"/><selection pane="topRight" activeCell="B1" sqref="B1"/>`,
+      `<pane xSplit="1" topLeftCell="B1" activePane="topRight" state="frozen"/><selection/><selection pane="topRight" activeCell="B1" sqref="B1"/></sheetView>`,
     );
   });
 
