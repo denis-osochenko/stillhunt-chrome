@@ -8,6 +8,8 @@ import type { Services } from "@/ui/shared/services";
 export interface Words {
   /** The storage type beside the tracker's name. */
   type: string;
+  /** What the user calls the tracker in a sentence. */
+  place: "sheet" | "file";
   /** The link to the tracker, and to one job's row; unseen where `link` answers null. */
   openTracker: string;
   openRow: string;

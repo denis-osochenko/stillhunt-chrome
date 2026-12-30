@@ -4,6 +4,7 @@ import type { Words } from "../types";
 
 export const words: Words = {
   type: "Excel file",
+  place: "file",
   openTracker: "Open file",
   openRow: "Open row in file ↗",
   trackerDescription: "The Excel file your jobs are kept in.",

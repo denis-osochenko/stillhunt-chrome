@@ -232,3 +232,11 @@ describe("“Not saved yet”", () => {
     expect(t.ctl.status).toBe("Gone.");
   });
 });
+
+it("text typed in a row that went is told in the words of the storage", () => {
+  const t = make();
+  t.push(detailsSnap(undefined, { backend: "excel" }));
+  t.ctl.type(t.row("GitHub").id, "value", "half a val");
+  t.push(detailsSnap([], { backend: "excel" }));
+  expect(t.ctl.status).toContain("“GitHub” is no longer in your file.");
+});

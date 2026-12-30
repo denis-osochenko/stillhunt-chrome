@@ -6,6 +6,7 @@ const EDIT_ROW = `${OTHER_ROLE} To update this one, edit its row in the sheet.`;
 
 export const words: Words = {
   type: "Google Sheets",
+  place: "sheet",
   openTracker: "Open sheet",
   openRow: "Open row in sheet ↗",
   trackerDescription: "The Google Sheet your jobs are kept in.",

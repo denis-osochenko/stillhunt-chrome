@@ -19,6 +19,7 @@ import { fold } from "@/tracker/keys";
 import { describeError } from "@/ui/shared/error-text";
 import type { Services } from "@/ui/shared/services";
 import { shownDetails } from "@/ui/shared/shown-details";
+import { wordsFor } from "@/ui/storage/words";
 import { accepted, refusal, type Answer } from "./answers";
 import { adopt, isEmptyNew, newRow, type Field, type Row } from "./detail-rows";
 import {
@@ -70,6 +71,7 @@ export function createDetailsController(o: {
   const sent = new Map<number, Partial<Detail>>();
   /** New rows whose `add` is on its way. */
   const adding = new Set<number>();
+  const place = () => wordsFor(o.snapshot().backend).place;
   const announced = new Set<string>(); // failed changes already shown
 
   const find = (id: number): Row | undefined =>
@@ -129,7 +131,7 @@ export function createDetailsController(o: {
       if (row.saved !== null && !listed.has(fold(row.saved.name)))
         // The row goes; what was typed in it must not go without a word.
         if (isChange(row, "name") || isChange(row, "value"))
-          line.refuse(missingDetail(row.saved.name));
+          line.refuse(missingDetail(row.saved.name, place()));
     rows = adopt(
       rows,
       list.filter((d) => !gone.has(fold(d.name))),
