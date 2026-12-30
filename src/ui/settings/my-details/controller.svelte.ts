@@ -14,7 +14,6 @@ import {
   detailNameError,
   detailValueError,
   duplicateDetail,
-  missingDetail,
   type Detail,
   type DetailEdit,
 } from "@/tracker/details";
@@ -22,7 +21,6 @@ import { fold } from "@/tracker/keys";
 import { describeError } from "@/ui/shared/error-text";
 import type { Services } from "@/ui/shared/services";
 import { settledDetails } from "@/ui/shared/shown-details";
-import { wordsFor } from "@/ui/storage/words";
 import { accepted, refusal, type Answer } from "./answers";
 import {
   adopt,
@@ -37,7 +35,7 @@ import {
   type Field,
   type Row,
 } from "./detail-rows";
-import { failedLaterText, savedText } from "./detail-text";
+import { failedLaterText, goneText, savedText } from "./detail-text";
 import { createLayoutHold } from "./layout-hold";
 import { createRemovals, type MoveFocus } from "./removals.svelte";
 import { createRowErrors } from "./row-errors";
@@ -75,8 +73,10 @@ export function createDetailsController(o: {
     row.saved?.[field];
   const isChange = (row: Row, field: Field): boolean =>
     row[field].trim() !== sentText(row, field);
+
   const isTyped = (row: Row): boolean =>
     isChange(row, "name") || isChange(row, "value");
+
   const layout = createLayoutHold();
   /** The status text while the pointer is down: Undo stands beside it. */
   let heldText = $state<string | null>(null);
@@ -147,9 +147,7 @@ export function createDetailsController(o: {
         // The row goes; what was typed in it must not go without a word.
         isTyped(row)
       )
-        line.refuse(
-          missingDetail(row.saved.name, wordsFor(newest.backend).place),
-        );
+        line.refuse(goneText(row.saved.name, newest));
     showList();
   }
 
