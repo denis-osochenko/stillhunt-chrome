@@ -28,6 +28,15 @@ const metaReads = (api: FakeSheetsApi): number =>
 const setValue = (name: string, text: string) =>
   ({ kind: "set", name, field: "value", text }) as const;
 
+it("what a change will do is told before it is sent: its answer can be lost", async () => {
+  const { api, backend } = open([H, ["Email", "a"]]);
+  let sent = -1;
+  await backend.changeDetail(setValue("Email", "b"), {
+    sending: async () => void (sent = batches(api).length),
+  });
+  expect([sent, batches(api).length]).toEqual([0, 1]);
+});
+
 describe("the request of each edit", () => {
   it("a value change is one updateCells of one cell, as a stringValue", async () => {
     const { api, backend } = open([H, ["Email", "a"], ["Phone", "b"]]);

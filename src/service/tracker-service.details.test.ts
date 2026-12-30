@@ -7,6 +7,7 @@ import type { DetailChange } from "@/tracker/details";
 import { fixedFactory } from "@@/test/helpers/fixed-factory";
 import { must } from "@@/test/helpers/must";
 import { seeded, serviceFor, stored } from "@@/test/helpers/tracker-service";
+import { until } from "@@/test/helpers/until";
 import { writeBackendConfig } from "./backend-config";
 import { TrackerService } from "./tracker-service";
 
@@ -367,6 +368,27 @@ describe("undoing a removal", () => {
       status: "failed",
       error: { message: "The removal can't be undone any more." },
     });
+  });
+
+  it("asked for while the removal is written keeps the row itself when it has to wait", async () => {
+    const { b, svc } = await opened();
+    const queue = async () =>
+      (await fakeBrowser.storage.local.get("sh:queue"))["sh:queue"];
+    const change = b.changeDetail.bind(b);
+    let undo: Promise<unknown> | undefined;
+    vi.spyOn(b, "changeDetail")
+      .mockImplementationOnce(async (...args) => {
+        undo = svc.undoRemoval({ id: ID });
+        await until(async () => expect(await queue()).toHaveLength(2));
+        return change(...args);
+      })
+      .mockRejectedValueOnce(new TrackerError("Offline", "x"));
+    await svc.write(remove, { id: ID });
+    await undo;
+    expect(tab(b)).toHaveLength(2);
+    await fakeBrowser.storage.local.remove("sh:removed"); // kept for a day only
+    await svc.retry();
+    expect(tab(b)).toEqual(ROWS);
   });
 
   it("asked for right behind the removal comes after it", async () => {
