@@ -1,4 +1,4 @@
-import type { TrackerErrorInfo } from "@/errors";
+import { isFileError, type TrackerErrorInfo } from "@/errors";
 import type { Counts, TrackerSnapshot } from "./contract/snapshot";
 import type { BackendHandle } from "./types";
 
@@ -9,6 +9,7 @@ export function staleSnapshot(
   readOnly: boolean,
   error: TrackerErrorInfo,
   counts: Counts,
+  version?: string,
 ): TrackerSnapshot {
   const keep =
     prev !== null &&
@@ -23,12 +24,29 @@ export function staleSnapshot(
       : {}),
     rows: keep ? prev.rows : [],
     unknownLabels: keep ? prev.unknownLabels : [],
-    readOnly,
+    readOnly: readOnly || isFileError(error),
+    ...(version !== undefined ? { version } : {}),
     loadedAt: keep ? prev.loadedAt : null,
     stale: true,
     error,
     ...counts,
   };
+}
+
+/** The stored snapshot when the tracker file still has the content it was made from; null otherwise. */
+export function sameVersionSnapshot(
+  snap: TrackerSnapshot | null,
+  handle: BackendHandle,
+  version: string,
+): TrackerSnapshot | null {
+  return snap !== null &&
+    !snap.stale &&
+    snap.error === undefined &&
+    snap.backend === handle.kind &&
+    snap.source?.id === handle.source?.id &&
+    snap.version === version
+    ? snap
+    : null;
 }
 
 /** The stored snapshot when it can stand in for a fetch (fresh, error-free, same tracker, nothing queued); null otherwise. */

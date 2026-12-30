@@ -35,9 +35,9 @@ Still to do before public release:
 
 ## 2. Positioning
 
-**One line:** Stillhunt organises your job search in a Google Sheet you own and shows it on the job sites you browse: what you've already handled, where you are with each company, and what's new. LinkedIn is the first supported site.
+**One line:** Stillhunt organises your job search in a spreadsheet you own, an Excel file or a Google Sheet, and shows it on the job sites you browse: what you've already handled, where you are with each company, and what's new. LinkedIn is the first supported site.
 
-The store short description is 132 characters at most.
+The store listing name is "Stillhunt – job search tracker in Excel or Google Sheets". The store short description is 132 characters at most.
 
 **Taglines** (pick one for the README and store banner):
 

@@ -8,7 +8,8 @@ test("an unseeded onboarding", async ({ context, extensionId, onboarding }) => {
     await expect.poll(find, { timeout: 10_000 }).toBeDefined();
     const tab = find();
     if (!tab) throw new Error("onboarding tab missing");
-    await expect(tab.signInButton).toBeVisible();
+    await expect(tab.choiceCards).toHaveCount(2);
+    await expect(tab.button("Excel file")).toBeVisible();
   });
 
   await onboarding.open();
@@ -27,8 +28,10 @@ test("an unseeded onboarding", async ({ context, extensionId, onboarding }) => {
 
   await test.step("onboarding shows step 1 of 3 and the two promises", async () => {
     await expect(onboarding.progressCaption).toHaveText(
-      "Step 1 of 3: connect, pick a tracker, done",
+      "Step 1 of 3: choose where, pick a tracker, done",
     );
+    await onboarding.button("Google Sheets").click();
+    await expect(onboarding.signInButton).toBeVisible();
     await expect(onboarding.neverReadsPromise).toBeVisible();
   });
 

@@ -149,6 +149,7 @@ it("error snapshots mark the button and keep rows applied", async () => {
 it.each([
   ["NotConfigured", "no tracker", "Set up tracker"],
   ["AuthExpired", "Sign in again.", "Sign in again"],
+  ["FileUnknown", "x", "Set up tracker"],
 ])(
   "%s shows %p and a click opens options instead of refreshing",
   async (code, message, title) => {
@@ -166,6 +167,43 @@ it.each([
     expect(state.loads).toEqual([false]);
   },
 );
+
+it("withdrawn file access keeps the normal button: the copy's time, and a click opens the board", async () => {
+  const { env, state, document } = setup(
+    snap([altenRow("x")], {
+      loadedAt: 5,
+      error: { code: "FileAccess", message: "x" },
+    }),
+  );
+  await startPage(env).ready;
+  const b = must(btn(document));
+  expect(b.classList.contains("sh-refresh-error")).toBe(false);
+  expect(descr(document)).toBe(
+    `Tracker. Showing the copy from ${env.formatTime(5)}. Open ${PRODUCT_NAME} to update it.`,
+  );
+  expect(
+    must(document.querySelector(ALTEN)).classList.contains("sh-dim-light"),
+  ).toBe(true);
+  b.click();
+  await flush();
+  expect(state.opened).toBe(1);
+  expect(state.loads).toEqual([false]);
+});
+
+it("another file problem is an error with the reason; the last copy stays", async () => {
+  const { env, document } = setup(
+    snap([altenRow("x")], {
+      error: { code: "FileProblem", message: "it can't be changed" },
+    }),
+  );
+  await startPage(env).ready;
+  expect(descr(document)).toBe(
+    "Tracker error: it can't be changed. Click to try again.",
+  );
+  expect(
+    must(document.querySelector(ALTEN)).classList.contains("sh-dim-light"),
+  ).toBe(true);
+});
 
 it("a click without an error refreshes", async () => {
   const { env, state, document } = setup(snap([]));
@@ -599,6 +637,8 @@ it("the accessible name contains the visible label for every state (WCAG 2.5.3)"
     { code: "NotConfigured", message: "no tracker" },
     { code: "AuthExpired", message: "expired" },
     { code: "Offline", message: "No network" },
+    { code: "FileAccess", message: "x" },
+    { code: "FileUnknown", message: "x" },
   ]) {
     const { env, document } = setup(snap([altenRow("x")], { error }));
     await startPage(env).ready;

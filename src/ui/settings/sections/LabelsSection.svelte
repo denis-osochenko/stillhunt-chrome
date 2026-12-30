@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
+  import { placeWord } from "@/ui/shared/files/state";
   import { fold } from "@/tracker/keys";
   import { findLabel, validateLabel } from "@/tracker/labels";
   import { toneFromColour } from "@/tracker/tone";
@@ -92,7 +93,9 @@
 
 <Section
   title="Statuses"
-  description="Labels you give each job, grouped by category. A category's colour comes from the Categories tab in your sheet and tints its rows and status pills."
+  description="Labels you give each job, grouped by category. A category's colour comes from the Categories tab in your {placeWord(
+    snapshot,
+  )} and tints its rows and status pills."
 >
   {#each groups as g (g.name)}
     <div class="group">

@@ -40,6 +40,13 @@ export class PopupPage extends ExtensionPage {
       name: "Saved here. It will be added when the tracker is reachable.",
     });
   }
+  get tryAgainButton(): Locator {
+    return this.page.getByRole("button", { name: "Try again" });
+  }
+  /** The visible line that says why an add failed. */
+  get failure(): Locator {
+    return this.page.locator("main .fail");
+  }
   get addAnotherButton(): Locator {
     return this.page.getByRole("button", { name: "Add another" });
   }

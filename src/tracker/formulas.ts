@@ -15,11 +15,15 @@ export function columnLetter(index0: number): string {
 
 const q = (s: string): string => s.replace(/"/g, '""');
 const collapseSpaces = (s: string): string => s.replace(/ +/g, " ");
-const wrapped = (label: string): string =>
+/** A label as it stands in the text of `norm`. */
+export const wrapped = (label: string): string =>
   `,${collapseSpaces(label.trim().toLowerCase())},`;
 
-// Runs of up to 8 commas collapse to one (3 passes of ",," -> ","), so empty list items vanish.
-function norm(statusCol: string): string {
+/**
+ * The Status cell in lower case as `,first,second,`. Runs of up to 8 commas
+ * collapse to one (3 passes of ",," -> ","), so empty list items vanish.
+ */
+export function norm(statusCol: string): string {
   const inner = `","&SUBSTITUTE(SUBSTITUTE(LOWER(TRIM(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE($${statusCol}1,CHAR(13),""),CHAR(10),","),";",","))),", ",",")," ,",",")&","`;
   return `SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(${inner},",,",","),",,",","),",,",",")`;
 }

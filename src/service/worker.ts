@@ -27,10 +27,12 @@ export interface WorkerDeps {
     | "reconnect"
     | "cancelPending"
     | "ackFailed"
+    | "poll"
   >;
   /** Drops the cached backend (account switch). */
   invalidate?: () => void;
-  openOptions: () => Promise<void>;
+  /** Opens the app page: set-up or settings, or the board when all it takes is a click there. */
+  openOptions: (view: "settings" | "board") => Promise<void>;
   /** Subscribes to the `online` event. */
   onOnline: (cb: () => void) => void;
   /** Storage setup (idempotent, never throws); resolves false while storage is not restricted: then every tracker call fails and the stored snapshot is dropped. */
@@ -146,6 +148,9 @@ export function startWorker({
     "site.health": ({ siteId, state }) =>
       reportHealth(siteId, state).then(() => undefined),
     "tracker.inspect": (params) => service.inspect(params),
+    "tracker.poll": async () => {
+      await service.poll();
+    },
     "tracker.disconnect": async () => {
       const snapshot = await service.disconnect();
       try {
@@ -174,7 +179,9 @@ export function startWorker({
       await reload(0);
     },
     "ui.openOptions": async () => {
-      await openOptions();
+      // Only the board and Settings can ask for a withdrawn file; the board is where the jobs are.
+      const lost = (await readSnapshot())?.error?.code === "FileAccess";
+      await openOptions(lost ? "board" : "settings");
     },
   };
   const gated = Object.fromEntries(

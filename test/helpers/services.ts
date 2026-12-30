@@ -1,6 +1,7 @@
 import { render } from "@testing-library/svelte";
 import type { Component } from "svelte";
 import { vi } from "vitest";
+import type { FileServices } from "@/platform/file-picker";
 import { SERVICES_KEY, type Services } from "@/ui/shared/services";
 import type { SiteServices } from "@/ui/shared/site-access";
 
@@ -26,6 +27,17 @@ export function fakeSiteServices(
   };
 }
 
+/** Fake file services: a browser that opens files, dialogs that close without a choice, access always given. */
+export function fakeFiles(over: Partial<FileServices> = {}): FileServices {
+  return {
+    supported: vi.fn(() => true),
+    save: vi.fn(async () => null),
+    open: vi.fn(async () => null),
+    ask: vi.fn(async () => true),
+    ...over,
+  };
+}
+
 /** A Services object whose pieces can be replaced one by one. */
 export function fakeServices(over: Partial<Services> = {}): Services {
   return {
@@ -35,6 +47,7 @@ export function fakeServices(over: Partial<Services> = {}): Services {
       signOut: vi.fn(async () => {}),
     },
     pick: { spreadsheet: vi.fn(), folder: vi.fn() },
+    files: fakeFiles(),
     snapshots: {
       read: vi.fn(async () => null),
       subscribe: vi.fn(() => () => {}),

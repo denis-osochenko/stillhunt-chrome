@@ -59,7 +59,9 @@
     {#if card.duplicate}
       <span
         class="dup"
-        title="Two rows share this company and title. Edit one of them in the sheet."
+        title={ctl.snapshot?.backend === "excel-file"
+          ? "Two rows share this company and title. Edit one of them here or in the file."
+          : "Two rows share this company and title. Edit one of them in the sheet."}
       >
         Duplicate row
       </span>

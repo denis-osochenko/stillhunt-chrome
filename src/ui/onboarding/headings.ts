@@ -1,4 +1,5 @@
 /** HLD §9: the heading (and tab title) of each onboarding step. */
+import type { BackendType } from "@/backends/types";
 import type { Result, Step } from "./types";
 
 export interface HeadingContext {
@@ -6,20 +7,29 @@ export interface HeadingContext {
   /** Pending writes the discard step would drop; null when unknown. */
   discardCount: number | null;
   loadProblem: boolean;
+  storage: BackendType;
+  /** The picked file was refused, as opposed to the access to it. */
+  refused: boolean;
 }
 
 export function headingOf(step: Step, c: HeadingContext): string {
   switch (step) {
+    case "storage":
+      return "Where should your tracker live?";
     case "signIn":
       return "Connect your Google account";
     case "newOrExisting":
       return "Start a new tracker or use one you already have?";
     case "statusMode":
-      return "How should statuses work?";
+      return c.storage === "excel-file"
+        ? "New tracker"
+        : "How should statuses work?";
     case "working":
       return "Setting up your tracker";
     case "confirmOpen":
       return `Use “${c.confirmName}” as your tracker?`;
+    case "fileProblem":
+      return c.refused ? "Pick another file" : "Access needed";
     case "readOnlyConfirm":
     case "readOnlyRefused":
       return "View-only spreadsheet";

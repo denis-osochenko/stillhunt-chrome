@@ -1,9 +1,6 @@
-import { toErrorInfo, type TrackerErrorInfo } from "@/errors";
-import {
-  DEFAULT_BACKEND,
-  type TrackerPreview,
-  type WriteOp,
-} from "@/backends/types";
+import { isFileError, toErrorInfo, type TrackerErrorInfo } from "@/errors";
+import { versionOfError } from "@/backends/excel/file-store";
+import type { BackendType, TrackerPreview, WriteOp } from "@/backends/types";
 import { configKey } from "./backend-config";
 import {
   READ_ONLY_ERROR,
@@ -27,7 +24,13 @@ import { publishedQueue, toFailedWrite } from "./published";
 import { chromeStores, type ServiceStores } from "./stores";
 import type { BackendHandle, TrackerServiceDeps } from "./types";
 import { emptySnapshot, type TrackerSnapshot } from "./contract/snapshot";
-import { freshSnapshot, staleSnapshot } from "./stale-snapshot";
+import { loadError } from "./file-errors";
+import { writeDirect } from "./direct-write";
+import {
+  freshSnapshot,
+  sameVersionSnapshot,
+  staleSnapshot,
+} from "./stale-snapshot";
 
 /**
  * HLD §7. The one owner of tracker state, living in the worker. Loads and queue
@@ -62,6 +65,7 @@ export class TrackerService {
       },
       handle: () => this.handle(),
       loadNow: (handle) => this.loadNow(handle),
+      files: deps.files,
     });
   }
 
@@ -80,13 +84,21 @@ export class TrackerService {
     const promise: Promise<TrackerSnapshot> = this.serial(async () => {
       const handle = await this.handle();
       if (maxAgeMs > 0 && handle !== null) {
-        const hit = freshSnapshot(
-          await this.stores.snapshot.read(),
-          handle,
-          maxAgeMs,
-          this.deps.now(),
-          await this.queue.length(),
-        );
+        const stored = await this.stores.snapshot.read();
+        const hit =
+          handle.backend.version === undefined
+            ? freshSnapshot(
+                stored,
+                handle,
+                maxAgeMs,
+                this.deps.now(),
+                await this.queue.length(),
+              )
+            : sameVersionSnapshot(
+                stored,
+                handle,
+                (await this.versionOf(handle)) ?? "",
+              );
         if (hit) return hit;
       }
       return this.loadNow(handle);
@@ -95,6 +107,47 @@ export class TrackerService {
     });
     this.inflight = { promise, maxAgeMs };
     return promise;
+  }
+
+  /** The version of the tracker file now; undefined when it can't be reached or the backend has none. */
+  private async versionOf(handle: BackendHandle): Promise<string | undefined> {
+    try {
+      return await handle.backend.version?.();
+    } catch {
+      return undefined; // the load that follows reports why
+    }
+  }
+
+  /**
+   * excel-storage HLD §6: looks whether another program changed the tracker
+   * file, or access came or went, and reloads only then. A failed save keeps
+   * its message until the file changes or someone asks for a read.
+   */
+  poll(): Promise<void> {
+    return this.serial(async () => {
+      const handle = await this.handle();
+      if (handle?.backend.version === undefined) return;
+      const stored = await this.stores.snapshot.read();
+      if (
+        stored === null ||
+        stored.backend !== handle.kind ||
+        stored.source?.id !== handle.source?.id
+      ) {
+        await this.loadNow(handle);
+        return;
+      }
+      let same: boolean;
+      try {
+        const version = await handle.backend.version();
+        same = version === stored.version;
+      } catch (e) {
+        const now = toErrorInfo(e);
+        same =
+          stored.error?.code === now.code &&
+          stored.error.message === now.message;
+      }
+      if (!same) await this.loadNow(handle);
+    });
   }
 
   /** add-page HLD §4: the stored access of the current tracker. */
@@ -109,8 +162,11 @@ export class TrackerService {
   }
 
   /** What opening the file as a tracker would add; reads only. */
-  inspect(params: { fileId: string }): Promise<TrackerPreview> {
-    return this.deps.backends.inspect(DEFAULT_BACKEND, params.fileId);
+  inspect(params: {
+    type: BackendType;
+    fileId: string;
+  }): Promise<TrackerPreview> {
+    return this.deps.backends.inspect(params.type, params.fileId);
   }
 
   disconnect(): Promise<TrackerSnapshot> {
@@ -145,8 +201,23 @@ export class TrackerService {
   }
 
   async write(op: WriteOp): Promise<WriteOutcome> {
-    if ((await this.handle()) === null)
-      return { status: "failed", error: NOT_CONFIGURED };
+    const handle = await this.handle();
+    if (handle === null) return { status: "failed", error: NOT_CONFIGURED };
+    // excel-storage HLD §6: a change to a file is saved at once or it fails; nothing is queued.
+    if (handle.kind === "excel-file")
+      return this.serial(() =>
+        writeDirect(op, handle, {
+          handle: () => this.handle(),
+          loadNow: (h) => this.loadNow(h),
+          // The rows shown keep their version: if the file has moved on, the next poll reads it.
+          fileFailed: async (h, error) =>
+            this.fileFailed(
+              h,
+              error,
+              (await this.stores.snapshot.read())?.version,
+            ),
+        }),
+      );
     // add-page HLD §4.3: nothing is queued for a view-only tracker.
     if ((await this.access()) === "read-only")
       return { status: "failed", error: READ_ONLY_ERROR };
@@ -264,6 +335,27 @@ export class TrackerService {
     this.outcomes.set(id, outcome);
   }
 
+  /**
+   * Stores the last good copy with the error of a tracker file, read-only
+   * until a later read succeeds. A poll keeps it while the file has `version`.
+   */
+  private async fileFailed(
+    handle: BackendHandle,
+    error: TrackerErrorInfo,
+    version: string | undefined,
+  ): Promise<TrackerSnapshot> {
+    const snapshot = staleSnapshot(
+      handle,
+      await this.stores.snapshot.read(),
+      true,
+      error,
+      { pendingWrites: 0, droppedWrites: 0 },
+      version,
+    );
+    await this.stores.snapshot.write(snapshot);
+    return snapshot;
+  }
+
   private async loadNow(
     handle: BackendHandle | null,
     done: readonly QueueEntry[] = [],
@@ -279,8 +371,14 @@ export class TrackerService {
       snapshot = emptySnapshot(NOT_CONFIGURED, counts);
     } else {
       try {
-        const { schema, rows, unknownLabels, writeRefused, mainTabId } =
-          await handle.backend.load();
+        const {
+          schema,
+          rows,
+          unknownLabels,
+          writeRefused,
+          mainTabId,
+          version,
+        } = await handle.backend.load();
         // add-page HLD §4.2: a refused cosmetic write may mean view-only.
         const flipped =
           writeRefused === true &&
@@ -309,15 +407,22 @@ export class TrackerService {
           stale: false,
           ...counts,
           ...(mainTabId !== undefined ? { mainTabId } : {}),
+          ...(version !== undefined ? { version } : {}),
         };
       } catch (err) {
+        const error = loadError(handle.kind, toErrorInfo(err));
+        if (isFileError(error)) {
+          if (toErrorInfo(err).code !== error.code)
+            console.warn("Could not use the tracker file", err);
+          return this.fileFailed(handle, error, versionOfError(err));
+        }
         kept = done; // rows still old: overlay stays until a load succeeds
         prev = await this.stores.snapshot.read();
         snapshot = staleSnapshot(
           handle,
           prev,
           access === "read-only",
-          toErrorInfo(err),
+          error,
           counts,
         );
       }

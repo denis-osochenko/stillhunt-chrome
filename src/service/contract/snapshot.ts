@@ -59,7 +59,7 @@ export interface TrackerSnapshot {
   schema: TrackerSchema | null;
   rows: TrackerRow[];
   unknownLabels: string[];
-  /** The sheet is view-only: it cannot colour or sort it. Absent in copies stored before this field existed. */
+  /** Nothing can be written: the sheet is view-only, or the file has a problem (`error` says which). Absent in copies stored before this field existed. */
   readOnly: boolean;
   loadedAt: number | null;
   stale: boolean; // true when served from the last good copy after a failed load
@@ -76,6 +76,8 @@ export interface TrackerSnapshot {
   failed?: FailedWrite[];
   /** The Sheets sheetId of the main tab (board HLD §11); absent for the memory backend. */
   mainTabId?: number;
+  /** Tells the content of a tracker file from an earlier or later one; absent for Google Sheets and when the file could not be reached. */
+  version?: string;
 }
 
 /** Stored values are untrusted after an upgrade or a bad write: no rows array reads as null. */

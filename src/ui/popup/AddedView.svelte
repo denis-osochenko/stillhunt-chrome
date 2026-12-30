@@ -44,8 +44,14 @@
   </div>
 
   <footer class="pp-footer">
-    <button type="button" onclick={() => ctl.addAnother()}>Add another</button>
-    {#if ctl.sheetName !== ""}
+    <button
+      type="button"
+      class:primary={ctl.isFile}
+      onclick={() => ctl.addAnother()}
+    >
+      Add another
+    </button>
+    {#if ctl.sheetName !== "" && !ctl.isFile}
       <button
         type="button"
         class="primary"
@@ -58,6 +64,10 @@
 {/if}
 
 <style>
+  /* Add another alone is the main button, at the right. */
+  footer button:only-child {
+    margin-left: auto;
+  }
   .body {
     flex: 1;
     display: flex;

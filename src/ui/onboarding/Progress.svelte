@@ -12,7 +12,7 @@
       ></span>{/each}
   </div>
   <p class="caption">
-    Step {current} of {TOTAL_STEPS}: connect, pick a tracker, done
+    Step {current} of {TOTAL_STEPS}: choose where, pick a tracker, done
   </p>
 </div>
 

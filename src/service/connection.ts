@@ -12,7 +12,11 @@ import type { TrackerSnapshot } from "./contract/snapshot";
 import { formatQuietly } from "./drain";
 import type { WriteQueue } from "./queue";
 import type { ServiceStores } from "./stores";
-import type { BackendFactory, BackendHandle } from "./types";
+import type {
+  BackendFactory,
+  BackendHandle,
+  TrackerServiceDeps,
+} from "./types";
 
 /** What the connection calls need from the service. */
 export interface ConnectionCore {
@@ -26,6 +30,7 @@ export interface ConnectionCore {
   dropInflight(): void;
   handle(): Promise<BackendHandle | null>;
   loadNow(handle: BackendHandle | null): Promise<TrackerSnapshot>;
+  files?: TrackerServiceDeps["files"];
 }
 
 /** Which tracker the extension is connected to: create, open, reconnect, disconnect. */
@@ -42,8 +47,38 @@ export class TrackerConnection {
       await c.stores.config.write(null);
       await c.stores.access.clear();
       c.backends.invalidate();
+      await this.keepFile(null);
       return c.loadNow(null);
     });
+  }
+
+  /** Forgets the files of earlier trackers; not worth failing a switch over. */
+  private async keepFile(config: BackendConfig | null): Promise<void> {
+    const id = config?.type === "excel-file" ? config.id : null;
+    try {
+      await this.core.files?.keepOnly(id);
+    } catch (e) {
+      console.warn("Could not forget the earlier files", e);
+    }
+  }
+
+  /**
+   * The current file opened again (it was moved, or this is another
+   * computer) keeps its id, so the other computers of the profile stay
+   * connected to it.
+   */
+  private async sameFile(config: BackendConfig): Promise<BackendConfig> {
+    const { files, stores } = this.core;
+    if (config.type !== "excel-file" || files === undefined) return config;
+    const current = await stores.config.read();
+    if (
+      current?.type !== config.type ||
+      current.name !== config.name ||
+      current.id === config.id
+    )
+      return config;
+    await files.move(config.id, current.id);
+    return current;
   }
 
   /**
@@ -70,6 +105,7 @@ export class TrackerConnection {
       const config = await c.backends.create(params.type, {
         title: params.title ?? trackerTitle(new Date(c.now())),
         statusMode: params.statusMode,
+        ...(params.fileId !== undefined ? { fileId: params.fileId } : {}),
       });
       if (discard) await c.queue.clear(); // a failed create keeps the old writes
       // Stored before anything else can fail: the spreadsheet exists now.
@@ -86,6 +122,7 @@ export class TrackerConnection {
           folderMoveFailed = true;
         }
       }
+      await this.keepFile(config);
       const handle = c.backends.forConfig(config);
       await formatQuietly(handle);
       return { snapshot: await c.loadNow(handle), folderMoveFailed };
@@ -101,27 +138,28 @@ export class TrackerConnection {
     const c = this.core;
     c.dropInflight();
     return c.serial(async () => {
-      const config: BackendConfig = {
+      const picked: BackendConfig = {
         type: params.type,
         id: params.fileId,
         name: params.name,
       };
       const discard = await this.guardPending(params.discardPending);
-      const target = configKey(config) ?? "";
-      const editable = await c.backends.canEdit(config);
-      const handle = c.backends.forConfig(
-        config,
-        editable ? undefined : { readOnly: true },
-      );
+      const editable = await c.backends.canEdit(picked);
+      const options = editable ? undefined : { readOnly: true };
+      let handle = c.backends.forConfig(picked, options);
       if (editable) await handle.backend.ensureSchema();
       else await requireTracker(handle, params.name); // read again by loadNow: accepted cost
       if (discard) await c.queue.clear(); // a failed open keeps the old writes
+      const config = await this.sameFile(picked);
+      if (config !== picked) handle = c.backends.forConfig(config, options);
+      const target = configKey(config) ?? "";
       // Stored only now: a failed open leaves the current tracker untouched.
       const access = editable ? "edit" : "read-only";
       await c.stores.access.write(target, access, c.now()); // before the config: a crash between the two leaves the old tracker reading as `edit`, which the Forbidden check corrects
       await c.stores.config.write(config);
       await c.queue.clearDropped(); // a count about the previous tracker
       await c.stores.failed.clear();
+      await this.keepFile(config);
       if (editable) await formatQuietly(handle);
       return c.loadNow(handle);
     });

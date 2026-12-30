@@ -7,6 +7,7 @@
   import { rowKey } from "@/tracker/keys";
   import { createJobForm } from "@/ui/job-form/controller.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
+  import { FILE_DUPLICATE_HINTS } from "@/ui/job-form/types";
   import { getServices } from "@/ui/shared/services";
   import { sheetUrl } from "@/ui/shared/sheet-url";
   import { boardDraft } from "./board-draft";
@@ -22,6 +23,7 @@
   let { ctl, open, onclose }: Props = $props();
 
   const { rpc } = getServices();
+  const isFile = $derived(ctl.snapshot?.backend === "excel-file");
   let sent: NewRow | null = null;
   const form = createJobForm({
     rpc,
@@ -112,7 +114,9 @@
       <JobForm
         ctl={form}
         onDone={(o, r) => void done(o, r)}
-        onOpenSheet={openSheet}
+        {...isFile
+          ? { duplicateHint: FILE_DUPLICATE_HINTS.board }
+          : { onOpenSheet: openSheet }}
       />
     {/if}
   {/if}
@@ -147,6 +151,9 @@
     background: var(--sh-bar);
     color: var(--sh-bar-muted);
     font-size: var(--sh-text-sm);
+  }
+  .top span {
+    min-width: 0;
   }
   .close {
     min-height: 0;

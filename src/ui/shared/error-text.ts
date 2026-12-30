@@ -21,6 +21,9 @@ const CODE_COPY: Partial<Record<TrackerErrorCode, string>> = {
   PickerUnavailable:
     "The file picker didn't load. Check your connection and try again.",
   NotConfigured: "No tracker is connected yet.",
+  FileAccess:
+    "Chrome hasn't given access to the tracker file. Allow it and try again.",
+  FileUnknown: "The tracker file hasn't been opened on this computer yet.",
 };
 
 /** Reads `code`/`message` defensively; `e` may be any value. */
@@ -44,6 +47,9 @@ export function describeError(e: unknown): ErrorCopy {
   if (own !== undefined) return { message: own };
 
   const message = readMessage(e);
+  // Its message is the reason alone, for example "it can't be changed".
+  if (code === "FileProblem" && message !== undefined)
+    return { message: `Can't use the tracker file: ${message}.` };
   if (
     code !== undefined &&
     PASS_THROUGH_CODES.has(code) &&
@@ -69,4 +75,5 @@ const PASS_THROUGH_CODES: ReadonlySet<string> = new Set([
   "ReadOnly",
   "FormulaCell",
   "TypedCell",
+  "FileRefused",
 ]);

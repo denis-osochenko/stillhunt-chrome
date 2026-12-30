@@ -14,9 +14,21 @@ export const LIMITS = {
 
 export const NO_LONGER = "This job is no longer in the tracker.";
 export const COMPANY_REQUIRED = "Company is required.";
-export const FORMULA_NOTE = "Formula in the sheet";
-export const TYPED_NOTE = "Number or date in the sheet";
-export const CONFLICT_NOTE = "Changed in the sheet.";
+/** The notes under a field, by where the tracker is kept. */
+export const NOTES = {
+  sheet: {
+    formula: "Formula in the sheet",
+    typed: "Number or date in the sheet",
+    conflict: "Changed in the sheet.",
+  },
+  file: {
+    formula:
+      "Formula in the file. Updates when the file is opened in Excel or Google Sheets.",
+    typed: "Number or date in the file",
+    conflict: "Changed in the file.",
+  },
+} as const;
+export type Place = keyof typeof NOTES;
 /** The panel's notice for a Company/Title that makes the row a duplicate (the add form has its own, `DUPLICATE_HINT`). */
 export const PANEL_DUPLICATE_HINT =
   "Another job already has this company and title.";

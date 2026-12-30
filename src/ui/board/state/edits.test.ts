@@ -83,6 +83,9 @@ function makeDeps(opts: {
     },
     untrack,
     reload,
+    reloadAfter: async (e) => {
+      if (e.code !== "FileProblem") await reload();
+    },
     selected: () => selected,
     select,
     toast,

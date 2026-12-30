@@ -4,11 +4,13 @@ import { progressStep } from "./progress";
 
 describe("progressStep", () => {
   const cases: [Step, 1 | 2 | 3][] = [
+    ["storage", 1],
     ["signIn", 1],
     ["newOrExisting", 2],
     ["statusMode", 2],
     ["working", 2],
     ["confirmOpen", 2],
+    ["fileProblem", 2],
     ["readOnlyConfirm", 2],
     ["readOnlyRefused", 2],
     ["discard", 2],

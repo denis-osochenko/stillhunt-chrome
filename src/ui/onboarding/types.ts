@@ -2,11 +2,13 @@
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 
 export type Step =
+  | "storage"
   | "signIn"
   | "newOrExisting"
   | "statusMode"
   | "working"
   | "confirmOpen"
+  | "fileProblem"
   | "readOnlyConfirm"
   | "readOnlyRefused"
   | "discard"
@@ -18,6 +20,8 @@ export interface OnboardingOptions {
   onFinished?: () => void;
   onCancel?: () => void;
   setTitle?: (title: string) => void;
+  /** The tracker in use when set-up starts; null for a first set-up. */
+  current?: TrackerSnapshot | null;
 }
 
 export type Folder = { folderId: string; name: string };

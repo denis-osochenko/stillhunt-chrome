@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
+  import { placeWord } from "@/ui/shared/files/state";
   import { resolveDefaultStatus } from "@/tracker/settings";
   import { labelCategory, labelColour, toneFromColour } from "@/tracker/tone";
   import { canWrite } from "@/ui/shared/can-write";
@@ -43,7 +44,9 @@
 
 <Section
   title="Adding jobs"
-  description="Saved in the Settings tab of your sheet, so every browser uses them."
+  description="Saved in the Settings tab of your {placeWord(
+    snapshot,
+  )}, so every browser uses them."
 >
   {#if writable}
     <div class="fields">

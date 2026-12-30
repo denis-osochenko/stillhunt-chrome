@@ -1,4 +1,5 @@
 /** add-page HLD §5, board HLD §8.5, §10: the add form's state, validation, duplicate check, draft and submit. */
+import { TrackerError } from "@/errors";
 import type { callRpc } from "@/service/contract/tracker-rpc";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { WriteOutcome } from "@/service/contract/outcomes";
@@ -31,6 +32,8 @@ export interface JobFormDeps {
   draft: DraftAdapter;
   /** Link for an empty form; status "" means the sheet's default status. */
   prefill: { link: string; status: string };
+  /** Asked first thing in the click: false when the tracker's file may not be changed; the form then keeps its text. */
+  allowed?: () => true | Promise<boolean>;
   /** Called with the row sent, once it was written or queued. */
   onSubmitted?: (row: NewRow) => void;
 }
@@ -125,7 +128,11 @@ export function createJobForm(deps: JobFormDeps) {
   function writeDraft() {
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
-    if (adding || !dirty) return;
+    if (!adding) saveDraft();
+  }
+
+  function saveDraft() {
+    if (!dirty) return;
     dirty = false;
     const d: Draft = {
       company: form.company,
@@ -203,6 +210,11 @@ export function createJobForm(deps: JobFormDeps) {
     adding = true;
     result = null;
     try {
+      const allowed = deps.allowed?.() ?? true;
+      if (allowed !== true) {
+        saveDraft(); // Chrome's question may close the popup
+        if (!(await allowed)) throw new TrackerError("FileAccess");
+      }
       await dropDraft();
       const out = await rpc("tracker.insertRow", row);
       if (out.status === "done") {

@@ -32,6 +32,14 @@ export const TRACKER_ERROR_CODES = [
   /** The spreadsheet is view-only for this account (add-page HLD §7); never retried. */
   "ReadOnly",
   "PendingWrites",
+  /** Chrome withdrew access to the Excel file; one click by the user gives it back (excel-storage HLD §5). */
+  "FileAccess",
+  /** The Excel file can't be read or written; the message is the reason in plain words. */
+  "FileProblem",
+  /** The profile's tracker is an Excel file this computer never opened. */
+  "FileUnknown",
+  /** A picked file that can't become the tracker; the message is the whole text for the user. */
+  "FileRefused",
   "Unknown",
 ] as const;
 
@@ -43,6 +51,17 @@ export interface TrackerErrorInfo {
   message: string;
   current?: CellValues;
 }
+
+const FILE_CODES: ReadonlySet<TrackerErrorCode> = new Set<TrackerErrorCode>([
+  "FileAccess",
+  "FileProblem",
+  "FileUnknown",
+]);
+
+/** The tracker's file itself can't be read or written, whatever was asked of it (excel-storage HLD §5). */
+export const isFileError = (
+  e: { code?: TrackerErrorCode | undefined } | null | undefined,
+): boolean => e?.code !== undefined && FILE_CODES.has(e.code);
 
 export const RETRYABLE: ReadonlySet<TrackerErrorCode> =
   new Set<TrackerErrorCode>(["Offline", "RateLimited", "AuthExpired"]);

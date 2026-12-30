@@ -76,6 +76,28 @@ export class BoardPage extends ExtensionPage {
 
   // The header bar and its filter group
 
+  /** The tracker's name in the header. */
+  trackerName(name: string): Locator {
+    return this.page.locator("header.bar").getByTitle(name, { exact: true });
+  }
+  /** Pixels by which the bar's name and its controls overlap each other or leave the bar; 0 when they fit. */
+  async barOverlap(): Promise<number> {
+    return this.page.locator("header.bar").evaluate((bar) => {
+      const box = (s: string) =>
+        [...bar.querySelectorAll(s)].map((e) => e.getBoundingClientRect());
+      const name = box(".text")[0]?.right ?? 0;
+      const controls = box("button, input, a.button");
+      const left = Math.min(...controls.map((r) => r.left));
+      const right = Math.max(...controls.map((r) => r.right));
+      const sorted = controls.sort((a, b) => a.left - b.left);
+      const between = sorted.map((r, i) =>
+        i === 0 ? 0 : (sorted[i - 1]?.right ?? 0) - r.left,
+      );
+      const over = Math.max(name - left, right - innerWidth, ...between);
+      return Math.max(0, Math.round(over));
+    });
+  }
+
   /** The header bar's computed text colour (the colour a bar control's hover border takes). */
   async barTextColour(): Promise<string> {
     return this.page
@@ -156,6 +178,29 @@ export class BoardPage extends ExtensionPage {
   /** The bar's Add job button. */
   get addJobButton(): Locator {
     return this.page.getByRole("button", { name: "Add job" });
+  }
+
+  /** The notice line under the bar. */
+  get notice(): Locator {
+    return this.page.locator(".sh-notice[role=status]");
+  }
+  noticeButton(name: string): Locator {
+    return this.notice.getByRole("button", { name });
+  }
+  /** Adds a job through the bar's dialog and waits for it to close. */
+  async addJob(company: string, title: string): Promise<void> {
+    await this.addJobButton.click();
+    const dialog = this.page.getByRole("dialog");
+    await dialog.getByLabel("Company").fill(company);
+    await dialog.getByLabel("Title").fill(title);
+    await dialog.getByRole("button", { name: "Add to tracker" }).click();
+    await dialog.waitFor({ state: "hidden" });
+  }
+  /** Moves a card with the status list of its panel. */
+  async moveTo(company: string, label: string): Promise<void> {
+    await this.cardBody(company).click();
+    await this.page.locator("#panel-status").selectOption(label);
+    await this.page.keyboard.press("Escape");
   }
 
   // Columns

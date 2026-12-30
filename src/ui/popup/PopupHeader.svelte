@@ -8,7 +8,7 @@
 </script>
 
 {#snippet sub()}
-  Adding to <strong>{tracker}</strong>
+  Adding to <strong title={tracker}>{tracker}</strong>
 {/snippet}
 
 {#snippet icons()}

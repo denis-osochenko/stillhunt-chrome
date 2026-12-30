@@ -12,6 +12,11 @@ export class ExtensionPage {
     await this.page.goto(`chrome-extension://${this.extensionId}/${path}`);
   }
 
+  /** Makes this the visible tab: a background tab draws one frame a second, and every click waits for two. */
+  async toFront(): Promise<void> {
+    await this.page.bringToFront();
+  }
+
   /** The page's first h2; onboarding steps announce their heading. */
   get heading(): Locator {
     return this.page.locator("h2").first();

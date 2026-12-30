@@ -39,13 +39,8 @@ For a backend of type `<type>`:
 4. `src/entrypoints/background.ts`: add the provider to the list passed to `createBackendFactory`.
 5. `src/service/backend-config.ts`: add the stored shape of `<type>` to the codec (the stored names may differ from `{ id, name }`), with a round-trip test.
 6. `src/service/validate.ts`: the id check for `tracker.create`, `tracker.open` and `tracker.inspect` params (for Google Sheets a Drive file id, `FILE_ID` from `picker/src/protocol`).
-
-Still Google-only, to be built for a second backend:
-
-- **Onboarding**: `src/ui/onboarding/google-steps.ts` holds every sign-in, account and Picker step; the step machine in `controller.svelte.ts` has no backend choice. A second backend needs its own steps file and a storage-choice step.
-- **Links to the tracker**: `src/ui/shared/sheet-url.ts` builds a Google Sheets URL (and reads `mainTabId`). A backend with no web view needs a link rule or none.
-- **Local files**: the service worker cannot hold a `FileSystemFileHandle` across restarts and cannot prompt for one, so a local-file backend has to keep the handle in an extension page (or an offscreen document) and route writes through it; the worker-side queue and drain assume the backend is reachable from the worker.
-- `tracker.inspect` and `TrackerService.inspect` use `DEFAULT_BACKEND`.
+7. `src/ui/onboarding/<part>/`: the steps and requests only this storage needs, a card in `steps/StorageStep.svelte`, and its branches in `controller.svelte.ts`. `excel/` and `google/` are the examples.
+8. Links and wording: `src/ui/shared/sheet-url.ts` gives a link for Google Sheets only; `placeWord` (`src/ui/shared/files/state.ts`) gives the word for the storage. A backend whose files live on the computer follows the [Excel storage LLD](2026-12-22-excel-storage.md).
 
 ## 4. Add an app view
 
@@ -68,7 +63,7 @@ For a view `<view>`:
 | `src/service/contract/page-services.ts` | `pageServices()`. |
 | `src/service/contract/site-health.ts` | `SiteHealth`, `parseSiteHealths`, `readSiteHealths`, `onSiteHealths`, `createHealthWriter`. |
 | `src/tracker/page-view.ts` | `PageRow`, `PageTones`, `PageSnapshot`. Imports only from `src/tracker`. |
-| `src/backends/types.ts` | `BACKEND_TYPES`, `BackendType`, `DEFAULT_BACKEND`, `BackendConfig`, `BackendProvider`, `TrackerBackend`. |
+| `src/backends/types.ts` | `BACKEND_TYPES`, `BackendType`, `BackendConfig`, `BackendProvider`, `TrackerBackend`. |
 | `src/backends/google-sheets/provider.ts` | `googleSheetsProvider(client)`. |
 | `src/backends/google-sheets/format-requests.ts` | Validation, conditional format, header style and category fill requests; `requests.ts` keeps the row and table requests. |
 | `src/service/backend-factory.ts` | `createBackendFactory({ providers })`. |

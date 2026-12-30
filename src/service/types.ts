@@ -28,7 +28,7 @@ export interface BackendFactory {
   /** Creates a new tracker and returns the config that points at it. */
   create(
     type: BackendType,
-    opts: { title: string; statusMode: StatusMode },
+    opts: { title: string; statusMode: StatusMode; fileId?: string },
   ): Promise<BackendConfig>;
   /** BadRequest when the backend has no folders. */
   moveToFolder(config: BackendConfig, folderId: string): Promise<void>;
@@ -43,6 +43,13 @@ export interface BackendFactory {
 export interface TrackerServiceDeps {
   backends: BackendFactory;
   now: () => number;
+  /** The stored files of Excel trackers; absent in tests without them. */
+  files?: {
+    /** Stores the file of `from` under `to`. */
+    move(from: string, to: string): Promise<void>;
+    /** Forgets every file but one; null forgets all. */
+    keepOnly(id: string | null): Promise<void>;
+  };
   /** Storage seam; defaults to `chromeStores()`. */
   stores?: ServiceStores;
 }

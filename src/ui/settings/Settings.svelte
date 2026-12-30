@@ -6,7 +6,7 @@
   import Notice from "@/ui/kit/Notice.svelte";
   import { getServices } from "@/ui/shared/services";
   import { goTo } from "@/ui/shared/app-view";
-  import AccountSection from "./sections/AccountSection.svelte";
+  import AccountSection from "./tracker/AccountSection.svelte";
   import { sheetUrl } from "@/ui/shared/sheet-url";
   import AppearanceSection from "./sections/AppearanceSection.svelte";
   import BoardSection from "./sections/BoardSection.svelte";
@@ -14,7 +14,9 @@
   import JobSitesSection from "./sections/JobSitesSection.svelte";
   import LabelsSection from "./sections/LabelsSection.svelte";
   import StatusModeSection from "./sections/StatusModeSection.svelte";
-  import StorageSection from "./sections/StorageSection.svelte";
+  import StorageSection from "./tracker/StorageSection.svelte";
+  import DisconnectSection from "./tracker/DisconnectSection.svelte";
+  import FileTrackerSection from "./tracker/FileTrackerSection.svelte";
   import AboutFooter from "./AboutFooter.svelte";
 
   type Props = {
@@ -30,6 +32,7 @@
   // Reconnect, Refresh, Discard or Sign in is running in the Tracker section.
   let trackerWorking = $state(false);
   const sheet = $derived(sheetUrl(snapshot));
+  const isFile = $derived(snapshot.backend === "excel-file");
   const toBoard = () => goTo("board");
 </script>
 
@@ -66,12 +69,21 @@
       </Notice>
     </div>
   {/each}
-  <StorageSection
-    {snapshot}
-    {onSwitch}
-    bind:working={trackerWorking}
-    onClose={toBoard}
-  />
+  {#if isFile}
+    <FileTrackerSection
+      {snapshot}
+      {onSwitch}
+      bind:working={trackerWorking}
+      onClose={toBoard}
+    />
+  {:else}
+    <StorageSection
+      {snapshot}
+      {onSwitch}
+      bind:working={trackerWorking}
+      onClose={toBoard}
+    />
+  {/if}
   <!-- board HLD §9.2: Appearance goes right after Tracker. -->
   <AppearanceSection />
   <LabelsSection {snapshot} />
@@ -80,7 +92,11 @@
   <JobSitesSection {snapshot} />
   <!-- board HLD §9.2: Board goes right after Adding jobs. -->
   <BoardSection {snapshot} />
-  <AccountSection {snapshot} disabled={trackerWorking} {onDisconnected} />
+  {#if isFile}
+    <DisconnectSection disabled={trackerWorking} {onDisconnected} />
+  {:else}
+    <AccountSection {snapshot} disabled={trackerWorking} {onDisconnected} />
+  {/if}
 </main>
 <AboutFooter />
 

@@ -67,7 +67,7 @@
   .text {
     display: flex;
     flex-direction: column;
-    min-width: 0;
+    min-width: 96px; /* style-ok: the product name; a long tracker name is cut short */
     position: relative;
   }
   .title {
@@ -89,7 +89,7 @@
     align-items: center;
     gap: var(--sh-space-2);
     flex: 1;
-    min-width: 0;
+    min-width: min-content; /* the controls keep their room */
     margin-left: var(--sh-space-6);
     justify-content: flex-end;
     position: relative;

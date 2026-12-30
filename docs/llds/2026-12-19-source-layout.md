@@ -59,15 +59,16 @@ src/
   config.ts  errors.ts  svelte.d.ts
   entrypoints/      WXT entrypoints: background.ts, linkedin.content.ts, the options and popup pages
   tracker/          pure format logic: columns, column-names, labels, categories, status, colors, tone, formulas, sort, keys, dates, tabs, parse, rows, settings, title, types, page-view (the page's view of the tracker)
-  platform/         generic rpc, storage keys, auth, picker client, app page (the view table), install hook, site grants, start-once
+  platform/         generic rpc, storage keys, auth, picker client, app page (the view table), install hook, site grants, start-once, file handles, file picker
   sites/            types.ts, registry.ts, catalog.ts, and one folder per site (linkedin/)
   backends/
     types.ts  memory.ts
     ops/            table-ops  row-ops  settings-ops  formula-cells
+    excel/          backend, provider, inspect, file-store, workbook, tracker-file, row-move, move-refs, move-sheet, formatting, color-rules, dropdowns, look, create; ooxml/ holds the file format
     google-sheets/  client, api-types, requests, format-requests, mapping, move-rows, sheet-state, side-tabs, formatting, sorting, inspect, provision, access, backend, provider
   service/
     contract/       tracker-rpc  snapshot  page-snapshot  page-services  outcomes  site-health  sites  drafts
-    (root)          tracker-service  connection  stores  stale-snapshot  drain  queue  published  access  validate  worker  backend-factory  backend-config  storage-init  draft-cleanup  types
+    (root)          tracker-service  connection  stores  stale-snapshot  direct-write  file-errors  drain  queue  published  access  validate  worker  backend-factory  backend-config  storage-init  draft-cleanup  types
   content/          site-independent page logic of the content script: start-site, classify, time, decorate, observe, page, ui
   ui/               the pages' views, in the tree below
 ```
@@ -93,13 +94,14 @@ ui/
   board/       the board feature
   settings/
     Settings.svelte  AboutFooter.svelte
-    sections/  AccountSection.svelte  AppearanceSection.svelte  BoardSection.svelte  LabelsSection.svelte  PreferencesSection.svelte  StatusModeSection.svelte  StorageSection.svelte  setting-picker.svelte.ts  outcome.ts  chain-count.ts  tracker-stats.ts
-  onboarding/  Onboarding.svelte, its controller (the step machine), google-steps.ts (sign-in, account and Picker steps), progress, the sites step state and status-examples.ts; steps/ holds one component per step
+    tracker/   which tracker is in use: StorageSection.svelte and AccountSection.svelte (Google Sheets), FileTrackerSection.svelte and DisconnectSection.svelte (Excel), tracker-stats.ts
+    sections/  AppearanceSection.svelte  BoardSection.svelte  LabelsSection.svelte  PreferencesSection.svelte  JobSitesSection.svelte  StatusModeSection.svelte  setting-picker.svelte.ts  outcome.ts  chain-count.ts
+  onboarding/  Onboarding.svelte, its controller (the step machine), progress, the sites step state and status-examples.ts; steps/ holds one component per step of both storages, google/ and excel/ the steps and requests of one, shared/ the parts they have in common
   popup/       the toolbar popup: Popup.svelte, its controller, header and added view
   job-form/    JobForm.svelte and the form logic the popup and the board's add dialog share
-  kit/         shared components: BrandBar, IconButton, Mark, Notice, Ripples, Section, StatusPill, StatusSelect, and tone-style.ts
+  kit/         shared components: BrandBar, CloseButton, IconButton, Mark, Notice, Ripples, Section, StatusPill, StatusSelect, and tone-style.ts
   styles/      tokens, fonts, base and component stylesheets, with their tests
-  shared/      services.ts  can-write.ts  error-text.ts  sheet-url.ts  color-scheme.ts  app-view.ts
+  shared/      services.ts  can-write.ts  error-text.ts  sheet-url.ts  color-scheme.ts  app-view.ts; files/ holds what pages know about a tracker file
 ```
 
 `test/` and `site/`:

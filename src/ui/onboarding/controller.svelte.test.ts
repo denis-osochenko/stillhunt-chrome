@@ -6,7 +6,7 @@ import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { SiteServices } from "@/ui/shared/site-access";
 import type { Services } from "@/ui/shared/services";
 import { until as poll } from "@@/test/helpers/until";
-import { fakeSiteServices } from "@@/test/helpers/services";
+import { fakeFiles, fakeSiteServices } from "@@/test/helpers/services";
 import { createOnboarding } from "./controller.svelte";
 
 function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
@@ -69,10 +69,11 @@ function setup(
     rpc: fakes.rpc,
     auth: { getToken: fakes.getToken, signOut: fakes.signOut },
     pick: { spreadsheet: fakes.spreadsheet, folder: fakes.folder },
-    snapshots: { read: vi.fn(), subscribe: vi.fn() },
     sites: fakes.sites,
+    files: fakeFiles(),
   } as unknown as Services;
   const ctl = createOnboarding(services, opts);
+  void ctl.chooseStorage("google-sheets");
   return { ctl, ...fakes };
 }
 
@@ -89,6 +90,7 @@ function signedOutToken() {
   });
 }
 
+const F1 = { type: "google-sheets", fileId: "f1" };
 const settle = () => poll(() => {});
 const until = (f: () => boolean) => poll(() => expect(f()).toBe(true));
 
@@ -262,7 +264,7 @@ describe("onboarding controller", () => {
       const rpc = rpcFor(foreign);
       const { ctl } = await toChoice({ rpc, spreadsheet: picked() });
       await ctl.chooseExisting();
-      expect(rpc).toHaveBeenCalledWith("tracker.inspect", { fileId: "f1" });
+      expect(rpc).toHaveBeenCalledWith("tracker.inspect", F1);
       expect(ctl.step).toBe("confirmOpen");
       expect(ctl.heading).toBe("Use “Mine” as your tracker?");
       expect(ctl.confirm?.preview).toEqual(foreign);

@@ -39,6 +39,7 @@
   <button class="primary" disabled={ctl.signingIn} onclick={ctl.signIn}>
     Sign in with Google
   </button>
+  <button disabled={ctl.signingIn} onclick={ctl.back}>Back</button>
   {#if ctl.canCancel}<button onclick={ctl.cancel}>Cancel</button>{/if}
 </div>
 

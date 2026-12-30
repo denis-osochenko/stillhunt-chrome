@@ -16,6 +16,23 @@ export class OptionsPage extends ExtensionPage {
   section(name: string): Locator {
     return this.page.getByRole("heading", { name });
   }
+  /** The name of an Excel tracker in the Tracker section. */
+  fileName(name: string): Locator {
+    return this.page.getByTitle(name, { exact: true });
+  }
+  /** The type next to that name. */
+  get fileKind(): Locator {
+    return this.page.getByText("· Excel file");
+  }
+  /** Pixels of the name's line under the section's close button. */
+  async closeOverlap(name: string): Promise<number> {
+    const line = await this.fileName(name).boundingBox();
+    const close = await this.page
+      .getByRole("button", { name: "Close settings" })
+      .boundingBox();
+    if (!line || !close) throw new Error("name or close button not shown");
+    return Math.max(0, Math.round(line.x + line.width - close.x));
+  }
   /** One of the theme choices of the Appearance section. */
   themeChoice(name: "System" | "Light" | "Dark"): Locator {
     return this.page.getByRole("radio", { name });

@@ -41,6 +41,7 @@ describe("VALIDATORS", () => {
         "site.choose",
         "site.dismiss",
         "tracker.inspect",
+        "tracker.poll",
         "tracker.disconnect",
         "tracker.setSetting",
         "tracker.reconnect",
@@ -314,6 +315,9 @@ describe("VALIDATORS", () => {
       discardPending: true,
     };
     expect(VALIDATORS["tracker.create"](ok)).toEqual(ok);
+    const file = { type: "excel-file", statusMode: "single", fileId: FILE };
+    expect(VALIDATORS["tracker.create"](file)).toEqual(file);
+    rejects("tracker.create", { ...file, fileId: "a/b" });
     rejects("tracker.create", { ...ok, folderId: "short" });
     rejects("tracker.create", { ...ok, folderId: "a/b/c/d/e/f/g/h/i/j/k" });
     rejects("tracker.create", { ...ok, type: "memory" });
@@ -345,10 +349,17 @@ describe("VALIDATORS", () => {
   });
 
   it("tracker.inspect", () => {
-    expect(VALIDATORS["tracker.inspect"]({ fileId: FILE })).toEqual({
-      fileId: FILE,
+    for (const type of ["google-sheets", "excel-file"])
+      expect(VALIDATORS["tracker.inspect"]({ type, fileId: FILE })).toEqual({
+        type,
+        fileId: FILE,
+      });
+    rejects("tracker.inspect", {
+      type: "excel-file",
+      fileId: "x".repeat(201),
     });
-    rejects("tracker.inspect", { fileId: "x".repeat(201) });
+    rejects("tracker.inspect", { type: "csv", fileId: FILE });
+    rejects("tracker.inspect", { fileId: FILE });
     rejects("tracker.inspect", {});
   });
 

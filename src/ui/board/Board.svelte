@@ -14,8 +14,13 @@
   import NoticeLine from "./NoticeLine.svelte";
   import Toasts from "./Toasts.svelte";
 
-  /** Called whenever a load fails because no tracker is connected, so the shell can start set-up. */
-  let { onunconfigured }: { onunconfigured?: () => void } = $props();
+  type Props = {
+    /** Called whenever a load fails because no tracker is connected, so the shell can start set-up. */
+    onunconfigured?: () => void;
+    /** Set up again: the tracker file has a problem. */
+    onsetup?: () => void;
+  };
+  let { onunconfigured, onsetup }: Props = $props();
 
   const ctl = createBoard(getServices());
   let adding = $state(false);
@@ -41,17 +46,24 @@
   <AppHeader>
     {#snippet subtitle()}
       {#if snapshot?.source}
-        {#if url}<a href={url} target="_blank" rel="noreferrer">
+        {#if url}<a
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+            title={snapshot.source.name}
+          >
             {snapshot.source.name} ↗
           </a>
-        {:else}{snapshot.source.name}{/if}
+        {:else}<span title={snapshot.source.name}>
+            {snapshot.source.name}
+          </span>{/if}
       {/if}
     {/snippet}
     {#snippet actions()}
       <BoardActions {ctl} {filtered} onadd={() => (adding = true)} />
     {/snippet}
   </AppHeader>
-  <NoticeLine {ctl} />
+  <NoticeLine {ctl} {onsetup} />
   <div class="main">
     <main
       class="board"

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { placeWord } from "@/ui/shared/files/state";
   import { onMount } from "svelte";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import type { SitesRecord } from "@/service/contract/sites";
@@ -43,6 +44,7 @@
     };
   });
 
+  const isFile = $derived(snapshot.backend === "excel-file");
   const writable = $derived(canWrite(snapshot));
   const viewOf = (site: (typeof SITES)[number]) =>
     siteView({
@@ -88,7 +90,9 @@
 
 <Section
   title="Job sites"
-  description="Saved in your sheet; Chrome asks for access in each browser."
+  description="Saved in your {placeWord(
+    snapshot,
+  )}; Chrome asks for access in each browser."
 >
   <SiteList variant="switch" noteOpen={true} on={granted} {busy} {onToggle}>
     {#snippet extra(site)}
@@ -103,7 +107,9 @@
         </p>
       {:else if view.line === "viewOnly"}
         <p class="line">
-          View-only spreadsheet: your choice applies to this browser only.
+          {isFile
+            ? "Your file can't be changed now: your choice applies to this browser only."
+            : "View-only spreadsheet: your choice applies to this browser only."}
         </p>
       {/if}
       {#if setting.invalid !== undefined}

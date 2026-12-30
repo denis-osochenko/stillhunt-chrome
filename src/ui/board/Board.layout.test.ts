@@ -68,10 +68,13 @@ describe("Board layout", () => {
 
   it("shows the tracker name linking to the sheet", async () => {
     mount(snap(boardRows()));
-    const a = await screen.findByRole("link", { name: /My jobs/ });
+    const a = await screen.findByRole<HTMLAnchorElement>("link", {
+      name: /My jobs/,
+    });
     expect(a.getAttribute("href")).toBe(
       "https://docs.google.com/spreadsheets/d/s1/edit",
     );
+    expect(a.title).toBe("My jobs"); // a long name is cut short in the bar
   });
 
   it("keeps the last column collapsed, expands it and remembers the choice", async () => {

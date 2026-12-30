@@ -1,5 +1,5 @@
 /** board HLD §7, §8.1–8.2, §8.4: the board's state, its writes and its freshness. The components only render it. */
-import type { TrackerErrorInfo } from "@/errors";
+import { isFileError, type TrackerErrorInfo } from "@/errors";
 import type { WriteOutcome } from "@/service/contract/outcomes";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { todayLocal } from "@/tracker/dates";
@@ -16,6 +16,7 @@ import { createEdits, failedSaveText, send } from "./edits";
 import { fold } from "@/tracker/keys";
 import { buildBoard, cardPlace, type Board, type BoardView } from "../model";
 import { msToNextMidnight } from "./midnight";
+import { placeWord } from "@/ui/shared/files/state";
 import { createSiteNudge } from "@/ui/shared/site-nudge.svelte";
 import { noticeOf } from "./notice";
 import { createOverlay } from "./overlay.svelte";
@@ -48,16 +49,6 @@ interface LastMove {
 }
 
 type Moved = { newCell: string; undo: UndoRecord };
-
-function conflictText(company: string): string {
-  return `${company} changed in the sheet. Showing its current status.`;
-}
-
-function reason(company: string, e: TrackerErrorInfo | unknown): string {
-  return (e as { code?: string } | null)?.code === "Conflict"
-    ? conflictText(company)
-    : describeError(e).message;
-}
 
 export function createBoard(
   services: Services,
@@ -106,6 +97,11 @@ export function createBoard(
   });
   const siteNudge = createSiteNudge(services.sites, () => snapshot);
   const notice = $derived(noticeOf(snapshot, siteNudge.value));
+
+  const conflictText = (company: string) =>
+    `${company} changed in the ${placeWord(snapshot)}. Showing its current status.`;
+  const reason = (company: string, e: TrackerErrorInfo) =>
+    e.code === "Conflict" ? conflictText(company) : describeError(e).message;
 
   const rowOf = (key: string) => overlay.rows().find((r) => r.ref.key === key);
 
@@ -159,6 +155,11 @@ export function createBoard(
     tick++;
   }
 
+  /** After a failed write. A file problem is already on its way from the worker; reading at once would take the message away. */
+  const reloadAfter = async (e: TrackerErrorInfo) => {
+    if (!isFileError(e)) await reload();
+  };
+
   /** Failed writes nobody was waiting for: each is shown once, then acknowledged (board HLD §8.4). */
   function ackFailed() {
     const fresh = (snapshot?.failed ?? []).filter((f) => !shown.has(f.id));
@@ -194,7 +195,7 @@ export function createBoard(
     if (outcome.status === "failed") {
       overlay.untrack(entry);
       toast(reason(row.company, outcome.error));
-      await reload();
+      await reloadAfter(outcome.error);
       return;
     }
     const t =
@@ -252,7 +253,10 @@ export function createBoard(
     if (outcome.status === "failed") {
       overlay.untrack(entry);
       toast(reason(u.company, outcome.error));
-    } else entry.settled = true;
+      await reloadAfter(outcome.error);
+      return;
+    }
+    entry.settled = true;
     await reload();
   }
 
@@ -274,6 +278,7 @@ export function createBoard(
     track: overlay.track,
     untrack: overlay.untrack,
     reload,
+    reloadAfter,
     selected: () => selected,
     select: (key) => (selected = key),
     toast: (text) => void toast(text),

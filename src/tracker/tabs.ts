@@ -4,6 +4,11 @@ import type { Cell } from "./parse";
 import { SETTING_KEYS } from "./settings";
 import type { CategoryDef, LabelDef, StatusMode } from "./types";
 
+/** Tab titles; `CATEGORIES_TITLE` stands with the categories. */
+export const MAIN_TITLE = "Tracker";
+export const STATUSES_TITLE = "Statuses";
+export const SETTINGS_TITLE = "Settings";
+
 export interface ParsedSettings {
   statusMode: StatusMode;
   formattingVersion?: string;

@@ -1,13 +1,21 @@
 /** HLD §9: the onboarding flow as a controller; every transition is an explicit assignment. */
 import { PRODUCT_NAME } from "@/config";
-import type { TrackerPreview } from "@/backends/types";
+import type { BackendType, TrackerPreview } from "@/backends/types";
 import { describeError } from "@/ui/shared/error-text";
+import { fileState } from "@/ui/shared/files/state";
 import { readonlyView } from "@/ui/shared/readonly-view";
 import type { Services } from "@/ui/shared/services";
-import type { Action, OnboardingOptions, PickedFile, Step } from "./types";
+import type {
+  Action,
+  OnboardingOptions,
+  PickedFile,
+  Result,
+  Step,
+} from "./types";
 import { headingOf, loadProblemOf } from "./headings";
 import { initialForm, initialUi } from "./initial-state";
-import * as google from "./google-steps";
+import * as excel from "./excel/excel-steps";
+import * as google from "./google/google-steps";
 import { createSitesStep } from "./sites-step.svelte";
 
 export type { Step, OnboardingOptions };
@@ -19,16 +27,22 @@ export function createOnboarding(
   services: Services,
   opts: OnboardingOptions = {},
 ) {
-  const { rpc, sites } = services;
+  const { rpc, sites, files } = services;
+  const current = opts.current ?? null;
+  /** The profile's Excel file this computer never opened (excel-storage PRD §7.3). */
+  const unknown = fileState(current)?.kind === "unknown";
 
-  // Starts on a silent sign-in check; `checking` hides every step until it settles.
+  // `checking` (the silent sign-in check) hides every step until it settles.
   const ui = $state(initialUi());
   const form = $state(initialForm());
   const siteStep = createSitesStep(sites);
   // Non-reactive: the action behind Try again, and the one behind "Discard and continue".
   let retryAction: (() => Promise<void>) | null = null;
   let discardAction: (() => Promise<void>) | null = null;
+  let askAction: (() => Promise<void>) | null = null;
   let discardBack: Step = "newOrExisting";
+  /** Google is signed in for the tracker in use, or was during this set-up. */
+  let googleUsed = current?.backend === "google-sheets";
 
   const loadProblem = () => loadProblemOf(ui.result);
 
@@ -37,6 +51,8 @@ export function createOnboarding(
       confirmName: ui.confirm?.file.name ?? "",
       discardCount: ui.discard?.count ?? null,
       loadProblem: loadProblem() !== null,
+      storage: ui.storage,
+      refused: ui.fileProblem?.message != null,
     });
 
   function go(next: Step) {
@@ -78,6 +94,7 @@ export function createOnboarding(
     ui.signingIn = true;
     try {
       await google.signIn(services);
+      googleUsed = true;
       await rpc("auth.changed", { signedIn: true });
       go("newOrExisting");
     } catch (e) {
@@ -130,43 +147,121 @@ export function createOnboarding(
     go("statusMode"); // also leaves the error step after a retry
   }
 
+  /** The storage card: Excel needs nothing first, Google a sign-in (skipped when there is one already). */
+  async function chooseStorage(type: BackendType): Promise<void> {
+    ui.storage = type;
+    if (type === "excel-file") return go("newOrExisting");
+    ui.checking = true;
+    try {
+      await google.checkSession(services);
+      googleUsed = true;
+      go("newOrExisting");
+    } catch {
+      go("signIn");
+    } finally {
+      ui.checking = false;
+    }
+  }
+
+  /** The new tracker is connected: on to the job sites. */
+  function connected(result: Result) {
+    ui.result = result;
+    // excel-storage PRD §6: with an Excel tracker nobody stays signed in to Google.
+    if (ui.storage === "excel-file" && googleUsed)
+      google.signOut(services).catch((e: unknown) => {
+        console.warn("Could not sign out of Google", e);
+      });
+    go("sites");
+    void siteStep.load();
+  }
+
   async function create(discardPending = false): Promise<void> {
+    if (ui.storage === "excel-file") return createFile();
     go("working");
     try {
-      const r = await rpc(
-        "tracker.create",
-        google.createRequest(form, discardPending),
+      connected(
+        await rpc("tracker.create", google.createRequest(form, discardPending)),
       );
-      ui.result = {
-        snapshot: r.snapshot,
-        folderMoveFailed: r.folderMoveFailed,
-      };
-      go("sites");
-      void siteStep.load();
     } catch (e) {
       await fail(e, create);
     }
   }
 
-  async function openSheet(file: PickedFile, d: boolean): Promise<void> {
+  /** The save dialog makes the file (and empties one that was there); the tracker is then written into it. */
+  async function createFile(): Promise<void> {
+    if (ui.picking) return;
+    ui.picking = true;
+    let file;
+    try {
+      file = await files.save(form.name);
+    } catch (e) {
+      return await fail(e, createFile, "statusMode");
+    } finally {
+      ui.picking = false;
+    }
+    if (file === null) return go("statusMode");
+    await createIn(file, false);
+  }
+
+  async function createIn(file: PickedFile, d: boolean): Promise<void> {
     go("working");
     try {
-      const snapshot = await rpc("tracker.open", google.openRequest(file, d));
-      ui.result = { snapshot, folderMoveFailed: false };
-      go("sites");
-      void siteStep.load();
+      const request = excel.createRequest(file, form.statusMode, d);
+      connected(await rpc("tracker.create", request));
     } catch (e) {
-      await fail(e, (again) => openSheet(file, again));
+      await fail(e, (again) => createIn(file, again), "statusMode");
     }
   }
 
-  /** Previews the picked file; a spreadsheet that is not a tracker yet asks first, and a view-only one asks (read-only confirm) or is refused. */
-  async function inspectThenOpen(file: PickedFile): Promise<void> {
+  /** Asks Chrome for the file. Refused: a step that says why it is needed, with Try again. */
+  async function allowed(
+    file: PickedFile,
+    again: () => Promise<void>,
+  ): Promise<boolean> {
+    if (await excel.allowed(services, file)) return true;
+    ui.fileProblem = { file, message: null };
+    askAction = again;
+    go("fileProblem");
+    return false;
+  }
+
+  async function connect(file: PickedFile, d: boolean): Promise<void> {
+    const isFile = ui.storage === "excel-file";
+    // Asked straight after the pick or the click, while Chrome still accepts the question.
+    if (isFile && !(await allowed(file, () => connect(file, d)))) return;
+    go("working");
+    try {
+      const { openRequest } = isFile ? excel : google;
+      const snapshot = await rpc("tracker.open", openRequest(file, d));
+      connected({ snapshot, folderMoveFailed: false });
+    } catch (e) {
+      await fail(e, (again) => connect(file, again));
+    }
+  }
+
+  /** Previews the picked file; one that is not a tracker yet asks first, and a view-only spreadsheet asks (read-only confirm) or is refused. */
+  async function inspectThenOpen(
+    file: PickedFile,
+    asked = false,
+  ): Promise<void> {
     go("working");
     let preview: TrackerPreview;
     try {
-      preview = await rpc("tracker.inspect", { fileId: file.fileId });
+      preview = await rpc("tracker.inspect", {
+        type: ui.storage,
+        fileId: file.fileId,
+      });
     } catch (e) {
+      // Chrome may withhold even reading: the same question, then the preview.
+      if (!asked && excel.isWithheld(e)) {
+        if (await allowed(file, () => inspectThenOpen(file)))
+          await inspectThenOpen(file, true);
+        return;
+      }
+      if (excel.isRefusal(e)) {
+        ui.fileProblem = { file, message: e.message };
+        return go("fileProblem");
+      }
       await fail(e, () => inspectThenOpen(file));
       return;
     }
@@ -179,7 +274,7 @@ export function createOnboarding(
       return;
     }
     if (preview.isTracker) {
-      await openSheet(file, false);
+      await connect(file, false);
       return;
     }
     ui.confirm = { file, preview };
@@ -191,7 +286,9 @@ export function createOnboarding(
     ui.picking = true;
     let file;
     try {
-      file = await google.chooseSpreadsheet(services);
+      file = await (ui.storage === "excel-file"
+        ? files.open()
+        : google.chooseSpreadsheet(services));
     } catch (e) {
       await fail(e, chooseExisting);
       return;
@@ -203,17 +300,8 @@ export function createOnboarding(
     await inspectThenOpen(file);
   }
 
-  // Already signed in (e.g. opened to switch trackers): skip the sign-in step.
-  google.checkSession(services).then(
-    () => {
-      ui.checking = false;
-      go("newOrExisting");
-    },
-    () => {
-      ui.checking = false;
-      go("signIn"); // title for the first step a new user sees
-    },
-  );
+  // Also the title of the first step.
+  go(unknown && files.supported() ? "newOrExisting" : "storage");
 
   const api = {
     form,
@@ -233,6 +321,15 @@ export function createOnboarding(
     get sheetUrl() {
       return google.sheetUrlOf(ui.result);
     },
+    chooseStorage,
+    /** False: this browser does not let extensions open files. */
+    get filesSupported() {
+      return files.supported();
+    },
+    /** The line about the file to open on this computer; "" when there is none. */
+    unknownFile: unknown ? (fileState(current)?.text ?? "") : "",
+    /** A tracker is in use, so set-up switches to another one. */
+    switching: current !== null && current.backend !== null && !unknown,
     get canCancel() {
       return opts.onCancel !== undefined;
     },
@@ -256,7 +353,10 @@ export function createOnboarding(
     back() {
       retryAction = null;
       if (ui.step === "error" && ui.error) go(ui.error.backTo);
-      else if (ui.step === "statusMode") go("newOrExisting");
+      else if (ui.step === "statusMode" || ui.step === "fileProblem")
+        go("newOrExisting");
+      else if (ui.step === "newOrExisting" || ui.step === "signIn")
+        go("storage");
       else if (ui.step === "readOnlyRefused") {
         ui.readOnly = null;
         go("newOrExisting");
@@ -264,11 +364,15 @@ export function createOnboarding(
     },
     async confirmOpen() {
       const c = ui.confirm;
-      if (c) await openSheet(c.file, false);
+      if (c) await connect(c.file, false);
+    },
+    /** Asks Chrome once more for a file it was not allowed to change. */
+    async askAgain() {
+      await askAction?.();
     },
     async pickAnother() {
       ui.confirm = null;
-      if (ui.step === "readOnlyRefused") {
+      if (ui.step === "readOnlyRefused" || ui.step === "fileProblem") {
         // Keep the file name on screen while the Picker is open; inspectThenOpen resets it.
         await chooseExisting();
         return;
@@ -278,7 +382,7 @@ export function createOnboarding(
     },
     async useReadOnly() {
       const c = ui.readOnly;
-      if (c) await openSheet(c.file, false);
+      if (c) await connect(c.file, false);
     },
     async discardAndContinue() {
       const go_ = discardAction;

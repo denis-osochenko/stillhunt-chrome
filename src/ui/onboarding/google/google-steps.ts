@@ -8,7 +8,7 @@ import {
 import type { StatusMode } from "@/tracker/types";
 import type { Services } from "@/ui/shared/services";
 import { sheetUrlOf as urlOfSheet } from "@/ui/shared/sheet-url";
-import type { Folder, PickedFile, Result } from "./types";
+import type { Folder, PickedFile, Result } from "../types";
 
 type Google = Pick<Services, "auth" | "pick">;
 

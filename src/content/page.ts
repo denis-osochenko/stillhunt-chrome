@@ -75,6 +75,10 @@ export function startPage(env: PageEnv): PageHandle {
   // Sheets sign-in lapsed (for example after Sign out); only the options page can sign in again.
   const authExpired = (): boolean => snap?.error?.code === "AuthExpired";
 
+  // Chrome withdrew access to the Excel file: routine, so no error; a click on the board gives it back.
+  const accessLost = (): boolean => snap?.error?.code === "FileAccess";
+  const fileUnknown = (): boolean => snap?.error?.code === "FileUnknown";
+
   function buttonState(): ButtonState {
     if (state === "orphaned")
       return {
@@ -90,6 +94,13 @@ export function startPage(env: PageEnv): PageHandle {
         description:
           "Set up tracker. No tracker is set up yet. Click to open settings.",
       };
+    if (failure === null && fileUnknown())
+      return {
+        kind: "setup",
+        label: "Set up tracker",
+        description:
+          "Set up tracker. Your Excel file was never opened on this computer. Click to open settings.",
+      };
     if (failure === null && authExpired())
       return {
         kind: "signin",
@@ -97,7 +108,7 @@ export function startPage(env: PageEnv): PageHandle {
         description:
           "Sign in again. Google sign-in expired. Click to open settings.",
       };
-    if (error !== null)
+    if (error !== null && !accessLost())
       return {
         kind: "error",
         label: "Tracker error",
@@ -121,9 +132,15 @@ export function startPage(env: PageEnv): PageHandle {
         label: "Tracker",
         description: "Loading the tracker.",
       };
+    const time = snap.loadedAt === null ? "" : env.formatTime(snap.loadedAt);
+    if (accessLost())
+      return {
+        kind: "loaded",
+        label: "Tracker",
+        description: `Tracker. ${time === "" ? "" : `Showing the copy from ${time}. `}Open ${PRODUCT_NAME} to update it.`,
+      };
     const n = snap.rows.length;
-    const at =
-      snap.loadedAt === null ? "" : ` ${env.formatTime(snap.loadedAt)}`;
+    const at = time === "" ? "" : ` ${time}`;
     return {
       kind: "loaded",
       label: "Tracker",
@@ -228,7 +245,13 @@ export function startPage(env: PageEnv): PageHandle {
     paintButton();
     b.addEventListener("click", () => {
       if (state === "orphaned") env.reload();
-      else if (notConfigured() || authExpired()) env.openOptions();
+      else if (
+        notConfigured() ||
+        authExpired() ||
+        accessLost() ||
+        fileUnknown()
+      )
+        env.openOptions();
       else void refresh(true);
     });
     document.body.appendChild(b);

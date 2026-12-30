@@ -15,9 +15,8 @@ import type {
 
 export type { CellValues };
 
-export const BACKEND_TYPES = ["google-sheets"] as const;
+export const BACKEND_TYPES = ["excel-file", "google-sheets"] as const;
 export type BackendType = (typeof BACKEND_TYPES)[number];
-export const DEFAULT_BACKEND: BackendType = "google-sheets";
 
 /** Which tracker file a backend works on: its kind, the file's id and its display name. */
 export interface BackendConfig {
@@ -41,6 +40,8 @@ export interface LoadResult {
   writeRefused?: true;
   /** The backend-specific id of the main tab (board HLD §11); absent when the backend has none. */
   mainTabId?: number;
+  /** What `version()` gave after the read; absent when the backend has none. */
+  version?: string;
 }
 
 /** What `tracker.inspect` tells the user about a file before it is connected. */
@@ -61,6 +62,8 @@ export interface BackendProvider {
   create(opts: {
     title: string;
     statusMode: StatusMode;
+    /** The file the user chose, for a backend that does not make its own. */
+    fileId?: string;
   }): Promise<BackendConfig>;
   inspect(id: string): Promise<TrackerPreview>;
   /** Absent: every tracker is editable. */
@@ -72,6 +75,11 @@ export interface BackendProvider {
 /** HLD §6. Every method fails with a TrackerError. */
 export interface TrackerBackend {
   load(): Promise<LoadResult>;
+  /**
+   * Changes whenever another program may have changed the tracker; cheap to
+   * ask. Absent: only a load can tell.
+   */
+  version?(): Promise<string>;
   insertRow(fields: NewRow): Promise<RowRef>; // lands in its sorted place
   setStatus(
     ref: RowRef,

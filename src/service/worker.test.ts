@@ -45,6 +45,7 @@ function fakeService() {
     reconnect: vi.fn(async () => snap),
     cancelPending: vi.fn(async () => "cancelled" as const),
     ackFailed: vi.fn(async () => {}),
+    poll: vi.fn(async () => {}),
   };
 }
 
@@ -296,11 +297,17 @@ describe("startWorker", () => {
     startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
     expect(await callRpc("tracker.disconnect", undefined)).toEqual(snap);
     await expect(
-      callRpc("tracker.inspect", { fileId: "1AbCdEfGhIjKlMnOp" }),
+      callRpc("tracker.inspect", {
+        type: "google-sheets",
+        fileId: "1AbCdEfGhIjKlMnOp",
+      }),
     ).rejects.toMatchObject({ code: "Unknown" });
     expect(service.inspect).toHaveBeenCalledWith({
+      type: "google-sheets",
       fileId: "1AbCdEfGhIjKlMnOp",
     });
+    expect(await callRpc("tracker.poll", undefined)).toBeUndefined();
+    expect(service.poll).toHaveBeenCalledTimes(1);
   });
 
   it("tracker.setSetting writes a setSetting op and tracker.reconnect reaches the service", async () => {
@@ -378,10 +385,27 @@ describe("startWorker", () => {
 
   it("ui.openOptions opens the options page", async () => {
     const service = fakeService();
-    const openOptions = vi.fn(async () => {});
+    const openOptions = vi.fn<(view: string) => Promise<void>>(async () => {});
     startWorker({ service, openOptions, onOnline: () => {} });
     await callRpc("ui.openOptions", undefined);
-    expect(openOptions).toHaveBeenCalledTimes(1);
+    expect(openOptions.mock.calls).toEqual([["settings"]]);
+  });
+
+  it("ui.openOptions opens the board while Chrome withholds the tracker file", async () => {
+    await fakeBrowser.storage.local.set({
+      "sh:snapshot": {
+        ...snap,
+        error: { code: "FileAccess", message: "x" },
+      },
+    });
+    const openOptions = vi.fn<(view: string) => Promise<void>>(async () => {});
+    startWorker({
+      service: fakeService(),
+      openOptions,
+      onOnline: () => {},
+    });
+    await callRpc("ui.openOptions", undefined);
+    expect(openOptions.mock.calls).toEqual([["board"]]);
   });
 
   it("a start-up retry failure does not escape", async () => {

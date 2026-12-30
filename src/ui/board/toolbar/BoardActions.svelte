@@ -2,6 +2,7 @@
 <script lang="ts">
   import type { BoardController } from "../state/controller.svelte";
   import IconButton from "@/ui/kit/IconButton.svelte";
+  import { placeWord } from "@/ui/shared/files/state";
   import { goTo } from "@/ui/shared/app-view";
   import DateFilter from "./DateFilter.svelte";
   import StatusFilter from "./StatusFilter.svelte";
@@ -61,7 +62,7 @@
   <span class="icons">
     <IconButton
       label="Refresh"
-      tip="Reload from sheet"
+      tip="Reload from {placeWord(snapshot)}"
       onclick={() => void ctl.refresh()}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

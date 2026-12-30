@@ -43,30 +43,46 @@ interface Fixtures {
   popup: PopupPage;
 }
 
+/** Starts Chromium with the extension on a profile directory, which can be one that was used before. */
+export async function launchBrowser(
+  userDataDir: string,
+): Promise<BrowserContext> {
+  const context = await chromium.launchPersistentContext(userDataDir, {
+    channel: "chromium", // the new headless mode, which loads extensions
+    args: [
+      `--disable-extensions-except=${EXTENSION_DIR}`,
+      `--load-extension=${EXTENSION_DIR}`,
+    ],
+  });
+  const html = readFileSync(FIXTURE, "utf8");
+  // Only the fixture is served; every other http(s) request is aborted, so nothing leaves the machine.
+  await context.route(
+    (url) => url.protocol === "http:" || url.protocol === "https:",
+    (route) => {
+      const url = new URL(route.request().url());
+      if (
+        url.origin + url.pathname === SEARCH_URL &&
+        route.request().resourceType() === "document"
+      )
+        return route.fulfill({ contentType: "text/html", body: html });
+      return route.abort();
+    },
+  );
+  return context;
+}
+
+/** The extension's service worker, once it runs. */
+export async function workerOf(context: BrowserContext): Promise<Worker> {
+  return (
+    context.serviceWorkers()[0] ??
+    (await context.waitForEvent("serviceworker", { timeout: 10_000 }))
+  );
+}
+
 export const test = base.extend<Fixtures>({
   context: async ({}, use) => {
     const userDataDir = mkdtempSync(path.join(tmpdir(), "stillhunt-e2e-"));
-    const context = await chromium.launchPersistentContext(userDataDir, {
-      channel: "chromium", // the new headless mode, which loads extensions
-      args: [
-        `--disable-extensions-except=${EXTENSION_DIR}`,
-        `--load-extension=${EXTENSION_DIR}`,
-      ],
-    });
-    const html = readFileSync(FIXTURE, "utf8");
-    // Only the fixture is served; every other http(s) request is aborted, so nothing leaves the machine.
-    await context.route(
-      (url) => url.protocol === "http:" || url.protocol === "https:",
-      (route) => {
-        const url = new URL(route.request().url());
-        if (
-          url.origin + url.pathname === SEARCH_URL &&
-          route.request().resourceType() === "document"
-        )
-          return route.fulfill({ contentType: "text/html", body: html });
-        return route.abort();
-      },
-    );
+    const context = await launchBrowser(userDataDir);
     // Install opens the onboarding tab in the one window, as the active tab. Wait for it, so every page a
     // test opens comes later and takes the front; a background tab gets throttled frames (rAF at 1 Hz).
     await baseExpect
@@ -82,10 +98,7 @@ export const test = base.extend<Fixtures>({
     rmSync(userDataDir, { recursive: true, force: true });
   },
   serviceWorker: async ({ context }, use) => {
-    const worker =
-      context.serviceWorkers()[0] ??
-      (await context.waitForEvent("serviceworker", { timeout: 10_000 }));
-    await use(worker);
+    await use(await workerOf(context));
   },
   extensionId: async ({ serviceWorker }, use) => {
     await use(new URL(serviceWorker.url()).host);

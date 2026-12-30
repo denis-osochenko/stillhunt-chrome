@@ -21,5 +21,10 @@ export interface DraftAdapter {
 
 export type JobFormController = ReturnType<typeof createJobForm>;
 
-export const DUPLICATE_HINT =
-  "Change the company or title to add a different role. To update this one, edit its row in the sheet.";
+const OTHER_ROLE = "Change the company or title to add a different role.";
+export const DUPLICATE_HINT = `${OTHER_ROLE} To update this one, edit its row in the sheet.`;
+/** For an Excel tracker, which has no row to open: in the popup and in the board's dialog. */
+export const FILE_DUPLICATE_HINTS = {
+  popup: `${OTHER_ROLE} To update this one, find it on the board.`,
+  board: `${OTHER_ROLE} To update this one, close this and open its card.`,
+} as const;

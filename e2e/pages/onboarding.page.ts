@@ -21,6 +21,7 @@ export class OnboardingPage extends ExtensionPage {
         Promise.resolve({ token: "e2e-token" });
     });
     await this.open();
+    await this.button("Google Sheets").click();
   }
 
   /** The choose step's two cards. */
@@ -64,7 +65,24 @@ export class OnboardingPage extends ExtensionPage {
     });
   }
 
-  /** The sign-in button every step shows. */
+  /** A button or choice card by its exact name. */
+  button(name: string): Locator {
+    return this.page.getByRole("button", { name, exact: true });
+  }
+  /** Exact text on the page. */
+  text(text: string): Locator {
+    return this.page.getByText(text, { exact: true });
+  }
+  /** The name field of a new Excel tracker. */
+  get fileName(): Locator {
+    return this.page.getByLabel("File name");
+  }
+  /** The message of a step that went wrong. */
+  get alert(): Locator {
+    return this.page.getByRole("alert");
+  }
+
+  /** The sign-in step's button, after the Google Sheets choice. */
   get signInButton(): Locator {
     return this.page.getByRole("button", { name: "Sign in with Google" });
   }

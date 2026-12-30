@@ -13,6 +13,7 @@ body {
   font-family: var(--sh-font);
   font-size: var(--sh-text-md);
   line-height: var(--sh-leading);
+  overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
 }
 

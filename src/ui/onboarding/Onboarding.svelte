@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import { getServices } from "@/ui/shared/services";
   import { createOnboarding } from "./controller.svelte";
   import Progress from "./Progress.svelte";
@@ -9,11 +10,14 @@
   import DiscardStep from "./steps/DiscardStep.svelte";
   import DoneStep from "./steps/DoneStep.svelte";
   import ErrorStep from "./steps/ErrorStep.svelte";
-  import NewTrackerStep from "./steps/NewTrackerStep.svelte";
-  import ReadOnlyConfirmStep from "./steps/ReadOnlyConfirmStep.svelte";
-  import ReadOnlyRefusedStep from "./steps/ReadOnlyRefusedStep.svelte";
+  import FileProblemStep from "./excel/FileProblemStep.svelte";
+  import NewFileStep from "./excel/NewFileStep.svelte";
+  import NewTrackerStep from "./google/NewTrackerStep.svelte";
+  import ReadOnlyConfirmStep from "./google/ReadOnlyConfirmStep.svelte";
+  import ReadOnlyRefusedStep from "./google/ReadOnlyRefusedStep.svelte";
   import SitesStep from "./steps/SitesStep.svelte";
-  import SignInStep from "./steps/SignInStep.svelte";
+  import SignInStep from "./google/SignInStep.svelte";
+  import StorageStep from "./steps/StorageStep.svelte";
   import WorkingStep from "./steps/WorkingStep.svelte";
 
   type Props = {
@@ -21,8 +25,10 @@
     onCancel?: () => void;
     /** Shown on the done step. */
     onFinished?: () => void;
+    /** The tracker in use when set-up starts; null for a first set-up. */
+    current?: TrackerSnapshot | null;
   };
-  let { onCancel, onFinished }: Props = $props();
+  let { onCancel, onFinished, current = null }: Props = $props();
 
   const previousTitle = document.title;
   onDestroy(() => {
@@ -30,7 +36,10 @@
   });
 
   // Getters: the callbacks are read when used, so a changed prop is seen.
+  // `current` is the exception: set-up is about the tracker it started from.
   const ctl = createOnboarding(getServices(), {
+    // svelte-ignore state_referenced_locally
+    current: $state.snapshot(current) as TrackerSnapshot | null,
     get onCancel() {
       return onCancel;
     },
@@ -48,16 +57,24 @@
 
   {#if ctl.checking}
     <p role="status">Checking sign-in…</p>
+  {:else if ctl.step === "storage"}
+    <StorageStep {ctl} />
   {:else if ctl.step === "signIn"}
     <SignInStep {ctl} />
   {:else if ctl.step === "newOrExisting"}
     <ChooseStep {ctl} />
   {:else if ctl.step === "statusMode"}
-    <NewTrackerStep {ctl} />
+    {#if ctl.storage === "excel-file"}
+      <NewFileStep {ctl} />
+    {:else}
+      <NewTrackerStep {ctl} />
+    {/if}
   {:else if ctl.step === "working"}
     <WorkingStep {ctl} />
   {:else if ctl.step === "confirmOpen"}
     <ConfirmOpenStep {ctl} />
+  {:else if ctl.step === "fileProblem"}
+    <FileProblemStep {ctl} />
   {:else if ctl.step === "readOnlyConfirm"}
     <ReadOnlyConfirmStep {ctl} />
   {:else if ctl.step === "readOnlyRefused"}

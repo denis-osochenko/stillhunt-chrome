@@ -12,6 +12,7 @@
   import Onboarding from "@/ui/onboarding/Onboarding.svelte";
   import Settings from "@/ui/settings/Settings.svelte";
   import { goTo, hashOf } from "@/ui/shared/app-view";
+  import { watchTrackerFile } from "@/ui/shared/files/watch";
   import { setServices, type Services } from "@/ui/shared/services";
   import { titleFor, unconfigured, viewFor } from "./router";
 
@@ -144,9 +145,14 @@
       .read()
       .then((h) => (healths = healths.length ? healths : h))
       .catch(() => {});
+    const stopWatch = watchTrackerFile(
+      rpc,
+      () => snapshot?.backend === "excel-file",
+    );
     void load();
     return () => {
       stop();
+      stopWatch();
       stopHealth();
     };
   });
@@ -169,7 +175,10 @@
 
 {#if boardFirstLoad || (snapshot && view === "board" && onboarding !== null)}
   <!-- One branch, so the board keeps its state when the first load ends. -->
-  <Board onunconfigured={() => (onboarding = true)} />
+  <Board
+    onunconfigured={() => (onboarding = true)}
+    onsetup={() => (switching = true)}
+  />
 {:else if onboarding === null && !loadError}
   <BrandBar size="page" title={`${PRODUCT_NAME} settings`} />
   <main class="column">
@@ -187,6 +196,7 @@
   <!-- add-page HLD §8: the bar spans the window, the column below it is page-w wide. -->
   <BrandBar size="page" narrow title={`Set up ${PRODUCT_NAME}`} />
   <Onboarding
+    current={snapshot}
     onCancel={switching ? () => (switching = false) : undefined}
     onFinished={finished}
   />

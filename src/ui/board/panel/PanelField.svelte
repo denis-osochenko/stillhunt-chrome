@@ -3,7 +3,7 @@
   import { untrack } from "svelte";
   import type { EditResult } from "../state/edits";
   import { createFieldEdit, type CheckResult } from "./field-edit.svelte";
-  import { CONFLICT_NOTE, FORMULA_NOTE, TYPED_NOTE } from "./panel-text";
+  import { NOTES, type Place } from "./panel-text";
   import { isHttp } from "../shared/http-link";
   import Notice from "@/ui/kit/Notice.svelte";
 
@@ -15,6 +15,7 @@
     band = false,
     limit,
     readonly = false,
+    place = "sheet",
     formula = false,
     typed = false,
     required = false,
@@ -32,6 +33,8 @@
     /** A line in the pine band: no visible label, no box. */
     band?: boolean;
     limit: number;
+    /** Where the tracker is kept, for the notes. */
+    place?: Place;
     /** View-only tracker: plain text. */
     readonly?: boolean;
     formula?: boolean;
@@ -116,17 +119,17 @@
       {/if}
     </div>
   {/if}
-  {#if formula}<span class="hint">{FORMULA_NOTE}</span>{:else if typed}<span
-      class="hint"
-    >
-      {TYPED_NOTE}
+  {#if formula}<span class="hint">
+      {NOTES[place].formula}
+    </span>{:else if typed}<span class="hint">
+      {NOTES[place].typed}
     </span>{/if}
   {#if required && edit.draft.trim() === ""}<span class="hint">
       Required
     </span>{/if}
   {#if edit.mine !== null}
     <div class="conflict" role="status" id="{uid}-conflict">
-      <span class="hint">{CONFLICT_NOTE}</span>
+      <span class="hint">{NOTES[place].conflict}</span>
       <span class="mine">{edit.mine}</span>
       <button type="button" onclick={() => void edit.keepMine()}>
         Use my text
