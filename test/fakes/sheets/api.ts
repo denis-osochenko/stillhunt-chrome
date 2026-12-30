@@ -1,7 +1,12 @@
-import type { TrackerTables } from "@/tracker/parse";
+import type { Cell, TrackerTables } from "@/tracker/parse";
 import { must } from "../../helpers/must";
 import { applyRequest } from "./apply-request";
-import type { FakeSheetsOptions, FakeSpreadsheet, Json } from "./model";
+import type {
+  FakeSheet,
+  FakeSheetsOptions,
+  FakeSpreadsheet,
+  Json,
+} from "./model";
 import {
   ApiError,
   batchGet,
@@ -26,10 +31,31 @@ export interface FakeCall {
   body?: unknown;
 }
 
+/** One tab as a user sees and edits it by hand; rows and columns are zero-based. */
+export interface FakeTab {
+  /** Replaces every value; notes, fills and formulas stay where they are. */
+  setValues(values: Cell[][]): void;
+  /** Marks a cell as a formula; its stored value stays the computed one. */
+  setFormula(row0: number, col0: number, formula: string): void;
+  setShown(row0: number, col0: number, shown: string): void;
+  setNote(row0: number, col0: number, note: string): void;
+  setNumberFormat(row0: number, col0: number, format: object): void;
+  /** Resizes the grid; the values must fit. */
+  setGrid(rowCount: number, columnCount: number): void;
+  setFrozenRows(n: number): void;
+  rename(title: string): void;
+  formula(row0: number, col0: number): string | undefined;
+  note(row0: number, col0: number): string | undefined;
+  fill(row0: number, col0: number): string | undefined;
+  numberFormat(row0: number, col0: number): object | undefined;
+  rowCount(): number;
+  columnCount(): number;
+}
+
 export interface FakeSheetsApi {
   spreadsheetId: string;
   fetch: typeof fetch;
-  /** Stored values (raw, cleared cells are null) of the main, Statuses, Settings and Categories tabs; missing tabs are absent. */
+  /** Stored values (raw, cleared cells are null) of the main, Statuses, Settings, Categories and My details tabs; missing tabs are absent. */
   tables(id?: string): TrackerTables;
   /** Stored background colours (`#RRGGBB` or null) of column `col0` from row 2 down, for the named tab. */
   fills(title: string, col0: number, id?: string): Array<string | null>;
@@ -77,6 +103,10 @@ export interface FakeSheetsApi {
     id?: string,
   ): void;
   sheetId(title: string, id?: string): number;
+  /** Adds a tab at the end, as a user would. */
+  addSheet(title: string, values: Cell[][], id?: string): void;
+  /** The named tab, for edits and checks by hand. */
+  tab(title: string, id?: string): FakeTab;
   /** Marks a main-sheet cell as a formula (zero-based); its stored value stays the computed one. */
   setFormula(row0: number, col0: number, formula: string, id?: string): void;
   /** Sets the text a main-sheet cell shows in the FORMATTED_VALUE render (zero-based); its stored value stays raw. */
@@ -113,6 +143,8 @@ export function createFakeSheetsApi(
     seeded.sheets.push(newSheet(1003, "Settings", seed.settings));
   if (seed.categories !== undefined)
     seeded.sheets.push(newSheet(1004, "Categories", seed.categories));
+  if (seed.details !== undefined)
+    seeded.sheets.push(newSheet(1005, "My details", seed.details));
   for (const f of [...(opts.userRules ?? []), ...(opts.ourRules ?? [])])
     main.conditionalFormats.push(cfRule(main.sheetId, f));
   if (opts.validation !== undefined) {
@@ -326,6 +358,30 @@ export function createFakeSheetsApi(
     }
   };
 
+  const markFormula = (
+    s: FakeSheet,
+    row0: number,
+    col0: number,
+    formula: string,
+  ): void => {
+    s.formulas[`${row0}:${col0}`] = formula;
+    s.results[formula] = s.values[row0]?.[col0] ?? "";
+  };
+  const setFormat = (
+    s: FakeSheet,
+    row0: number,
+    col0: number,
+    format: object,
+  ): void => {
+    while (s.formats.length <= row0) s.formats.push([]);
+    (s.formats[row0] as Array<object | undefined>)[col0] = format;
+  };
+  const byTitle = (title: string, id?: string): FakeSheet => {
+    const s = get(id).sheets.find((x) => x.title === title);
+    if (!s) throw new Error(`fake Sheets API: no sheet ${title}`);
+    return s;
+  };
+
   return {
     spreadsheetId,
     fetch: fetchFn as typeof fetch,
@@ -345,11 +401,12 @@ export function createFakeSheetsApi(
       if (se) out.settings = structuredClone(se.values);
       const ca = tab("Categories");
       if (ca) out.categories = structuredClone(ca.values);
+      const de = tab("My details");
+      if (de) out.details = structuredClone(de.values);
       return out;
     },
     fills(title, col0, id) {
-      const s = get(id).sheets.find((x) => x.title === title);
-      if (!s) throw new Error(`fake Sheets API: no sheet ${title}`);
+      const s = byTitle(title, id);
       const rows = Math.max(s.values.length, s.fills.length);
       return Array.from(
         { length: Math.max(0, rows - 1) },
@@ -357,8 +414,7 @@ export function createFakeSheetsApi(
       );
     },
     setFill(title, row0, col0, hex, id) {
-      const s = get(id).sheets.find((x) => x.title === title);
-      if (!s) throw new Error(`fake Sheets API: no sheet ${title}`);
+      const s = byTitle(title, id);
       setFill(s, row0, col0, hex ?? undefined);
     },
     rules(id) {
@@ -378,19 +434,16 @@ export function createFakeSheetsApi(
       return rule ? structuredClone(rule) : null;
     },
     setValidationAt(title, col0, rule, id) {
-      const s = get(id).sheets.find((x) => x.title === title);
-      if (!s) throw new Error(`fake Sheets API: no sheet ${title}`);
+      const s = byTitle(title, id);
       s.validation[col0] = stripFalse(rule) as object;
     },
     validationAt(title, col0, id) {
-      const s = get(id).sheets.find((x) => x.title === title);
-      if (!s) throw new Error(`fake Sheets API: no sheet ${title}`);
+      const s = byTitle(title, id);
       const rule = s.validation[col0];
       return rule ? structuredClone(rule) : null;
     },
     headerStyle(title, id) {
-      const s = get(id).sheets.find((x) => x.title === title);
-      if (!s) throw new Error(`fake Sheets API: no sheet ${title}`);
+      const s = byTitle(title, id);
       return { frozenRows: s.frozenRows, cells: structuredClone(s.header) };
     },
     basicFilter(id) {
@@ -427,20 +480,54 @@ export function createFakeSheetsApi(
       ss.sheets[i] = copy;
     },
     setNumberFormat(row0, col0, format, id) {
-      const sheet = mainOf(get(id));
-      while (sheet.formats.length <= row0) sheet.formats.push([]);
-      (sheet.formats[row0] as Array<object | undefined>)[col0] = format;
+      setFormat(mainOf(get(id)), row0, col0, format);
     },
     setFormula(row0, col0, formula, id) {
-      mainOf(get(id)).formulas[`${row0}:${col0}`] = formula;
+      markFormula(mainOf(get(id)), row0, col0, formula);
     },
     setShown(row0, col0, shown, id) {
       mainOf(get(id)).shown[`${row0}:${col0}`] = shown;
     },
     sheetId(title, id) {
-      const s = get(id).sheets.find((x) => x.title === title);
-      if (!s) throw new Error(`fake Sheets API: no sheet ${title}`);
+      const s = byTitle(title, id);
       return s.sheetId;
+    },
+    addSheet(title, values, id) {
+      const { sheets } = get(id);
+      const sheetId = Math.max(...sheets.map((s) => s.sheetId)) + 1;
+      sheets.push(newSheet(sheetId, title, values));
+    },
+    // Looked up per call: a batchUpdate replaces the stored sheets.
+    tab(title, id) {
+      const at = (): FakeSheet => byTitle(title, id);
+      return {
+        setValues: (values) => {
+          at().values = structuredClone(values);
+        },
+        setFormula: (r, c, formula) => markFormula(at(), r, c, formula),
+        setShown: (r, c, shown) => {
+          at().shown[`${r}:${c}`] = shown;
+        },
+        setNote: (r, c, note) => {
+          at().notes[`${r}:${c}`] = note;
+        },
+        setNumberFormat: (r, c, format) => setFormat(at(), r, c, format),
+        setGrid: (rowCount, columnCount) => {
+          Object.assign(at(), { rowCount, columnCount });
+        },
+        setFrozenRows: (n) => {
+          at().frozenRows = n;
+        },
+        rename: (to) => {
+          at().title = to;
+        },
+        formula: (r, c) => at().formulas[`${r}:${c}`],
+        note: (r, c) => at().notes[`${r}:${c}`],
+        fill: (r, c) => at().fills[r]?.[c],
+        numberFormat: (r, c) => at().formats[r]?.[c],
+        rowCount: () => at().rowCount,
+        columnCount: () => at().columnCount,
+      };
     },
   };
 }

@@ -378,7 +378,12 @@ describe("TrackerService create/open (Sheets)", () => {
       const hold = deferred();
       vi.spyOn(b, "load").mockImplementationOnce(async () => {
         await hold.promise;
-        return { schema: {} as never, rows: [], unknownLabels: [] };
+        return {
+          schema: {} as never,
+          rows: [],
+          unknownLabels: [],
+          details: [],
+        };
       });
       const loading = service.load();
       const p = service.write(insert);
@@ -398,7 +403,12 @@ describe("TrackerService create/open (Sheets)", () => {
       const hold = deferred();
       vi.spyOn(b, "load").mockImplementationOnce(async () => {
         await hold.promise;
-        return { schema: {} as never, rows: [], unknownLabels: [] };
+        return {
+          schema: {} as never,
+          rows: [],
+          unknownLabels: [],
+          details: [],
+        };
       });
       const loading = service.load();
       const p = service.write(insert);

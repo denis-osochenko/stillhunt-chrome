@@ -1,5 +1,6 @@
 import type { WriteOp } from "@/backends/types";
 import { STORAGE_KEYS, readKey, writeKey } from "@/platform/storage";
+import type { DetailAttempt } from "@/tracker/details";
 
 export interface QueueEntry {
   id: string;
@@ -10,6 +11,10 @@ export interface QueueEntry {
   target?: string;
   /** board HLD §8.4: the write is not being written: its try sent no request (signed out; `attempts` stayed put) or it waits behind a failed entry. A later `bump` never clears it. Absent: not held. */
   held?: true;
+  /** my-details HLD §6.1: a detail change whose request went out; no answer yet, or none that said it was made. */
+  tried?: DetailAttempt;
+  /** my-details HLD §6.2: the removal this `restore` undoes. `found`: the op has what the removal took; otherwise that is looked up when its turn comes. */
+  undoes?: { id: string; found: boolean };
 }
 
 function isEntry(v: unknown): v is QueueEntry {
@@ -56,14 +61,24 @@ export class WriteQueue {
     return (await this.load()).length;
   }
 
-  push(op: WriteOp, target?: string): Promise<QueueEntry> {
+  /** `id`: made by the caller, so that it can name the entry before it is answered. */
+  push(
+    op: WriteOp,
+    target?: string,
+    given: {
+      id?: string | undefined;
+      undoes?: QueueEntry["undoes"];
+    } = {},
+  ): Promise<QueueEntry> {
+    const { id = crypto.randomUUID() } = given;
     return this.update((entries) => {
       const entry: QueueEntry = {
-        id: crypto.randomUUID(),
+        id,
         op,
         createdAt: this.now(),
         attempts: 0,
         ...(target !== undefined ? { target } : {}),
+        ...(given.undoes !== undefined ? { undoes: given.undoes } : {}),
       };
       return { entries: [...entries, entry], value: entry };
     });
@@ -93,7 +108,7 @@ export class WriteQueue {
     return typeof v === "number" && Number.isInteger(v) && v > 0 ? v : 0;
   }
 
-  /** Removes an entry that hit its retry cap and counts it. */
+  /** Ends an entry that hit its retry cap and counts it. */
   async drop(id: string): Promise<void> {
     await this.remove(id);
     const run = this.lock.then(async () =>
@@ -124,6 +139,26 @@ export class WriteQueue {
   hold(id: string): Promise<void> {
     return this.update((entries) => ({
       entries: entries.map((e) => (e.id === id ? { ...e, held: true } : e)),
+      value: undefined,
+    }));
+  }
+
+  /** Keeps what the change found; the request goes out next. */
+  attempt(id: string, tried: DetailAttempt): Promise<void> {
+    return this.update((entries) => ({
+      entries: entries.map((e) => (e.id === id ? { ...e, tried } : e)),
+      value: undefined,
+    }));
+  }
+
+  /** What the removal took out is known: the Undo with this id keeps it itself. */
+  undoFinds(id: string, op: WriteOp): Promise<void> {
+    return this.update((entries) => ({
+      entries: entries.map((e) =>
+        e.id === id && e.undoes
+          ? { ...e, op, undoes: { ...e.undoes, found: true } }
+          : e,
+      ),
       value: undefined,
     }));
   }

@@ -1,9 +1,11 @@
 <!-- add-page HLD §5: the toolbar popup. Rendering only; the rules live in the controller. -->
 <script lang="ts">
   import { onMount } from "svelte";
+  import type { Detail } from "@/tracker/details";
   import { createPopup } from "./controller.svelte";
   import { DUPLICATE_HINT } from "@/ui/job-form/types";
   import AddedView from "./AddedView.svelte";
+  import DetailsBand from "./DetailsBand.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
   import PopupHeader from "./PopupHeader.svelte";
   import type { PopupServices } from "./services";
@@ -24,11 +26,25 @@
   });
 
   // The one live region: it exists before its text changes, so every outcome is announced once.
-  const announce = $derived(
+  const jobText = $derived(
     ctl.status.kind === "duplicate"
       ? `${ctl.status.text} ${DUPLICATE_HINT}`
       : ctl.status.text,
   );
+  // A copy takes the region from the job's message, which is not read out again after it.
+  let heard = $state<string | null>(null);
+  $effect(() => {
+    if (jobText !== heard) heard = null;
+  });
+  const announce = $derived(
+    ctl.copying.outcome !== null || jobText === heard
+      ? ctl.copying.announcement
+      : jobText,
+  );
+  function copy(detail: Detail) {
+    ctl.copying.copy(detail);
+    heard = jobText;
+  }
   const showTracker = $derived(ctl.view === "form" || ctl.view === "added");
 </script>
 
@@ -81,6 +97,13 @@
       <p class="out">{ctl.status.text}</p>
     </div>
   {/if}
+
+  <DetailsBand
+    band={ctl.band}
+    outcome={ctl.copying.outcome}
+    oncopy={copy}
+    onedit={() => void ctl.openDetails()}
+  />
 </main>
 
 <style>
@@ -90,7 +113,7 @@
     flex-direction: column;
     max-height: 600px;
   }
-  /* Bar and footer keep their size; only the form body gives way. */
+  /* Bar, footer and the details band keep their size; only the form body gives way. */
   main > :global(header),
   main :global(.pp-footer) {
     flex: none;

@@ -47,6 +47,104 @@ export class PopupPage extends ExtensionPage {
   get setupMessage(): Locator {
     return this.page.getByText("No tracker is set up yet.");
   }
+  get addNoteButton(): Locator {
+    return this.page.getByRole("button", { name: "Add a note" });
+  }
+
+  /** The My details band at the foot of the popup. */
+  get detailsBand(): Locator {
+    return this.page.getByRole("region", { name: "My details" });
+  }
+  /** Every copy button of the band, in order. */
+  get copyButtons(): Locator {
+    return this.detailsBand.getByRole("button", { name: /^Copy / });
+  }
+  copyButton(name: string): Locator {
+    return this.detailsBand.getByRole("button", { name: `Copy ${name}` });
+  }
+  get editDetailsButton(): Locator {
+    return this.detailsBand.getByRole("button", { name: "Edit" });
+  }
+  /** The outcome of a copy, in the place of Edit. */
+  copyOutcome(text: string): Locator {
+    return this.detailsBand.getByText(text, { exact: true });
+  }
+  /** What screen readers hear. */
+  get announcement(): Locator {
+    return this.page.getByRole("status");
+  }
+
+  /** The text on the clipboard, read by pasting it into a throw-away field. */
+  async pastedText(): Promise<string> {
+    const probe = this.page.locator("#e2e-paste");
+    await this.page.evaluate(() => {
+      const field = document.createElement("textarea");
+      field.id = "e2e-paste";
+      document.body.append(field);
+      field.focus();
+    });
+    await this.page.keyboard.press("ControlOrMeta+V");
+    const text = await probe.inputValue();
+    await probe.evaluate((el) => el.remove());
+    return text;
+  }
+  /** From now on the browser refuses to write to the clipboard. */
+  async breakClipboard(): Promise<void> {
+    await this.page.evaluate(() => {
+      navigator.clipboard.writeText = () => Promise.reject(new Error("denied"));
+    });
+  }
+
+  /** Vertical extent of the popup's parts, and what each scrolling part shows of its content. */
+  async layout(): Promise<{
+    popup: number;
+    footer: { top: number; bottom: number };
+    band: { top: number; bottom: number };
+    buttonRows: { shown: number; all: number };
+    scrolls: { page: boolean; form: boolean; band: boolean };
+  }> {
+    return this.page.evaluate(() => {
+      const at = (selector: string): Element => {
+        const el = document.querySelector(selector);
+        if (el === null) throw new Error(`${selector} is not on the page`);
+        return el;
+      };
+      const extent = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom };
+      };
+      const list = at("section ul");
+      const box = extent(list);
+      const tops = [...list.querySelectorAll("button")].map(extent);
+      const rows = (of: typeof tops) => new Set(of.map((b) => b.top)).size;
+      const overflows = (el: Element) => el.scrollHeight > el.clientHeight;
+      return {
+        popup: at("main").getBoundingClientRect().height,
+        footer: extent(at("form footer")),
+        band: extent(at("section")),
+        buttonRows: {
+          shown: rows(
+            tops.filter((b) => b.top >= box.top && b.bottom <= box.bottom),
+          ),
+          all: rows(tops),
+        },
+        scrolls: {
+          page: overflows(document.documentElement),
+          form: overflows(at("form > .body")),
+          band: overflows(list),
+        },
+      };
+    });
+  }
+  /** Sizes the tab to the largest popup Chrome shows. */
+  async fitToChrome(): Promise<void> {
+    await this.page.setViewportSize({ width: 360, height: 600 });
+  }
+  /** Runs `act` and waits for the popup to close itself. */
+  async closedBy(act: () => Promise<void>): Promise<void> {
+    await Promise.all([this.page.waitForEvent("close"), act()]);
+  }
+
   /**
    * The rendered height of each boxed control of the add form, by name. The band's Company, Title and
    * Link are lines without a box: see `bandEdges`.

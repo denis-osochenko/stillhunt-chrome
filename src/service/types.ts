@@ -40,6 +40,14 @@ export interface BackendFactory {
   invalidate(): void;
 }
 
+/** Where a write comes from, as far as its caller tells. */
+export interface WriteOrigin {
+  /** Of the queue entry, made by the caller. */
+  id?: string | undefined;
+  /** The id of the tracker the caller shows; the write is refused in any other. */
+  tracker?: string | undefined;
+}
+
 export interface TrackerServiceDeps {
   backends: BackendFactory;
   now: () => number;

@@ -14,6 +14,8 @@ export interface TrackerTables {
   statuses?: Cell[][];
   settings?: Cell[][];
   categories?: Cell[][];
+  /** The My details tab; absent when it is missing or was not read (my-details HLD §5.1). */
+  details?: Cell[][];
 }
 
 export class SchemaError extends Error {

@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { BoardPage } from "./board.page";
+import { OptionsPage } from "./options.page";
 
 /** The extension's app tabs (`options.html`): counted, closed and awaited, so specs never wire pages themselves. */
 export class AppTabs {
@@ -15,6 +16,14 @@ export class AppTabs {
   /** How many app tabs are open. */
   count(): number {
     return this.open().length;
+  }
+
+  /** The one open app tab, seen as the Settings page. */
+  only(): OptionsPage {
+    const [page, ...more] = this.open();
+    if (page === undefined || more.length > 0)
+      throw new Error(`${this.open().length} app tabs are open, not one`);
+    return new OptionsPage(page, this.extensionId);
   }
 
   /** Waits for the onboarding tab the install opens (up to 10 s), then closes every app tab, so a later "open" cannot race it. */

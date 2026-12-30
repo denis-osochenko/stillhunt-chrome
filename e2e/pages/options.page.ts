@@ -12,10 +12,50 @@ export class OptionsPage extends ExtensionPage {
   get backToBoard(): Locator {
     return this.page.getByRole("button", { name: "← Board" });
   }
+  /** Opens Settings again from the board, in the same tab. */
+  async reopenSettings(): Promise<void> {
+    await this.page.getByRole("button", { name: "Settings" }).click();
+  }
   /** A Settings section by its heading. */
   section(name: string): Locator {
     return this.page.getByRole("heading", { name });
   }
+  /** The My details section: a Name and a Value field per detail. */
+  get myDetails(): {
+    heading: Locator;
+    names: Locator;
+    value: (name: string) => Locator;
+    newValue: Locator;
+    removeButton: (name: string) => Locator;
+    undoButton: Locator;
+    addButton: Locator;
+    message: (text: string) => Locator;
+  } {
+    return {
+      heading: this.section("My details"),
+      names: this.page.getByRole("textbox", { name: "Name", exact: true }),
+      value: (name) =>
+        this.page.getByRole("textbox", { name: `${name} value` }),
+      newValue: this.page.getByRole("textbox", { name: "Value", exact: true }),
+      removeButton: (name) =>
+        this.page.getByRole("button", { name: `Remove ${name}` }),
+      undoButton: this.page.getByRole("button", { name: "Undo" }),
+      addButton: this.page.getByRole("button", { name: "Add a detail" }),
+      message: (text) => this.page.getByText(text, { exact: true }),
+    };
+  }
+  /** Types into a field and leaves it with Tab, which saves it. */
+  async fillAndLeave(field: Locator, text: string): Promise<void> {
+    await field.fill(text);
+    await field.press("Tab");
+  }
+  /** Pixels between the sticky header and the top of an element below it; negative when it is covered. */
+  async belowHeader(target: Locator): Promise<number> {
+    const header = await this.page.getByRole("banner").boundingBox();
+    const box = await target.boundingBox();
+    return (box?.y ?? NaN) - ((header?.y ?? NaN) + (header?.height ?? NaN));
+  }
+
   /** One of the theme choices of the Appearance section. */
   themeChoice(name: "System" | "Light" | "Dark"): Locator {
     return this.page.getByRole("radio", { name });

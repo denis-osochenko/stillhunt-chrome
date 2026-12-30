@@ -2,6 +2,7 @@
 import type { CellChanges, CellValues, TrackerPreview } from "@/backends/types";
 import { createRpc, type Caller } from "@/platform/rpc";
 import type { PageSnapshot } from "@/tracker/page-view";
+import type { DetailEdit } from "@/tracker/details";
 import type { NewRow } from "@/tracker/rows";
 import type { SettingKey } from "@/tracker/settings";
 import type {
@@ -28,6 +29,15 @@ interface RpcDef<P, R> {
 const rpc = <P, R>(callers: readonly Caller[]): RpcDef<P, R> => ({ callers });
 type ParamsOf<D> = D extends { types?: { params: infer P } } ? P : never;
 type ResultOf<D> = D extends { types?: { result: infer R } } ? R : never;
+
+/** One change to My details. */
+export interface DetailRequest {
+  /** Made by the page, so that it can undo a removal that is not answered yet. */
+  id: string;
+  /** `source.id` of the tracker on the page. */
+  tracker: string;
+  change: DetailEdit;
+}
 
 const PAGE_ONLY: readonly Caller[] = ["page"];
 /** Content scripts run in web pages; they get the read-only and health calls only. */
@@ -71,6 +81,10 @@ export const RPC = {
   "tracker.setSetting": rpc<{ key: SettingKey; value: string }, WriteOutcome>(
     PAGE_ONLY,
   ),
+  /** my-details HLD §6: one change to My details; `done` carries a DetailResult. */
+  "tracker.changeDetail": rpc<DetailRequest, WriteOutcome>(PAGE_ONLY),
+  /** my-details HLD §6.2: puts back what the removal with this id took out. */
+  "tracker.undoRemoval": rpc<{ id: string }, WriteOutcome>(PAGE_ONLY),
   /** add-page HLD §4.2: re-checks access (Switch or Reconnect), then reloads. */
   "tracker.reconnect": rpc<undefined, TrackerSnapshot>(PAGE_ONLY),
   /** The options page calls this after an interactive sign-in or sign-out. */

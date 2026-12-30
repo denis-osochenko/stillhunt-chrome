@@ -25,7 +25,10 @@
   let { onCancel, onFinished }: Props = $props();
 
   const previousTitle = document.title;
+  // A sign-in check can end after set-up was left; the title is not ours by then.
+  let left = false;
   onDestroy(() => {
+    left = true;
     document.title = previousTitle;
   });
 
@@ -38,7 +41,7 @@
       return onFinished;
     },
     setTitle: (title) => {
-      document.title = title;
+      if (!left) document.title = title;
     },
   });
 </script>

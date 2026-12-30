@@ -1,6 +1,11 @@
 import { formattingVersion, headerWidth } from "@/tracker/colors";
 import { mapHeader } from "@/tracker/columns";
 import { localDateToSerial, todayLocal } from "@/tracker/dates";
+import {
+  parseDetails,
+  type DetailChange,
+  type DetailResult,
+} from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import type { SettingKey } from "@/tracker/settings";
 import { rowToCells, type NewRow } from "@/tracker/rows";
@@ -19,11 +24,13 @@ import * as ops from "../ops/table-ops";
 import type {
   CellChanges,
   CellValues,
+  DetailOptions,
   LoadResult,
   StatusResult,
   TrackerBackend,
 } from "../types";
 import type { SheetsClient } from "./client";
+import { changeDetails } from "./details";
 import { format, statusValidation } from "./formatting";
 import { moveRowsRequests } from "./move-rows";
 import {
@@ -90,6 +97,7 @@ export class SheetsBackend implements TrackerBackend {
     const state = await this.session.read(false, {
       formulas: this.formatOnLoad,
       typed: true,
+      details: true,
     });
     let refused = false; // only this load's refusals are reported (add-page HLD §4.2)
     let doc = state.doc;
@@ -135,6 +143,7 @@ export class SheetsBackend implements TrackerBackend {
       schema: parsed.schema,
       rows: withTyped(doc, withFormulas(doc, parsed.rows)),
       unknownLabels: parsed.unknownLabels,
+      details: parseDetails(state.doc.tables.details),
       mainTabId: state.main.sheetId,
       ...(refused ? { writeRefused: true as const } : {}),
     };
@@ -400,5 +409,14 @@ export class SheetsBackend implements TrackerBackend {
     const next = ops.setSetting(state.doc, key, value); // SchemaInvalid
     const side = sideTabRequests(state, "settings", next.tables.settings);
     await this.session.batchUpdate(side.requests, side.added);
+  }
+
+  changeDetail(
+    change: DetailChange,
+    opts?: DetailOptions,
+  ): Promise<DetailResult> {
+    return this.session.retryStale(() =>
+      changeDetails(this.session, change, opts),
+    );
   }
 }

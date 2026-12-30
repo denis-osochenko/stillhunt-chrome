@@ -164,6 +164,16 @@ const productionZones = [
     from: "./src/ui/board",
     except: ["./state", "./model", "./shared"],
   },
+  // The two parts of Settings do not import each other or the page; they share the files beside it.
+  ...[
+    ["my-details", "sections"],
+    ["sections", "my-details"],
+  ].flatMap(([part, other]) =>
+    [other, "Settings.svelte"].map((from) => ({
+      target: `./src/ui/settings/${part}`,
+      from: `./src/ui/settings/${from}`,
+    })),
+  ),
 ];
 
 export default tseslint.config(

@@ -11,7 +11,7 @@ import {
   sendMessagesAs,
 } from "@@/test/helpers/rpc";
 import { rowKey } from "@/tracker/keys";
-import { callRpc } from "./contract/tracker-rpc";
+import { callRpc, RPC_CALLERS } from "./contract/tracker-rpc";
 import type { TrackerSnapshot } from "./contract/snapshot";
 import type { WriteOutcome } from "./contract/outcomes";
 import { TrackerService } from "./tracker-service";
@@ -44,6 +44,7 @@ function fakeService() {
     disconnect: vi.fn(async () => snap),
     reconnect: vi.fn(async () => snap),
     cancelPending: vi.fn(async () => "cancelled" as const),
+    undoRemoval: vi.fn(async () => done),
     ackFailed: vi.fn(async () => {}),
   };
 }
@@ -109,6 +110,7 @@ describe("startWorker", () => {
       "tracker.inspect",
       "tracker.disconnect",
       "tracker.setSetting",
+      "tracker.changeDetail",
       "tracker.setStatusMode",
       "tracker.reconnect",
       "tracker.undoStatus",
@@ -182,6 +184,36 @@ describe("startWorker", () => {
       params: { force: false },
     });
     expect(service.load).toHaveBeenLastCalledWith({ maxAgeMs: 30_000 });
+  });
+
+  it("no answer to a content script has anything of My details (M14)", async () => {
+    const MARK = "marker-value";
+    const service = fakeService();
+    const marked = {
+      ...snap,
+      loadedAt: 9,
+      details: [{ name: MARK, value: MARK }],
+      pendingDetails: [{ kind: "set", name: MARK, field: "value", text: MARK }],
+      failed: [{ id: "f", type: "detail", key: MARK, company: MARK }],
+    } as unknown as TrackerSnapshot;
+    service.load.mockResolvedValue(marked);
+    await writeSnapshot(marked);
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    const open = Object.entries(RPC_CALLERS)
+      .filter(([, callers]) => callers.includes("content"))
+      .map(([rpc]) => rpc);
+    const params: Record<string, unknown> = {
+      "page.load": { force: true },
+      "site.health": { siteId: "linkedin", state: "ok" },
+      "ui.openOptions": undefined,
+    };
+    expect(open.sort()).toEqual(Object.keys(params).sort());
+    // Twice: the second forced load answers from the stored copy.
+    for (const rpc of [...open, ...open]) {
+      const res = await sendAs(CONTENT_SENDER, { rpc, params: params[rpc] });
+      expect(res).toMatchObject({ ok: true });
+      expect(JSON.stringify(res)).not.toContain(MARK);
+    }
   });
 
   describe("page.load force limit", () => {
@@ -351,6 +383,34 @@ describe("startWorker", () => {
     ]);
   });
 
+  it("tracker.changeDetail passes the change whole, under the op's own type and the page's id", async () => {
+    const service = fakeService();
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    const change = {
+      kind: "set",
+      name: "GitHub",
+      field: "value",
+      text: "gh",
+    } as const;
+    const id = "123e4567-e89b-42d3-a456-426614174000";
+    const tracker = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEf";
+    expect(
+      await callRpc("tracker.changeDetail", {
+        id,
+        tracker,
+        change,
+      }),
+    ).toEqual(done);
+    expect(service.write.mock.calls).toEqual([
+      [
+        { type: "changeDetail", change },
+        { id, tracker },
+      ],
+    ]);
+    expect(await callRpc("tracker.undoRemoval", { id })).toEqual(done);
+    expect(service.undoRemoval).toHaveBeenCalledWith({ id });
+  });
+
   it("tracker.undoStatus runs the undoStatus op", async () => {
     const service = fakeService();
     startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
@@ -494,6 +554,7 @@ describe("startWorker", () => {
     it("every handler but ui.openOptions refuses, drops the snapshot once and keeps the queue", async () => {
       await fakeBrowser.storage.local.set({
         "sh:snapshot": snap,
+        "sh:removed": [{ id: "r" }],
         "sh:queue": [{ id: "q" }],
       });
       const service = fakeService();
@@ -528,12 +589,14 @@ describe("startWorker", () => {
       expect(service.retry).not.toHaveBeenCalled();
       const local = await fakeBrowser.storage.local.get(null);
       expect(local["sh:snapshot"]).toBeUndefined();
+      expect(local["sh:removed"]).toBeUndefined();
       expect(local["sh:queue"]).toEqual([{ id: "q" }]);
     });
 
     it("drops the snapshot at start, with no RPC, and keeps the queue", async () => {
       await fakeBrowser.storage.local.set({
         "sh:snapshot": snap,
+        "sh:removed": [{ id: "r" }],
         "sh:queue": [{ id: "q" }],
       });
       const service = fakeService();
@@ -546,6 +609,7 @@ describe("startWorker", () => {
       await new Promise((r) => setTimeout(r, 0));
       const local = await fakeBrowser.storage.local.get(null);
       expect(local["sh:snapshot"]).toBeUndefined();
+      expect(local["sh:removed"]).toBeUndefined();
       expect(local["sh:queue"]).toEqual([{ id: "q" }]);
       expect(service.retry).not.toHaveBeenCalled();
     });

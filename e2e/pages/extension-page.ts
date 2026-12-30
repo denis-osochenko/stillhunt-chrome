@@ -12,6 +12,11 @@ export class ExtensionPage {
     await this.page.goto(`chrome-extension://${this.extensionId}/${path}`);
   }
 
+  /** Closes the tab as its close button does, so the page still hears of it. */
+  async closeTab(): Promise<void> {
+    await this.page.close({ runBeforeUnload: true });
+  }
+
   /** The page's first h2; onboarding steps announce their heading. */
   get heading(): Locator {
     return this.page.locator("h2").first();

@@ -4,7 +4,6 @@ import {
   toErrorInfo,
   type TrackerErrorInfo,
 } from "@/errors";
-import { runOp } from "@/backends/types";
 import { READ_ONLY_ERROR, demoteIfViewOnly, type Access } from "./access";
 import { configKey } from "./backend-config";
 import {
@@ -14,6 +13,8 @@ import {
   SWITCHED,
   type WriteOutcome,
 } from "./contract/outcomes";
+import type { Detail, DetailResult } from "@/tracker/details";
+import { runEntry } from "./detail-writes";
 import type { QueueEntry, WriteQueue } from "./queue";
 import type { TrackerSnapshot } from "./contract/snapshot";
 import type { ServiceStores } from "./stores";
@@ -28,6 +29,10 @@ export interface DrainContext {
   handle(): Promise<BackendHandle | null>;
   access(): Promise<Access>;
   settle(id: string, outcome: WriteOutcome): void;
+  /** Whether the caller of this entry still waits for its first turn. */
+  awaited(id: string): boolean;
+  /** my-details HLD §6.3: the entry was written; the next publish says so when it named a detail. */
+  written(entry: QueueEntry): void;
   /** `done`: entries written in this drain; a failed reload keeps them in `pending` (old rows). */
   loadNow(
     handle: BackendHandle | null,
@@ -38,8 +43,12 @@ export interface DrainContext {
   /**
    * board HLD §8.4: stores the snapshot with the current `pending` and `failed`.
    * `done` (written in this drain, rows not yet reloaded) is listed first.
+   * `details`: the My details list after a detail change (my-details HLD §4).
    */
-  publishNow(done?: readonly QueueEntry[]): Promise<void>;
+  publishNow(
+    done?: readonly QueueEntry[],
+    details?: readonly Detail[],
+  ): Promise<void>;
 }
 
 /** Formatting is cosmetic; load's format-on-load retries a failure. */
@@ -59,9 +68,9 @@ async function discard(
   how: "remove" | "drop",
   done: readonly QueueEntry[],
 ): Promise<void> {
-  if (how === "drop") await ctx.queue.drop(e.id);
-  else await ctx.queue.remove(e.id);
+  // Recorded first: a worker that stops here leaves the entry, and the next one ends it again.
   await ctx.fail(e, error);
+  await ctx.queue[how](e.id);
   await ctx.publishNow(done);
 }
 
@@ -91,7 +100,11 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
   const written: QueueEntry[] = [];
   let held = false;
   let readOnly = (await ctx.access()) === "read-only";
-  for (const e of entries) {
+  for (const { id } of entries) {
+    // As stored now: an Undo may have come behind it.
+    const now = await ctx.queue.load();
+    const e = now.find((x) => x.id === id);
+    if (e === undefined) continue;
     // Conflict (not NotConfigured): a tracker exists, this edit was meant for another.
     if (
       e.target !== undefined &&
@@ -113,12 +126,17 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       continue;
     }
     try {
-      const result = await runOp(handle.backend, e.op);
+      const result = await runEntry(ctx, handle.backend, e, now);
       await ctx.queue.remove(e.id);
       // Stored at once: a worker that dies from here on leaves the mark for the
       // next instance. Only the gap between the remove and this publish is open.
       written.push(e);
-      await ctx.publishNow(written).catch(console.warn); // not the write's failure
+      ctx.written(e);
+      const details =
+        e.op.type === "changeDetail"
+          ? (result as DetailResult).details
+          : undefined;
+      await ctx.publishNow(written, details).catch(console.warn); // not the write's failure
       // HLD §6.1: new labels need colour rules; a failure here is not the write's.
       if (e.op.type === "addLabels") await formatQuietly(handle);
       ctx.settle(e.id, { status: "done", result: result ?? null });

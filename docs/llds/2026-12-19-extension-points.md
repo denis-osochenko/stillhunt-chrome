@@ -1,4 +1,4 @@
-# Stillhunt: low-level design (extension points)
+# Extension points
 
 Date: 2026-12-19. What to touch to add a job site, a storage backend or an app view, and the rules that keep the hardening in place. Extends the earlier LLDs; where they differ, this file wins. Architecture: [extension points HLD](../hlds/2026-12-19-extension-points.md). File placement: [source layout LLD](2026-12-19-source-layout.md).
 
