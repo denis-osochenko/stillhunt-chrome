@@ -207,7 +207,7 @@ type DetailChange = DetailEdit | ({ kind: "restore" } & RemovedDetail); // what 
 
 ### 6.1 Lost answers
 
-A request can reach Google while its answer gets lost. The queue then sends the change again, and by name alone a removal would take the next row of that name, and a rename or a new detail would be refused although it was made. So right before the request goes out, the worker stores with the queue entry what the change found: the value of its row, and for a removal the whole row and how many others share its name. The next try compares that with the tab and writes nothing when the change is already there. When in doubt a removal deletes nothing: a row that has the name with another value is not the one the user removed. The section then says "“GitHub” has another value now, so it was not removed."
+A request can reach Google while its answer gets lost. The queue then sends the change again, and by name alone a removal would take the next row of that name, and a rename or a new detail would be refused although it was made. So right before the request goes out, the worker stores with the queue entry what the change found: the value of its row, and for a removal the whole row and how many others share its name. The next try compares that with the tab and writes nothing when the change is already there. When in doubt a removal deletes nothing: a row that has the name with another value is not the one the user removed. The same holds for a removal that had to wait before any request went out: the entry has the value the user saw when they removed the row. The section then says "“GitHub” has another value now, so it was not removed."
 
 ### 6.2 Undo
 

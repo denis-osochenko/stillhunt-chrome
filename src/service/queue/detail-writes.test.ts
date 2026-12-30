@@ -40,7 +40,12 @@ describe("a removal with its Undo behind it", () => {
     const entries = await queue.load();
     // The row kept in the browser may be gone by the time the Undo is written.
     await runEntry(
-      { queue, stores: chromeStores(), deps: { now: () => 1000 } },
+      {
+        queue,
+        stores: chromeStores(),
+        deps: { now: () => 1000 },
+        awaited: () => true,
+      },
       new MemoryBackend(),
       must(entries[0]),
       entries,

@@ -241,6 +241,80 @@ describe("a detail change whose answer was lost", () => {
   });
 });
 
+describe("a Remove that had to wait before it could read the sheet", () => {
+  beforeEach(() => fakeBrowser.reset());
+  const START = [H, ["GitHub", "gh"], ["Email", "e"]];
+  const THEIRS = [H, ["GitHub", "theirs"], ["Email", "e"]];
+  const REASON = "“GitHub” has another value now, so it was not removed.";
+
+  async function waiting(b: MemoryBackend, svc: TrackerService) {
+    edited(b, START);
+    await svc.load();
+    offlineOnce(b);
+    const change: DetailChange = { kind: "remove", name: "GitHub" };
+    expect(await svc.write(op(change), { id: ID })).toMatchObject({
+      status: "queued",
+    });
+  }
+
+  it("spares a row whose value was changed meanwhile, and says so", async () => {
+    const { b, svc } = await start();
+    await waiting(b, svc);
+    edited(b, THEIRS);
+    await svc.load(); // the page's list may show the new value by then
+    await svc.retry();
+    expect(tab(b)).toEqual(THEIRS);
+    expect(await failed()).toMatchObject([
+      { id: ID, error: { message: REASON } },
+    ]);
+  });
+
+  it("does so also after a restart of the worker, or when the worker stopped before its first try", async () => {
+    const { b, svc } = await start();
+    edited(b, START);
+    await svc.load();
+    vi.spyOn(b, "changeDetail").mockReturnValueOnce(new Promise(() => {}));
+    void svc.write(op({ kind: "remove", name: "GitHub" }), { id: ID });
+    await until(() => expect(b.changeDetail).toHaveBeenCalled());
+    edited(b, THEIRS);
+    await serviceFor(b).retry();
+    expect(tab(b)).toEqual(THEIRS);
+    expect(await failed()).toMatchObject([
+      { id: ID, error: { message: REASON } },
+    ]);
+  });
+
+  it("is made when the value is the one the user saw", async () => {
+    const { b, svc } = await start();
+    await waiting(b, svc);
+    await svc.retry();
+    expect(tab(b)).toEqual([H, ["Email", "e"]]);
+  });
+
+  it("counts the user's own waiting value as the one they saw", async () => {
+    const { b, svc } = await start();
+    edited(b, START);
+    await svc.load();
+    vi.spyOn(b, "changeDetail").mockRejectedValue(
+      new TrackerError("Offline", "No connection."),
+    );
+    await svc.write(setValue("GitHub", " mine "));
+    await svc.write(op({ kind: "remove", name: "GitHub" }), { id: ID });
+    vi.mocked(b.changeDetail).mockRestore();
+    await svc.retry();
+    expect(tab(b)).toEqual([H, ["Email", "e"]]);
+  });
+
+  it("without a wait takes the row that has the name now", async () => {
+    const { b, svc } = await start();
+    edited(b, START);
+    await svc.load();
+    edited(b, THEIRS);
+    await svc.write(op({ kind: "remove", name: "GitHub" }), { id: ID });
+    expect(tab(b)).toEqual([H, ["Email", "e"]]);
+  });
+});
+
 describe("undoing a removal", () => {
   beforeEach(() => fakeBrowser.reset());
   const ROWS = [

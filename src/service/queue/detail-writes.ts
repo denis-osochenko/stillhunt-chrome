@@ -22,7 +22,11 @@ export interface DetailContext {
   queue: WriteQueue;
   stores: ServiceStores;
   deps: { now: () => number };
+  awaited(id: string): boolean;
 }
+
+const changesIn = (entries: readonly QueueEntry[]) =>
+  entries.flatMap(({ op }) => (op.type === "changeDetail" ? [op.change] : []));
 
 /** What the waiting `removal` will take out, once the changes `before` it are made. */
 export function expectedRow(
@@ -30,11 +34,22 @@ export function expectedRow(
   before: readonly QueueEntry[],
   removal: WriteOp | undefined,
 ): RemovedDetail {
-  const changes = before.flatMap(({ op }) =>
-    op.type === "changeDetail" ? [op.change] : [],
-  );
   const name = removal?.type === "changeDetail" ? removal.change.name : "";
-  return removedAt(listWith(snap?.details, changes), name);
+  return removedAt(listWith(snap?.details, changesIn(before)), name);
+}
+
+/** The value the user sees in the row they remove; undefined for other changes and an unknown row. */
+export function seenValue(
+  snap: TrackerSnapshot | null,
+  before: readonly QueueEntry[],
+  op: WriteOp,
+): string | undefined {
+  if (op.type !== "changeDetail" || op.change.kind !== "remove")
+    return undefined;
+  const { name } = op.change;
+  return listWith(snap?.details, changesIn(before)).find(
+    (d) => fold(d.name) === fold(name),
+  )?.value;
 }
 
 /** The list as last read or written, without the changes that wait. */
@@ -44,8 +59,11 @@ async function current(ctx: DetailContext): Promise<DetailResult> {
 
 /** §6.1: keeps what a change found before its request goes out, and the row a removal takes. */
 function detailOptions(ctx: DetailContext, e: QueueEntry): DetailOptions {
+  // A removal that had to wait takes only the row the user saw.
+  const seen =
+    e.seen !== undefined && !ctx.awaited(e.id) ? { value: e.seen } : undefined;
   return {
-    tried: e.tried,
+    tried: e.tried ?? seen,
     sending: async (attempt) => {
       await ctx.queue.attempt(e.id, attempt);
       const { removed } = attempt;

@@ -48,7 +48,7 @@ export type DetailChange = DetailEdit | ({ kind: "restore" } & RemovedDetail);
  */
 export interface DetailAttempt {
   value: string; // of the row with the name; of the new row for an "add"
-  removed?: RemovedDetail; // what a "remove" was about to delete
+  removed?: RemovedDetail; // what a "remove" was about to delete; absent: no request went out, `value` is what the user saw
 }
 
 export interface DetailResult {

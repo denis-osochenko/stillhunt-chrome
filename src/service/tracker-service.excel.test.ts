@@ -239,6 +239,42 @@ describe("a change waits while the file cannot be used", () => {
     expect(await notes()).toBe("second");
   });
 
+  it("access withdrawn: a Remove spares a detail that has another value by then", async () => {
+    const book = (value: string) =>
+      bookOfTables({
+        main: [
+          ["Company", "Title"],
+          ["Acme", "Engineer"],
+        ],
+        details: [
+          ["Name", "Value"],
+          ["GitHub", value],
+        ],
+      });
+    const f = new FakeFile(book("gh"), "jobs.xlsx");
+    const { service } = await setup({ a: f });
+    await service.load();
+    f.permission = "prompt";
+    await service.write({
+      type: "changeDetail",
+      change: { kind: "remove", name: "GitHub" },
+    });
+    f.change(book("theirs"));
+    f.permission = "granted";
+    await service.poll();
+    expect(await saved()).toMatchObject({
+      pendingWrites: 0,
+      details: [{ name: "GitHub", value: "theirs" }],
+      failed: [
+        {
+          error: {
+            message: "“GitHub” has another value now, so it was not removed.",
+          },
+        },
+      ],
+    });
+  });
+
   const pick = (service: TrackerService, fileId: string, name: string) =>
     service.open({ type: "excel", fileId, name });
 
