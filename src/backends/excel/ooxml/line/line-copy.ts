@@ -4,7 +4,7 @@
  */
 import { cellRef } from "../refs";
 import type { Workbook } from "../workbook";
-import { cellElement, cellsOf, readCells, readLook, writeLook } from "./cells";
+import { cellElement, readCells, readLook, writeLook } from "./cells";
 import { readNotes, readThreads, writeNotes, writeThreads } from "./comments";
 import { readLine, type Line, type Note } from "./line-data";
 import { readLinks, readMerges, writeLinks, writeMerges } from "./links";
@@ -70,7 +70,7 @@ export function pasteLine(
   writeLook(sheet, row, line.look, rowStyle);
   const kept = new Set(line.cells.map((c) => c.col));
   // A cell the blank row has and the copy does not looks like no cell again.
-  for (const { col } of [...cellsOf(sheet, row)]) {
+  for (const { col } of [...sheet.cellsOf(row)]) {
     if (kept.has(col)) continue;
     const s = rowStyle ?? sheet.columnStyle(col);
     sheet.setCell(

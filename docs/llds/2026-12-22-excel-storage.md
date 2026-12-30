@@ -403,7 +403,7 @@ Missing parts (comments, drawing, threaded comments, persons) are made. A cell t
 
 Not kept: phonetic hints, a cell's named style and metadata (`cm`, `vm`: a dynamic array formula comes back as a plain array formula, a picture in a cell as its fallback value), data table formulas (their value stays), the box's inner text settings, and formatting rules, validations, ignored errors and protected ranges that cover this row alone.
 
-`Worksheet` offers no access to a row's attributes: `cells.ts` reads and sets the row's element through the slot `eachRow` yields.
+
 
 ## 7. Content that refuses a file
 

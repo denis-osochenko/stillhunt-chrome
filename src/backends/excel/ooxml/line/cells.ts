@@ -4,29 +4,13 @@ import { cellRef, MAX_COL, parseArea } from "../refs";
 import { decodeEscapes, encodeEscapes } from "../strings";
 import type { Workbook } from "../workbook";
 import type { Worksheet } from "../worksheet";
-import { escape, parseXml, type El } from "../xml";
+import { escape, type El } from "../xml";
 import { LOOK, type LineCell, type RowLook, type Value } from "./line-data";
 import { readRuns, runsXml } from "./rich";
 
-/** The row as the worksheet holds it: its element is not part of what `Worksheet` offers. */
-interface Slot {
-  number: number;
-  el: El | null;
-  cells: readonly { col: number; el: El }[];
-  changed: boolean;
-}
-
-function slotOf(sheet: Worksheet, row: number): Slot | undefined {
-  for (const r of sheet.eachRow()) if (r.number === row) return r as Slot;
-  return undefined;
-}
-
-export const cellsOf = (sheet: Worksheet, row: number): Slot["cells"] =>
-  slotOf(sheet, row)?.cells ?? [];
-
 /** The style a column shows in this row where the row has no cell. */
 function bareStyle(sheet: Worksheet, row: number): (col: number) => number {
-  const el = slotOf(sheet, row)?.el;
+  const el = sheet.rowElement(row);
   const custom = el?.attr("customFormat");
   const own =
     custom === "1" || custom === "true" ? Number(el?.attr("s") ?? 0) : null;
@@ -40,7 +24,7 @@ export function readLook(
   row: number,
   style: (style: number) => number,
 ): RowLook {
-  const el = slotOf(sheet, row)?.el;
+  const el = sheet.rowElement(row);
   const look: RowLook = {};
   for (const name of LOOK_NAMES) {
     const value = el?.attr(name);
@@ -63,15 +47,8 @@ export function writeLook(
     look[name] === undefined ? "" : ` ${name}="${escape(look[name])}"`,
   ).join("");
   const format = style === undefined ? "" : ` s="${style}" customFormat="1"`;
-  let slot = slotOf(sheet, row);
-  if (slot === undefined) {
-    if (attrs + format === "") return;
-    sheet.setCell(row, 1, `<${sheet.prefix}c r="${cellRef(row, 1)}"/>`);
-    slot = slotOf(sheet, row) as Slot;
-  }
-  slot.el = parseXml(`<${sheet.prefix}row r="${row}"${attrs}${format}/>`);
-  slot.changed = true;
-  (sheet as unknown as { rowsChanged: boolean }).rowsChanged = true;
+  if (attrs + format !== "" || sheet.rowElement(row) !== null)
+    sheet.setRowAttrs(row, attrs + format);
 }
 
 /** The first cell of every shared formula, by its number. */
@@ -120,7 +97,7 @@ export function readCells(
 ): LineCell[] {
   const masters = sharedMasters(sheet);
   const bare = bareStyle(sheet, row);
-  const present = cellsOf(sheet, row).filter(
+  const present = sheet.cellsOf(row).filter(
     // An empty cell that looks like no cell is none.
     ({ col, el }) =>
       col <= MAX_COL &&
@@ -144,7 +121,10 @@ export function readCells(
     const area = type === "array" ? parseArea(f.attr("ref") ?? "") : null;
     cell.formula =
       area && area.top === row && area.bottom === row
-        ? { text: f.text, array: Math.min(area.right, MAX_COL) - col }
+        ? {
+            text: f.text,
+            array: Math.max(0, Math.min(area.right, MAX_COL) - col),
+          }
         : { text: f.text };
     return cell;
   });

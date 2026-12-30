@@ -68,7 +68,12 @@ function parts(rule: El, ctx: Context): Part[] {
     const size = (list: readonly Area[]): number =>
       list.reduce((n, a) => n + a.bottom - a.top + 1, 0);
     const [most] = [...blocks].sort((a, b) => size(b.areas) - size(a.areas));
-    blocks = [{ areas: map.mapAreas(areas), formulas: most?.formulas ?? [] }];
+    blocks = [
+      {
+        areas: host.own ? map.mapAreas(areas) : areas,
+        formulas: most?.formulas ?? [],
+      },
+    ];
   }
   return blocks.map((block, n) => {
     const edits: Edit[] = [];

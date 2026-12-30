@@ -205,7 +205,7 @@ describe("formulas", () => {
   });
 
   it("names follow; a row without $ is an offset and stays", async () => {
-    const names = `<definedName name="a">Data!$A$3</definedName><definedName name="b">Data!$A$2:$A$5,Data!$A$6</definedName><definedName name="c">Data!$B1048576</definedName><definedName name="d">Data!$A$5:$A5</definedName><definedName name="e">Side!$A$3</definedName>`;
+    const names = `<definedName name="a">Data!$A$3</definedName><definedName name="b">Data!$A$2:$A$5,Data!$A$6</definedName><definedName name="c">Data!$B1048576</definedName><definedName name="d">Data!$A$5:$A5</definedName><definedName name="e">Side!$A$3</definedName><definedName name="f">Data!$A2:$A$3</definedName>`;
     const xml = (await changed("delete", 3, { book: { names } }))(
       "xl/workbook.xml",
     );
@@ -217,6 +217,7 @@ describe("formulas", () => {
       "Data!$B1048576",
       "Data!$A$4:$A5",
       "Side!$A$3",
+      "Data!$A2:$A$2",
     ]);
   });
 });
@@ -312,6 +313,13 @@ describe("the blocks of the tab", () => {
       3,
       `<rowBreaks count="2" manualBreakCount="2"><brk id="2" man="1"/><brk id="5" man="1"/></rowBreaks>`,
       `<rowBreaks count="2" manualBreakCount="2"><brk id="2" man="1"/><brk id="4" man="1"/></rowBreaks>`,
+    ],
+    [
+      "of two page breaks that meet, the one made by hand",
+      "delete",
+      3,
+      `<rowBreaks count="2" manualBreakCount="1"><brk id="2"/><brk id="3" man="1"/></rowBreaks>`,
+      `<rowBreaks count="1" manualBreakCount="1"><brk id="2" man="1"/></rowBreaks>`,
     ],
   ])("%s", async (_, op, row, before, after) => {
     expect(await AFTER(op, row, before)).toBe(after);

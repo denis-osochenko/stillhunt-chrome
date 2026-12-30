@@ -347,9 +347,13 @@ export class Styles {
   ): number {
     let num: number;
     if ("code" in def.num) num = this.formatId(def.num.code);
-    // A file that redefines the number would show its own code.
-    else if (this.ownFormat(def.num.id) === undefined) num = def.num.id;
-    else num = this.formatId(BUILTIN_FORMATS[def.num.id] ?? "General");
+    // A file that redefines the number would show its own code; without a known one it is still closest.
+    else if (
+      this.ownFormat(def.num.id) === undefined ||
+      BUILTIN_FORMATS[def.num.id] === undefined
+    )
+      num = def.num.id;
+    else num = this.formatId(BUILTIN_FORMATS[def.num.id] as string);
     const flag = (name: string, on: unknown): string =>
       on ? ` ${name}="1"` : "";
     const inner = [def.alignment, def.protection]

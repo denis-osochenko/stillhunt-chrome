@@ -160,15 +160,37 @@ export class Worksheet {
       : this.columnStyle(col);
   }
 
+  /** The row, made when it is not there. */
+  private slotFor(row: number): RowSlot {
+    const present = this.row(row);
+    if (present) return present;
+    const slot: RowSlot = { number: row, el: null, cells: [], changed: true };
+    const at = this.rows.findIndex((r) => r.number > row);
+    this.rows.splice(at < 0 ? this.rows.length : at, 0, slot);
+    return slot;
+  }
+
+  cellsOf(row: number): readonly CellSlot[] {
+    return this.row(row)?.cells ?? [];
+  }
+
+  /** The row's own element; its text is not followed by later edits. */
+  rowElement(row: number): El | null {
+    return this.row(row)?.el ?? null;
+  }
+
+  /** Gives the row other attributes; its cells stay. */
+  setRowAttrs(row: number, attrs: string): void {
+    const slot = this.slotFor(row);
+    slot.el = parseXml(`<${this.prefix}row r="${row}"${attrs}/>`);
+    slot.changed = true;
+    this.rowsChanged = true;
+  }
+
   /** Puts a whole cell element in its place; the row is made when it is not there. */
   setCell(row: number, col: number, xml: string): void {
     const el = parseXml(xml);
-    let slot = this.row(row);
-    if (slot === undefined) {
-      slot = { number: row, el: null, cells: [], changed: true };
-      const at = this.rows.findIndex((r) => r.number > row);
-      this.rows.splice(at < 0 ? this.rows.length : at, 0, slot);
-    }
+    const slot = this.slotFor(row);
     const at = slot.cells.findIndex((c) => c.col >= col);
     const present = slot.cells[at];
     if (present?.col === col) {

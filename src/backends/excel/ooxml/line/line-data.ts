@@ -234,13 +234,14 @@ const line = shape({
   ),
   merges: list((x) => shape(span)(x) && (x as Span).left < (x as Span).right),
   links: list(
-    shape({
-      ...span,
-      "url?": str,
-      "location?": str,
-      "display?": str,
-      "tooltip?": str,
-    }),
+    (x) =>
+      shape({
+        ...span,
+        "url?": str,
+        "location?": str,
+        "display?": str,
+        "tooltip?": str,
+      })(x) && (x as Span).left <= (x as Span).right,
   ),
   notes: list(
     shape({

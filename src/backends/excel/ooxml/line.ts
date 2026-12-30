@@ -173,19 +173,23 @@ function merged(
 
 /** A manual page break after row `id` stays after the same row. */
 function pageBreaks(block: El, map: LineMap, edits: Edit[]): void {
+  const manualOne = (b: El): boolean => b.attr("man") === "1";
   const taken = new Set<number>();
   const gone: El[] = [];
-  for (const brk of block.children) {
+  // Where two come together, the one made by hand stays.
+  const byHandFirst = [...block.children].sort(
+    (a, b) => Number(manualOne(b)) - Number(manualOne(a)),
+  );
+  for (const brk of byHandFirst) {
     const id = Number(brk.attr("id") ?? 0);
     const next = id < map.row ? id : id + (map.insert ? 1 : -1);
-    // Two breaks that come together are one.
     if (next < 1 || taken.has(next)) gone.push(brk);
     else if (next !== id) edits.push(setAttr(brk, "id", String(next)));
     taken.add(next);
   }
   if (gone.length === 0) return;
   edits.push(...gone.map(removal));
-  const manual = gone.filter((b) => b.attr("man") === "1").length;
+  const manual = gone.filter(manualOne).length;
   for (const [name, less] of [
     ["count", gone.length],
     ["manualBreakCount", manual],

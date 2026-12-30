@@ -158,9 +158,13 @@ export class FormulaMover {
       // A name or a table column: without `$` a row is an offset, which no line changes.
       if (this.map.follows && relative.length > 0) {
         // End by end: the two may cross, and each keeps its own `$`.
-        const [a, b = a] = ends.map((e) =>
-          e.rowAbs === "" ? e.row : this.map.mapRow(e.row),
-        ) as [number, number?];
+        const [a, b = a] = ends.map((e) => {
+          if (e.rowAbs === "") return e.row;
+          // A range that ends on the deleted row ends above it.
+          const last = ends.some((other) => other.row < e.row);
+          const less = last && this.map.gone(e.row) ? 1 : 0;
+          return this.map.mapRow(e.row) - less;
+        }) as [number, number?];
         return [a, b] as const;
       }
       if (relative.length === 0 || (rule?.concrete && away))

@@ -462,6 +462,12 @@ describe("a line: number formats that depend on the region", () => {
     const source = book([{ v: 5, s: OWN }], {}, { xfs: [xf(44)] });
     const out = await again(source);
     expect(formatOf(out, 1)).toBe("44");
+    // Excel may write its own code for the number; the look is still that of 44.
+    const defined = await paste(
+      blank({ numFmts: [fmt(44, "_($* #,##0.00_)")], xfs: [xf(44)] }),
+      await copy(source),
+    );
+    expect(formatOf(defined, 1)).toBe("44");
   });
 
   it("goes by its code where the file has redefined the number", async () => {
@@ -493,6 +499,16 @@ it("a link with an address keeps its location on another row", async () => {
   expect(out.xml(MAIN)).toContain(`location="A2"`);
 });
 
+it("an array formula whose area does not reach its cell is one cell", async () => {
+  const source = book([
+    "a",
+    "b",
+    { f: `<f t="array" ref="A2:B2">1+1</f>`, v: 2 },
+  ]);
+  const out = await again(source);
+  expect(out.xml(MAIN)).toContain(`<f t="array" ref="C2">1+1</f>`);
+});
+
 describe("a line: values of a wrong form", () => {
   const def = {
     num: { code: "0" },
@@ -506,6 +522,7 @@ describe("a line: values of a wrong form", () => {
     ["a height that is no number", { look: { ht: "tall" } }],
     ["hidden that is no flag", { look: { hidden: "yes" } }],
     ["an outline level of 9", { look: { outlineLevel: "9" } }],
+    ["a link backwards", { links: [{ left: 3, right: 1 }] }],
     ["a column past the last", { links: [{ left: 1, right: 16385 }] }],
     [
       "an array past the last column",
