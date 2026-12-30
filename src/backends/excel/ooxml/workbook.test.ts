@@ -54,6 +54,15 @@ describe("Workbook", () => {
     }
   });
 
+  it("never adds a tab with a name that is taken, whatever its case", async () => {
+    const wb = await open({
+      sheets: [{ name: "One" }, { name: "Plot", kind: "chartsheet" }],
+    });
+    for (const name of ["ONE", "plot"])
+      expect(() => wb.addSheet(name, "<worksheet/>")).toThrow("taken");
+    expect(wb.pkg.changed).toBe(false);
+  });
+
   it("marks formulas for calculation, only when something was written", async () => {
     const wb = await open(FORMULA);
     wb.commit();

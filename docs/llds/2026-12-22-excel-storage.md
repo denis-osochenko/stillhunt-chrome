@@ -157,7 +157,7 @@ export interface Plan {
   /** The whole header row after columns were added. */
   header?: readonly Cell[];
   /** New side tables; only cells whose text differs are written, a missing tab is added. */
-  sides?: Partial<Record<"statuses" | "categories" | "settings", Cell[][]>>;
+  sides?: Partial<Record<SideTab, Cell[][]>>;
 }
 
 export class Book {
@@ -170,6 +170,8 @@ export class Book {
   bytes(): Promise<Uint8Array>;
 }
 ```
+
+The side tabs are those of `SIDE_TITLES` (`ops/tabs.ts`), shared with Google Sheets. `Workbook.addSheet` throws for a name a tab already has, compared without case.
 
 `ooxml/` throws `OoxmlError { kind: "unreadable" | "password" | "unsupported"; what?: string }`; `backend.ts` turns it into the error of §9 with the file name.
 
@@ -333,6 +335,8 @@ A single reference that is one side of `:` with something other than a reference
 | A table with a totals row on the main tab | "a table with a totals row" |
 | Scenarios that change a job, data consolidation that reads jobs, form controls linked to a job | "a scenario or form control tied to a job" |
 | `_xmlsignatures` | "a digital signature" |
+| The main tab has a side tab's name, compared without case, and no other worksheet has it | "a job list in a tab named “Settings”" (or `Statuses`, `Categories`) |
+| A chart or dialog sheet has a side tab's name and no worksheet has it | "a chart or dialog in a tab named “Settings”" (likewise) |
 | More than §4.1 allows | "too much data" |
 | Any other XML part, also a drawing, with a reference to the jobs by the main tab's name in an attribute or text; a text box or picture of the main tab that shows a job without naming the tab (`textlink`, `cellRange`); a relationship to a job (`Target="#Tracker!A3"`), of a cell or a shape; an extension of the main tab (`extLst`) not named in §6.3 whose `ref` or `sqref` lies in the data rows | "content that points at the jobs in a way it doesn't know" |
 

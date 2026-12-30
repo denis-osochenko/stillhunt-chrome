@@ -6,6 +6,7 @@ import { DATE_COLUMNS } from "../ops/table-ops";
 import { mapHeader } from "@/tracker/columns";
 import { tableDiff } from "../ops/table-diff";
 import {
+  findTab,
   pickMain,
   SIDE_TABS,
   SIDE_TITLES,
@@ -15,6 +16,7 @@ import {
 import { cellXml, type CellValue } from "./ooxml/cells";
 import { isDateFormat } from "./ooxml/number-format";
 import { RowMover } from "./ooxml/move-parts";
+import { unsupported } from "./ooxml/error";
 import { expandShared } from "./ooxml/move-sheet";
 import { Package } from "./ooxml/package";
 import { cellRef, parseArea } from "./ooxml/refs";
@@ -74,6 +76,22 @@ export class Book {
   get sides(): Partial<Record<SideTab, TabRef>> {
     const all = this.worksheets;
     return sideTabs(all, pickMain(all) as TabRef);
+  }
+
+  /**
+   * Refuses a file where a side tab's name belongs to the job list or to a tab that is no worksheet:
+   * the side tab would be added under a name that exists.
+   */
+  checkSideNames(): void {
+    const { sides } = this;
+    for (const tab of SIDE_TABS) {
+      const title = SIDE_TITLES[tab];
+      const taken =
+        sides[tab] === undefined ? findTab(this.wb.tabs, title) : undefined;
+      if (taken === undefined) continue;
+      const kind = taken.path === null ? "a chart or dialog" : "a job list";
+      throw unsupported(`${kind} in a tab named “${title}”`);
+    }
   }
 
   get mainSheet(): Worksheet {

@@ -320,4 +320,34 @@ describe("checkContent", () => {
     expect(await check(o("SUM('Tom''s R&D'!A2:A3)"))).toBe(FORMULA);
     expect(await check(o("SUM('Tom''s R&D'!A2:A5)"))).toBe("accepted");
   });
+
+  describe("a reserved name that no side tab can have", () => {
+    const SIDES = ["Statuses", "Categories", "Settings"] as const;
+
+    it.each([...SIDES, "sETTINGS"])(
+      "the job list in a tab named %s",
+      async (name) => {
+        const canonical = SIDES.find(
+          (t) => t.toLowerCase() === name.toLowerCase(),
+        );
+        expect(await check({ main: { name }, without: [...SIDES] })).toBe(
+          `a job list in a tab named “${canonical}”`,
+        );
+      },
+    );
+
+    it.each(SIDES)("a chart sheet named %s", async (name) => {
+      const spec = trackerSpec({ without: [...SIDES] });
+      spec.sheets.push({ name: name.toUpperCase(), kind: "chartsheet" });
+      expect(await check(makeBook(spec))).toBe(
+        `a chart or dialog in a tab named “${name}”`,
+      );
+    });
+
+    it("is accepted on a chart sheet beside the side tab itself", async () => {
+      const spec = trackerSpec();
+      spec.sheets.push({ name: "Settings ", kind: "chartsheet" });
+      expect(await check(makeBook(spec))).toBe("accepted");
+    });
+  });
 });
