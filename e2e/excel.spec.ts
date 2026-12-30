@@ -50,11 +50,6 @@ async function edit(page: Page, label: string, text: string): Promise<void> {
   await field.blur();
 }
 
-// M14: nothing in these tests talks to Google, whatever else they check.
-test.afterEach(({ requests }) => {
-  expect(requests).toEqual([]);
-});
-
 for (const mode of ["history", "single"] as const)
   test(`a new tracker, ${mode}: from the storage choice to a saved file`, async ({
     files,

@@ -46,10 +46,6 @@ const NOTE: Partial<BookSpec> = {
   ],
 };
 
-test.afterEach(({ requests }) => {
-  expect(requests).toEqual([]);
-});
-
 /** Set-up with a file that is already there, then Settings in the same tab. */
 async function connected(
   files: ExcelFiles,

@@ -163,7 +163,8 @@ export const test = base.extend<Fixtures>({
         () => (globalThis as unknown as { __calls?: string[] }).__calls ?? [],
       )
       .catch(() => []);
-    requests.push(...calls);
+    // Here and not in the specs' afterEach, which runs before this: a file tracker talks to nobody (M14).
+    baseExpect([...requests, ...calls]).toEqual([]);
   },
   linkedin: async ({ context }, use) => {
     const page = await context.newPage();

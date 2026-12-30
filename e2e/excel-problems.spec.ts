@@ -8,10 +8,6 @@ import type { OnboardingPage } from "./pages/onboarding.page";
 
 const NAME = "Jobs.xlsx";
 
-test.afterEach(({ requests }) => {
-  expect(requests).toEqual([]);
-});
-
 /** A connected tracker file with the board on screen. */
 async function connected(
   files: ExcelFiles,
