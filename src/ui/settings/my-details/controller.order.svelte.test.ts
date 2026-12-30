@@ -70,6 +70,20 @@ describe("changes made while an earlier one is not answered", () => {
   });
 });
 
+it("the answer to a value leaves the one sent after it alone", async () => {
+  const t = make();
+  const { id } = t.row("Email");
+  t.worker.rpc
+    .mockResolvedValueOnce(offline())
+    .mockReturnValueOnce(new Promise(() => {}));
+  t.edit(id, "value", "first");
+  t.edit(id, "value", "second");
+  await settled();
+  t.edit(id, "value", "second"); // on its way already
+  await settled();
+  expect(t.requests().filter((r) => "text" in r.change)).toHaveLength(2);
+});
+
 describe("a change whose answer is lost", () => {
   it("a new detail that was stored is one row, not two", async () => {
     const t = make();

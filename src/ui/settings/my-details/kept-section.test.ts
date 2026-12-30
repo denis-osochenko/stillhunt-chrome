@@ -265,6 +265,42 @@ it("Chrome does not ask about the field the user is in: closing the page saves i
   expect(p.asks()).toBe(false);
 });
 
+it("Chrome does not ask about text that a view-only tracker no longer shows", async () => {
+  const p = page();
+  const { ctl } = await renaming(p);
+  expect(p.asks()).toBe(true);
+  ctl.take(detailsSnap(DETAILS, { readOnly: true }));
+  expect(p.asks()).toBe(false);
+});
+
+it("a text typed in the row that already shows the new name is kept", async () => {
+  const p = page();
+  const s = p.open();
+  p.worker.answers.push(offline());
+  const { id } = row(s.ctl, "GitHub");
+  edit(s.ctl, id, "name", "Git");
+  await settled();
+  const { id: change } = must(p.sent()[0]);
+  const list = [...DETAILS.slice(0, 2), { name: "Git", value: "theirs" }];
+  // The sheet has it already, with a value of its own; the worker does not know yet.
+  s.ctl.take(
+    detailsSnap(list, {
+      pendingDetails: [
+        {
+          id: change,
+          change: { kind: "set", name: "GitHub", field: "name", text: "Git" },
+        },
+      ],
+    }),
+  );
+  const twin = must(s.ctl.rows.find((r) => r.name === "Git" && r.id !== id));
+  s.ctl.type(twin.id, "value", "typed");
+  s.ctl.take(detailsSnap(list, { endedNames: [{ id: change }] }));
+  expect(s.ctl.rows.filter((r) => r.name === "Git")).toMatchObject([
+    { value: "typed" },
+  ]);
+});
+
 it("Chrome asks before the page closes only while a text waits for a name", async () => {
   const p = page();
   const { close, change } = await renaming(p);
