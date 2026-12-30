@@ -24,6 +24,9 @@ export interface Notice {
   siteId?: string;
 }
 
+const waitingText = (n: number): string =>
+  `${n} ${n === 1 ? "change" : "changes"} waiting to be saved.`;
+
 export function noticeOf(
   s: TrackerSnapshot | null,
   nudge: { siteId: string; name: string } | null = null,
@@ -45,8 +48,12 @@ export function noticeOf(
       action: "Sign in",
     };
   }
+  const waiting = s.waitingWrites ?? 0;
   const file = fileNotice(s, asking);
-  if (file !== null) return file;
+  if (file !== null)
+    return waiting === 0
+      ? file
+      : { ...file, text: `${file.text} ${waitingText(waiting)}` };
   if (s.error !== undefined) {
     const at = clock(s.loadedAt);
     const { unreachable } = wordsFor(s.backend);
@@ -57,14 +64,11 @@ export function noticeOf(
       action: "Try again",
     };
   }
-  const waiting = s.waitingWrites ?? 0;
   if (waiting > 0) {
-    const one = waiting === 1;
+    const later = waiting === 1 ? "It" : "They";
     return {
       kind: "pending",
-      text: one
-        ? "1 change waiting to be saved. It will be saved when the tracker is reachable."
-        : `${waiting} changes waiting to be saved. They will be saved when the tracker is reachable.`,
+      text: `${waitingText(waiting)} ${later} will be saved when the tracker is reachable.`,
       action: null,
     };
   }

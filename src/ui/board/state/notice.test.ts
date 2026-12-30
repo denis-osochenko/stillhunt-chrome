@@ -20,6 +20,14 @@ function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
   };
 }
 
+const file = (e: Error) =>
+  snap({
+    backend: "excel",
+    source: { name: "Jobs.xlsx", id: "f1" },
+    error: toErrorInfo(e),
+    stale: true,
+  });
+
 describe("noticeOf (PRD §5.2, first that applies)", () => {
   it("is null when nothing needs attention or there is no snapshot", () => {
     expect(noticeOf(snap())).toBeNull();
@@ -52,13 +60,6 @@ describe("noticeOf (PRD §5.2, first that applies)", () => {
   });
 
   it("a file without access offers Allow; one with a problem, Set up again", () => {
-    const file = (e: Error) =>
-      snap({
-        backend: "excel",
-        source: { name: "Jobs.xlsx", id: "f1" },
-        error: toErrorInfo(e),
-        stale: true,
-      });
     const noted = file(noAccess("Jobs.xlsx"));
     expect(noticeOf(noted)).toMatchObject({
       kind: "fileAccess",
@@ -72,6 +73,20 @@ describe("noticeOf (PRD §5.2, first that applies)", () => {
       text: "Can't use “Jobs.xlsx”: another program is using it. Showing the copy from 14:02.",
       action: "Set up again",
     });
+  });
+
+  it.each([
+    [1, "1 change waiting to be saved."],
+    [2, "2 changes waiting to be saved."],
+  ])("a file problem also says that %i wait", (waitingWrites, text) => {
+    const notice = noticeOf({
+      ...file(fileProblem("Jobs.xlsx", "locked")),
+      waitingWrites,
+    });
+    expect(notice?.text).toBe(
+      `Can't use “Jobs.xlsx”: another program is using it. Showing the copy from 14:02. ${text}`,
+    );
+    expect(notice?.action).toBe("Set up again");
   });
 
   it("any other failed read of a file speaks of the file", () => {

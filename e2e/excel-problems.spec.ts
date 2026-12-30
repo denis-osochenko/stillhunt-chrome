@@ -150,24 +150,24 @@ test("a file that is gone, damaged or in use: the reason, and back when it is we
     await editable(true);
   });
 
-  await test.step("a save that fails says why and leaves the file alone", async () => {
+  await test.step("a change made while the file is in use waits, and is saved after", async () => {
     const before = await files.read(NAME);
     await files.lock(true);
     await board.addJobButton.click();
     await page.getByLabel("Company").fill("Umbrella");
+    await page.getByLabel("Title").fill("Researcher");
     await page.getByRole("button", { name: "Add to tracker" }).click();
-    await expect(
-      page.getByRole("dialog").getByText(/another program is using it/),
-    ).toBeVisible();
-    await expect(page.getByLabel("Company")).toHaveValue("Umbrella");
-    await page.getByRole("button", { name: "Close", exact: true }).click();
     await expect(problem("another program is using it")).toBeVisible();
+    await expect(page.getByText("1 change waiting to be saved.")).toBeVisible();
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await expect(board.card("Umbrella")).toBeVisible();
     await editable(false);
     const after = await files.read(NAME);
     expect(after.bytes.equals(before.bytes)).toBe(true);
     await files.lock(false);
-    await board.refreshButton.click();
-    await editable(true);
+    await editable(true); // by itself
+    await expect(board.card("Umbrella")).toBeVisible();
+    expect(await has(files, "Umbrella")).toBe(true);
   });
 
   await test.step("Set up again starts at the storage choice", async () => {
