@@ -166,7 +166,15 @@ export const test = base.extend<Fixtures>({
     // Here and not in the specs' afterEach, which runs before this: a file tracker talks to nobody (M14).
     baseExpect([...requests, ...calls]).toEqual([]);
   },
-  linkedin: async ({ context }, use) => {
+  linkedin: async ({ context, worker }, use) => {
+    // The worker registers the content script after it starts, and a page opened earlier never gets it.
+    // The flag is written after the registration.
+    await baseExpect
+      .poll(() => worker.storageGet("session", "sh:siteOn"), {
+        message: "the LinkedIn content script is registered",
+        timeout: 10_000,
+      })
+      .toMatchObject({ linkedin: true });
     const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
