@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SchemaError } from "@/tracker/parse";
-import { RETRYABLE, TrackerError, toErrorInfo } from "@/errors";
+import { isFileError, RETRYABLE, TrackerError, toErrorInfo } from "@/errors";
 
 describe("TrackerError", () => {
   it("carries code, message and current", () => {
@@ -93,5 +93,34 @@ describe("new error codes", () => {
       "TypedCell",
     );
     expect(RETRYABLE.has("TypedCell")).toBe(false);
+  });
+});
+
+describe("file errors", () => {
+  const file = { reason: "unsupported", what: "a digital signature" } as const;
+  it("a FileProblem keeps its reason through JSON", () => {
+    const info = toErrorInfo(
+      new TrackerError("FileProblem", "m", undefined, undefined, false, file),
+    );
+    expect(info).toEqual({ code: "FileProblem", message: "m", file });
+    expect(toErrorInfo(JSON.parse(JSON.stringify(info)))).toEqual(info);
+  });
+  it("no other code carries one", () => {
+    expect(toErrorInfo({ code: "Offline", message: "m", file })).toEqual({
+      code: "Offline",
+      message: "m",
+    });
+  });
+  it.each(["FileAccess", "FileProblem", "FileNotHere"] as const)(
+    "%s is a file error and never retried",
+    (code) => {
+      expect(isFileError(code)).toBe(true);
+      expect(RETRYABLE.has(code)).toBe(false);
+      expect(toErrorInfo({ code, message: "m" }).code).toBe(code);
+    },
+  );
+  it("nothing else is a file error", () => {
+    expect(isFileError("NotFound")).toBe(false);
+    expect(isFileError(undefined)).toBe(false);
   });
 });

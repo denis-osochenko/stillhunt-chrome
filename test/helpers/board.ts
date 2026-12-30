@@ -4,6 +4,7 @@ import type {
   PendingWrite,
   TrackerSnapshot,
 } from "@/service/contract/snapshot";
+import type { FileServices } from "@/ui/file/services";
 import type { Services } from "@/ui/shared/services";
 import { createBoard } from "@/ui/board/state/controller.svelte";
 import { SEED_CATEGORIES } from "@/tracker/categories";
@@ -13,7 +14,7 @@ import { SEED_SETTINGS } from "@/tracker/settings";
 import type { TrackerRow } from "@/tracker/types";
 import Board from "@/ui/board/Board.svelte";
 import { must } from "./must";
-import { fakeSiteServices, renderSection } from "./services";
+import { fakeFileServices, fakeSiteServices, renderSection } from "./services";
 
 /** The fake "now" of the board tests: 18 Dec 2026, 14:05 local. */
 export const NOW = new Date(2026, 11, 18, 14, 5).getTime();
@@ -315,6 +316,7 @@ export function createControllerSetup() {
       server?: TrackerSnapshot;
       handlers?: Record<string, ControllerHandler>;
       now?: () => number;
+      files?: Partial<FileServices>;
     } = {},
   ) {
     const state = {
@@ -343,6 +345,7 @@ export function createControllerSetup() {
         }),
       },
       sites: fakeSiteServices(),
+      files: fakeFileServices(opts.files),
     } as unknown as Services;
     const ctl = createBoard(services, { now: () => state.now() });
     made.push(ctl);

@@ -8,7 +8,7 @@ import {
   ruleFormula,
 } from "@/tracker/formulas";
 import type { CategoryDef } from "@/tracker/types";
-import { STATUSES_TITLE } from "./mapping";
+import { STATUSES_TITLE } from "../ops/tabs";
 import {
   CATEGORY_COLUMN,
   FIRST_DATA_ROW,

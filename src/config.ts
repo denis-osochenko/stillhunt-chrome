@@ -1,6 +1,8 @@
 export const PRODUCT_NAME = "Stillhunt";
 /** Longest tracker or file name the RPC validators accept; the set-up form caps its input at this. */
 export const MAX_NAME_LENGTH = 200;
+/** Longest file name a file system allows: the name of an Excel tracker is its file's. */
+export const MAX_FILE_NAME_LENGTH = 255;
 export const STORAGE_PREFIX = "sh";
 
 export function storageKey(name: string): string {

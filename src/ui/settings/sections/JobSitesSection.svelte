@@ -6,6 +6,7 @@
   import { resolveFreshHours, resolveSiteSetting } from "@/tracker/settings";
   import SiteList from "@/ui/kit/SiteList.svelte";
   import Section from "@/ui/kit/Section.svelte";
+  import { wordsFor } from "@/ui/file/words";
   import { canWrite } from "@/ui/shared/can-write";
   import { describeError } from "@/ui/shared/error-text";
   import { getServices } from "@/ui/shared/services";
@@ -88,7 +89,7 @@
 
 <Section
   title="Job sites"
-  description="Saved in your sheet; Chrome asks for access in each browser."
+  description={wordsFor(snapshot.backend).jobSitesDescription}
 >
   <SiteList variant="switch" noteOpen={true} on={granted} {busy} {onToggle}>
     {#snippet extra(site)}
@@ -103,7 +104,7 @@
         </p>
       {:else if view.line === "viewOnly"}
         <p class="line">
-          View-only spreadsheet: your choice applies to this browser only.
+          {wordsFor(snapshot.backend).siteNotSaved}
         </p>
       {/if}
       {#if setting.invalid !== undefined}

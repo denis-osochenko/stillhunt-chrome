@@ -20,6 +20,3 @@ export interface DraftAdapter {
 }
 
 export type JobFormController = ReturnType<typeof createJobForm>;
-
-export const DUPLICATE_HINT =
-  "Change the company or title to add a different role. To update this one, edit its row in the sheet.";

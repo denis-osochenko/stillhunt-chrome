@@ -36,6 +36,13 @@ describe("describeError", () => {
     });
   });
 
+  it("passes the messages about the tracker file through", () => {
+    for (const code of ["FileAccess", "FileProblem", "FileNotHere"] as const)
+      expect(describeError(new TrackerError(code, "About “a.xlsx”."))).toEqual({
+        message: "About “a.xlsx”.",
+      });
+  });
+
   it("maps Offline", () => {
     expect(describeError(new TrackerError("Offline", "boom"))).toEqual({
       message:

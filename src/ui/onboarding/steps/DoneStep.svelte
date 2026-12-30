@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FileNotes from "@/ui/file/FileNotes.svelte";
   import Notice from "@/ui/kit/Notice.svelte";
   import { focusOnMount } from "../focus";
   import type { Onboarding } from "../controller.svelte";
@@ -22,6 +23,9 @@
 {/if}
 {#if ctl.sites.names.length > 0}
   <p>Showing your tracker on {ctl.sites.names.join(" and ")}.</p>
+{/if}
+{#if ctl.result?.snapshot.backend === "excel"}
+  <FileNotes />
 {/if}
 {#if ctl.sheetUrl}
   <p>

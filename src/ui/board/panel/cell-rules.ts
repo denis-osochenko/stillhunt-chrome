@@ -2,6 +2,7 @@
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { fold, rowKey } from "@/tracker/keys";
 import { labelCategory } from "@/tracker/tone";
+import { canWrite } from "@/ui/shared/can-write";
 import { labelTone } from "../model";
 import { toLocalDate } from "@/tracker/dates";
 import type { LocalDate, TrackerRow } from "@/tracker/types";
@@ -65,9 +66,8 @@ export function canSetUpdated(
   row: TrackerRow,
 ): boolean {
   return (
-    s !== null &&
-    !s.readOnly &&
-    s.schema?.columns["Updated on"] !== undefined &&
+    canWrite(s) &&
+    s?.schema?.columns["Updated on"] !== undefined &&
     !isFormula(row, "Updated on")
   );
 }

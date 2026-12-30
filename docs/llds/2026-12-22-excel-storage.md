@@ -1,0 +1,596 @@
+# Stillhunt: low-level design (Excel file storage)
+
+Date: 2026-12-22. What to know before changing the code of this feature. Extends the earlier LLDs; where they differ, this file wins. In particular it replaces §3 "Add a storage backend" of the [extension points LLD](2026-12-19-extension-points.md) where that calls local files, the storage choice and `tracker.inspect` still to be built. Requirements: [PRD](../prds/2026-12-22-excel-storage.md). Architecture: [HLD](../hlds/2026-12-22-excel-storage.md). "M1"–"M15" are the must-haves of PRD §14.1.
+
+## 1. Rules that must not be broken
+
+1. **Only the worker reads and writes the file**, on `TrackerService`'s chain. Pages call `requestPermission` and the pickers, nothing else on a handle.
+2. **Never write from memory.** Every save starts with a new `getFile` and ends with the stamp check of §5 before `close`. No cached workbook reaches a write.
+3. **Never `close` after an error.** Every path between `createWritable` and `close` that fails calls `abort`.
+4. **A part Stillhunt does not change keeps its compressed bytes.** Never parse and print a whole part; splice text (§4.3).
+5. **A read that fails, or finds content of §7, writes nothing.** Neither does a check with nothing out of place (M7).
+6. **Unknown content that names the main tab refuses the file** (§7, last row). A new kind of reference is added to the table of §6.3 first, with its preservation test.
+7. **An Excel write never enters `sh:queue`**, and no file error is in `RETRYABLE`.
+8. **`requestPermission` and the pickers run at the start of the click handler.** Only the read of the handle and, in the popup, the write of the draft come before: Chrome takes them only for a few seconds after a click, and never after a network call or an RPC to the worker.
+9. **Pickers are looked up on `window` at the click** (PRD §14.3), never saved in a constant at load. Only `src/platform/file-picker.ts` names them.
+10. **No `identity` call and no request on any path of an Excel tracker** (M14). The silent Google check runs only after the click on Google Sheets.
+11. **The rule formula stays under 8,192 characters and each text in it under 255.** Excel calls a file that breaks either limit damaged.
+12. **Google Sheets behaves as before** (M15): `ruleFormula`, `RULE_VERSION`, the queue and the 30 s cache do not change for it.
+
+## 2. Files
+
+### 2.1 New
+
+| File | Holds |
+| --- | --- |
+| `src/backends/excel/provider.ts` | `excelProvider({ handles, now, sleep })`: the `BackendProvider`; one `TrackerFile` per id |
+| `src/backends/excel/backend.ts` | `ExcelBackend implements TrackerBackend`: each method is an operation from `backends/ops/` run through `change` (§5) |
+| `src/backends/excel/tracker-file.ts` | `TrackerFile`: `read`, `replace`, `probe`, `changed`; exceptions to errors (§9.2) |
+| `src/backends/excel/book.ts` | `Book`: a workbook opened from bytes, its `TrackerDocument`, `apply(plan)`, `bytes()` |
+| `src/backends/excel/read-tracker.ts` | Tabs to `TrackerDocument`: tables, formula and typed cells, category colours |
+| `src/backends/excel/new-tab.ts` | `blankTab(width, look)`: the XML of a new tab with a frozen header; the header fill |
+| `src/backends/excel/tidy.ts` | `tidy(book)`: §4.3 of the HLD |
+| `src/backends/excel/rule-parts.ts` | Our conditional formatting as XML; finds, compares and replaces it |
+| `src/backends/excel/dropdowns.ts` | Our data validations as XML; the same |
+| `src/backends/excel/content-check.ts` | `checkContent(book)`: throws for content of §7 |
+| `src/backends/excel/template.ts` | `newTrackerBytes(statusMode)` |
+| `src/backends/excel/inspect.ts` | `inspectBook(book)` → `TrackerPreview` with `canEdit: true` |
+| `src/backends/excel/problem.ts` | `fileProblem(name, reason, what?)`, `noAccess(name)`, `notHere(name)` |
+| `src/backends/excel/ooxml/error.ts` | `OoxmlError`, `unreadable()`, `unsupported()` |
+| `src/backends/excel/ooxml/zip.ts`, `crc32.ts` | `readZip(bytes)` → entries with raw data; `writeZip(entries)` |
+| `src/backends/excel/ooxml/xml.ts` | `parseXml(text)` → elements with their offsets, `escape`, `unescape`, `splice(text, edits)` |
+| `src/backends/excel/ooxml/package.ts` | Parts by path, relationships, content types; `addPart`, `dropPart` |
+| `src/backends/excel/ooxml/workbook.ts` | The tabs, styles and strings of a package; `addSheet`; `commit` writes what changed into the parts |
+| `src/backends/excel/ooxml/worksheet.ts` | Rows and cells of one tab with their offsets; cell and row edits; block order (§4.3) |
+| `src/backends/excel/ooxml/cells.ts` | Cell element to value and back; `_xHHHH_` escapes |
+| `src/backends/excel/ooxml/strings.ts` | Shared strings, read only |
+| `src/backends/excel/ooxml/styles.ts` | Number format and fill of a style; `withNumberFormat`, `withFill`, `dxf` add entries |
+| `src/backends/excel/ooxml/colors.ts` | rgb, indexed, theme and tint to `#RRGGBB` |
+| `src/backends/excel/ooxml/number-format.ts` | `displayText(value, format, date1904)` |
+| `src/backends/excel/ooxml/refs.ts` | A1 cells, areas and `sqref` lists; column letters |
+| `src/backends/excel/ooxml/formula.ts` | `tokens(formula)`, `mapRefs(formula, host, fn)` |
+| `src/backends/excel/ooxml/row-map.ts` | `RowMap` with `mapRow`, `mapSpan`, `mapList` (§6) |
+| `src/backends/excel/ooxml/move-parts.ts` | `RowMover`: applies a `RowMap` to every place of §6.3. Its pieces: `move-formulas.ts` (formulas, and the texts of §7), `move-sheet.ts` (one tab), `move-edits.ts` (areas and `sqref` elements) |
+| `src/backends/ops/tabs.ts`, `sorting.ts`, `table-diff.ts`, `preview.ts` | Shared by both backends: tab titles, `pickMain`, `findTab`; `orderOf`, `finalRowNumber`, `sortedDocument`; `tableDiff` (cells whose trimmed text differs); `previewOf` |
+| `src/tracker/file-rules.ts` | `fileRuleFormulas(spec, statusCol): string[]` (§8.1) |
+| `src/service/direct-write.ts` | `runDirect` (§10.1) |
+| `src/platform/file-handles.ts` | `FileHandles`, `browserFileHandles()` |
+| `src/platform/file-picker.ts` | `canOpenFiles`, `pickNewFile`, `pickExistingFile`, `askAccess` |
+| `src/file-system-access.d.ts` | Types TypeScript's DOM library lacks: the pickers, `queryPermission`, `requestPermission` |
+| `src/ui/file/words.ts` | `wordsFor(backend)` (§9.4) |
+| `src/ui/file/problem-text.ts` | `fileNotice(snapshot, asking)`, `refusalText(name, file, message)`, `notHereText(name)`, `accessNeededText(name)` |
+| `src/ui/file/services.ts` | `FileServices`, `browserFileServices()` |
+| `src/ui/file/access.svelte.ts` | `createFileAccess(files)` → `{ asking, ask(fileId) }` |
+| `src/ui/file/watch.ts` | `watchFile(...)` (§11.1) |
+| `src/ui/file/FileNotice.svelte`, `FileNotes.svelte` | The notice of Settings and popup; the three notes of PRD §4.5 |
+| `src/ui/onboarding/excel/flow.svelte.ts` | Storage choice and Excel steps: pick, access, inspect, create, open |
+| `src/ui/onboarding/excel/file-name.ts` | `suggestedFileName(name)` |
+| `src/ui/onboarding/excel/StorageStep.svelte`, `ExcelChooseStep.svelte`, `NewFileStep.svelte`, `FileRefusedStep.svelte` | The steps; the last one shows both "needs to change this file" and the refusals |
+| `src/ui/settings/tracker/TrackerName.svelte`, `ExcelTracker.svelte`, `DisconnectSection.svelte` | Name with storage type; the Excel lines of the Tracker section; the section that replaces Account |
+| `src/ui/kit/StatusModePicker.svelte` | The status mode radio group with its examples as a prop, used by both "New tracker" steps |
+| `src/ui/kit/ChoiceCard.svelte` | One of the two big buttons of a choice: the storage step and both "Create or open" steps |
+| `src/ui/shared/clock.ts` | `clock(ms)`, the `HH:MM` of notices |
+
+### 2.2 Changed
+
+| File | Change |
+| --- | --- |
+| `src/backends/types.ts` | §3.1; `DEFAULT_BACKEND` goes |
+| `src/backends/google-sheets/{backend,format-requests,formatting,inspect,mapping,move-rows,provision,requests,sheet-state,side-tabs,sorting}.ts` | Take the shared pieces from `ops/` |
+| `src/tracker/{formulas,page-view}.ts` | `quoted`, `wrapped` and `norm` are exported for `file-rules.ts`; the snapshot's error may carry `file` |
+| `src/config.ts`, `src/errors.ts`, `src/platform/rpc.ts` | `MAX_FILE_NAME_LENGTH`; §9.1; `callRpc` rebuilds the error with `file` |
+| `src/platform/app-page.ts` | `openAppPage(view, { onboarding, restart })`: with `restart`, an open tab is sent to `?onboarding=1` (a reload) instead of only getting a new hash |
+| `src/service/{backend-factory,types,connection,tracker-service,validate,worker,site-access}.ts` | §10 |
+| `src/service/contract/{tracker-rpc,outcomes,page-services,page-snapshot}.ts` | §3.3 |
+| `src/entrypoints/background.ts`, `options/App.svelte`, `popup/App.svelte` | The Excel provider, `keepOnly` at start, `ui.openBoard`; `files` in the page services |
+| `src/content/{page,start-site}.ts` | §12 |
+| `src/ui/shared/{can-write,error-text,services,site-state}.ts` | `canWrite` is false for file errors; the three codes pass their message through; `Services.files`; words of the "applies to this browser only" line |
+| `src/ui/onboarding/*` | Steps `storage`, `excelChoose`, `excelNew`, `excelAccess`, `excelRefused`; no `checkSession` at start; progress and headings |
+| `src/ui/app/{App.svelte,router.ts}` | `unconfigured` is true for `FileNotHere`; set-up gets its start step and the current tracker; the file watch |
+| `src/ui/settings/{Settings.svelte,sections/*}` | §11.5 |
+| `src/ui/board/**` | §11.4 |
+| `src/ui/popup/*`, `src/ui/job-form/*` | §11.3 |
+| `eslint.config.js` | Zones: the two backends apart; `excel/ooxml` imports nothing from `src/` outside itself |
+| `wxt.config.ts`, `package.json`, `README.md`, `CONTRIBUTING.md`, `docs/branding.md`, `site/index.html`, `site/privacy.html` | PRD §10. `test/guards/repo-files.test.ts` forbids "local file" in `branding.md`. |
+
+`src/ui/onboarding/`, `src/ui/onboarding/steps/` and `src/ui/settings/sections/` are at the cap of 12 files: new components go to the part folders above.
+
+## 3. Interfaces
+
+### 3.1 Backend (`src/backends/types.ts`)
+
+```ts
+export const BACKEND_TYPES = ["google-sheets", "excel"] as const;
+
+export interface BackendProvider {
+  readonly type: BackendType;
+  /** false: writes run at once and are never queued. Absent: queued. */
+  readonly queued?: false;
+  build(config: BackendConfig, opts?: { readOnly?: boolean }): TrackerBackend;
+  /** `fileId`: the file the page picked; required by Excel, unknown to Google Sheets. */
+  create(opts: { title: string; statusMode: StatusMode; fileId?: string }): Promise<BackendConfig>;
+  inspect(id: string): Promise<TrackerPreview>;
+  canEdit?(id: string): Promise<boolean>;
+  moveToFolder?(id: string, folderId: string): Promise<void>;
+  /** Whether the file or the access to it differs from the last read or save attempt. Absent: not watched. */
+  changed?(id: string): Promise<boolean>;
+  /** Moves what this browser holds for `from` to `to`. */
+  rekey?(from: string, to: string): Promise<void>;
+  /** Drops what this browser holds for every tracker but `id`. */
+  keepOnly?(id: string | null): Promise<void>;
+}
+```
+
+The Excel provider has no `canEdit` and no `moveToFolder`: a file that cannot be changed is a file problem, never a view-only tracker, so `sh:access` stays `edit` and the read-only steps are not reached. It remembers the ids that have no handle here: `changed` answers true for them once, until a read has said `FileNotHere`.
+
+### 3.2 File and workbook (`src/backends/excel/`)
+
+```ts
+/** The four methods PRD §14.3 allows, and the name. */
+export type TrackerFileHandle = Pick<
+  FileSystemFileHandle,
+  "name" | "getFile" | "createWritable" | "queryPermission" | "requestPermission"
+>;
+
+/** What the provider needs from the platform. */
+export interface HandleStore {
+  read(id: string): Promise<TrackerFileHandle | null>;
+  rekey(from: string, to: string): Promise<void>;
+  keepOnly(id: string | null): Promise<void>;
+}
+
+export interface FileStamp { lastModified: number; size: number }
+
+export class TrackerFile {
+  read(): Promise<{ bytes: Uint8Array; stamp: FileStamp; name: string }>;
+  /** false: the file is not the one `expected` describes; nothing was written. */
+  replace(bytes: Uint8Array, expected: FileStamp): Promise<boolean>;
+  /** Whether `probe()` answers other than what the last `read` or `replace` left (§5); true when there was none. */
+  changed(): Promise<boolean>;
+}
+
+/** What one operation changes, in the rows as read. Tidying is not part of it. */
+export interface Plan {
+  edits?: readonly CellEdit[];
+  /** One job; it becomes the last data row and is then sorted into place. */
+  newRow?: readonly Cell[];
+  /** The whole header row after columns were added. */
+  header?: readonly Cell[];
+  /** New side tables; only cells whose text differs are written, a missing tab is added. */
+  sides?: Partial<Record<"statuses" | "categories" | "settings", Cell[][]>>;
+}
+
+export class Book {
+  static open(bytes: Uint8Array): Promise<Book>;
+  readonly doc: TrackerDocument;
+  readonly changed: boolean;
+  apply(plan: Plan): void;
+  /** Sorts by `order` (src/tracker/sort.ts) through the row map. */
+  move(order: readonly number[]): void;
+  bytes(): Promise<Uint8Array>;
+}
+```
+
+`ooxml/` throws `OoxmlError { kind: "unreadable" | "password" | "unsupported"; what?: string }`; `backend.ts` turns it into the error of §9 with the file name.
+
+### 3.3 RPC and service
+
+| Method | Callers | Params | Result |
+| --- | --- | --- | --- |
+| `tracker.create` | page | `CreateParams` + `fileId?: string`, required when `type` is `excel` | `CreateResult` |
+| `tracker.open` | page | `OpenParams` unchanged | `TrackerSnapshot` |
+| `tracker.inspect` | page | `{ type: BackendType; fileId: string }` | `TrackerPreview` |
+| `tracker.poll` | page | none | none |
+| `ui.openBoard` | page, content | none | none |
+
+`validate.ts`: a random UUID passes the existing `FILE_ID` pattern. The `name` of an Excel `tracker.open` may have `MAX_FILE_NAME_LENGTH` = 255 characters (in `src/config.ts`), the longest file name; for Google Sheets it is `MAX_NAME_LENGTH` = 200. `ui.openBoard` returns nothing, so opening it to `content` shows a web page nothing. It stays behind the fail-closed gate: only `ui.openOptions` is outside.
+
+```ts
+// src/ui/file/services.ts
+export interface FileServices {
+  /** Both pickers exist (PRD §4.1). */
+  supported(): boolean;
+  /** null: the dialog was closed. Throws only for a real failure. */
+  pickNew(suggestedName: string): Promise<PickedFile | null>;
+  pickExisting(): Promise<PickedFile | null>;
+  /** Asks Chrome; first call of a click. False when refused, or when there is no handle. */
+  ask(fileId: string): Promise<boolean>;
+}
+```
+
+`PickedFile` is the existing `{ fileId, name }`: the service stores the handle under `crypto.randomUUID()` before it returns.
+
+## 4. Reading a workbook
+
+### 4.1 ZIP
+
+- Read the end record from the last 65,557 bytes, then the central directory. Sizes and offsets come from there, never from the local headers.
+- Refuse as unreadable: no end record, more than one disk, ZIP64, the encryption flag, a method other than 0 and 8, two names equal but for case, a name with `..` or a leading `/`, a CRC that does not match.
+- Limits: 10,000 entries, 200 MB unpacked in total, counted while unpacking. Beyond: unsupported, "too much data".
+- Bytes that start with `D0 CF 11 E0` are an old compound file: password when its directory holds `EncryptedPackage`, else unreadable (`.xls`).
+- Writing keeps the order of entries. An untouched entry keeps its data, method, time and flags. A touched one gets method 8 (or 0 when that is smaller), the present time, the UTF-8 flag and no data descriptor.
+
+### 4.2 Parts
+
+- Start at `_rels/.rels`, then the workbook part, then its relationships. Never assume `xl/workbook.xml` or `sheet1.xml`: targets may be absolute or relative.
+- The workbook's content type must be the one of `.xlsx`. Macro, template and binary types are unreadable. So is the "strict" namespace; saving again in Excel as `.xlsx` fixes it, which is what the message says.
+- Text is UTF-8 or, by its byte order mark, UTF-16; a changed part is written as UTF-8. A `<!DOCTYPE` anywhere makes the file unreadable: no entity is ever expanded.
+- Elements may carry a prefix (`<x:row>`). The scanner compares local names and writes new elements with the prefix of the root.
+
+### 4.3 Worksheets
+
+- `r` on rows and cells is optional in the format; a missing one is the next position. Write it whenever the element is written.
+- A cell edit replaces that one `<c>`; its `s` stays unless a date format is needed. `sheetData` is rebuilt from the row slices only when rows move.
+- New elements go to their place in the schema order; Excel calls a file with the wrong order damaged: `sheetPr`, `dimension`, `sheetViews`, `sheetFormatPr`, `cols`, `sheetData`, `sheetCalcPr`, `sheetProtection`, `protectedRanges`, `scenarios`, `autoFilter`, `sortState`, `dataConsolidate`, `customSheetViews`, `mergeCells`, `phoneticPr`, `conditionalFormatting`, `dataValidations`, `hyperlinks`, `printOptions`, `pageMargins`, `pageSetup`, `headerFooter`, `rowBreaks`, `colBreaks`, `customProperties`, `cellWatches`, `ignoredErrors`, `smartTags`, `drawing`, `legacyDrawing`, `legacyDrawingHF`, `picture`, `oleObjects`, `controls`, `webPublishItems`, `tableParts`, `extLst`.
+
+### 4.4 Values
+
+| In the file | Read as |
+| --- | --- |
+| `t="s"` | The shared string: all `t` of plain and rich text joined, `rPh` (phonetic) skipped |
+| `t="inlineStr"`, `t="str"` | The text |
+| `t="b"` | A boolean |
+| `t="e"` | The error text, for example `#N/A` |
+| No `t`, or `n` | A number. In a date column of ours a serial; with `date1904` add 1,462 |
+| `t="d"` | The date part of the ISO text |
+| With `<f>` | The saved `<v>` by the same rules; the cell is added to `formulas` |
+| No value | `""` |
+
+- Text escapes: XML entities, then `_xHHHH_`. Writing reverses both; characters XML cannot hold are written as `_xHHHH_`, and a literal `_x0041_` as `_x005F_x0041_`.
+- `typed` holds the display text of number, date and boolean cells in the user's columns. `displayText` covers General, digits with thousands, decimals and percent, currency literals and date and time codes, with the first section for positive and the second for negative numbers. Any other format shows the plain number.
+- **Category colours:** the solid fill's `fgColor` of the style of column B in `Categories`, as hex text into the `categories` table, over whatever text the cell has. `rgb` ignores the alpha; `indexed` uses the workbook's palette, else the standard one; `theme` counts `lt1, dk1, lt2, dk2, accent1…`; `tint` changes the lightness (HLS). No fill, another pattern or white: no colour.
+
+### 4.5 Values written
+
+| Value | As |
+| --- | --- |
+| Text | `<c r s t="inlineStr"><is><t xml:space="preserve">…</t></is></c>`; the shared strings stay as they are. A text that looks like a formula or number stays text. |
+| Date | A serial number (less 1,462 with `date1904`). A cell whose format is not a date gets `yyyy-mm-dd` on top of its own style. |
+| Empty | The cell without a value, style kept |
+
+- A new job's cells take the styles of the first job's row, column by column, or the column's style when there are no jobs: what Google does for an inserted row.
+- Editing a cell with a hyperlink whose address is the cell's old text removes that hyperlink; any other hyperlink stays.
+- `<calcPr fullCalcOnLoad="1">` is set on a write when any tab has a formula. When rows move, the `calcChain` part goes with its relationship and content type; Excel builds a new one.
+
+## 5. Saving
+
+`ExcelBackend.change(op)`; `load`, `ensureSchema` and `ensureFormatting` are the same with an empty operation:
+
+```text
+for attempt 1..3:
+  { bytes, stamp, name } = file.read()          // access, missing, locked: throws (§9.2)
+  book = Book.open(bytes)                       // unreadable, password: throws
+  checkContent(book)                            // unsupported: throws
+  { plan, result } = op(book.doc)               // Conflict, RowNotFound, Duplicate, ...: throws
+  book.apply(plan)
+  tidy(book)                                    // seed tabs, order, rules, dropdowns, version
+  if not book.changed: return result
+  if file.replace(await book.bytes(), stamp): return result
+throw locked
+```
+
+- `op` is a function of `src/backends/ops/`. Its `FormulaCell` and `TypedCell` messages speak of the sheet; `ExcelBackend` replaces them with the same sentences about the file, so Google Sheets keeps its texts.
+- `insertRow` gives the new row, the others `CellEdit`s or a side table; `ref`s in results get the row number after the sort (`finalRowNumber`). A new job is written last and then moved to where the shared operation puts it: above the others of its day.
+- `replace`: `createWritable()` → `write` → `getFile()` and compare with `expected` → `close()`. A difference or `NotFoundError` there: `abort()` and `false`. After `close`, `getFile()` again for the stamp of our own file, so `changed()` does not see our save as a change.
+- `createWritable` succeeds on a deleted file, and `close` would create it anew: the comparison is what stops that.
+- One retry on `NotReadableError` and one on an unreadable ZIP, 200 ms later: another program may be in the middle of writing.
+- `inspect` runs `read`, `Book.open` and `checkContent` only, with `queryPermission({ mode: "read" })`.
+- `probe()` uses `queryPermission` and `getFile` only and gives a key: `lastModified:size`, or the code and reason of what stopped it. It never opens the content. A `read` stores the key of the file it read or, when it failed, of what stopped it; a `replace` that worked, the key of the new file; one that failed keeps the key of the file that was read. `changed()` compares with it. So a save that failed on a locked file leaves the key of the unchanged file: the poll does not try again or clear the notice, while a file that comes back, changes or gets its access back is read at once.
+
+## 6. The row map
+
+### 6.1 Definition
+
+Data rows are 2 to `L`, the last non-blank row (as in `sortOrder`). An operation gives `order: (number | "new")[]`: which present data row, or the new one, stands at each data position. `L′` is `L`, or `L + 1` with a new job. Rows above 2 and below `L` do not move. A row takes its height, `hidden` and other attributes along.
+
+### 6.2 Areas
+
+For an area with the rows `t` to `b` in the main tab; columns never change.
+
+| Case | Result |
+| --- | --- |
+| Outside the data rows, or whole columns | Unchanged |
+| One data row (`t = b`) | The row's new number |
+| All data rows (`t ≤ 2`, `b ≥ L`) | `t` stays; `b` becomes `L′` when it was `L`, else stays |
+| Some of several data rows | `sqref` lists: split into the new rows, neighbours joined, rows outside the data kept. Everything else: unsupported. |
+
+For formulas the one-row case is tested first, so a reference to the only job follows that job; lists (`sqref`, tables, filters) test "all data rows" first and grow. `autoFilter` and tables that hold only the header (`b = 1 = L`) count as all data rows and grow. A filter that starts at the header or the first job and ends before the last job is stretched to all jobs when rows move: programs write a filter with the rows it had when it was set, and a filter that hides nothing loses nothing.
+
+A single reference that is one side of `:` with something other than a reference (`A2:INDEX(…)`) is unsupported when it lies in the data rows.
+
+### 6.3 Where it applies
+
+| Place | Kind |
+| --- | --- |
+| Main tab: `row@r`, `c@r`, `dimension` | Rows |
+| Main tab: `mergeCell`, `hyperlink`, `autoFilter`, `sortState` and its conditions, `cellWatch` | Area |
+| Main tab: `conditionalFormatting`, `dataValidation`, `ignoredError`, `protectedRange`, and in `extLst` the 2010 forms of the first two and sparklines | `sqref`, with formulas |
+| Main tab: `f` with `t="array"` (its `ref`); shared formulas are first written out per cell | Area |
+| All tabs: cell formulas, validation and formatting formulas, `location` of a hyperlink without a relationship (with one it is the `#fragment` of an address elsewhere), sparkline sources | Formula |
+| Workbook: `definedName` | Formula |
+| Tables on the main tab: `table@ref`, its filter and sort | Area |
+| Pivot sources `worksheetSource@ref` with our tab | Area |
+| Charts `c:f`, `c15:sqref` (the full ranges of a filtered chart) and chart extensions `cx:f` | Formula |
+| Comments `comment@ref`, threaded comments `@ref` | Cell |
+| Comment shapes (VML) `x:Row` | Row, counted from 0 |
+
+- **Formulas in `sqref` elements** are relative to the top left cell of all areas together. Areas are written from top to bottom, so that this is also the first area. When that cell moves, relative rows in the formula move by the same number; absolute rows go through the map.
+- **Hyperlinks** over several jobs are split into one element per run of rows; a new job does not get the link.
+- **Formula tokens:** strings, quoted tab names (`''` inside), structured references in brackets, errors and names are never touched. References to external books (`[1]Tab!B2`) do not move with the jobs, but shift like any other where a formula is written for another cell: a shared formula written out, a rule whose first cell moves. A reference without a tab name belongs to the tab the formula stands in.
+
+## 7. Content that refuses a file
+
+`<what>` completes "contains <what>, which Stillhunt can't keep safely" (PRD §4.4, §7.2). `content-check.ts` runs at every read: `RowMover` with a map that moves nothing finds the first seven rows, the check itself the others. A reference to whole columns, or to all jobs and rows below them, needs no change and never refuses a file.
+
+| Found | `<what>` |
+| --- | --- |
+| A formula or name over some of the jobs (§6.2) | "a formula that covers only some of the jobs" |
+| A chart over some of the jobs | "a chart that covers only some of the jobs" |
+| A pivot table or table over some of the jobs; a filter that starts among them | "a table that covers only some of the jobs" |
+| A merge over several rows that touches a job | "cells merged across several jobs" |
+| An array formula, spill range or data table over several rows that touches a job | "a formula that fills several jobs" |
+| A reference across several tabs (`First:Last!A5`) that includes the main tab, named or between the ends, and touches the jobs | "a formula across several tabs" |
+| A table with a totals row on the main tab | "a table with a totals row" |
+| Scenarios that change a job, data consolidation that reads jobs, form controls linked to a job | "a scenario or form control tied to a job" |
+| `_xmlsignatures` | "a digital signature" |
+| More than §4.1 allows | "too much data" |
+| Any other XML part, also a drawing, with a reference to the jobs by the main tab's name in an attribute or text; a text box or picture of the main tab that shows a job without naming the tab (`textlink`, `cellRange`); a relationship to a job (`Target="#Tracker!A3"`), of a cell or a shape; an extension of the main tab (`extLst`) not named in §6.3 whose `ref` or `sqref` lies in the data rows | "content that points at the jobs in a way it doesn't know" |
+
+Accepted without a look: images, themes, printer settings, document properties, custom XML, external links, sheet protection, and all other tabs apart from their references.
+
+## 8. What Stillhunt draws
+
+### 8.1 Colour rules
+
+- `fileRuleFormulas(spec, col)` returns one formula in most cases. With `n` the normalised status cell of `ruleFormula`, the last label is `TRIM(RIGHT(SUBSTITUTE(RIGHT(n,202),",",REPT(" ",202)),404))`, and the test is `ISNUMBER(FIND(","&last&",", list))` with `list` = `,label 1,label 2,` in lower case. `AND(MARKER,ROW()>1,…)` stands around it, and the fallback of In progress is `AND(last<>"",NOT(…known…))`.
+- `RIGHT(n,202)` keeps the text under Excel's 32,767 characters for any history. A last label over 200 characters matches nothing.
+- The list is written in pieces of up to 120 characters joined with `&`, so no text passes 255 also when all its quotes are doubled. A label that holds a comma, semicolon or line break is left out: it can never be the last label of a cell.
+- A formula over 8,000 characters is split: labels into several rules, the fallback into its own. A fallback that is too long alone is left out.
+- XML: one `<conditionalFormatting sqref="A1:<last header column>1048576">` with one `<cfRule type="expression" dxfId priority>` per formula, priorities after the user's highest. The `dxf` has a solid fill with the colour as `fgColor` and `bgColor`; an equal one is reused.
+- Out of place: the list of (formula, colour, area) differs from the expected one. Formulas are compared without spaces outside texts, because Excel and Google write them again in their own way. `isOurFormula` also finds the Sheets formula of a downloaded file, which is then replaced.
+
+### 8.2 Dropdowns
+
+- `<dataValidation type="list" allowBlank="1" showErrorMessage="0" sqref="D2:D1048576"><formula1>Statuses!$A$2:$A$17</formula1>`, the last row being the last label. Status only in single mode, Category always.
+- Ours: a list whose only source is column A of `Statuses` or `Categories`, on the Status or Category column, whatever its rows (Google writes `$A$2:$A$1000`). All other validations are the user's; our `sqref` leaves their cells out, because two validations on a cell damage a file.
+
+### 8.3 New file
+
+Header cells: fill `#F1F3F4`, bold, bottom border; row 1 frozen; column widths as in Sheets; date columns with a `yyyy-mm-dd` column style; `autoFilter` `A1:H1` with its hidden `_xlnm._FilterDatabase` name; `Categories` fills from `SEED_CATEGORIES`; settings from `settingsTable({ statusMode, ...SEED_SETTINGS })` plus `Formatting version`. Parts: `[Content_Types].xml`, `_rels/.rels`, `docProps/core.xml`, `docProps/app.xml`, workbook, its relationships, styles, theme, four sheets.
+
+## 9. Errors and texts
+
+### 9.1 Codes
+
+```ts
+export type FileReason =
+  | "missing" | "locked" | "notWritable" | "unreadable" | "password" | "unsupported" | "notTracker";
+
+export interface TrackerErrorInfo {
+  code: TrackerErrorCode; // + "FileAccess" | "FileProblem" | "FileNotHere"
+  message: string;
+  current?: CellValues;
+  /** FileProblem only. */
+  file?: { reason: FileReason; what?: string };
+}
+export const isFileError = (code: TrackerErrorCode | undefined): boolean => …;
+```
+
+`toErrorInfo`, `callRpc` and `toPageSnapshot` hand `file` on; it survives JSON.
+
+### 9.2 From the browser to a reason
+
+| Where | Exception or state | Error |
+| --- | --- | --- |
+| Handle store | No handle for the id | `FileNotHere` |
+| `queryPermission` | Not `granted` | `FileAccess` |
+| Any call | `NotAllowedError`, `SecurityError`, and `queryPermission` now says other than `granted` | `FileAccess` |
+| Any call | The same, still `granted` | `notWritable` |
+| `getFile`, reading | `NotFoundError` | `missing` |
+| Reading | `NotReadableError` after the retry | `locked` |
+| `createWritable`, `write`, `close` | `NoModificationAllowedError`, `InvalidStateError`, `AbortError`, or three changed files | `locked` |
+| `createWritable`, `write`, `close` | Anything else, also a full disk | `notWritable` |
+| `Book.open`, `checkContent` | `OoxmlError` | `unreadable`, `password`, `unsupported` with `what` |
+| `load`, after reading | No `Company` or `Title` | `notTracker` |
+
+### 9.3 Texts of the reasons
+
+| Reason | In the notice (PRD §7.2) | At set-up (PRD §4.4) |
+| --- | --- | --- |
+| `missing` | "it was moved, renamed or deleted" | The notice sentence |
+| `locked` | "another program is using it" | The notice sentence |
+| `notWritable` | "it can't be changed" | The notice sentence |
+| `unreadable` | "it isn't a readable Excel file" | "“<name>” isn't an Excel file Stillhunt can read. In Excel, save it as .xlsx and try again." |
+| `password` | "it has a password" | "“<name>” has a password, so Stillhunt can't read it. Remove the password in Excel, or pick another file." |
+| `unsupported` | "it contains <what>, which Stillhunt can't keep safely" | "“<name>” contains <what>, which Stillhunt can't keep safely. Pick another file, or create a new tracker." |
+| `notTracker` | "it has no Company and Title columns" | Not reached: the file is previewed |
+
+- `message` of a `FileProblem` is "Can't use “<name>”: <reason>." `fileNotice` adds "Showing the copy from HH:MM." when there is a copy.
+- `FileAccess`: "Allow access to “<name>” to see the latest copy and make changes." with **Allow**, and while Chrome asks: "If Chrome offers “Allow on every visit”, choose it and Chrome won't ask again."
+- `FileNotHere`: "Your tracker is the Excel file “<name>”. Open it on this computer."
+- The product name comes from `PRODUCT_NAME`; `test/guards/product-name.test.ts` refuses it anywhere else in `src/`.
+
+### 9.4 Words per storage type
+
+`wordsFor(backend)` returns one object per type with the same keys, so a missing text is a type error. The keys cover PRD §8.1 (hints of rows 6 and 7), §8.2 and the texts outside those tables that speak about the tracker: "Couldn't reach your file.", "Use this file", "Formula in the file. Updates when the file is opened in Excel or Google Sheets.", and the site line for a choice that is not saved. The Google Sheets object holds today's texts unchanged.
+
+## 10. Service
+
+### 10.1 Direct writes
+
+`BackendHandle` takes `queued: false` from the provider; absent means queued. In `TrackerService.write`, after the checks for no tracker and view-only:
+
+```ts
+if (handle.queued === false)
+  return this.serial(() => runDirect(this.directContext(), op, target));
+```
+
+`runDirect` takes the handle again: a switch or a disconnect meanwhile answers `failed` and writes nothing. Else it calls `runOp`, then:
+
+| Result | Then | Answer |
+| --- | --- | --- |
+| Saved | `loadNow(handle, [entry])`. The unsaved entry object only marks the row as written if that load fails (board HLD §8.4). | `done` |
+| An error of the operation (`Conflict`, `Duplicate`, `RowNotFound`, …) | `loadNow(handle)`: the page sees what the file has | `failed` |
+| A file error | The stale snapshot with this error is published, without a new read | `failed` |
+
+`addLabels` needs no `formatQuietly`: the save tidied. `sh:failed` stays empty: the caller always gets the answer.
+
+### 10.2 Loads and poll
+
+- `load({ maxAgeMs, live })`: the page methods pass `live: true`, which skips the stored copy for a provider with `changed`. `page.load` does not. A `live` caller joins only a running load that is `live` or has `maxAgeMs: 0`.
+- `poll()`: no tracker, or a provider without `changed`: nothing. Else on the chain `if (await backends.changed(config)) await this.loadNow(handle)`. A poll that arrives while one is waiting is dropped.
+
+### 10.3 Connection
+
+- `create`: `backends.create(type, { title, statusMode, fileId })`; the config's name is the handle's name. The rest is as for Sheets.
+- `open`: after `ensureSchema` succeeded, the id is decided: the current config's id when it is also Excel, has the same name, and it has no file here (`FileNotHere`) or a file with a `FileProblem`: by its snapshot, else by a look at the file; otherwise the picked one. In the first case `backends.rekey(picked, current)` and a new handle object for that id.
+- Both call `backends.keepOnly(config)` after the config is stored; `disconnect` calls `keepOnly(null)`. A failure there is logged only. A failed open leaves the present tracker and its handle as they were.
+- At worker start, handles that are not the config's and older than a day are removed.
+- `inspect` passes the type through.
+
+### 10.4 Site access
+
+`onSnapshot` does nothing while `isFileError(snapshot.error?.code)`: a site choice that cannot reach the file is kept, as for a view-only sheet, and a stale copy never revokes access.
+
+## 11. Pages
+
+### 11.1 Watch
+
+`watchFile({ rpc, backend, doc, every: 1000 })`, started by `App.svelte` and the popup, stopped on destroy. While `backend()` is `excel`: `tracker.poll` every second, never two at once, errors ignored; `tracker.load` when the page becomes visible. The board's own 30 s rule on becoming visible stays for Google Sheets.
+
+### 11.2 Access
+
+`ask(fileId)` reads the handle, calls `requestPermission({ mode: "readwrite" })` and resolves to a boolean; an exception is `false`. `asking` turns true after 300 ms without an answer.
+
+### 11.3 Popup and add form
+
+- `init` also calls `tracker.load` for an Excel tracker, after the stored copy is on screen.
+- `View` gets `problem` (`FileProblem`). `FileNotHere` is `setup` with its line. `FileAccess` is `form`.
+- `createJobForm` gets two options. `prepare(): Promise<string | null>` runs in `submit` right after the draft was written and may return a failure text; the popup asks for access there. `keepDraft: true` drops the draft only after `done`; for Excel a popup that closes during Chrome's question or the save loses nothing.
+- Refused: the status is `failed` with "Stillhunt needs access to “<name>” to add this job. Click Add to tracker again and allow it."
+- **Open board** calls `ask()` when the snapshot has `FileAccess`, then opens the board whatever the answer.
+- **Set up again** calls `openAppPage("settings", { onboarding: true, restart: true })`; **Set up tracker** does not restart, so a set-up in progress in the open tab survives.
+
+### 11.4 Board
+
+- `noticeOf` gets the kinds `fileAccess` (**Allow**) and `fileProblem` (**Set up again**), before `readFailed`.
+- The controller exposes `writable = canWrite(snapshot)`. `BoardActions`, `Card`, `CardMenu`, `CardPanel` and `canSetUpdated` use it instead of `snapshot.readOnly`.
+- After a failed write with a file error the controller does not call `reload()`: that read could clear the notice before anyone saw it (§10.1 has published the state).
+- `sheetUrl` is null for Excel, so `Board`, `CardMenu` and `CardPanel` hide their links; the header shows the name as text.
+
+### 11.5 Settings
+
+- `Settings.svelte` shows `FileNotice` above the sections, and `DisconnectSection` instead of `AccountSection` for Excel.
+- `StorageSection` keeps the Sheets parts; name and type come from `TrackerName`, the Excel lines from `ExcelTracker`. **Reconnect**, the sign-in line and the queue question are for Sheets only.
+- `TrackerName` shows the type for both storages ("· Excel file", "· Google Sheets"); `ExcelTracker` holds the hint of PRD §8.1 row 3, the backup line of PRD §6 and `FileNotes`.
+- **Disconnect** is `tracker.disconnect`; the worker's handler gives back the job sites as for Sheets. No `signOut`.
+
+### 11.6 Set-up
+
+- The texts of the steps, their buttons and notes are those of PRD §4.1–§4.5 and §6, word for word; `DoneStep` shows `FileNotes` and no link for Excel.
+- `createOnboarding(services, { start, current })`: `start` is `storage`, or `excelChoose` for `FileNotHere`; `current` is the connected tracker or null and drives the switch texts.
+- Steps and segments: `storage`, `signIn` → 1; choosing, naming, `confirmOpen`, `excelAccess`, `excelRefused`, `working`, `discard` → 2; `sites`, `done` → 3. The caption is "Step n of 3: storage, tracker, done".
+- `pickNew` passes `types: [{ description: "Excel file", accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] } }]`; `pickExisting` also `excludeAcceptAllOption: true` and `multiple: false`.
+- `AbortError` from a picker is a closed dialog: the step stays as it was, with what was typed.
+- `suggestedFileName`: trims, replaces ``\ / : * ? " < > |`` and control characters with `-`, drops dots and spaces at the end, removes a typed `.xlsx`, cuts to 200 characters, adds `.xlsx`. An empty name disables the button.
+- **Back** goes from `excelChoose`, `signIn` and Create or open (Google) to `storage`, and from `excelNew`, `excelAccess` and `excelRefused` to `excelChoose`. **Cancel** stays while switching.
+- Names on screen (PRD §14.2): the storage cards are buttons named by their title, "Excel file" and "Google Sheets"; the field's label is "File name" and `.xlsx` stands beside it as text; the message of `FileRefusedStep` and `FileNotice` has the role `alert`.
+- After `pickExisting` the flow calls `ask` at once. `false` leads to `excelAccess`; **Try again** calls `ask` from its own click, **Pick another** the picker.
+- A `FileProblem` from inspect, create or open leads to `excelRefused` with `refusalText`; other errors keep the existing error step.
+- When `current` is a Google Sheets tracker and Excel is connected, the flow calls `auth.signOut()`; a failure there is logged and does not fail the switch. That is the only Google call on the path, and it belongs to the Sheets tracker being left.
+
+## 12. Job sites
+
+`buttonState` in `src/content/page.ts`: `FileAccess` is `loaded` with "Showing the copy from HH:MM. Open Stillhunt to update it."; the click calls `env.openBoard()`. `FileProblem` takes the existing error branch with its message. `FileNotHere` counts as `notConfigured`. The content script imports no new module; the codes are compared as text.
+
+## 13. Test cases
+
+### 13.1 Helpers
+
+| Helper | Does |
+| --- | --- |
+| `test/fakes/excel/fake-file.ts` | A `TrackerFileHandle` over bytes in memory: swap-on-close, permission, failures by method and exception name, a hook between read and close, counts of writes |
+| `test/fakes/excel/handle-store.ts` | The handles as a map |
+| `test/fakes/excel/make-book.ts` | Builds `.xlsx` bytes from tables and raw XML for extra parts, in the styles of Excel and of Google (shared strings, prefixes, absolute targets) |
+| `test/fakes/excel/zip.ts` | Writes ZIP files for the builder, also broken ones |
+| `test/fakes/excel/tracker-book.ts` | A tracker as another program would have written it; what Google Sheets gives for a download |
+| `test/helpers/excel-formula.ts` | The small evaluator of rule formulas |
+| `test/helpers/check-xlsx.ts` | The file check: ZIP through `node:zlib` (not our reader), CRC, well-formed XML, every relationship target and content type, style and `dxf` indexes in range, block order of §4.3, no overlapping validations, formula limits, unique names, `sheetId`s and priorities |
+| `e2e/pages/excel-file.ts` | Replaces the pickers before the page loads, returns handles of the browser's private file system, reads and changes the file from outside |
+
+The private file system's handles store in IndexedDB, open in the worker, survive a restart and always say `granted`. Withdrawn access is a test-side replacement of `queryPermission` and `requestPermission` on `FileSystemFileHandle.prototype` in the page and in the worker; a locked file, of `createWritable` in the worker.
+
+### 13.2 Cases by file
+
+| Test | Cases |
+| --- | --- |
+| `ooxml/zip.test.ts` | Stored and deflated; order and bytes of untouched entries; each refusal of §4.1; the limits stop while unpacking; a file with a comment at the end |
+| `ooxml/xml.test.ts` | Attributes in both quotes, comments, CDATA, prefixes, self-closing; escapes both ways; `<!DOCTYPE` refused; several splices in one text |
+| `ooxml/package.test.ts` | Workbook at another path, absolute targets; macro, template and strict files refused; add and drop a part |
+| `ooxml/cells.test.ts`, `strings.test.ts` | Every row of §4.4; rich text, phonetics, `_xHHHH_`; text like `=1+1`, `007`, emoji and control characters written and read back |
+| `ooxml/number-format.test.ts`, `colors.test.ts`, `styles.test.ts` | Each supported format; the fallback; `date1904`; theme order, tint, palette, alpha, white; entries added once |
+| `ooxml/refs.test.ts`, `formula.test.ts` | `$`, whole rows and columns, quoted names with `''`, structured, external, 3-D, strings with references in them, `A2:INDEX(…)` |
+| `ooxml/row-map.test.ts` | Each row of §6.2, for a sort, an insert and both; one job; no jobs; split and joined areas |
+| `ooxml/move-parts.test.ts` | One case per row of §6.3, with the formula base of a split area |
+| `tracker/file-rules.test.ts` | Agrees with `matchesSpec` over the cells of `formulas.test.ts` through a small evaluator of the functions used; length for 16, 60 and 200 labels; the split; quotes; no text over 255 |
+| `backends/excel/book.test.ts`, `rule-parts.test.ts`, `dropdowns.test.ts` | Reading and each kind of write (§3.2), a file check after each; our rules and dropdowns found, compared and replaced beside the user's |
+| `backends/excel/template.test.ts` | Both modes: file check, four tabs, seed, dropdowns; reading it writes nothing |
+| `backends/excel/backend.test.ts` | `runBackendContract`; a file check after each write |
+| `backends/excel/book.preserve.test.ts` | One file per kind of §6.3 plus pictures, extra tabs, pivot, protection, custom XML: add, sort and edit; untouched parts byte-equal, references at their job |
+| `backends/excel/content-check.test.ts` | One file per row of §7: its `<what>`, no write; the near miss of each row is accepted |
+| `backends/excel/tidy.test.ts` | Each row of HLD §4.3 alone causes one write; a second read none; a downloaded Google Sheet: labels, colours and settings kept, rules replaced once; a file without `Company` not written |
+| `backends/excel/provider.test.ts` | Create, no handle, one file state per id, `rekey`, `keepOnly` |
+| `backends/excel/tracker-file.test.ts` | Each row of §9.2; change or deletion between read and close; three changes in a row; `abort` on every failure; the file equal after each; own save not seen as a change |
+| `service/direct-write.test.ts`, `tracker-service.excel.test.ts` | §10.1 table; ten quick changes in order (M10); a page's load reads, a job site's uses the copy; poll only on change; `sh:queue` never written; the id kept and new (§10.3); a failed open keeps the tracker |
+| `service/site-access.test.ts`, `validate.test.ts`, `backend-config.test.ts`, `connection.test.ts` | §10.4; new params and wrong ones; round trip of the Excel config; `keepOnly` at each end |
+| `platform/file-handles.test.ts`, `file-picker.test.ts`, `app-page.test.ts` | Store calls against a small in-memory IndexedDB fake; late lookup of the pickers, closed dialog, options passed; `restart` |
+| `ui/file/*.test.ts` | Every text of §9.3 and §9.4 word for word; `asking` after 300 ms; watch starts, stops, never overlaps |
+| `ui/onboarding/excel/*.test.ts`, `controller*.test.ts`, `Onboarding*.test.ts` | Both storage paths; no `getToken` before Google Sheets is chosen; closed dialogs; refused access; each refusal; switch texts; sign-out only when leaving Sheets; no pickers; start at Create or open |
+| `ui/popup`, `ui/job-form`, `ui/board`, `ui/settings`, `ui/app` tests | One case per cell of the state table of HLD §5.3; the ten rows of PRD §8.1 for both types; draft kept on refusal and on closing; failed save keeps its notice |
+| `content/page.test.ts` | Three codes: label, hover text, click |
+| `test/guards/lint-rules.test.ts`, `manifest.test.ts`, `site/site.test.ts`, `repo-files.test.ts` | New zones; description and unchanged permissions; public text |
+| `backends/excel/backend.perf.test.ts` | `setStatus` plus load with 2,000 rows under 500 ms (`npm run perf`) |
+
+### 13.3 End to end
+
+`e2e/excel.spec.ts` and `e2e/excel-problems.spec.ts`, against the built extension:
+
+| Must-have | Scenario |
+| --- | --- |
+| M1, M2 | Set-up from the storage choice in both modes; the file on disk opens in the file check |
+| M3 | Both dialogs closed: the same step, the typed name still there, no file |
+| M4 | A tracker file opens at once with its labels and colours; a plain file is previewed, its bytes unchanged until **Use this file** |
+| M5 | A file with a password and a text file: the message, the same bytes |
+| M6 | Popup add, board add, card move with history, panel edit: row, dates and status in the file |
+| M7 | A shuffled file without `Settings` is sorted and completed; a second opening leaves time and bytes as they are |
+| M8 | A file with an extra tab, a user column, formulas, a comment, a link, own formatting, a named range and a chart survives M6; a chart over some jobs is refused |
+| M9 | The file changed from outside shows on the board within 2 s and survives the next move; a conflicting change gives the message |
+| M10 | Five moves without waiting: all in the file |
+| M11 | Withdrawn access: notice, **Allow**, editing again; popup refused: text kept; popup allowed: added |
+| M12 | File deleted, damaged, locked: read-only, reason, **Set up again**; restored: editable; a failed save: message, same bytes |
+| M13 | A second browser start with the same profile shows the board and saves |
+| M14 | Every request of the browser is recorded in all of the above: none to Google, no `identity` call |
+| M15 | The existing specs, with **Google Sheets** chosen first in set-up |
+
+## 14. Manual checks
+
+PRD §13, before a release. Use a tracker with 20 jobs, a chart, a note, a user column with a formula and a rule of the user's own.
+
+1. **"Allow on every visit"** (Chrome, installed from the store): create a tracker, close all tabs, open the popup and add a job; restart Chrome and open the board. Note where Chrome asks, choose "Allow on every visit", repeat.
+2. **Picking a file:** Chrome asks for permission to change the file right after the dialog, not only after **Try again**.
+3. **Open in Excel, on Windows and on a Mac:** with the file open, move a card and use Refresh. It works, or the notice "another program is using it" appears; after closing Excel, Refresh makes the board editable. The file opens in Excel without a repair message each time.
+4. **Round trip in Excel:** a new file shows colours, dropdowns, filter and frozen header; change a status there, save, and Stillhunt shows it. Repeat with a file edited by Stillhunt.
+5. **Round trip in Google Sheets:** the same through upload and File > Download. A tracker made by Stillhunt in Google Sheets, downloaded, opens with its labels, colours and settings.
+6. **Synced folder** (Drive, OneDrive, iCloud Drive): ten quick moves leave one file and no conflict copy.
+7. **Brave:** the Excel card is disabled and Google Sheets carries the tag.
+8. **Second computer** with the same Chrome profile: Create or open with the file's name; opening the synced file does not disconnect the first.
+
+Save each file that Excel, Google Sheets or LibreOffice wrote in these checks as a fixture under `test/fixtures/excel/` (invented jobs only) and add it to the preservation test.
+
+## 15. Known gaps
+
+- A range written by hand up to the last job (`B2:B50`) covers only some jobs once a job is added under it in Excel. Stillhunt then refuses the file; `B:B` or a table avoids it. Jobs added in Stillhunt keep the range right.
+- Chrome's replacement of a file gives it a new identity on disk: labels or tags of the system's file manager may go, as with other programs that save this way.
+- Exotic number formats show the plain number (§4.4).
+- The site button's hover text has the time of the last read, not the reason why Chrome withdrew access.
+- A file with the right name but other content, opened on a second computer, joins as the same tracker: Chrome shows Stillhunt no folder to tell them apart.

@@ -51,6 +51,7 @@ function setup(
     disconnects: 0,
     unsubs: 0,
     opened: 0,
+    boards: 0,
     health: [] as PageHealth[],
     mutation: null as null | ((r: unknown[]) => void),
   };
@@ -82,6 +83,9 @@ function setup(
     },
     openOptions: () => {
       state.opened++;
+    },
+    openBoard: () => {
+      state.boards++;
     },
     reportHealth: (h) => {
       state.health.push(h);
@@ -149,6 +153,7 @@ it("error snapshots mark the button and keep rows applied", async () => {
 it.each([
   ["NotConfigured", "no tracker", "Set up tracker"],
   ["AuthExpired", "Sign in again.", "Sign in again"],
+  ["FileNotHere", "Open it on this computer.", "Set up tracker"],
 ])(
   "%s shows %p and a click opens options instead of refreshing",
   async (code, message, title) => {
@@ -166,6 +171,50 @@ it.each([
     expect(state.loads).toEqual([false]);
   },
 );
+
+it("a withdrawn file keeps the last copy and the normal button; a click opens the board", async () => {
+  const error = { code: "FileAccess", message: "Allow access." };
+  const { env, state, document } = setup(
+    snap([altenRow("x")], { error, loadedAt: 5 }),
+  );
+  await startPage(env).ready;
+  expect(label(document)).toContain("Tracker");
+  expect(descr(document)).toBe(
+    `Tracker. Showing the copy from 14:02. Open ${PRODUCT_NAME} to update it.`,
+  );
+  expect(must(btn(document)).classList.contains("sh-refresh-error")).toBe(
+    false,
+  );
+  expect(document.querySelectorAll(".sh-reason").length).toBeGreaterThan(0);
+  must(btn(document)).click();
+  await flush();
+  expect([state.boards, state.opened]).toEqual([1, 0]);
+  expect(state.loads).toEqual([false]);
+});
+
+it("a withdrawn file without a copy has no time to name", async () => {
+  const { env, document } = setup(
+    snap([], { error: { code: "FileAccess", message: "x" }, loadedAt: null }),
+  );
+  await startPage(env).ready;
+  expect(descr(document)).toBe(`Tracker. Open ${PRODUCT_NAME} to update it.`);
+});
+
+it("a problem with the file is an error with its reason, over the last copy", async () => {
+  const message = "Can't use “Jobs.xlsx”: another program is using it.";
+  const { env, state, document } = setup(
+    snap([altenRow("x")], { error: { code: "FileProblem", message } }),
+  );
+  await startPage(env).ready;
+  expect(label(document)).toContain("Tracker error");
+  expect(descr(document)).toBe(
+    "Tracker error: Can't use “Jobs.xlsx”: another program is using it. Click to try again.",
+  );
+  expect(document.querySelectorAll(".sh-reason").length).toBeGreaterThan(0);
+  must(btn(document)).click();
+  await flush();
+  expect(state.loads).toEqual([false, true]);
+});
 
 it("a click without an error refreshes", async () => {
   const { env, state, document } = setup(snap([]));

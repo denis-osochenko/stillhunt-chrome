@@ -1,6 +1,7 @@
 <!-- board HLD §7 Panel: the band over the card's fields: column, sheet link, close, Company, Title and Link. -->
 <script lang="ts">
   import type { TrackerRow } from "@/tracker/types";
+  import type { Words } from "@/ui/file/words";
   import type { EditResult } from "../state/edits";
   import PanelField from "./PanelField.svelte";
   import type { CheckResult } from "./field-edit.svelte";
@@ -14,6 +15,7 @@
   ) => Promise<EditResult>;
 
   let {
+    words,
     column,
     url,
     row,
@@ -23,6 +25,7 @@
     useMine,
     onclose,
   }: {
+    words: Words;
     column: string;
     url: string | null;
     row: TrackerRow;
@@ -57,6 +60,7 @@
   </div>
   <div class="band-co">
     <PanelField
+      {words}
       band
       required
       label="Company"
@@ -70,6 +74,7 @@
     />
   </div>
   <PanelField
+    {words}
     band
     label="Title"
     value={row.title}
@@ -81,6 +86,7 @@
     useMine={useMine("Title")}
   />
   <PanelField
+    {words}
     band
     link
     label="Link"

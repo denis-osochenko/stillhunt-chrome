@@ -87,11 +87,6 @@ describe("Options loading", () => {
       m === "tracker.disconnect" ? notConfigured : settingsSnap(),
     );
     const { services } = optionsServices({ rpc });
-    // Signed out, so onboarding starts at sign-in.
-    services.auth.getToken = vi.fn(async (interactive: boolean) => {
-      if (!interactive) throw new Error("signed out");
-      return "tok";
-    });
     render(App, { services, forceOnboarding: false } as never);
     await fireEvent.click(
       await screen.findByRole("button", { name: /^Sign out and disconnect$/ }),
@@ -99,7 +94,7 @@ describe("Options loading", () => {
     expect(services.auth.signOut).toHaveBeenCalledTimes(1);
     expect(rpc).toHaveBeenCalledWith("tracker.disconnect", undefined);
     expect(
-      await screen.findByRole("button", { name: /Sign in with Google/ }),
+      await screen.findByRole("button", { name: "Google Sheets" }),
     ).toBeTruthy();
   });
 
@@ -109,5 +104,81 @@ describe("Options loading", () => {
     });
     render(App, { services, forceOnboarding: false } as never);
     expect(await screen.findByText(/1\.2\.3/)).toBeTruthy();
+  });
+});
+
+describe("an Excel tracker", () => {
+  const file = (over: Partial<TrackerSnapshot> = {}) =>
+    settingsSnap({
+      backend: "excel",
+      source: { id: "f1", name: "Jobs.xlsx" },
+      ...over,
+    });
+
+  it("is watched while the page is open, a sheet is not", async () => {
+    vi.useFakeTimers();
+    try {
+      const rpc = vi.fn<(m: string) => Promise<TrackerSnapshot>>(async () =>
+        settingsSnap(),
+      );
+      const { services, push } = optionsServices({ rpc });
+      const { unmount } = render(App, {
+        services,
+        forceOnboarding: false,
+      } as never);
+      const polls = () =>
+        rpc.mock.calls.filter((c) => c[0] === "tracker.poll").length;
+      push(settingsSnap());
+      await vi.advanceTimersByTimeAsync(2000);
+      const asSheet = polls();
+      push(file({ loadedAt: 3 }));
+      await vi.advanceTimersByTimeAsync(2000);
+      expect([asSheet, polls()]).toEqual([0, 2]);
+      unmount();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(polls()).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("that was never opened on this computer starts set-up at Create or open", async () => {
+    const elsewhere = file({
+      error: { code: "FileNotHere", message: "Not here" },
+    });
+    const { services } = optionsServices({ rpc: vi.fn(async () => elsewhere) });
+    render(App, { services, forceOnboarding: false } as never);
+    expect(
+      await screen.findByText(
+        "Your tracker is the Excel file “Jobs.xlsx”. Open it on this computer.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Open an existing tracker" }),
+    ).toBeTruthy();
+  });
+
+  it("Set up again on the board opens the storage choice, and Cancel goes back", async () => {
+    const broken = file({
+      error: {
+        code: "FileProblem",
+        message: "Can't use “Jobs.xlsx”: it can't be changed.",
+        file: { reason: "notWritable" },
+      },
+    });
+    location.hash = "#board";
+    try {
+      const { services } = optionsServices({ rpc: vi.fn(async () => broken) });
+      render(App, { services, forceOnboarding: false } as never);
+      await screen.findByText(/^Can't use “Jobs.xlsx”/);
+      await clickButton("Set up again");
+      expect(
+        await screen.findByText("Where should your tracker live?"),
+      ).toBeTruthy();
+      await clickButton("Cancel");
+      expect(await screen.findByRole("main", { name: "Board" })).toBeTruthy();
+    } finally {
+      location.hash = "";
+    }
   });
 });

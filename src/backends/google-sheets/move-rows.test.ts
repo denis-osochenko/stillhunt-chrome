@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyOrder, moveRowsRequests } from "./move-rows";
+import { applyOrder } from "../ops/sorting";
+import { moveRowsRequests } from "./move-rows";
 
 type MoveRequest = {
   moveDimension: {

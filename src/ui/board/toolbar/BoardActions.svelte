@@ -14,7 +14,6 @@
   }: { ctl: BoardController; filtered: boolean; onadd(): void } = $props();
 
   const snapshot = $derived(ctl.snapshot);
-  const readOnly = $derived(snapshot?.readOnly === true);
   const text = $derived(
     countText(ctl.board.visible, ctl.board.total, filtered, snapshot?.loadedAt),
   );
@@ -49,7 +48,7 @@
   <span class="count">{text}</span>
 </div>
 <div class="end">
-  {#if !readOnly}
+  {#if ctl.writable}
     <button class="bar-solid" onclick={onadd}>
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <path d="M12 5v14M5 12h14" />
@@ -61,7 +60,7 @@
   <span class="icons">
     <IconButton
       label="Refresh"
-      tip="Reload from sheet"
+      tip={ctl.words.refreshTip}
       onclick={() => void ctl.refresh()}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

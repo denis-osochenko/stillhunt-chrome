@@ -5,6 +5,7 @@ import { openAppPage } from "./app-page";
 const getContexts = vi.fn();
 const tabUpdate = vi.fn();
 const tabCreate = vi.fn();
+const tabReload = vi.fn();
 const windowUpdate = vi.fn();
 
 function optionsContext(tabId: number, windowId: number) {
@@ -20,11 +21,13 @@ beforeEach(() => {
   getContexts.mockReset();
   tabUpdate.mockReset();
   tabCreate.mockReset();
+  tabReload.mockReset();
   windowUpdate.mockReset();
   (browser.runtime as { getContexts: unknown }).getContexts = getContexts;
   (browser as unknown as { tabs: unknown }).tabs = {
     update: tabUpdate,
     create: tabCreate,
+    reload: tabReload,
   };
   (browser as unknown as { windows: unknown }).windows = {
     update: windowUpdate,
@@ -81,6 +84,24 @@ describe("openAppPage", () => {
     );
     expect(update.url).not.toContain("?onboarding=1");
     expect(tabCreate).not.toHaveBeenCalled();
+  });
+  it("restart brings an open tab back to the start of set-up", async () => {
+    const base = browser.runtime.getURL("/options.html");
+    const opts = { onboarding: true, restart: true };
+    getContexts.mockResolvedValue([optionsContext(7, 3)]);
+    await openAppPage("settings", opts);
+    const update = { active: true, url: base + "?onboarding=1#settings" };
+    expect(tabUpdate.mock.calls).toEqual([[7, update]]);
+    expect(tabReload).not.toHaveBeenCalled();
+    // The tab is there already: the same address loads nothing by itself.
+    getContexts.mockResolvedValue([
+      { ...optionsContext(7, 3), documentUrl: base + "?onboarding=1#board" },
+    ]);
+    await openAppPage("settings", opts);
+    expect(tabReload.mock.calls).toEqual([[7]]);
+    getContexts.mockResolvedValue([]);
+    await openAppPage("settings", opts);
+    expect(tabCreate.mock.calls).toEqual([[{ url: update.url }]]);
   });
   it("keeps the open tab's query when it switches the view", async () => {
     const base = browser.runtime.getURL("/options.html");

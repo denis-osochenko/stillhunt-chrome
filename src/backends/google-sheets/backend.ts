@@ -15,6 +15,7 @@ import type {
 import { TrackerError } from "@/errors";
 import { withFormulas, withTyped } from "../ops/formula-cells";
 import * as rowOps from "../ops/row-ops";
+import { finalRowNumber, orderOf } from "../ops/sorting";
 import * as ops from "../ops/table-ops";
 import type {
   CellChanges,
@@ -33,7 +34,7 @@ import {
   withAdded,
 } from "./side-tabs";
 import { SheetSession, text } from "./sheet-state";
-import { finalRowNumber, orderOf, sortRows } from "./sorting";
+import { sortRows } from "./sorting";
 import { isOurValidation, statusValidationRequest } from "./format-requests";
 import {
   insertRowRequests,

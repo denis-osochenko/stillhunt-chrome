@@ -15,9 +15,8 @@ import type {
 
 export type { CellValues };
 
-export const BACKEND_TYPES = ["google-sheets"] as const;
+export const BACKEND_TYPES = ["google-sheets", "excel"] as const;
 export type BackendType = (typeof BACKEND_TYPES)[number];
-export const DEFAULT_BACKEND: BackendType = "google-sheets";
 
 /** Which tracker file a backend works on: its kind, the file's id and its display name. */
 export interface BackendConfig {
@@ -57,16 +56,26 @@ export interface TrackerPreview {
 /** What the service needs from one kind of storage; the factory picks the provider by `BackendConfig.type`. */
 export interface BackendProvider {
   readonly type: BackendType;
+  /** false: writes run at once and are never queued. Absent: queued. */
+  readonly queued?: false;
   build(config: BackendConfig, opts?: { readOnly?: boolean }): TrackerBackend;
+  /** `fileId`: the file the page picked; required by Excel, unknown to Google Sheets. */
   create(opts: {
     title: string;
     statusMode: StatusMode;
+    fileId?: string;
   }): Promise<BackendConfig>;
   inspect(id: string): Promise<TrackerPreview>;
   /** Absent: every tracker is editable. */
   canEdit?(id: string): Promise<boolean>;
   /** Absent: the backend has no folders. */
   moveToFolder?(id: string, folderId: string): Promise<void>;
+  /** Whether the file or the access to it differs from the last read or save. Absent: not watched. */
+  changed?(id: string): Promise<boolean>;
+  /** Moves what this browser holds for `from` to `to`. */
+  rekey?(from: string, to: string): Promise<void>;
+  /** Drops what this browser holds for every tracker but `id`. */
+  keepOnly?(id: string | null): Promise<void>;
 }
 
 /** HLD §6. Every method fails with a TrackerError. */

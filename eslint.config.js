@@ -21,6 +21,9 @@ const baseZones = [
     target: "./src/backends",
     from: ["./src/content", "./src/sites", "./src/service", "./src/platform"],
   },
+  // excel HLD §10: the two storage backends know nothing of each other.
+  { target: "./src/backends/excel", from: "./src/backends/google-sheets" },
+  { target: "./src/backends/google-sheets", from: "./src/backends/excel" },
   // Platform is low-level: the tracker's RPC map lives in src/service/contract/tracker-rpc.ts.
   { target: "./src/platform", from: "./src/service" },
   // Sites may not import each other (shared types are fine; the registry is not). Add one line per site folder.
@@ -136,6 +139,12 @@ const baseZones = [
 ];
 
 const productionZones = [
+  // excel HLD §10: the file format knows nothing about trackers.
+  {
+    target: "./src/backends/excel/ooxml",
+    from: "./src",
+    except: ["./backends/excel/ooxml"],
+  },
   // Pages read the service through service/contract/ only. The worker entrypoint src/entrypoints/background.ts is not a target. Add one line per new page entrypoint.
   {
     target: [

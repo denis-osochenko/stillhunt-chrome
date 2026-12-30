@@ -44,8 +44,15 @@
   </div>
 
   <footer class="pp-footer">
-    <button type="button" onclick={() => ctl.addAnother()}>Add another</button>
-    {#if ctl.sheetName !== ""}
+    <button
+      type="button"
+      class:primary={ctl.isFile}
+      class:alone={ctl.isFile}
+      onclick={() => ctl.addAnother()}
+    >
+      Add another
+    </button>
+    {#if ctl.sheetName !== "" && !ctl.isFile}
       <button
         type="button"
         class="primary"
@@ -58,6 +65,10 @@
 {/if}
 
 <style>
+  /* The only button of an Excel tracker's footer stands where the main one always is. */
+  .alone {
+    margin-left: auto;
+  }
   .body {
     flex: 1;
     display: flex;

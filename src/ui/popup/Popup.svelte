@@ -2,7 +2,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { createPopup } from "./controller.svelte";
-  import { DUPLICATE_HINT } from "@/ui/job-form/types";
+  import { watchFile } from "@/ui/file/watch";
   import AddedView from "./AddedView.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
   import PopupHeader from "./PopupHeader.svelte";
@@ -17,7 +17,13 @@
     const onHide = () => ctl.flush();
     window.addEventListener("pagehide", onHide);
     void ctl.init();
+    const stopWatch = watchFile({
+      rpc: services.rpc,
+      backend: () => ctl.backend,
+      doc: document,
+    });
     return () => {
+      stopWatch();
       window.removeEventListener("pagehide", onHide);
       ctl.destroy();
     };
@@ -26,7 +32,7 @@
   // The one live region: it exists before its text changes, so every outcome is announced once.
   const announce = $derived(
     ctl.status.kind === "duplicate"
-      ? `${ctl.status.text} ${DUPLICATE_HINT}`
+      ? `${ctl.status.text} ${ctl.duplicateHint}`
       : ctl.status.text,
   );
   const showTracker = $derived(ctl.view === "form" || ctl.view === "added");
@@ -53,13 +59,17 @@
         </button>
       </div>
     {/if}
-    <JobForm ctl={ctl.jobForm} onOpenSheet={() => void ctl.openSheet()} />
+    <JobForm
+      ctl={ctl.jobForm}
+      duplicateHint={ctl.duplicateHint}
+      onOpenSheet={ctl.hasSheet ? () => void ctl.openSheet() : undefined}
+    />
   {:else if ctl.view === "added"}
     <AddedView {ctl} />
   {:else}
     <div class="body">
       {#if ctl.view === "setup"}
-        <p>No tracker is set up yet.</p>
+        <p>{ctl.setupText}</p>
         <button type="button" class="primary" onclick={() => void ctl.setUp()}>
           Set up tracker
         </button>
@@ -67,6 +77,15 @@
         <p>Sign in to Google to add jobs.</p>
         <button type="button" class="primary" onclick={() => void ctl.signIn()}>
           Sign in
+        </button>
+      {:else if ctl.view === "problem"}
+        <p role="alert">{ctl.problem}</p>
+        <button
+          type="button"
+          class="primary"
+          onclick={() => void ctl.setUpAgain()}
+        >
+          Set up again
         </button>
       {:else if ctl.view === "readonly"}
         <p>This spreadsheet is view-only, so jobs can't be added.</p>

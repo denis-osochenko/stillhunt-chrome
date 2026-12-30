@@ -13,19 +13,23 @@ export function columnLetter(index0: number): string {
   return out;
 }
 
-const q = (s: string): string => s.replace(/"/g, '""');
+export const quoted = (s: string): string => s.replace(/"/g, '""');
 const collapseSpaces = (s: string): string => s.replace(/ +/g, " ");
-const wrapped = (label: string): string =>
+/** `,label,` as the formulas compare it. */
+export const wrapped = (label: string): string =>
   `,${collapseSpaces(label.trim().toLowerCase())},`;
 
-// Runs of up to 8 commas collapse to one (3 passes of ",," -> ","), so empty list items vanish.
-function norm(statusCol: string): string {
+/**
+ * The status cell of row 1 as `,label 1,label 2,` in lower case. Runs of up to 8 commas collapse
+ * to one (3 passes of ",," -> ","), so empty list items vanish.
+ */
+export function norm(statusCol: string): string {
   const inner = `","&SUBSTITUTE(SUBSTITUTE(LOWER(TRIM(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE($${statusCol}1,CHAR(13),""),CHAR(10),","),";",","))),", ",",")," ,",",")&","`;
   return `SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(${inner},",,",","),",,",","),",,",",")`;
 }
 
 const lastOf = (labels: string[], n: string): string =>
-  `OR(${labels.map((l) => `RIGHT(${n},${wrapped(l).length})="${q(wrapped(l))}"`).join(",")})`;
+  `OR(${labels.map((l) => `RIGHT(${n},${wrapped(l).length})="${quoted(wrapped(l))}"`).join(",")})`;
 
 export function ruleFormula(spec: RuleSpec, statusCol: string): string {
   const head = `AND(${MARKER},ROW()>1,`;

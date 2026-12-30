@@ -1,4 +1,4 @@
-import { TrackerError } from "@/errors";
+import { toErrorInfo, TrackerError, type TrackerErrorCode } from "@/errors";
 import { trackerTitle } from "@/tracker/title";
 import { configKey, type BackendConfig } from "./backend-config";
 import { requireTracker } from "./access";
@@ -42,6 +42,7 @@ export class TrackerConnection {
       await c.stores.config.write(null);
       await c.stores.access.clear();
       c.backends.invalidate();
+      await this.keepOnly(null);
       return c.loadNow(null);
     });
   }
@@ -70,6 +71,7 @@ export class TrackerConnection {
       const config = await c.backends.create(params.type, {
         title: params.title ?? trackerTitle(new Date(c.now())),
         statusMode: params.statusMode,
+        ...(params.fileId !== undefined ? { fileId: params.fileId } : {}),
       });
       if (discard) await c.queue.clear(); // a failed create keeps the old writes
       // Stored before anything else can fail: the spreadsheet exists now.
@@ -86,6 +88,7 @@ export class TrackerConnection {
           folderMoveFailed = true;
         }
       }
+      await this.keepOnly(config);
       const handle = c.backends.forConfig(config);
       await formatQuietly(handle);
       return { snapshot: await c.loadNow(handle), folderMoveFailed };
@@ -101,20 +104,20 @@ export class TrackerConnection {
     const c = this.core;
     c.dropInflight();
     return c.serial(async () => {
-      const config: BackendConfig = {
+      const picked: BackendConfig = {
         type: params.type,
         id: params.fileId,
         name: params.name,
       };
       const discard = await this.guardPending(params.discardPending);
-      const target = configKey(config) ?? "";
-      const editable = await c.backends.canEdit(config);
-      const handle = c.backends.forConfig(
-        config,
-        editable ? undefined : { readOnly: true },
-      );
+      const editable = await c.backends.canEdit(picked);
+      const opts = editable ? undefined : { readOnly: true };
+      let handle = c.backends.forConfig(picked, opts);
       if (editable) await handle.backend.ensureSchema();
       else await requireTracker(handle, params.name); // read again by loadNow: accepted cost
+      const config = await this.sameFile(picked);
+      if (config !== picked) handle = c.backends.forConfig(config, opts);
+      const target = configKey(config) ?? "";
       if (discard) await c.queue.clear(); // a failed open keeps the old writes
       // Stored only now: a failed open leaves the current tracker untouched.
       const access = editable ? "edit" : "read-only";
@@ -122,9 +125,57 @@ export class TrackerConnection {
       await c.stores.config.write(config);
       await c.queue.clearDropped(); // a count about the previous tracker
       await c.stores.failed.clear();
+      await this.keepOnly(config);
       if (editable) await formatQuietly(handle);
       return c.loadNow(handle);
     });
+  }
+
+  /**
+   * excel LLD §10.3: the file with the current tracker's name takes over its id when this browser
+   * has no file for it, or one with a problem. Then a moved file, or a second computer, joins the
+   * tracker instead of switching every other computer to a new one.
+   */
+  private async sameFile(picked: BackendConfig): Promise<BackendConfig> {
+    const c = this.core;
+    const current = await c.stores.config.read();
+    if (
+      current === null ||
+      current.type !== picked.type ||
+      current.name !== picked.name ||
+      current.id === picked.id ||
+      !c.backends.watched(current)
+    )
+      return picked;
+    const code = await this.problemOf(current);
+    if (code !== "FileNotHere" && code !== "FileProblem") return picked;
+    await c.backends.rekey(picked.id, current);
+    return current;
+  }
+
+  /** What stops this browser from using the current tracker: as last shown, else as it is now. */
+  private async problemOf(
+    current: BackendConfig,
+  ): Promise<TrackerErrorCode | undefined> {
+    const c = this.core;
+    const shown = await c.stores.snapshot.read();
+    if (shown?.source?.id === current.id && shown.error)
+      return shown.error.code;
+    try {
+      await c.backends.inspect(current.type, current.id);
+      return undefined;
+    } catch (e) {
+      return toErrorInfo(e).code;
+    }
+  }
+
+  /** Files of trackers that are no longer connected; what stays by accident goes at a later start. */
+  private async keepOnly(config: BackendConfig | null): Promise<void> {
+    try {
+      await this.core.backends.keepOnly(config);
+    } catch (e) {
+      console.warn("Could not drop the other tracker files", e);
+    }
   }
 
   /**

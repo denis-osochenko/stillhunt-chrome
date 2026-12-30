@@ -1,13 +1,32 @@
 import { PRODUCT_NAME } from "@/config";
+import type { BackendType } from "@/backends/types";
 import { APP_VIEWS, type AppView } from "@/platform/app-page";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { viewOfHash } from "@/ui/shared/app-view";
 
 export type View = AppView | "setup";
 
-/** No tracker is connected. */
+/** No tracker is connected, or it is a file this computer has never opened. */
 export const unconfigured = (s: TrackerSnapshot | null): boolean =>
-  s === null || s.backend === null || s.error?.code === "NotConfigured";
+  s === null ||
+  s.backend === null ||
+  s.error?.code === "NotConfigured" ||
+  s.error?.code === "FileNotHere";
+
+/** Where set-up begins, and the tracker it would replace (excel LLD §11.6). */
+export function setupFor(s: TrackerSnapshot | null): {
+  start: "storage" | "excelChoose";
+  current: { backend: BackendType; name: string; notHere: boolean } | null;
+} {
+  const notHere = s?.error?.code === "FileNotHere";
+  return {
+    start: notHere ? "excelChoose" : "storage",
+    current:
+      s?.backend && s.error?.code !== "NotConfigured"
+        ? { backend: s.backend, name: s.source?.name ?? "", notHere }
+        : null,
+  };
+}
 
 /** Which view the page shows (board HLD §5.1): set-up wins, `#board` is the board, anything else is Settings. */
 export function viewFor(

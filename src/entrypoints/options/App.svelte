@@ -10,6 +10,7 @@
   } from "@/service/contract/site-health";
   import { onSnapshot, readSnapshot } from "@/service/contract/snapshot";
   import AppShell from "@/ui/app/App.svelte";
+  import { browserFileServices } from "@/ui/file/services";
   import { clearOnboardingFlag } from "@/ui/onboarding/flag";
   import { browserSiteServices } from "@/ui/shared/site-access";
   import type { Services } from "@/ui/shared/services";
@@ -18,6 +19,7 @@
     rpc: callRpc,
     auth: { getToken, signOut },
     pick: { spreadsheet: pickSpreadsheet, folder: pickFolder },
+    files: browserFileServices(),
     snapshots: { read: readSnapshot, subscribe: onSnapshot },
     health: { read: readSiteHealths, subscribe: onSiteHealths },
     sites: browserSiteServices(),

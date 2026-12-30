@@ -11,9 +11,10 @@
   import BrandBar from "@/ui/kit/BrandBar.svelte";
   import Onboarding from "@/ui/onboarding/Onboarding.svelte";
   import Settings from "@/ui/settings/Settings.svelte";
+  import { watchFile } from "@/ui/file/watch";
   import { goTo, hashOf } from "@/ui/shared/app-view";
   import { setServices, type Services } from "@/ui/shared/services";
-  import { titleFor, unconfigured, viewFor } from "./router";
+  import { setupFor, titleFor, unconfigured, viewFor } from "./router";
 
   type Props = {
     services: Services;
@@ -144,8 +145,14 @@
       .read()
       .then((h) => (healths = healths.length ? healths : h))
       .catch(() => {});
+    const stopWatch = watchFile({
+      rpc,
+      backend: () => snapshot?.backend ?? null,
+      doc: document,
+    });
     void load();
     return () => {
+      stopWatch();
       stop();
       stopHealth();
     };
@@ -169,7 +176,10 @@
 
 {#if boardFirstLoad || (snapshot && view === "board" && onboarding !== null)}
   <!-- One branch, so the board keeps its state when the first load ends. -->
-  <Board onunconfigured={() => (onboarding = true)} />
+  <Board
+    onunconfigured={() => (onboarding = true)}
+    onsetup={() => (switching = true)}
+  />
 {:else if onboarding === null && !loadError}
   <BrandBar size="page" title={`${PRODUCT_NAME} settings`} />
   <main class="column">
@@ -187,6 +197,7 @@
   <!-- add-page HLD §8: the bar spans the window, the column below it is page-w wide. -->
   <BrandBar size="page" narrow title={`Set up ${PRODUCT_NAME}`} />
   <Onboarding
+    {...setupFor(snapshot)}
     onCancel={switching ? () => (switching = false) : undefined}
     onFinished={finished}
   />

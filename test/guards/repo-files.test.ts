@@ -6,6 +6,8 @@ import { STORE_URL } from "../helpers/store-url";
 import { SITE_URL } from "@/config";
 
 const root = path.resolve(__dirname, "../..");
+const ONE_LINE =
+  "Stillhunt organises your job search in a spreadsheet you own, an Excel file or a Google Sheet, and shows it on the job sites you browse.";
 
 describe("repository licence and community files", () => {
   it("LICENSE is PolyForm Noncommercial 1.0.0", () => {
@@ -60,15 +62,32 @@ describe("repository licence and community files", () => {
     expect(brand).not.toMatch(/open source|local file|logs every Apply/i);
   });
 
+  it("branding.md carries the one line and the store name of the product requirements", () => {
+    const brand = fs.readFileSync(path.join(root, "docs/branding.md"), "utf8");
+    expect(brand).toContain(ONE_LINE);
+    expect(brand).toContain(
+      "Stillhunt – job search tracker in Excel or Google Sheets",
+    );
+  });
+
+  it("README links the designs of the Excel storage", () => {
+    const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+    for (const kind of ["prds", "hlds", "llds"]) {
+      const doc = `docs/${kind}/2026-12-22-excel-storage.md`;
+      expect(readme).toContain(`(${doc})`);
+      expect(fs.existsSync(path.join(root, doc))).toBe(true);
+    }
+  });
+
   it("README carries the terms note word for word", () => {
     const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
     expect(readme).toContain(TERMS_NOTE);
   });
 
-  it("README's intro presents the Google Sheets tracker and names LinkedIn as the first supported site", () => {
+  it("README's intro presents both storages and names LinkedIn as the first supported site", () => {
     const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
     const intro = readme.split("## Is it safe?")[0];
-    expect(intro).toMatch(/google sheet/i);
+    expect(intro).toContain(ONE_LINE);
     expect(intro).toMatch(/job sites?/i);
     expect(intro).toMatch(/first supported site/i);
     expect(intro).not.toMatch(/for people searching for jobs on LinkedIn/i);
@@ -78,13 +97,13 @@ describe("repository licence and community files", () => {
     const pkg = JSON.parse(
       fs.readFileSync(path.join(root, "package.json"), "utf8"),
     );
-    expect(pkg.description).toMatch(/google sheet/i);
+    expect(pkg.description).toMatch(/an Excel file or a Google Sheet/);
     const cfg = fs.readFileSync(path.join(root, "wxt.config.ts"), "utf8");
     const m = /description:\s*\n?\s*"([^"]+)"/.exec(cfg);
     const desc = m?.[1] ?? "";
     expect(desc).not.toBe("");
     expect(desc.length).toBeLessThanOrEqual(132);
-    expect(desc).toMatch(/google sheet/i);
+    expect(desc).toMatch(/an Excel file or Google Sheet/);
   });
 
   it("the owner's release runbook stays out of the repository", () => {
