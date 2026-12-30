@@ -1,4 +1,5 @@
 /** Where each job's row goes, and what that does to an area (excel LLD §6.1, §6.2). */
+import { unsupported } from "./error";
 import { MAX_ROW, type Area } from "./refs";
 
 export interface Span {
@@ -6,7 +7,68 @@ export interface Span {
   bottom: number;
 }
 
-export class RowMap {
+/** The area was on a deleted row and nothing of it is left. */
+export const GONE = "gone";
+export type Gone = typeof GONE;
+
+/** What a file holds when it is refused (excel LLD §7): it completes "contains …". */
+export const WHAT = {
+  formula: "a formula that covers only some of the jobs",
+  chart: "a chart that covers only some of the jobs",
+  table: "a table that covers only some of the jobs",
+  merge: "cells merged across several jobs",
+  fill: "a formula that fills several jobs",
+  tabs: "a formula across several tabs",
+  totals: "a table with a totals row",
+  control: "a scenario or form control tied to a job",
+  signature: "a digital signature",
+  unknown: "content that points at the jobs in a way it doesn't know",
+  header: "a table's header row",
+  onlyRow: "a table with no other row",
+  last: "content in the last row of the sheet",
+};
+export type Refusals = typeof WHAT;
+
+/** Where rows go and what that does to whatever names them: a sort of the jobs, or one line. */
+export interface RowPlan {
+  /**
+   * Whether every reference follows its cell, relative ones too, as after a line is deleted or
+   * inserted. Not so after a sort, where those are positions beside the cell that reads them.
+   */
+  readonly follows: boolean;
+  readonly moves: boolean;
+  /** The last data row (a sort only). */
+  readonly last: number;
+  readonly what: Refusals;
+  gone(row: number): boolean;
+  mapRow(row: number): number;
+  /** Null: there is no right answer. */
+  mapSpan(s: Span): Span | Gone | null;
+  /** A table, filter or pivot source, which starts with its header. */
+  mapList(s: Span, stretch: boolean): Span | Gone | null;
+  /** The rows of a sort that a list remembers: they start below the header. */
+  mapSorted(s: Span, stretch: boolean): Span | Gone | null;
+  splitSpan(s: Span, grows?: boolean): Span[];
+  mapAreas(areas: readonly Area[]): Area[];
+  /** The areas as `mapAreas` writes them when nothing moves. */
+  asIs(areas: readonly Area[]): Area[];
+  isData(row: number): boolean;
+  touches(s: Span): boolean;
+  /** Whether the area needs a change now, or may after more rows are added. */
+  reaches(s: Span): boolean;
+  covers(s: Span): boolean;
+  stays(s: Span): boolean;
+  /** Whether cells that belong together would be torn apart. */
+  cuts(s: Span): boolean;
+  /** A block that can only move as a whole; null when it cannot. */
+  rigid(s: Span): Span | null;
+  /** Refuses what cannot happen to a table. */
+  table(s: Span, headerRows: number, totalsRows: number): void;
+}
+
+export class RowMap implements RowPlan {
+  readonly follows = false;
+  readonly what = WHAT;
   /** The last data row after the operation. */
   readonly newLast: number;
   private readonly to: number[] = [];
@@ -40,6 +102,34 @@ export class RowMap {
       Array.from({ length: Math.max(0, last - 1) }, (_, i) => i),
       totals,
     );
+  }
+
+  gone(): boolean {
+    return false;
+  }
+
+  mapSorted(s: Span, stretch: boolean): Span | null {
+    return this.mapList(s, stretch);
+  }
+
+  mapAreas(areas: readonly Area[]): Area[] {
+    return mapAreas(areas, this);
+  }
+
+  asIs(areas: readonly Area[]): Area[] {
+    return mapAreas(areas, RowMap.still(this.last));
+  }
+
+  cuts(s: Span): boolean {
+    return s.top !== s.bottom && this.reaches(s);
+  }
+
+  rigid(s: Span): Span | null {
+    return this.reaches(s) ? null : this.mapSpan(s);
+  }
+
+  table(s: Span, _headerRows: number, totalsRows: number): void {
+    if (totalsRows > 0 && s.bottom >= 2) throw unsupported(this.what.totals);
   }
 
   isData(row: number): boolean {
@@ -142,7 +232,7 @@ export class RowMap {
 }
 
 /** Sorted spans with neighbours and overlaps joined. */
-function joinSpans(spans: Span[]): Span[] {
+export function joinSpans(spans: Span[]): Span[] {
   const out: Span[] = [];
   for (const s of [...spans].sort((a, b) => a.top - b.top)) {
     const last = out[out.length - 1];

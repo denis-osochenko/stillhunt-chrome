@@ -38,7 +38,7 @@ Date: 2026-12-22. What to know before changing the code of this feature. Extends
 | `src/backends/excel/inspect.ts` | `inspectBook(book)` → `TrackerPreview` with `canEdit: true` |
 | `src/backends/excel/problem.ts` | `fileProblem(name, reason, what?)`, `noAccess(name)`, `notHere(name)` |
 | `src/backends/excel/ooxml/error.ts` | `OoxmlError`, `unreadable()`, `unsupported()` |
-| `src/backends/excel/ooxml/zip.ts`, `crc32.ts` | `readZip(bytes)` → entries with raw data; `writeZip(entries)` |
+| `src/backends/excel/ooxml/zip.ts` | `readZip(bytes)` → entries with raw data; `writeZip(entries)` |
 | `src/backends/excel/ooxml/xml.ts` | `parseXml(text)` → elements with their offsets, `escape`, `unescape`, `splice(text, edits)` |
 | `src/backends/excel/ooxml/package.ts` | Parts by path, relationships, content types; `addPart`, `dropPart` |
 | `src/backends/excel/ooxml/workbook.ts` | The tabs, styles and strings of a package; `addSheet`; `commit` writes what changed into the parts |
@@ -50,8 +50,8 @@ Date: 2026-12-22. What to know before changing the code of this feature. Extends
 | `src/backends/excel/ooxml/number-format.ts` | `displayText(value, format, date1904)` |
 | `src/backends/excel/ooxml/refs.ts` | A1 cells, areas and `sqref` lists; column letters |
 | `src/backends/excel/ooxml/formula.ts` | `tokens(formula)`, `mapRefs(formula, host, fn)` |
-| `src/backends/excel/ooxml/row-map.ts` | `RowMap` with `mapRow`, `mapSpan`, `mapList` (§6) |
-| `src/backends/excel/ooxml/move-parts.ts` | `RowMover`: applies a `RowMap` to every place of §6.3. Its pieces: `move-formulas.ts` (formulas, and the texts of §7), `move-sheet.ts` (one tab), `move-edits.ts` (areas and `sqref` elements) |
+| `src/backends/excel/ooxml/row-map.ts` | `RowPlan`, what a change of rows does; `RowMap`, the one of a sort and an add, with `mapRow`, `mapSpan`, `mapList` (§6); `line.ts` and `line-map.ts` delete and insert one row (§6.4) |
+| `src/backends/excel/ooxml/move-parts.ts` | `RowMover`: applies a `RowPlan` to every place of §6.3; `checkStrays`: references nobody rewrites (§7). Its pieces: `move-formulas.ts` (formulas, areas and `sqref` elements), `move-sheet.ts` (one tab) |
 | `src/backends/ops/tabs.ts`, `sorting.ts`, `table-diff.ts`, `preview.ts` | Shared by both backends: tab titles, `pickMain`, `findTab`; `orderOf`, `finalRowNumber`, `sortedDocument`; `tableDiff` (cells whose trimmed text differs); `previewOf` |
 | `src/tracker/file-rules.ts` | `fileRuleFormulas(spec, statusCol): string[]` (§8.1) |
 | `src/platform/file-handles.ts` | `FileHandles`, `browserFileHandles()` |
@@ -344,6 +344,38 @@ A single reference that is one side of `:` with something other than a reference
 - **Hyperlinks** over several jobs are split into one element per run of rows; a new job does not get the link.
 - **Formula tokens:** strings, quoted tab names (`''` inside), structured references in brackets, errors and names are never touched. References to external books (`[1]Tab!B2`) do not move with the jobs, but shift like any other where a shared formula is written out. A reference without a tab name belongs to the tab the formula stands in.
 
+### 6.4 One line
+
+`deleteLine` and `insertLine` (`ooxml/line.ts`) change one row of any worksheet, as Excel does it. They use the movers of §6.3 with a `LineMap` (`ooxml/line-map.ts`): both maps are a `RowPlan`, and a `follows` plan has an answer for every area, so it never refuses for what a sort cannot order. Every reference follows its cell, with `$` or without, and an `OFFSET` or an open range is only a reference.
+
+| Place | Delete | Insert |
+| --- | --- | --- |
+| Rows below, with height, format, comments and note shapes | Up by one | From the row down by one |
+| Reference to a cell below | Follows | Follows |
+| Range that includes the row | One shorter; a merge (also one left with one cell), rule, validation or link over this row only goes | Grows by one with the row strictly inside; one that starts at the row moves |
+| Reference to this row only | `#REF!` in formulas, names, charts and link targets; a sparkline loses its data | – |
+| Comment, note, watched cell, sparkline on the row | Goes | – |
+| Names, table column formulas | A row without `$` in a name is an offset and stays; a column keeps the formula most of its cells read | Likewise |
+| Filter | Goes, with its hidden name, when its header goes | Moves or grows |
+| `dimension`, frozen rows, selection, manual page breaks | Follow; the last frozen row takes the split along; the selected place stays where it is | Follow |
+
+**Rules and validations.** Each cell goes on reading the cells it read, so cells on two sides of the line may stop sharing a formula (`A2=A1` under a deleted row reads `#REF!` in one cell only). `followRows` cuts the areas where a cell or a cell it reads changes sides, and writes one copy of the rule per formula, each for its own top cell. Priorities are then numbered again in their order; a further copy gets a new 2010 `id`, no `xr:uid` and no link to a 2010 form. A rule of another tab is treated alike, its cells staying put. Shared formulas are written out per cell.
+
+**Refused** with `OoxmlError` `unsupported`; the workbook is then half changed and is not written. The content check of §7 for parts nobody rewrites runs first (`checkStrays`), here for any reference to a row that moves.
+
+| Found | `<what>` |
+| --- | --- |
+| Delete of a table's header row | "a table's header row" |
+| Delete of a table's only data row | "a table with no other row" |
+| Delete of a table's totals row | "a table with a totals row" |
+| An array formula or data table cut by the row, or the input of a data table on a deleted row | "a formula that fills several rows" |
+| A pivot table cut by the row, or the header of its source deleted | "a pivot table that the row runs through" |
+| A reference across several tabs, this one included, to the row or below | "a formula across several tabs" |
+| Insert while the sheet's last row has content | "content in the last row of the sheet" |
+| Scenarios, data consolidation or form controls on a row that moves | "a scenario or form control tied to a row" |
+| `_xmlsignatures` | "a digital signature" |
+| Anything else that §7 calls unknown | "content that points at this tab in a way it doesn't know" |
+
 ## 7. Content that refuses a file
 
 `<what>` completes "contains <what>, which Stillhunt can't keep safely" (PRD §4.4, §7.2). `content-check.ts` runs at every read: `RowMover` with a map that moves nothing finds the first seven rows, the check itself the others. A reference to whole columns, or to all jobs and rows below them, needs no change and never refuses a file. "Some of the jobs" includes what later adds would turn into that (§6.2): an accepted file takes any number of adds.
@@ -549,6 +581,7 @@ The private file system's handles store in IndexedDB, open in the worker, surviv
 | `ooxml/number-format.test.ts`, `colors.test.ts`, `styles.test.ts` | Each supported format; the fallback; `date1904`; theme order, tint, palette, alpha, white; entries added once |
 | `ooxml/refs.test.ts`, `formula.test.ts` | `$`, whole rows and columns, quoted names with `''`, structured, external, 3-D, strings with references in them, `A2:INDEX(…)` |
 | `ooxml/row-map.test.ts` | Each row of §6.2, for a sort, an insert and both; one job; no jobs; split and joined areas |
+| `ooxml/line.test.ts`, `ooxml/line-map.test.ts` | §6.4: each place and refusal, split rules; 200 random books whose formulas and rules read the same cells after a delete and an insert, judged by `test/fakes/excel/line-eval.ts` |
 | `ooxml/move-parts.test.ts` | One case per row of §6.3, with the formula base of a split area |
 | `tracker/file-rules.test.ts` | Agrees with `matchesSpec` over the cells of `formulas.test.ts` through a small evaluator of the functions used; length for 16, 60 and 200 labels; the split; quotes; no text over 255 |
 | `backends/excel/book.test.ts`, `rule-parts.test.ts`, `dropdowns.test.ts` | Reading and each kind of write (§3.2), a file check after each; our rules and dropdowns found, compared and replaced beside the user's |

@@ -219,7 +219,7 @@ const printEnd = (e: End): string =>
 /** Writes the references again with other ends; everything else in the text stays as it is. */
 function rewrite(
   formula: string,
-  change: (ref: RefToken) => { a: End; b?: End } | null,
+  change: (ref: RefToken) => { a: End; b?: End } | "gone" | null,
 ): string {
   let out = "";
   let from = 0;
@@ -229,25 +229,29 @@ function rewrite(
     const text = formula.slice(ref.start, ref.end);
     // The tab name ends at the last `!`: the reference itself has none.
     const tab = text.slice(0, text.lastIndexOf("!") + 1);
-    out +=
-      formula.slice(from, ref.start) +
-      tab +
-      printEnd(next.a) +
-      (next.b ? `:${printEnd(next.b)}` : "");
+    const rest =
+      next === "gone"
+        ? "#REF!"
+        : printEnd(next.a) + (next.b ? `:${printEnd(next.b)}` : "");
+    out += formula.slice(from, ref.start) + tab + rest;
     from = ref.end;
   }
   return out + formula.slice(from);
 }
 
-/** `fn` gives the new rows of a reference to this file, or null to leave it as it is. */
+/**
+ * `fn` gives the new rows of a reference to this file, "gone" for one whose row was deleted, or
+ * null to leave it as it is.
+ */
 export function mapRefs(
   formula: string,
-  fn: (ref: RefToken, rows: Rows) => Rows | null,
+  fn: (ref: RefToken, rows: Rows) => Rows | "gone" | null,
 ): string {
   return rewrite(formula, (ref) => {
     if (ref.external || ref.a.row === 0) return null;
     const rows = rowsOf(ref);
     const next = fn(ref, rows);
+    if (next === "gone") return "gone";
     if (next === null || (next.top === rows.top && next.bottom === rows.bottom))
       return null;
     if (ref.b === undefined) return { a: { ...ref.a, row: next.top } };
