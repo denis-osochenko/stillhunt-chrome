@@ -4,7 +4,6 @@ import {
   toErrorInfo,
   type TrackerErrorInfo,
 } from "@/errors";
-import { runOp } from "@/backends/types";
 import { READ_ONLY_ERROR, demoteIfViewOnly, type Access } from "./access";
 import { configKey } from "./backend-config";
 import {
@@ -14,8 +13,8 @@ import {
   SWITCHED,
   type WriteOutcome,
 } from "./contract/outcomes";
-import type { DetailOptions } from "@/backends/types";
 import type { Detail, DetailResult } from "@/tracker/details";
+import { refusalOf, runEntry } from "./detail-writes";
 import type { QueueEntry, WriteQueue } from "./queue";
 import type { TrackerSnapshot } from "./contract/snapshot";
 import type { ServiceStores } from "./stores";
@@ -57,27 +56,9 @@ export async function formatQuietly(handle: BackendHandle): Promise<void> {
   }
 }
 
-/** my-details HLD §6.1: keeps what a change found before its request goes out, and the row a removal takes. */
-function detailOptions(ctx: DrainContext, e: QueueEntry): DetailOptions {
-  return {
-    tried: e.tried,
-    sending: async (attempt) => {
-      await ctx.queue.attempt(e.id, attempt);
-      const { removed } = attempt;
-      if (removed)
-        await ctx.stores.removed.keep({
-          id: e.id,
-          at: ctx.deps.now(),
-          ...(e.target !== undefined ? { target: e.target } : {}),
-          removed,
-        });
-    },
-  };
-}
-
 /**
  * Ends an entry that will not be retried: `remove` (refused, switched) or `drop` (counted at the cap).
- * The detail changes that need it end with it: the name they address is another row's, if any.
+ * The detail changes that build on it go on under the name its row kept, or end with it (my-details HLD §6.3).
  */
 async function discard(
   ctx: DrainContext,
@@ -90,7 +71,7 @@ async function discard(
   else await ctx.queue.remove(e.id);
   await ctx.fail(e, error);
   // Their failure is that of `e`, which is recorded already.
-  for (const n of await ctx.queue.removeNeeding(e.id))
+  for (const n of await ctx.queue.release(e.id, refusalOf(e.op, error).kept))
     ctx.settle(n.id, { status: "failed", error });
   await ctx.publishNow(done);
 }
@@ -123,7 +104,8 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
   let readOnly = (await ctx.access()) === "read-only";
   for (const { id } of entries) {
     // As stored now: it may have ended with an entry it needs.
-    const e = (await ctx.queue.load()).find((x) => x.id === id);
+    const now = await ctx.queue.load();
+    const e = now.find((x) => x.id === id);
     if (e === undefined) continue;
     // Conflict (not NotConfigured): a tracker exists, this edit was meant for another.
     if (
@@ -146,7 +128,7 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       continue;
     }
     try {
-      const result = await runOp(handle.backend, e.op, detailOptions(ctx, e));
+      const result = await runEntry(ctx, handle.backend, e, now);
       await ctx.queue.remove(e.id);
       // Stored at once: a worker that dies from here on leaves the mark for the
       // next instance. Only the gap between the remove and this publish is open.

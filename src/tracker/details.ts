@@ -195,3 +195,18 @@ export function applyDetailChange(
     }
   }
 }
+
+/** A listed detail as a removal would find it, as far as the list tells. */
+export function removedAt(
+  list: readonly Detail[],
+  name: string,
+): RemovedDetail {
+  const at = list.findIndex((d) => fold(d.name) === fold(name));
+  return {
+    ...(list[at] ?? { name, value: "" }),
+    after: list[at - 1]?.name ?? null,
+    offset: 1,
+    row: Math.max(at, 0) + 1,
+    twins: 0,
+  };
+}

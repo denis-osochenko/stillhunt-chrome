@@ -88,47 +88,34 @@ describe("changes made while an earlier one is not answered", () => {
     expect(other).not.toHaveProperty("after");
   });
 
-  it("go again under the old name when the rename they build on is refused", async () => {
+  it("are kept under the old name when the rename they build on is refused", async () => {
     const t = make();
     t.worker.answers.push(refusal("Duplicate", "Taken."));
     const { id } = t.row("GitHub");
     t.edit(id, "name", "Site");
     t.edit(id, "value", "gh");
     await settled();
-    expect(t.worker.changes.at(-1)).toEqual({
-      kind: "set",
-      name: "GitHub",
-      field: "value",
-      text: "gh",
-    });
-    expect(t.requests().at(-1)).not.toHaveProperty("after");
+    expect(t.requests()).toHaveLength(2);
     expect(t.row("Site")).toMatchObject({
       value: "gh",
       saved: { name: "GitHub", value: "gh" },
       error: "Taken.",
     });
+    expect(t.ctl.status).toBe("GitHub saved.");
   });
 
-  it("a removal too, unless Undo was pressed", async () => {
+  it("a removal too, and its Undo", async () => {
     const t = make();
     t.worker.answers.push(refusal("ReadOnly", "No."));
     const { id } = t.row("GitHub");
     t.edit(id, "name", "Site");
     t.ctl.remove(id);
     await settled();
-    expect(t.worker.changes.at(-1)).toEqual({ kind: "remove", name: "GitHub" });
     expect(t.ctl.status).toBe("Could not save: No. GitHub removed.");
-    expect(t.ctl.canUndo).toBe(true);
-
-    const u = make();
-    u.worker.answers.push(refusal("ReadOnly", "No."));
-    u.edit(u.row("GitHub").id, "name", "Site");
-    u.ctl.remove(u.row("Site").id);
-    u.ctl.undo();
+    t.ctl.undo();
     await settled();
-    expect(u.worker.changes).toHaveLength(2);
-    expect(u.list()).toHaveLength(3);
-    expect(u.ctl.canUndo).toBe(false);
+    expect(t.ctl.status).toBe("GitHub put back.");
+    expect(t.list()).toEqual(DETAILS.map((d) => [d.name, d.value]));
   });
 
   it("a refusal is told also when an earlier answer took the row off the list", async () => {
@@ -147,16 +134,47 @@ describe("changes made while an earlier one is not answered", () => {
   });
 });
 
-describe("a removal whose answer is lost", () => {
-  it("may have gone through: the row stays out and Undo is offered", async () => {
+describe("a change whose answer is lost", () => {
+  it("a new detail that was stored is one row, not two", async () => {
+    const t = make();
+    t.worker.rpc
+      .mockRejectedValueOnce(new Error("port closed"))
+      .mockResolvedValueOnce(
+        detailsSnap([...DETAILS, { name: "Site", value: "" }]),
+      );
+    const id = t.add();
+    t.edit(id, "name", "Site");
+    await settled();
+    expect(t.ctl.status).toBe("Something went wrong. Try again.");
+    expect(t.list()).toHaveLength(4);
+    expect(t.row("Site")).toMatchObject({ id, saved: { name: "Site" } });
+  });
+
+  it("one that never arrived shows the list as it is", async () => {
+    const t = make();
+    t.worker.answers.push(new Error("port closed"));
+    t.edit(t.row("Email").id, "value", "x");
+    await settled();
+    expect(t.worker.calls.at(-1)).toBe("tracker.load");
+    expect(t.list()).toEqual(DETAILS.map((d) => [d.name, d.value]));
+  });
+
+  it("of a removal that never arrived, too", async () => {
     const t = make();
     t.worker.answers.push(new Error("port closed"));
     t.ctl.remove(t.row("Email").id);
     await settled();
-    expect(t.list().map(([n]) => n)).toEqual(["Full name", "GitHub"]);
+    expect(t.list()).toHaveLength(3);
     expect(t.ctl.status).toBe("Something went wrong. Try again.");
+  });
+
+  it("of a removal that went through offers Undo", async () => {
+    const t = make();
+    t.worker.answers.push(new Error("port closed"));
+    t.ctl.remove(t.row("Email").id);
+    await settled();
+    t.push(detailsSnap([must(DETAILS[0]), must(DETAILS[2])]));
     expect(t.ctl.canUndo).toBe(true);
-    t.worker.answers.length = 0;
     t.worker.answers.push({
       status: "done",
       result: { details: [...DETAILS] },
@@ -165,14 +183,28 @@ describe("a removal whose answer is lost", () => {
     await settled();
     expect(t.list()).toHaveLength(3);
     expect(t.ctl.status).toBe("Email put back.");
+    expect(t.ctl.canUndo).toBe(false);
   });
+});
 
-  it("shows the row again when the worker still has it", async () => {
+describe("“Not saved yet”", () => {
+  it("goes when the change was written, not before", async () => {
     const t = make();
-    t.worker.answers.push(new Error("port closed"));
-    t.ctl.remove(t.row("Email").id);
+    t.worker.answers.push(offline());
+    t.edit(t.row("GitHub").id, "value", "v");
     await settled();
+    expect(t.ctl.status).toMatch(/^Not saved yet/);
+    t.push(detailsSnap()); // a copy from before the change
+    expect(t.ctl.status).toMatch(/^Not saved yet/);
+    const change = {
+      kind: "set",
+      name: "GitHub",
+      field: "value",
+      text: "v",
+    } as const;
+    t.push(detailsSnap(DETAILS, { pendingDetails: [change] }));
+    expect(t.ctl.status).toMatch(/^Not saved yet/);
     t.push(detailsSnap());
-    expect(t.list()).toHaveLength(3);
+    expect(t.ctl.status).toBe("");
   });
 });

@@ -201,20 +201,20 @@ A request can reach Google while its answer gets lost. The queue then sends the 
 
 ### 6.2 Undo
 
-The worker keeps each removed row under the id of its removal, from before the request goes out. Undo names only that id, so it is right whatever became of the removal:
+The worker keeps each removed row under the id of its removal, from before the request goes out. Undo names only that id. It goes into the queue at once as a `restore`, so it survives a stop of the worker, and changes made after it are written after it. How far the removal got shows when the turn of the `restore` comes:
 
-| The removal | Undo |
+| The removal | What happens |
 | --- | --- |
-| Waits and was never sent | Is dropped; nothing is written |
-| Was sent and its answer was lost | Is replaced by a `restore`, which writes nothing when the row is still there |
-| Was written, at once or later | A `restore` of the whole row |
-| Is not known any more | Refused: "The removal can't be undone any more." |
+| Never went out | Neither of the two is written |
+| Was sent and its answer was lost | It is not sent again. The `restore` writes nothing when the row is still there. |
+| Was written | The `restore` puts the row back |
+| Is unknown, or its row is no longer kept | Undo is refused: "The removal can't be undone any more." |
 
 A `restore` is refused with `Duplicate` when the name was given to another value meanwhile. The last five rows are kept for up to a day in `storage.local`, which job sites cannot read, and go with a switch, a disconnect or a discard. The worker deletes older ones when it starts.
 
 ### 6.3 Changes that need another
 
-A change made after a rename or an add addresses the name that change gives. If that change ends without being written, the name can belong to another row by then. So the queue notes which entry gives the name, and the changes that need a refused one end with it. The page names that change in its request, so this also holds for a change that arrives after the refusal. The user is told of the refused one. If the page is still open, it sends the later change again under the name the row really has.
+A change made after a rename or an add addresses the name that change gives. If that change ends without being written, the name can belong to another row by then. So the queue notes which entry gives the name. When a rename is refused, the changes that build on it go on under the name the row kept. When a new detail is refused, there is no row for them, and they end with it. The page names that change in its request, so this also holds for a change that arrives after the refusal. The user is told of the refused one.
 
 ## 7. The snapshot
 
@@ -255,7 +255,7 @@ The band takes nothing from the job form and gives it nothing. It is a sibling i
 - **The sheet's list is adopted between sends**, never over a field the user is typing in.
 - **Saving on leave.** A field is saved on blur or Enter when its text changed. Switching to another window or tab also blurs a field: that saves changed text, but does not make an empty new row disappear, because the user has probably gone to copy its value.
 - **Remove and Undo.** The row leaves the list at once and focus goes to Undo. Undo goes to the worker with the id of the removal (§6.2).
-- **Messages.** One status line under the list for outcomes, one alert under a row for its errors. Both exist before their text changes. A refusal stays in the status line beside the outcome of a later change until the user does something new.
+- **Messages.** One status line under the list for outcomes, one alert under a row for its errors. Both exist before their text changes. A refusal stays in the status line beside the outcome of a later change until the user does something new. "Not saved yet" goes when nothing waits any more.
 - **Read-only.** The same list as text, "Not set" for an empty value, no control. The status line stays, so a change refused because access was lost is still explained.
 
 `Section.svelte` takes a description of several paragraphs and gives its heading `tabindex="-1"` and a scroll margin equal to the sticky header.
@@ -318,16 +318,17 @@ The changes are: a new text (`set`), a new detail (`add`), Remove, and Undo of a
 | --- | --- | --- |
 | The write succeeds, its answer is lost, it is retried | The section says that the change is saved when the tracker is reachable; then the list is right, without an error | Written once (§6.1). Undo pressed in between brings the row back whole (§6.2). |
 | Google is down, slow or signed out | The change stays in the list, marked as waiting | It waits in the queue, in order, also across a restart. After the retry cap it is dropped, and the Tracker section says so. |
-| Google or the rules refuse the change | The reason, in the status line or under the row; typed text stays; a removed row comes back | Nothing is written. Waiting changes that need the refused one end with it (§6.3), others go on. |
+| Google or the rules refuse the change | The reason, in the status line or under the row; typed text stays; a removed row comes back | Nothing is written. Waiting changes that build on a refused rename go on under the old name, those that build on a refused new detail end with it (§6.3). All others go on. |
 | Two changes overlap, or one starts before the other ended | Both outcomes; a refusal is not replaced by a later success | One after another in the order made, in the page and in the worker, also from two open pages |
 | The page closes midway, or the user goes to the board | Nothing more in that page. A change that waited and is refused later shows the next time Settings opens. | Every change is with the worker since the field was left, and closing the page leaves the field. Undo is gone with the section. |
-| The worker stops midway | "Something went wrong. Try again.", then the list as it is. After a removal, Undo is still offered. | The entry and what it found are stored before the request, so the next worker goes on as after a lost answer. |
+| The worker stops midway | "Something went wrong. Try again.", then the list as it is, for which the page asks at once. After a removal, Undo is still offered. | The entry and what it found are stored before the request, so the next worker goes on as after a lost answer. |
 | The sheet was changed elsewhere | The sheet's list; "“GitHub” is no longer in your sheet." when the row is gone, also when text was being typed in it | A change goes to the row that has the name now, and to no other. Undo is refused when the name was given to another value. |
 
 **Known limitations**
 
 - **Can overwrite data.** Two people who change the same value: the later one wins, as PRD §6 asks. The same holds for a value that waited offline.
 - **Can lose data.** Text typed in the last field can be lost when the browser itself is killed, or when the page closes while the worker is starting and Chrome does not deliver its messages.
+- **Can lose data.** When a new detail had to wait and is refused later, because its name was added by hand meanwhile, the value typed for it is gone. The user is told that the detail couldn't be saved.
 - A refusal that comes while the user is on the board or after the page closed is told only if the change had been waiting.
 - A row whose cells take over 200,000 characters comes back with its name and value only.
 - A retry takes a row that another person gave the same name and the same value meanwhile for its own. The list then holds what was asked for, in their row.

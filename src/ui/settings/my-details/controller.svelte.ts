@@ -10,6 +10,7 @@ import {
   detailValueError,
   duplicateDetail,
   missingDetail,
+  removedAt,
   type Detail,
   type DetailChange,
   type DetailEdit,
@@ -101,12 +102,21 @@ export function createDetailsController(o: {
     o.rpc,
     // The section is made anew for another tracker.
     untrack(() => o.snapshot().source?.id ?? ""),
-    () => {
-      const s = waiting;
-      waiting = null;
-      if (s !== null) adoptSnapshot(s);
+    {
+      // It also wakes the worker, which then writes what it has stored.
+      lost: () =>
+        void o.rpc("tracker.load", undefined).then(takeSnapshot, () => {}),
+      idle() {
+        const s = waiting;
+        waiting = null;
+        if (s !== null) adoptSnapshot(s);
+      },
     },
   );
+  function takeSnapshot(s: TrackerSnapshot): void {
+    if (sender.busy) waiting = s;
+    else adoptSnapshot(s);
+  }
 
   function adoptList(next: readonly Detail[]): void {
     list = [...next];
@@ -138,6 +148,7 @@ export function createDetailsController(o: {
         (r) => f.gave === undefined || fold(r.saved?.name) !== fold(f.gave),
       );
     }
+    line.synced((s.pendingDetails ?? []).length > 0);
     adoptList(shownDetails(s));
     if (failed.length === 0) return;
     o.rpc("tracker.ackFailed", { ids: failed.map((f) => f.id) }).catch(
@@ -147,10 +158,7 @@ export function createDetailsController(o: {
 
   $effect(() => {
     const s = o.snapshot();
-    untrack(() => {
-      if (sender.busy) waiting = s;
-      else adoptSnapshot(s);
-    });
+    untrack(() => takeSnapshot(s));
   });
 
   /** Shows a refused `add` or `set`: under the row when its text is to blame. */
@@ -198,40 +206,33 @@ export function createDetailsController(o: {
       const row = find(id);
       if (row) row.saved = detail;
       adoptList(ok.next);
-      line.tell(action, ok.note ?? savedText(detail.name));
+      line.tell(action, ok.note ?? savedText(detail.name), ok.waits);
     });
   }
 
-  function sendSet(
-    row: Row,
-    field: Field,
-    text: string,
-    action = startChange(),
-  ): void {
+  function sendSet(row: Row, field: Field, text: string): void {
     const { id } = row;
     const texts = { [field]: text };
-    const change: DetailEdit = {
-      kind: "set",
-      name: nameToBe(row),
-      field,
-      text,
-    };
+    const name = nameToBe(row);
+    const change: DetailEdit = { kind: "set", name, field, text };
+    const action = startChange();
     onItsWay(id, texts);
-    sender.change(id, crypto.randomUUID(), change, (answer, on) => {
+    sender.change(id, crypto.randomUUID(), change, (answer) => {
       arrived(id, texts);
       const now = find(id);
-      const ok = accepted(answer, change, list);
-      if (ok === null) {
-        if (!on?.refused) return refused(id, field, answer);
-        // It went for a name the row never got; the refusal of that name is told already.
-        if (now?.saved && now[field].trim() === text && !leaving.has(id))
-          sendSet(now, field, text, action);
-        return;
-      }
-      if (now?.saved) now.saved = { ...now.saved, ...texts };
+      // It built on a refused `add`, which is told already.
+      if (now?.saved === null) return;
+      // The name the row has: a rename before it may have been refused.
+      const as = now?.saved.name ?? name;
+      const ok = accepted(answer, { ...change, name: as }, list);
+      if (ok === null) return refused(id, field, answer);
+      if (now) now.saved = { ...now.saved, ...texts };
       adoptList(ok.next);
-      const name = field === "name" ? text : (now?.saved?.name ?? change.name);
-      line.tell(action, ok.note ?? savedText(name));
+      line.tell(
+        action,
+        ok.note ?? savedText(field === "name" ? text : as),
+        ok.waits,
+      );
     });
   }
 
@@ -245,64 +246,38 @@ export function createDetailsController(o: {
     undo = null;
   }
 
-  /** The row is on screen again: it was not removed. */
-  function putBack(row: Row): void {
-    leaving.delete(row.id);
-    rows.push(row);
-    showError(row.id);
-    adoptList(list);
-  }
-
   function sendRemoval(removal: Removal, action: number): void {
-    const change: DetailEdit = { kind: "remove", name: removal.name };
     const { id: rowId } = removal.row;
     line.tell(action, removedText(removal.name));
-    sender.change(rowId, removal.id, change, (answer, on) => {
+    const sent: DetailEdit = { kind: "remove", name: removal.name };
+    sender.change(rowId, removal.id, sent, (answer) => {
       const row = find(rowId) ?? removal.row;
-      const was = row.saved;
-      const ok = accepted(answer, change, list);
-      if (ok === null && on?.refused) {
-        // The `add` was refused: there is nothing to remove.
-        if (was === null) {
-          leaving.delete(rowId);
-          line.withdraw(action);
-          return withdraw(removal, { at: "add" });
-        }
-        // It went for a name the row never got.
-        if (!removal.undoing) {
-          removal.name = was.name;
-          return sendRemoval(removal, action);
-        }
-        putBack(row);
-        return withdraw(removal, { at: "name", id: rowId });
+      leaving.delete(rowId);
+      // The `add` before it was refused: there is nothing to remove.
+      if (row.saved === null) {
+        line.withdraw(action);
+        return withdraw(removal, { at: "add" });
       }
-      const at = list.findIndex((d) => fold(d.name) === fold(removal.name));
-      removal.back = {
-        kind: "restore",
-        ...(was ?? { name: removal.name, value: row.value }),
-        after: list[at - 1]?.name ?? null,
-        offset: 1,
-        row: Math.max(at, 0) + 1,
-        twins: 0,
-      };
+      const { name } = row.saved;
+      const ok = accepted(answer, { kind: "remove", name }, list);
       if (ok !== null) {
-        leaving.delete(rowId);
+        removal.back = { kind: "restore", ...removedAt(list, name) };
         adoptList(ok.next);
-        if (ok.note !== null) line.tell(action, ok.note);
+        // A rename before it may have been refused.
+        if (name !== removal.name) line.tell(action, removedText(name));
+        removal.name = name;
+        if (ok.note !== null) line.tell(action, ok.note, ok.waits);
         return;
       }
       line.withdraw(action);
       line.refuse(refusal(answer));
-      if (answer.status === "lost") {
-        // It may have gone through: the worker's next list tells, and Undo is right either way.
-        leaving.delete(rowId);
-        o.rpc("tracker.load", undefined).catch(() => {});
-        return;
-      }
       const gone =
         answer.status === "failed" && answer.error.code === "RowNotFound";
-      if (gone) leaving.delete(rowId);
-      else putBack(row);
+      if (!gone) {
+        rows.push(row);
+        showError(rowId);
+        adoptList(list);
+      }
       withdraw(removal, gone ? { at: "add" } : { at: "name", id: rowId });
     });
   }
@@ -315,8 +290,9 @@ export function createDetailsController(o: {
       const ok = accepted(answer, back, list);
       if (ok === null) return line.refuse(refusal(answer));
       adoptList(ok.next);
-      line.tell(action, ok.note ?? putBackText(removal.name));
-      if (undo !== removal) return;
+      line.tell(action, ok.note ?? putBackText(removal.name), ok.waits);
+      // It may not have reached the worker: Undo stays.
+      if (undo !== removal || answer.status === "lost") return;
       const row = rows.find((r) => fold(r.saved?.name) === fold(back.name));
       if (row) o.focus({ at: "name", id: row.id }, true);
       undo = null;

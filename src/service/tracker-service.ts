@@ -23,12 +23,18 @@ import {
   type OpenParams,
   type WriteOutcome,
 } from "./contract/outcomes";
+import {
+  expectedRow,
+  readdressed,
+  refusalOf,
+  type Refusal,
+} from "./detail-writes";
 import { runDrain, type DrainContext } from "./drain";
 import { WriteQueue, type QueueEntry } from "./queue";
 import { publishedQueue, toFailedWrite } from "./published";
 import { chromeStores, type ServiceStores } from "./stores";
 import type { BackendHandle, TrackerServiceDeps, WriteOrigin } from "./types";
-import { listWith, type Detail } from "@/tracker/details";
+import { type Detail } from "@/tracker/details";
 import { emptySnapshot, type TrackerSnapshot } from "./contract/snapshot";
 import { freshSnapshot, staleSnapshot } from "./stale-snapshot";
 
@@ -50,7 +56,7 @@ export class TrackerService {
   /** Entry ids whose `write()` call still waits for an answer (board HLD §8.4). */
   private readonly waiters = new Set<string>();
   /** Why entries of this instance ended unwritten: a change that needs one may still arrive. */
-  private readonly refused = new Map<string, TrackerErrorInfo>();
+  private readonly refused = new Map<string, Refusal>();
   private arrivals: Promise<unknown> = Promise.resolve();
 
   constructor(deps: TrackerServiceDeps) {
@@ -155,7 +161,13 @@ export class TrackerService {
   }
 
   async write(op: WriteOp, from: WriteOrigin = {}): Promise<WriteOutcome> {
-    const entry = await this.arrive(() => this.accept(op, from));
+    return this.finish(await this.arrive(() => this.accept(op, from)));
+  }
+
+  /** Answers for a queued entry once its turn is over. */
+  private async finish(
+    entry: QueueEntry | WriteOutcome,
+  ): Promise<WriteOutcome> {
     if ("status" in entry) return entry;
     this.waiters.add(entry.id);
     try {
@@ -190,13 +202,14 @@ export class TrackerService {
       return failed(SWITCHED);
     // my-details HLD §6.3: the name it addresses was never given.
     const refused = after === undefined ? undefined : this.refused.get(after);
-    if (refused !== undefined) {
+    if (refused !== undefined && refused.kept === undefined) {
       if (id !== undefined) this.refused.set(id, refused);
-      return failed(refused);
+      return failed(refused.error);
     }
+    const now = refused?.kept ? readdressed(op, refused.kept) : op;
     // Stamped with the tracker it was made for, so a switch cannot redirect it.
     // Persisted before any attempt.
-    return this.queue.push(op, configKey(config), { id, needs: after });
+    return this.queue.push(now, configKey(config), { id, needs: after });
   }
 
   /** Runs the queue up to the entry and tells its outcome. On the chain, with the id among the waiters. */
@@ -219,43 +232,35 @@ export class TrackerService {
   }
 
   /**
-   * my-details HLD §6.2: puts a removed detail back. Only the worker knows how far the removal got:
-   * one that never went out is dropped, any other is answered by a `restore` of what it found.
+   * my-details HLD §6.2: puts a removed detail back. It takes its place in the queue at once, so
+   * later changes stay behind it; how far the removal got shows when its turn comes.
    */
-  async undoRemoval(params: { id: string }): Promise<WriteOutcome> {
-    const { id } = params;
-    await this.arrive(async () => undefined); // behind the removal itself
-    return this.serial(async () => {
-      const current = configKey(await this.stores.config.read());
-      const waiting = (await this.queue.load()).find((e) => e.id === id);
-      const removed =
-        waiting?.tried?.removed ??
-        (await this.stores.removed.find(id, current, this.deps.now()));
-      if (removed === undefined) {
-        if (waiting === undefined)
+  async undoRemoval({ id }: { id: string }): Promise<WriteOutcome> {
+    return this.finish(
+      await this.arrive(async () => {
+        const target = configKey(await this.stores.config.read());
+        const entries = await this.queue.load();
+        const at = entries.findIndex((e) => e.id === id);
+        const found =
+          entries[at]?.tried?.removed ??
+          (await this.stores.removed.find(id, target, this.deps.now()));
+        const op = entries[at]?.op;
+        if (found === undefined && op?.type !== "changeDetail")
           return { status: "failed", error: NOTHING_TO_UNDO };
-        await this.queue.remove(id);
-        await this.publishNow();
-        const snap = await this.stores.snapshot.read();
-        const details = listWith(snap?.details, snap?.pendingDetails);
-        return { status: "done", result: { details } };
-      }
-      const op: WriteOp = {
-        type: "changeDetail",
-        change: { kind: "restore", ...removed },
-      };
-      const entry = waiting
-        ? await this.queue.replace(id, op).then(() => waiting)
-        : await this.queue.push(op, current);
-      this.outcomes.delete(entry.id); // of a try of the removal
-      this.waiters.add(entry.id);
-      try {
-        return await this.run(entry.id);
-      } finally {
-        this.outcomes.delete(entry.id);
-        this.waiters.delete(entry.id);
-      }
-    });
+        const row =
+          found ??
+          expectedRow(
+            await this.stores.snapshot.read(),
+            entries.slice(0, at),
+            op,
+          );
+        return this.queue.push(
+          { type: "changeDetail", change: { kind: "restore", ...row } },
+          target,
+          { undoes: { id, found: found !== undefined } },
+        );
+      }),
+    );
   }
 
   /** board HLD §8.4: removes a waiting entry; `notFound` once it ran or was dropped. */
@@ -282,6 +287,7 @@ export class TrackerService {
     entry: QueueEntry,
     error: TrackerErrorInfo,
   ): Promise<void> {
+    this.refused.set(entry.id, refusalOf(entry.op, error));
     this.settle(entry.id, { status: "failed", error });
     if (this.waiters.has(entry.id)) return;
     const w = toFailedWrite(
@@ -343,7 +349,8 @@ export class TrackerService {
 
   private settle(id: string, outcome: WriteOutcome): void {
     this.outcomes.set(id, outcome);
-    if (outcome.status === "failed") this.refused.set(id, outcome.error);
+    if (outcome.status === "failed" && !this.refused.has(id))
+      this.refused.set(id, { error: outcome.error });
   }
 
   private async loadNow(

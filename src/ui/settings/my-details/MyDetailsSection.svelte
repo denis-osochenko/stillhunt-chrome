@@ -53,6 +53,7 @@
   onpointerdowncapture={() => ctl.pointer(true)}
   onpointerup={pointerUp}
   onpointercancel={pointerUp}
+  oncontextmenu={pointerUp}
   onpagehide={leaveField}
 />
 

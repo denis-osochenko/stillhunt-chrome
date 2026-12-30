@@ -4,6 +4,8 @@ export function createStatusLine() {
   let outcome = $state("");
   let actions = 0;
   let told = 0;
+  /** The outcome says that a change waits: `seen` once the tracker's copy lists it. */
+  let waits: "no" | "yes" | "seen" = "no";
 
   return {
     get text(): string {
@@ -16,10 +18,18 @@ export function createStatusLine() {
       return ++actions;
     },
     /** What an action did. It never replaces the text of a later one. */
-    tell(action: number, text: string): void {
+    tell(action: number, text: string, waiting = false): void {
       if (action < told) return;
+      waits = waiting ? "yes" : "no";
       told = action;
       outcome = text;
+    },
+    /** A new copy of the tracker, with or without changes that wait. */
+    synced(waiting: boolean): void {
+      if (waits === "yes" && waiting) waits = "seen";
+      if (waits !== "seen" || waiting) return;
+      waits = "no";
+      outcome = "";
     },
     /** The action did not do what it said at once. */
     withdraw(action: number): void {

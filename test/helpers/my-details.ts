@@ -44,23 +44,30 @@ export function fakeWorker(start: readonly Detail[] = DETAILS) {
   const changes: DetailEdit[] = [];
   /** What the worker kept of each removal. */
   const kept = new Map<string, DetailChange>();
-  /** The answers of refused changes: those that build on them get the same. */
-  const refused = new Map<string, WriteOutcome>();
+  /** Refused changes, for those that build on them: the name the row kept, or the same answer. */
+  const refused = new Map<string, { kept?: string; answer: WriteOutcome }>();
   const calls: string[] = [];
   const acked: string[][] = [];
 
   const rpc = vi.fn(async (method: string, params: unknown) => {
     calls.push(method);
+    if (method === "tracker.load") return detailsSnap(list);
     if (method === "tracker.ackFailed") {
       acked.push((params as { ids: string[] }).ids);
       return undefined;
     }
-    const { id, after = "", change } = params as DetailRequest;
-    if (method === "tracker.changeDetail") changes.push(change);
+    const { id, after = "", ...sent } = params as DetailRequest;
+    if (method === "tracker.changeDetail") changes.push(sent.change);
     await gate;
-    const set = refused.get(after) ?? answers.shift();
+    const on = refused.get(after);
+    const change = on?.kept ? { ...sent.change, name: on.kept } : sent.change;
+    const set = on && !on.kept ? on.answer : answers.shift();
     if (set instanceof Error) throw set;
-    if (set?.status === "failed") refused.set(id, set);
+    if (set?.status === "failed")
+      refused.set(id, {
+        answer: set,
+        ...(change?.kind === "set" ? { kept: change.name } : {}),
+      });
     if (set !== undefined) return set;
     if (method === "tracker.undoRemoval") {
       list = applyDetailChange(list, must(kept.get(id)));

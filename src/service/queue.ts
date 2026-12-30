@@ -2,6 +2,7 @@ import type { WriteOp } from "@/backends/types";
 import { STORAGE_KEYS, readKey, writeKey } from "@/platform/storage";
 import { givenName, type DetailAttempt } from "@/tracker/details";
 import { fold } from "@/tracker/keys";
+import { readdressed } from "./detail-writes";
 
 export interface QueueEntry {
   id: string;
@@ -16,6 +17,8 @@ export interface QueueEntry {
   tried?: DetailAttempt;
   /** my-details HLD §6.3: the entry that gives the name this detail change addresses. */
   needs?: string;
+  /** my-details HLD §6.2: the removal this `restore` undoes. `found`: the op has what the removal took; otherwise that is looked up when its turn comes. */
+  undoes?: { id: string; found: boolean };
 }
 
 /** The last waiting change of the same tracker that gives a row the name `op` addresses. */
@@ -85,7 +88,11 @@ export class WriteQueue {
   push(
     op: WriteOp,
     target?: string,
-    given: { id?: string | undefined; needs?: string | undefined } = {},
+    given: {
+      id?: string | undefined;
+      needs?: string | undefined;
+      undoes?: QueueEntry["undoes"];
+    } = {},
   ): Promise<QueueEntry> {
     const { id = crypto.randomUUID() } = given;
     return this.update((entries) => {
@@ -99,6 +106,7 @@ export class WriteQueue {
         attempts: 0,
         ...(target !== undefined ? { target } : {}),
         ...(needs !== undefined ? { needs } : {}),
+        ...(given.undoes !== undefined ? { undoes: given.undoes } : {}),
       };
       return { entries: [...entries, entry], value: entry };
     });
@@ -171,27 +179,22 @@ export class WriteQueue {
     }));
   }
 
-  /** Puts another write in the place of a waiting one, as if it had just been asked for. */
-  replace(id: string, op: WriteOp): Promise<void> {
-    return this.update((entries) => ({
-      entries: entries.map((e) =>
-        e.id === id
-          ? {
-              id,
-              op,
-              createdAt: this.now(),
-              attempts: 0,
-              ...(e.target !== undefined ? { target: e.target } : {}),
-            }
-          : e,
-      ),
-      value: undefined,
-    }));
-  }
-
-  /** Removes the changes that need `id`, and those that need them; returns them. */
-  removeNeeding(id: string): Promise<QueueEntry[]> {
+  /**
+   * `id` ended unwritten: the changes that build on it go on under `kept`, the name its row still has.
+   * Without one they end too, with those that build on them; returns them.
+   */
+  release(id: string, kept?: string): Promise<QueueEntry[]> {
     return this.update((entries) => {
+      if (kept !== undefined)
+        return {
+          entries: entries.map((e) => {
+            if (e.needs !== id) return e;
+            const next = { ...e, op: readdressed(e.op, kept) };
+            delete next.needs;
+            return next;
+          }),
+          value: [],
+        };
       const gone = new Set([id]);
       const value = entries.filter((e) => {
         if (e.needs === undefined || !gone.has(e.needs)) return false;

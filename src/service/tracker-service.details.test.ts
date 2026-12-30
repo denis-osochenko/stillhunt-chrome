@@ -263,6 +263,39 @@ describe("undoing a removal", () => {
     expect(tab(b)).toEqual(ROWS);
   });
 
+  it("keeps its place before the changes made after it", async () => {
+    const { b, svc } = await opened();
+    const outs = await Promise.all([
+      svc.write(remove, { id: ID }),
+      svc.undoRemoval({ id: ID }),
+      svc.write(setValue("GitHub", "new")),
+    ]);
+    const list = (o: unknown) =>
+      (o as { result: { details: { value: string }[] } }).result.details.map(
+        (d) => d.value,
+      );
+    expect(outs.map(list)).toEqual([
+      ["1", "g"],
+      ["1", "g"],
+      ["1", "new"],
+    ]);
+    expect(tab(b)?.[1]).toEqual(ROWS[1]);
+  });
+
+  it("waits like any change, and survives a restart of the worker", async () => {
+    const { b, svc } = await opened();
+    await svc.write(remove, { id: ID });
+    offlineOnce(b);
+    expect(await svc.undoRemoval({ id: ID })).toMatchObject({
+      status: "queued",
+    });
+    expect((await snap()).pendingDetails).toMatchObject([
+      { kind: "restore", name: "Phone", value: "1" },
+    ]);
+    await serviceFor(b).retry();
+    expect(tab(b)).toEqual(ROWS);
+  });
+
   it("that never went out drops it", async () => {
     const { b, svc } = await opened();
     offlineOnce(b);
@@ -388,7 +421,7 @@ describe("undoing a removal", () => {
 describe("changes that need a waiting rename", () => {
   beforeEach(() => fakeBrowser.reset());
 
-  it("end with it: the row that has the name now belongs to someone else", async () => {
+  it("never reach the row that has the name now", async () => {
     const { b, svc } = await start();
     edited(b, [H, ["Phone", "1"], ["GitHub", "gh"]]);
     await svc.load();
@@ -402,14 +435,41 @@ describe("changes that need a waiting rename", () => {
     edited(b, theirs);
     await svc.retry();
     expect(tab(b)).toEqual(theirs);
+    const error = { message: "“Phone” is no longer in your sheet." };
     expect(await failed()).toMatchObject([
-      {
-        company: "Phone",
-        gave: "Mobile",
-        error: { message: "“Phone” is no longer in your sheet." },
-      },
+      { company: "Phone", error },
+      { company: "Phone", gave: "Mobile", error },
     ]);
     expect((await snap()).pendingWrites).toBe(0);
+  });
+
+  it("go on under the old name when the row kept it", async () => {
+    const { b, svc } = await start();
+    edited(b, [H, ["Phone", "1"]]);
+    await svc.load();
+    offlineOnce(b);
+    await svc.write(
+      op({ kind: "set", name: "Phone", field: "name", text: "Mobile" }),
+    );
+    offlineOnce(b);
+    await svc.write(setValue("Mobile", "111"));
+    edited(b, [H, ["Phone", "1"], ["Mobile", "9"]]);
+    await svc.retry();
+    expect(tab(b)).toEqual([H, ["Phone", "111"], ["Mobile", "9"]]);
+    expect(await failed()).toHaveLength(1);
+  });
+
+  it("end with a refused new detail", async () => {
+    const { b, svc } = await start();
+    offlineOnce(b);
+    await svc.write(op({ kind: "add", name: "Site", value: "" }));
+    offlineOnce(b);
+    await svc.write(setValue("Site", "mine"));
+    const theirs = [H, ["Site", "theirs"]];
+    edited(b, theirs);
+    await svc.retry();
+    expect(tab(b)).toEqual(theirs);
+    expect(await failed()).toHaveLength(1);
   });
 
   it("are written after it when it goes through", async () => {
@@ -423,26 +483,27 @@ describe("changes that need a waiting rename", () => {
     expect(tab(b)).toEqual([H, ["Mobile", "111"]]);
   });
 
-  it("end also when they arrive after it was refused", async () => {
+  it("also when they arrive after it was refused", async () => {
     const { b, svc } = await start();
-    const rows = [H, ["Phone", "1"], ["Mobile", "999 precious"]];
-    edited(b, rows);
+    edited(b, [H, ["Phone", "1"], ["Mobile", "999 precious"]]);
+    const error = { code: "Duplicate" };
     const rename = op({
       kind: "set",
       name: "Phone",
       field: "name",
       text: "Mobile",
     });
-    const error = { code: "Duplicate" };
     expect(await svc.write(rename, { id: ID })).toMatchObject({ error });
+    await svc.write(setValue("Mobile", "111"), { after: ID });
+    expect(tab(b)).toEqual([H, ["Phone", "111"], ["Mobile", "999 precious"]]);
+
+    const add = op({ kind: "add", name: "Mobile", value: "" });
     const next = "223e4567-e89b-42d3-a456-426614174000";
-    expect(
-      await svc.write(setValue("Mobile", "111"), { id: next, after: ID }),
-    ).toMatchObject({ status: "failed", error });
+    expect(await svc.write(add, { id: next })).toMatchObject({ error });
     expect(
       await svc.write(op({ kind: "remove", name: "Mobile" }), { after: next }),
     ).toMatchObject({ status: "failed", error });
-    expect(tab(b)).toEqual(rows);
+    expect(tab(b)).toHaveLength(3);
   });
 });
 

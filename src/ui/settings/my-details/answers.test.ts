@@ -42,9 +42,13 @@ describe("accepted", () => {
 
   it("anything else: null", () => {
     expect(accepted(refused("ReadOnly", "x"), change, DETAILS)).toBeNull();
-    expect(
-      accepted({ status: "lost", message: "x" }, change, DETAILS),
-    ).toBeNull();
+  });
+
+  it("lost: most likely stored, so the list with the change, and what went wrong", () => {
+    const answer = accepted({ status: "lost", message: "x" }, change, DETAILS);
+    expect(answer?.next.map((d) => d.name)).toEqual(["Full name", "GitHub"]);
+    expect(answer?.note).toBe("x");
+    expect(answer).not.toHaveProperty("waits");
   });
 });
 

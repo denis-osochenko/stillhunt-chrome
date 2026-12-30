@@ -32,13 +32,15 @@ export const ask = (
 export const askUndo = (rpc: Services["rpc"], id: string): Promise<Answer> =>
   answered(rpc("tracker.undoRemoval", { id }));
 
-/** A change that was written or waits: the list after it, and what to say when it waits. */
+/** A change that was written, waits, or may have been written: the list after it, and what to say then. */
 export interface Accepted {
   next: readonly Detail[];
   note: string | null;
+  /** It is written later. */
+  waits?: true;
 }
 
-/** Null for a change that was neither written nor queued. `list` is the list before it. */
+/** Null for a refused change. `list` is the list before it. */
 export function accepted(
   answer: Answer,
   change: DetailChange,
@@ -50,7 +52,11 @@ export function accepted(
     return {
       next: applyDetailChange(list, change),
       note: describeOutcome(answer),
+      waits: true,
     };
+  // The worker stopped with it. It is most likely stored; the next list tells.
+  if (answer.status === "lost")
+    return { next: applyDetailChange(list, change), note: answer.message };
   return null;
 }
 
