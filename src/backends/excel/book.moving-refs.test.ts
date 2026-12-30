@@ -93,6 +93,23 @@ describe("OFFSET from the first job row", () => {
   });
 });
 
+describe("a range to INDEX from the row below the last job", () => {
+  const f = "COUNTA(Tracker!$A$5:INDEX(Tracker!A:A,9))";
+
+  it("is refused at pick: the next job would come into it", async () => {
+    const tabs = [{ name: "Stats", rows: [[{ f, v: 0 }]] }];
+    expect(await refused(trackerBook({ jobs: THREE, tabs }))).toContain(SOME);
+  });
+
+  it("is taken from the header down", async () => {
+    const all = f.replace("$5", "$1");
+    const tabs = [{ name: "Stats", rows: [[{ f: all, v: 4 }]] }];
+    const { backend, book } = open(trackerBook({ jobs: THREE, tabs }));
+    await add(backend, "Umbrella");
+    expect(formulas(await book(), 4)).toEqual([`1:${all}`]);
+  });
+});
+
 describe("totals below a blank row", () => {
   const total = (label: number, extra: BookValue[][] = []): Uint8Array => {
     const spec = trackerSpec({ jobs: THREE });

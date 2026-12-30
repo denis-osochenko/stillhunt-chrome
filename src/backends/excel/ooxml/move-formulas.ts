@@ -118,7 +118,7 @@ export class FormulaMover {
       return null;
     }
     if (ref.open) {
-      if (this.map.touches(rows)) throw unsupported(what);
+      if (this.map.reaches(rows)) throw unsupported(what);
       return null;
     }
     const next = this.map.mapSpan(rows);

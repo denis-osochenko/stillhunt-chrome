@@ -187,7 +187,7 @@ export class Book {
 
 The side tabs are those of `SIDE_TITLES` (`ops/tabs.ts`), shared with Google Sheets. `My details` is not one of them: it is read with them, and only `changeDetail` writes or makes it. `Workbook.addSheet` throws for a name a tab already has, compared without case.
 
-`ooxml/` throws `OoxmlError { kind: "unreadable" | "password" | "unsupported"; what?: string }`; `backend.ts` turns it into the error of §9 with the file name.
+`ooxml/` throws `OoxmlError { kind: "unreadable" | "password" | "unsupported"; what?: string }`; `backend.ts` turns it into the error of §9 with the file name, also when it comes only while a change is written.
 
 ### 3.3 RPC and service
 
@@ -479,7 +479,7 @@ export interface TrackerErrorInfo {
 | Reading | `NotReadableError` after the retry | `locked` |
 | `createWritable`, `write`, `close` | `NoModificationAllowedError`, `InvalidStateError`, `AbortError`, or three changed files | `locked` |
 | `createWritable`, `write`, `close` | Anything else, also a full disk | `notWritable` |
-| `Book.open`, `checkContent` | `OoxmlError` | `unreadable`, `password`, `unsupported` with `what` |
+| `Book.open`, `checkContent`, a change being written | `OoxmlError` | `unreadable`, `password`, `unsupported` with `what` |
 | `load`, after reading | No `Company` or `Title` | `notTracker` |
 
 ### 9.3 Texts of the reasons

@@ -1,5 +1,5 @@
 import { PRODUCT_NAME } from "@/config";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { runBackendContract } from "@@/test/contracts/backend/suite";
 import { FakeFile } from "@@/test/fakes/excel/fake-file";
 import {
@@ -14,6 +14,7 @@ import { TrackerError } from "@/errors";
 import { rowKey } from "@/tracker/keys";
 import { ExcelBackend } from "./backend";
 import { Book } from "./book";
+import { OoxmlError } from "./ooxml/error";
 import { TrackerFile } from "./tracker-file";
 
 const TODAY = "2026-03-15";
@@ -75,6 +76,23 @@ describe("ExcelBackend", () => {
     expect(rows.map((r) => r.company)[0]).toBe("Initech");
     expect(rows[0]?.updatedOn).toBe(TODAY);
     expect(schema.categories.filter((c) => c.color)).toHaveLength(4);
+  });
+
+  it("content that turns out not to fit while writing is named, and nothing is saved", async () => {
+    const file = new CheckedFile(trackerBook());
+    const backend = backendOn(file);
+    await backend.load();
+    const { saves } = file;
+    vi.spyOn(Book.prototype, "bytes").mockRejectedValueOnce(
+      new OoxmlError("unsupported", "a thing"),
+    );
+    await expect(
+      backend.insertRow({ company: "A", title: "b", status: "Saved" }),
+    ).rejects.toMatchObject({
+      code: "FileProblem",
+      message: expect.stringContaining("it contains a thing"),
+    });
+    expect(file.saves).toBe(saves);
   });
 
   it("a new job stands above the others of its day", async () => {

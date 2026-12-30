@@ -43,12 +43,7 @@ import { OoxmlError } from "./ooxml/error";
 import { fileProblem } from "./problem";
 import { tidy } from "./tidy";
 import { TwinKeys } from "./twins";
-import {
-  RETRY_MS,
-  type FileStamp,
-  type Sleep,
-  type TrackerFile,
-} from "./tracker-file";
+import { RETRY_MS, type Sleep, type TrackerFile } from "./tracker-file";
 
 const ATTEMPTS = 3;
 
@@ -112,6 +107,9 @@ function withLine(
     : attempt;
 }
 
+const contentProblem = (name: string, e: OoxmlError): TrackerError =>
+  fileProblem(name, e.kind, e.kind === "unsupported" ? e.what : undefined);
+
 /** The file as such is fine: only this change would harm it, so nothing waits for the file. */
 function refusedLine(change: DetailChange, e: OoxmlError): TrackerError {
   const name = `“${change.name}”`;
@@ -154,12 +152,7 @@ export class ExcelBackend implements TrackerBackend {
         return { book, stamp };
       } catch (e) {
         if (!(e instanceof OoxmlError)) throw e;
-        if (e.kind !== "unreadable" || !again)
-          throw fileProblem(
-            name,
-            e.kind,
-            e.kind === "unsupported" ? e.what : undefined,
-          );
+        if (e.kind !== "unreadable" || !again) throw contentProblem(name, e);
         await this.opts.sleep(RETRY_MS);
       }
     }
@@ -176,14 +169,20 @@ export class ExcelBackend implements TrackerBackend {
   /** Reads, applies `op`, tidies and saves; starts again when another program was faster. */
   private async change<T>(
     op: (doc: ops.TrackerDocument) => Change<T>,
+    refused?: (e: OoxmlError) => TrackerError,
   ): Promise<{ result: T; doc: ops.TrackerDocument; name: string }> {
     const file = await this.open();
     for (let i = 0; i < ATTEMPTS; i++) {
       const { book, stamp } = await this.read(file, "readwrite");
       const { plan, after, edited, send, result } = op(this.keyed(book.doc));
-      if (plan) this.write(book, plan, after);
-      tidy(book);
-      if (!book.changed || (await this.save(file, book, stamp, send))) {
+      const bytes = await this.written(book, plan, after).catch(
+        (e: unknown) => {
+          if (!(e instanceof OoxmlError)) throw e;
+          throw refused?.(e) ?? contentProblem(file.name, e);
+        },
+      );
+      if (bytes !== null) await send?.(book);
+      if (bytes === null || (await file.replace(bytes, stamp))) {
         const order = orderIn(after);
         const place = (ref: RowRef): RowRef => ({
           ...ref,
@@ -203,15 +202,15 @@ export class ExcelBackend implements TrackerBackend {
     throw fileProblem(file.name, "locked");
   }
 
-  private async save(
-    file: TrackerFile,
+  /** The file with the plan in it, tidied; null when nothing changed. */
+  private async written(
     book: Book,
-    stamp: FileStamp,
-    send: Change<unknown>["send"],
-  ): Promise<boolean> {
-    const bytes = await book.bytes();
-    await send?.(book);
-    return file.replace(bytes, stamp);
+    plan: Plan | undefined,
+    after: ops.TrackerDocument,
+  ): Promise<Uint8Array | null> {
+    if (plan) this.write(book, plan, after);
+    tidy(book);
+    return book.changed ? book.bytes() : null;
   }
 
   private write(book: Book, plan: Plan, after: ops.TrackerDocument): void {
@@ -248,30 +247,31 @@ export class ExcelBackend implements TrackerBackend {
     change: DetailChange,
     { tried, sending }: DetailOptions = {},
   ): Promise<DetailResult> {
-    const { result } = await this.change<DetailResult>((doc) => {
-      try {
-        const { edit, details, attempt } = changeDetail(
-          doc.tables.details,
-          change,
-          tried,
-        );
-        return {
-          plan: { details: edit },
-          after: doc,
-          send:
-            attempt &&
-            sending &&
-            ((book) => sending(withLine(attempt, book.removedLine))),
-          result: (): DetailResult => ({ details }),
-        };
-      } catch (e) {
-        if (e instanceof TrackerError && e.code === "RowNotFound")
-          throw new TrackerError(e.code, missingDetail(change.name, "file"));
-        throw e;
-      }
-    }).catch((e: unknown) => {
-      throw e instanceof OoxmlError ? refusedLine(change, e) : e;
-    });
+    const { result } = await this.change<DetailResult>(
+      (doc) => {
+        try {
+          const { edit, details, attempt } = changeDetail(
+            doc.tables.details,
+            change,
+            tried,
+          );
+          return {
+            plan: { details: edit },
+            after: doc,
+            send:
+              attempt &&
+              sending &&
+              ((book) => sending(withLine(attempt, book.removedLine))),
+            result: (): DetailResult => ({ details }),
+          };
+        } catch (e) {
+          if (e instanceof TrackerError && e.code === "RowNotFound")
+            throw new TrackerError(e.code, missingDetail(change.name, "file"));
+          throw e;
+        }
+      },
+      (e) => refusedLine(change, e),
+    );
     return result;
   }
 
