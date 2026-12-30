@@ -15,6 +15,14 @@ import type {
 import { fileBase, suggestedFileName } from "./file-name";
 import { refusalText } from "./problem-text";
 
+/** Refused before anything was written. After any other error the file may be a tracker already. */
+const WROTE_NOTHING: ReadonlySet<unknown> = new Set([
+  "PendingWrites",
+  "FileAccess",
+  "FileProblem",
+]);
+const codeOf = (e: unknown) => (e as Partial<TrackerErrorInfo> | null)?.code;
+
 const withDiscard = (d: boolean) => (d ? { discardPending: true } : {});
 
 export function createExcelFlow(host: SetupHost) {
@@ -67,31 +75,62 @@ export function createExcelFlow(host: SetupHost) {
     host.connected(result);
   }
 
+  const openCall = async (file: PickedFile, discard: boolean) => ({
+    snapshot: await rpc("tracker.open", {
+      type: "excel",
+      fileId: file.fileId,
+      name: file.name.slice(0, MAX_FILE_NAME_LENGTH),
+      ...withDiscard(discard),
+    }),
+    folderMoveFailed: false,
+  });
   const open = (file: PickedFile): Promise<void> =>
-    connect(file, async (discard) => ({
-      snapshot: await rpc("tracker.open", {
-        type: "excel",
-        fileId: file.fileId,
-        name: file.name.slice(0, MAX_FILE_NAME_LENGTH),
-        ...withDiscard(discard),
-      }),
-      folderMoveFailed: false,
-    }));
+    connect(file, (discard) => openCall(file, discard));
+
+  const preview = (file: PickedFile): Promise<TrackerPreview> =>
+    rpc("tracker.inspect", { type: "excel", fileId: file.fileId });
+
+  /** Whether the file is a tracker; one that holds no workbook is not. */
+  const isMade = (file: PickedFile): Promise<boolean> =>
+    preview(file).then(
+      (p) => p.isTracker,
+      (e: Partial<TrackerErrorInfo>) => {
+        if (e.file?.reason === "unreadable") return false;
+        throw e;
+      },
+    );
+
+  /** Replaces what is in the file, but never a tracker that an earlier try may have made: jobs can be in it. */
+  function make(file: PickedFile): Promise<void> {
+    let inDoubt = false;
+    return connect(file, async (discard) => {
+      if (inDoubt && (await isMade(file))) return openCall(file, discard);
+      try {
+        return await rpc("tracker.create", {
+          type: "excel",
+          statusMode: form.statusMode,
+          title: file.name.slice(0, MAX_NAME_LENGTH),
+          fileId: file.fileId,
+          ...withDiscard(discard),
+        });
+      } catch (e) {
+        inDoubt ||= !WROTE_NOTHING.has(codeOf(e));
+        throw e;
+      }
+    });
+  }
 
   /** A tracker opens at once; any other file is previewed first, and nothing is written. */
   async function inspect(file: PickedFile): Promise<void> {
     go("working");
-    let preview: TrackerPreview;
+    let found: TrackerPreview;
     try {
-      preview = await rpc("tracker.inspect", {
-        type: "excel",
-        fileId: file.fileId,
-      });
+      found = await preview(file);
     } catch (e) {
       return problem(e, file, () => inspect(file));
     }
-    if (preview.isTracker) return open(file);
-    ui.confirm = { file, preview };
+    if (found.isTracker) return open(file);
+    ui.confirm = { file, preview: found };
     go("confirmOpen");
   }
 
@@ -151,20 +190,7 @@ export function createExcelFlow(host: SetupHost) {
       go("excelNew");
     },
     create: () =>
-      pick(
-        () => files.pickNew(suggestedFileName(form.name)),
-        "excelNew",
-        (file) =>
-          connect(file, (discard) =>
-            rpc("tracker.create", {
-              type: "excel",
-              statusMode: form.statusMode,
-              title: file.name.slice(0, MAX_NAME_LENGTH),
-              fileId: file.fileId,
-              ...withDiscard(discard),
-            }),
-          ),
-      ),
+      pick(() => files.pickNew(suggestedFileName(form.name)), "excelNew", make),
     pickExisting: () =>
       pick(files.pickExisting, "excelChoose", (file) =>
         allow(file, () => inspect(file)),

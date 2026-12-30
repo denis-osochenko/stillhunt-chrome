@@ -578,6 +578,7 @@ The queue and the drain are those of every storage (board LLD §3, my-details LL
 - `suggestedFileName`: trims, replaces ``\ / : * ? " < > |`` and control characters with `-`, drops dots and spaces at the end, removes a typed `.xlsx`, cuts to 200 characters, adds `.xlsx`. An empty name disables the button.
 - **Back** goes from `excelChoose`, `signIn` and Create or open (Google) to `storage`, and from `excelNew`, `excelAccess` and `excelRefused` to `excelChoose`. **Cancel** stays while switching.
 - Names on screen (PRD §14.2): the storage cards are buttons named by their title, "Excel file" and "Google Sheets"; the field's label is "File name" and `.xlsx` stands beside it as text; the message of `FileRefusedStep` and `FileNotice` has the role `alert`.
+- `make` sends `tracker.create`. When a try ended with an error that does not prove that nothing was written (`WROTE_NOTHING`), the next one calls `tracker.inspect` first and opens the file if it is a tracker.
 - After `pickExisting` the flow calls `ask` at once. `false` leads to `excelAccess`; **Try again** calls `ask` from its own click, **Pick another** the picker.
 - A `FileProblem` from inspect, create or open leads to `excelRefused` with `refusalText`; other errors keep the existing error step.
 - When a tracker of another storage replaces `current`, the controller calls `leave()` of the flow left; the Google flow's calls `auth.signOut()`; a failure there is logged and does not fail the switch. That is the only Google call on the path, and it belongs to the Sheets tracker being left.

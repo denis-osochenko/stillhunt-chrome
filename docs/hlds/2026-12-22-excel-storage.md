@@ -350,11 +350,12 @@ The changes are those to jobs, labels and settings, and to details: a new text, 
 | Two changes overlap, or one starts before the other ended | Both outcomes, a refusal beside a later success | One after another in the order made |
 | The page closes midway | Chrome asks first when a text waits for the name of its row (my-details HLD §6.3) | The change is stored in the browser before the file is touched. If Chrome withdraws access with the last tab, it is saved the next time Stillhunt has access. |
 | The worker stops midway | As for a lost answer | The file is replaced whole or not at all, and the next worker goes on with the queue |
-| Another program changed the file, also while a change waited | The file's content. "“GitHub” is no longer in your file." when a detail is gone. | The change is checked against the new content. A detail goes to the row that has the name now. Undo of a detail that has another value by then is refused. |
+| Another program changed the file, also while a change waited | The file's content. "“GitHub” is no longer in your file." when a detail is gone. | The change is checked against the new content. A detail goes to the row that has the name now. Remove or Undo of a detail that has another value by then is refused with the reason. |
+| Creating a tracker gets no answer, and the user presses **Try again** | "Something went wrong. Try again.", then set-up goes on | The page looks into the file first. A tracker is opened as it is, since jobs can be in it already; anything else is replaced, as the save dialog was told. |
 
 **Known limitations**
 
-- **Can lose data.** A waiting change exists only in this browser. It is lost when the extension is removed, when the user discards it on a switch, or after 7 days. The user sees that it waits, and is told when it was dropped.
+- **Can lose data.** A waiting change exists only in this browser. It is lost when the extension is removed, when the user discards it (also on a switch or **Disconnect**, which ask first), or after 7 days. The user sees that it waits, and is told when it was dropped.
 - **Can lose data.** Text typed in the last field when the browser itself is killed, and the value of a new detail that waited and is refused because its name was added by hand meanwhile. The same for text typed in a row whose name still waits, when the user closes the page although Chrome asks (my-details HLD §15).
 - **Can lose data.** A removed row that takes more than 200,000 characters comes back with its name and value only.
 - **Can overwrite data.** A detail's value that waited replaces one typed into the file by hand meanwhile. Of two people who change the same value in a synced file, the later one wins.

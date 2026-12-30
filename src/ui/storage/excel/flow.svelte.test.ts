@@ -160,6 +160,58 @@ describe("a new file", () => {
     expect(ctl.step).toBe("excelNew");
   });
 
+  describe("Try again after a create without an answer", () => {
+    /** Create is sent and fails once with `e`; the file then reads as `found`. */
+    async function again(e: Error, found: object | Error) {
+      let failed = false;
+      const t = setup({
+        rpc: async (method) => {
+          if (method === "tracker.create" && !failed) {
+            failed = true;
+            throw e;
+          }
+          if (method !== "tracker.inspect") return undefined;
+          if (found instanceof Error) throw found;
+          return found;
+        },
+      });
+      await t.ctl.excel.create();
+      await t.ctl.retry();
+      const { fileId } = t.sent("tracker.create")[0] as { fileId: string };
+      return { ...t, fileId };
+    }
+    const lost = new Error("port closed");
+
+    it("opens the tracker that was made: jobs may be in it already", async () => {
+      const t = await again(lost, PREVIEW);
+      expect(t.sent("tracker.create")).toHaveLength(1);
+      expect(t.sent("tracker.open")).toMatchObject([{ fileId: t.fileId }]);
+      expect(t.ctl.step).toBe("sites");
+    });
+
+    it.each([
+      ["is still empty", fileProblem("Jobs.xlsx", "unreadable")],
+      ["holds something else", { ...PREVIEW, isTracker: false }],
+    ])("creates it when the file %s", async (_, found) => {
+      const t = await again(lost, found);
+      expect(t.sent("tracker.create")).toHaveLength(2);
+      expect(t.sent("tracker.open")).toEqual([]);
+    });
+
+    it("writes nothing while it cannot look", async () => {
+      const t = await again(lost, fileProblem("Jobs.xlsx", "locked"));
+      expect(t.sent("tracker.create")).toHaveLength(1);
+      expect(t.ctl.step).toBe("excelRefused");
+    });
+
+    it("does not look when the first try surely wrote nothing", async () => {
+      const t = await again(new TrackerError("PendingWrites", "x"), PREVIEW);
+      await t.ctl.discardAndContinue();
+      expect(t.sent("tracker.inspect")).toEqual([]);
+      expect(t.sent("tracker.create")).toHaveLength(2);
+    });
+  });
+
   it("a file that is locked is refused with the reason", async () => {
     const { ctl } = setup({
       rpc: failing("tracker.create", fileProblem("Jobs.xlsx", "locked")),
