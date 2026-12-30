@@ -8,10 +8,16 @@ import {
 } from "@@/test/fakes/excel/tracker-book";
 import { checkXlsx } from "@@/test/helpers/check-xlsx";
 import { must } from "@@/test/helpers/must";
-import type { DetailAttempt, DetailChange } from "@/tracker/details";
+import { removeDetail, undoOf } from "@@/test/helpers/removed-detail";
+import {
+  REMOVED_DATA_MAX,
+  type DetailAttempt,
+  type DetailChange,
+} from "@/tracker/details";
 import { ExcelBackend } from "./backend";
 import { Book } from "./book";
 import { TrackerFile } from "./tracker-file";
+import { PRODUCT_NAME } from "@/config";
 
 function backendOn(file: FakeFile) {
   const sleep = async () => {};
@@ -306,28 +312,6 @@ describe("ExcelBackend: My details", () => {
     expect((await open(file)).doc.tables.details?.[1]?.[1]).toBe("c@d.example");
   });
 
-  it.each<DetailChange>([
-    { kind: "remove", name: "Email" },
-    {
-      kind: "restore",
-      name: "Gone",
-      value: "",
-      after: null,
-      offset: 1,
-      row: 1,
-      twins: 0,
-    },
-  ])("cannot $kind a row yet: nothing is written or told", async (change) => {
-    const file = fileWith(HAND);
-    const sent: DetailAttempt[] = [];
-    await expect(
-      backendOn(file).changeDetail(change, {
-        sending: async (attempt) => void sent.push(attempt),
-      }),
-    ).rejects.toThrow("not built");
-    expect([file.saves, sent]).toEqual([0, []]);
-  });
-
   it.each<[string, TrackerOptions]>([
     [
       "a job list",
@@ -346,5 +330,146 @@ describe("ExcelBackend: My details", () => {
       `${kind} in a tab named “My details”`,
     );
     expect(file.saves).toBe(0);
+  });
+});
+
+describe("ExcelBackend: Remove and Undo of a detail", () => {
+  /** A row with everything a user can put on it. */
+  const RICH: SheetSpec = {
+    name: "My details",
+    rows: [
+      ["Name", "Value", "Own", "Sum"],
+      ["Email", "a@b.example", "forms", 1],
+      [
+        { v: "Site", s: YELLOW },
+        { v: "x.example", s: YELLOW },
+        "own",
+        { f: "D2+1", v: 2 },
+      ],
+      ["Blog", "b", "", { f: "D3+1", v: 3 }],
+    ],
+  };
+  const values = (tab: Awaited<ReturnType<typeof detailsTab>>) =>
+    tab.book.doc.tables.details ?? [];
+
+  it("deletes the row, and the ones below move up", async () => {
+    const file = fileWith(RICH);
+    const { details } = await removeDetail(backendOn(file), "Site");
+    expect(details.map((d) => d.name)).toEqual(["Email", "Blog"]);
+    const tab = await detailsTab(file);
+    expect(tab.book.doc.tables.details).toHaveLength(3);
+    expect(values(tab)[2]?.[0]).toBe("Blog");
+    expect(tab.cell(3, 4)).toContain("<f>#REF!+1</f>");
+  });
+
+  it("Undo gives the same line, own columns, formula and formats included", async () => {
+    const file = fileWith(RICH);
+    const before = values(await detailsTab(file));
+    const backend = backendOn(file);
+    const res = await removeDetail(backend, "Site");
+    expect(res.removed).toMatchObject({ name: "Site", after: "Email" });
+    await backend.changeDetail(undoOf(res));
+    const tab = await detailsTab(file);
+    expect(values(tab)).toEqual(before);
+    expect(tab.cell(3, 4)).toContain("<f>D2+1</f>");
+    expect(
+      [1, 2].map((c) => tab.book.wb.styles.fillColor(tab.style(3, c))),
+    ).toEqual(["#FFFF00", "#FFFF00"]);
+  });
+
+  it("without the copy, or with one it cannot read, Undo writes the name and the value", async () => {
+    for (const data of [undefined, "[[1]]"]) {
+      const file = fileWith(RICH);
+      const backend = backendOn(file);
+      const { removed } = await removeDetail(backend, "Site");
+      const rest = { ...removed };
+      delete rest.data;
+      await backend.changeDetail({
+        kind: "restore",
+        ...rest,
+        ...(data ? { data } : {}),
+      });
+      const tab = await detailsTab(file);
+      expect(tab.book.doc.tables.details?.map((r) => r.slice(0, 3))).toEqual([
+        ["Name", "Value", "Own"],
+        ["Email", "a@b.example", "forms"],
+        ["Site", "x.example"],
+        ["Blog", "b", ""],
+      ]);
+    }
+  });
+
+  it("a row too large to keep comes back with its name and value", async () => {
+    const file = fileWith({
+      name: "My details",
+      rows: [
+        ["Name", "Value", "Own"],
+        ["A", "1", "x".repeat(REMOVED_DATA_MAX)],
+      ],
+    });
+    const { removed } = await removeDetail(backendOn(file), "A");
+    expect(removed).not.toHaveProperty("data");
+  });
+
+  it("hands the row over before the file is replaced, anew when another program saved", async () => {
+    const file = fileWith(RICH);
+    const theirs = structuredClone(RICH);
+    must(must(theirs.rows)[2])[2] = "theirs";
+    file.beforeClose = () => file.change(trackerBook({ tabs: [theirs] }));
+    const sent: [string, number][] = [];
+    await backendOn(file).changeDetail(
+      { kind: "remove", name: "Site" },
+      {
+        sending: async (a) =>
+          void sent.push([must(a.removed?.data), file.saves]),
+      },
+    );
+    expect(sent.map(([, saves]) => saves)).toEqual([0, 0]);
+    expect(sent[0]?.[0]).toContain("own");
+    expect(sent[1]?.[0]).toContain("theirs");
+  });
+
+  /** One formula fills C2:C3, so the rows it is on stay together. */
+  const filled = (...names: string[]): SheetSpec => ({
+    name: "My details",
+    rows: [
+      ["Name", "Value", "Both"],
+      ...names.map((n, i) => [
+        n,
+        "1",
+        i === 0 ? { f: `<f t="array" ref="C2:C3">A2:A3</f>`, v: "x" } : "x",
+      ]),
+    ],
+  });
+
+  it("a Remove that would harm the file is refused in words, and nothing is written", async () => {
+    const file = fileWith(filled("A", "B"));
+    const backend = backendOn(file);
+    await backend.load();
+    const { bytes } = file;
+    const sent: DetailAttempt[] = [];
+    await expect(
+      backend.changeDetail(
+        { kind: "remove", name: "B" },
+        { sending: async (a) => void sent.push(a) },
+      ),
+    ).rejects.toMatchObject({
+      code: "SchemaInvalid",
+      message: `Can't remove “B”: the file contains a formula that fills several rows, which ${PRODUCT_NAME} can't keep safely. Delete the row in Excel.`,
+    });
+    expect([file.bytes, sent]).toEqual([bytes, []]);
+    expect((await backend.load()).details).toHaveLength(2);
+  });
+
+  it("so is an Undo", async () => {
+    const file = fileWith(RICH);
+    const backend = backendOn(file);
+    const res = await removeDetail(backend, "Site");
+    file.change(trackerBook({ tabs: [filled("Email", "Blog")] }));
+    await expect(backend.changeDetail(undoOf(res))).rejects.toMatchObject({
+      code: "SchemaInvalid",
+      message: `Can't put “Site” back: the file contains a formula that fills several rows, which ${PRODUCT_NAME} can't keep safely.`,
+    });
+    expect((await backend.load()).details).toHaveLength(2);
   });
 });

@@ -1,10 +1,13 @@
 /** A tracker in an Excel file: every method is a shared table operation run through `change` (excel LLD §5). */
+import { PRODUCT_NAME } from "@/config";
 import { TrackerError } from "@/errors";
 import { todayLocal } from "@/tracker/dates";
 import { mapHeader } from "@/tracker/columns";
 import {
+  REMOVED_DATA_MAX,
   missingDetail,
   parseDetails,
+  type DetailAttempt,
   type DetailChange,
   type DetailResult,
 } from "@/tracker/details";
@@ -57,7 +60,7 @@ interface Change<T> {
   /** The row written, by the key it was found with and its number before the sort. */
   edited?: RowRef;
   /** Runs right before the file is replaced, and is waited for. */
-  send?: (() => Promise<void>) | undefined;
+  send?: ((book: Book) => Promise<void>) | undefined;
   /** `place` gives a row's number after the sort. */
   result: (place: (ref: RowRef) => RowRef) => T;
 }
@@ -97,6 +100,34 @@ function isTracker(doc: ops.TrackerDocument): boolean {
 /** The order the file gets; none for a table that is no tracker, which is not sorted either. */
 const orderIn = (doc: ops.TrackerDocument): number[] | null =>
   isTracker(doc) ? orderOf(doc) : null;
+
+/** What the worker keeps for Undo also holds the whole row, unless it is too large. */
+function withLine(
+  attempt: DetailAttempt,
+  data: string | undefined,
+): DetailAttempt {
+  const { removed } = attempt;
+  return removed && data !== undefined && data.length <= REMOVED_DATA_MAX
+    ? { ...attempt, removed: { ...removed, data } }
+    : attempt;
+}
+
+/** The file as such is fine: only this change would harm it, so nothing waits for the file. */
+function refusedLine(change: DetailChange, e: OoxmlError): TrackerError {
+  const name = `“${change.name}”`;
+  const why =
+    e.kind === "unsupported"
+      ? `the file contains ${e.what ?? "something"}, which ${PRODUCT_NAME} can't keep safely`
+      : "a part of the file can't be read";
+  return new TrackerError(
+    "SchemaInvalid",
+    change.kind === "remove"
+      ? `Can't remove ${name}: ${why}. Delete the row in Excel.`
+      : change.kind === "restore"
+        ? `Can't put ${name} back: ${why}.`
+        : `Can't change ${name}: ${why}. Change it in Excel.`,
+  );
+}
 
 export class ExcelBackend implements TrackerBackend {
   private readonly today: () => LocalDate;
@@ -179,7 +210,7 @@ export class ExcelBackend implements TrackerBackend {
     send: Change<unknown>["send"],
   ): Promise<boolean> {
     const bytes = await book.bytes();
-    await send?.();
+    await send?.(book);
     return file.replace(bytes, stamp);
   }
 
@@ -217,7 +248,7 @@ export class ExcelBackend implements TrackerBackend {
     change: DetailChange,
     { tried, sending }: DetailOptions = {},
   ): Promise<DetailResult> {
-    const { result } = await this.change((doc) => {
+    const { result } = await this.change<DetailResult>((doc) => {
       try {
         const { edit, details, attempt } = changeDetail(
           doc.tables.details,
@@ -227,7 +258,10 @@ export class ExcelBackend implements TrackerBackend {
         return {
           plan: { details: edit },
           after: doc,
-          send: attempt && sending && (() => sending(attempt)),
+          send:
+            attempt &&
+            sending &&
+            ((book) => sending(withLine(attempt, book.removedLine))),
           result: (): DetailResult => ({ details }),
         };
       } catch (e) {
@@ -235,6 +269,8 @@ export class ExcelBackend implements TrackerBackend {
           throw new TrackerError(e.code, missingDetail(change.name, "file"));
         throw e;
       }
+    }).catch((e: unknown) => {
+      throw e instanceof OoxmlError ? refusedLine(change, e) : e;
     });
     return result;
   }

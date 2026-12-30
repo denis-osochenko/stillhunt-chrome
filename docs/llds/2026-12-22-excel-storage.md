@@ -260,7 +260,7 @@ export interface FileServices {
 
 - **My details.** The written cells are text cells and keep their format; a formula there is replaced, and a link whose address was the old text goes. An appended row takes the formats of the row above, unless that is the header; in the user's own columns it gets the format only, and a formula waiting in the new row stays when there is nothing to write over it.
 - A tab made for My details is added last, with the header style and the text format `@` for both columns, as column style and on each seeded cell. A blank tab that exists keeps its place and look; its seeded cells below row 1 get the text format on top of their style.
-- `delete` and `insert` of a detail: `Book.apply` throws `Error("not built")`.
+- `delete` and `insert` of a detail are §6.4, with the copy of the row of §6.5 (`removedLine`, `DetailsEdit.data`).
 - A new job's cells take the styles of the first job's row, column by column, or the column's style when there are no jobs: what Google does for an inserted row.
 - Editing a cell with a hyperlink whose address is the cell's old text removes that hyperlink; any other hyperlink stays.
 - `<calcPr fullCalcOnLoad="1">` is set on a write when any tab has a formula. When rows move, the `calcChain` part goes with its relationship and content type; Excel builds a new one.
@@ -286,6 +286,7 @@ throw locked
 
 - `op` is a function of `src/backends/ops/`. Its `FormulaCell` and `TypedCell` messages speak of the sheet; `ExcelBackend` replaces them with the same sentences about the file, so Google Sheets keeps its texts.
 - `changeDetail` takes its edit from `ops/details-ops.ts` with `opts.tried`, so a try after a lost answer writes nothing. `opts.sending` gets the attempt of each try right before the file is replaced. `RowNotFound` for a detail says "file".
+- **A removed detail.** `Book` takes a copy of the row (`copyLine`) before `deleteLine`, and `opts.sending` gets it as `attempt.removed.data` unless it is longer than `REMOVED_DATA_MAX`. A `restore` makes a blank row and pastes the copy; without one it can read, it writes the name and the value with the formats of the row above. An `OoxmlError` of a change of a detail refuses that change with `SchemaInvalid`, not the file: "Can't remove “<name>”: the file contains <what>, which Stillhunt can't keep safely. Delete the row in Excel." Undo says "Can't put “<name>” back: ".
 - `insertRow` gives the new row, `changeDetail` a `DetailsEdit`, the others `CellEdit`s or a side table; `ref`s in results get the row number after the sort (`finalRowNumber`). A new job is written last and then moved to where the shared operation puts it: above the others of its day.
 - `replace`: `createWritable()` → `write` → `getFile()` and compare with `expected` → `close()`. A difference or `NotFoundError` there: `abort()` and `false`. After `close`, `getFile()` again for the stamp of our own file, so `changed()` does not see our save as a change.
 - **Twin rows** (several rows of one job) get a key each, the job's key and a mark, in the `keys` of the document `op` and `load` see. `jobKey` gives the job part; duplicate checks and the board's mark compare that, and `renamedKey` keeps a row's key while its job stays.

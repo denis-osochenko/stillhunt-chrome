@@ -36,32 +36,28 @@ class CheckedFile extends FakeFile {
   }
 }
 
-runBackendContract(
-  "excel",
-  async (seed) => {
-    const file = new CheckedFile(
-      bookOfTables(seed.tables, {
-        rules: [...(seed.userRules ?? []), ...(seed.ourRules ?? [])],
-        ...(seed.formulas ? { formulas: seed.formulas } : {}),
-      }),
-    );
-    return {
-      backend: backendOn(file),
-      tidies: true,
-      noColumns: "FileProblem",
-      read: async () => (await bookIn(file)).doc.tables,
-      readRules: async () => {
-        const frame = (await bookIn(file)).mainSheet.frame;
-        const rules = [...frame.descendants()]
-          .filter((e) => e.name === "formula")
-          .map((e) => e.text);
-        const user = rules.filter((f) => !f.includes("stillhunt:v1"));
-        return { ours: rules.length - user.length, user };
-      },
-    };
-  },
-  { noRows: true },
-);
+runBackendContract("excel", async (seed) => {
+  const file = new CheckedFile(
+    bookOfTables(seed.tables, {
+      rules: [...(seed.userRules ?? []), ...(seed.ourRules ?? [])],
+      ...(seed.formulas ? { formulas: seed.formulas } : {}),
+    }),
+  );
+  return {
+    backend: backendOn(file),
+    tidies: true,
+    noColumns: "FileProblem",
+    read: async () => (await bookIn(file)).doc.tables,
+    readRules: async () => {
+      const frame = (await bookIn(file)).mainSheet.frame;
+      const rules = [...frame.descendants()]
+        .filter((e) => e.name === "formula")
+        .map((e) => e.text);
+      const user = rules.filter((f) => !f.includes("stillhunt:v1"));
+      return { ours: rules.length - user.length, user };
+    },
+  };
+});
 
 describe("ExcelBackend", () => {
   it("one save holds the change, the sort and the tidying; the next read writes nothing", async () => {

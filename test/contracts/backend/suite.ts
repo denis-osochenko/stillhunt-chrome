@@ -1,6 +1,6 @@
 /**
  * Backend contract suite (HLD §6.3). One `describe` block run against every
- * TrackerBackend: memory and Google Sheets (fake API). The groups live in the
+ * TrackerBackend: memory, Google Sheets (fake API) and an Excel file. The groups live in the
  * sibling files; the shared set-up and tolerant helpers in harness.ts.
  */
 import { describe } from "vitest";
@@ -14,11 +14,7 @@ import { setStatusGroups } from "./set-status";
 import { settingsGroups } from "./settings";
 import { updateCellsGroups } from "./update-cells";
 
-export function runBackendContract(
-  name: string,
-  make: ContractFactory,
-  opts: { noRows?: true } = {},
-): void {
+export function runBackendContract(name: string, make: ContractFactory): void {
   const ctx = createCtx(make);
   describe(`backend contract: ${name}`, () => {
     loadGroups(ctx);
@@ -28,6 +24,6 @@ export function runBackendContract(
     headerEditsGroups(ctx);
     schemaGroups(ctx);
     settingsGroups(ctx);
-    detailsGroups(ctx, opts);
+    detailsGroups(ctx);
   });
 }

@@ -28,6 +28,8 @@ import { Workbook } from "./ooxml/workbook";
 import type { Worksheet } from "./ooxml/worksheet";
 import { blankTab, HEADER_FILL } from "./new-tab";
 import { DAYS_1904, readTracker } from "./read-tracker";
+import { deleteLine, insertLine } from "./ooxml/line";
+import { copyLine, pasteLine } from "./ooxml/line/line-copy";
 
 export const DATE_FORMAT = "yyyy-mm-dd";
 const TEXT_FORMAT = "@";
@@ -56,6 +58,8 @@ export interface TabRef {
 
 export class Book {
   private docCache: TrackerDocument | undefined;
+  /** The whole row a removal took out of My details, as `pasteLine` reads it. */
+  removedLine: string | undefined;
   private readonly now: Date;
 
   private constructor(
@@ -324,10 +328,19 @@ export class Book {
       case "cell":
         return this.writeDetail(edit.row, edit.column, edit.text);
       case "append":
-        return this.appendDetail(edit.row, edit.cells);
-      case "delete":
-      case "insert":
-        throw new Error("not built");
+        return this.fillDetail(edit.row, edit.cells);
+      case "delete": {
+        const tab = this.details as TabRef;
+        this.removedLine = copyLine(this.wb, tab, edit.row + 1);
+        return deleteLine(this.wb, tab, edit.row + 1);
+      }
+      case "insert": {
+        const tab = this.details as TabRef;
+        const row = edit.row + 1;
+        insertLine(this.wb, tab, row);
+        if (edit.data === undefined || !pasteLine(this.wb, tab, row, edit.data))
+          this.fillDetail(edit.row, edit.cells);
+      }
     }
   }
 
@@ -378,8 +391,8 @@ export class Book {
     this.setCell(sheet, row, col, sheet.styleAt(row, col), value);
   }
 
-  /** The new row takes the formats of the row above; in the user's own columns it gets nothing else. */
-  private appendDetail(rowIndex: number, cells: readonly Cell[]): void {
+  /** Fills a blank row: it takes the formats of the row above, and in the user's own columns it gets nothing else. */
+  private fillDetail(rowIndex: number, cells: readonly Cell[]): void {
     const sheet = this.wb.sheet((this.details as TabRef).path);
     const row = rowIndex + 1;
     const above = row > 2 ? row - 1 : null;
