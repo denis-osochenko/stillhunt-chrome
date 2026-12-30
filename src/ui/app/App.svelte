@@ -86,12 +86,8 @@
     document.title = titleFor(boardFirstLoad ? "board" : view);
   });
 
-  /**
-   * `?onboarding=1` asks for set-up, but not for a connected Google Sheets tracker, which the
-   * profile may have synced here before the install: Settings has its sign-in.
-   */
   const needsSetup = (s: TrackerSnapshot | null): boolean =>
-    unconfigured(s) || (forceOnboarding && s?.backend !== "google-sheets");
+    forceOnboarding || unconfigured(s);
 
   /** A pushed snapshot always wins; a read never replaces a newer one. */
   function adopt(s: TrackerSnapshot, pushed: boolean) {

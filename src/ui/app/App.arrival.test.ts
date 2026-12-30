@@ -73,10 +73,11 @@ describe.each([false, true])("forced set-up: %s", (forced) => {
     expect(storageCard()).toBeNull();
   });
 
-  it("a Google Sheets tracker synced before the page opened shows Settings", async () => {
+  it("a Google Sheets tracker synced before the page opened shows Settings, unless set-up was asked for", async () => {
     mount(sheets, forced);
-    await screen.findByRole("heading", { name: "Tracker" });
-    expect(storageCard()).toBeNull();
+    if (forced) await screen.findByRole("button", { name: "Excel file" });
+    else await screen.findByRole("heading", { name: "Tracker" });
+    expect(storageCard() !== null).toBe(forced);
   });
 
   it("settings that arrive at the first step move to Create or open", async () => {

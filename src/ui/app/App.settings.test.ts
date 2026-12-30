@@ -70,7 +70,7 @@ describe("Options page", () => {
     for (const [first, force] of [
       [null, false],
       [notConfigured, false],
-      [settingsSnap({ backend: "excel" }), true],
+      [settingsSnap(), true],
     ] as const) {
       const { props } = optionsProps(first, { forceOnboarding: force });
       render(App, props as never);

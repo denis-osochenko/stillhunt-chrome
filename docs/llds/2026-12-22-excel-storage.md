@@ -493,7 +493,7 @@ if (handle.queued === false)
 
 - The texts of the steps, their buttons and notes are those of PRD §4.1–§4.5 and §6, word for word; `DoneStep` shows `FileNotes` and no link for Excel.
 - `createOnboarding(services, { start, current })`: `start` is `storage`, or `excelChoose` for `FileNotHere`; `current` is the connected tracker or null and drives the switch texts.
-- Set-up reads `start` and `current` once, so `App.svelte` shows it only from the worker's `tracker.load`, never from a stored snapshot: that one can be older than the settings Chrome has synced. A connected Google Sheets tracker gets no set-up, also with `?onboarding=1`.
+- Set-up reads `start` and `current` once, so `App.svelte` shows it only from the worker's `tracker.load`, never from a stored snapshot: that one can be older than the settings Chrome has synced.
 - `services.connection.subscribe` reports a change of `sh:backend`. While set-up is `untouched` (no tracker known, on `storage`, nothing chosen yet), the page loads again: a `FileNotHere` tracker is taken over by `follow` (Create or open), any other connected one ends set-up. A set-up the user has gone into stays as it is.
 - Steps and segments: `storage`, `signIn` → 1; choosing, naming, `confirmOpen`, `excelAccess`, `excelRefused`, `working`, `discard` → 2; `sites`, `done` → 3. The caption is "Step n of 3: storage, tracker, done".
 - `pickNew` passes `types: [{ description: "Excel file", accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] } }]`; `pickExisting` also `excludeAcceptAllOption: true` and `multiple: false`.
