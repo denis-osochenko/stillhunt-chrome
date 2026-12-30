@@ -45,6 +45,13 @@ describe("WriteQueue", () => {
     expect((await q.load()).map((e) => e.id)).toEqual(ids);
   });
 
+  it("a load started during a push sees it", async () => {
+    const q = new WriteQueue({ now: () => 1 });
+    const pushed = q.push({ type: "setStatusMode", mode: "history" });
+    const loaded = await q.load();
+    expect(loaded).toEqual([await pushed]);
+  });
+
   it("remove deletes only that entry", async () => {
     const q = new WriteQueue({ now: () => 1 });
     const a = await q.push({ type: "setStatusMode", mode: "history" });

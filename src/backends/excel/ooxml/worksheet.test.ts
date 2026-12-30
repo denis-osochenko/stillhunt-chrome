@@ -93,6 +93,12 @@ describe("Worksheet", () => {
     expect(moved.formulasChanged).toBe(true);
   });
 
+  it("knows when a formula cell went with its row and nothing else moved", () => {
+    const w = sheet(`<row r="1"/><row r="2"><c r="A2"><f>1</f></c></row>`);
+    w.moveRows((r) => (r === 2 ? null : r));
+    expect(w.formulasChanged).toBe(true);
+  });
+
   it("puts blocks at their place in the schema order", () => {
     const w = sheet("", "", `<mergeCells/><pageMargins/><extLst/>`);
     w.insertBlock("dataValidations", "<dataValidations/>");

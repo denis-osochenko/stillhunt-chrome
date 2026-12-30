@@ -182,6 +182,14 @@ describe("TrackerFile.changed", () => {
     expect(await tracker.changed()).toBe(true);
   });
 
+  it("sees another size at the same time", async () => {
+    const { file, tracker } = setup();
+    await tracker.read();
+    // Some file systems keep times coarsely: a save can leave the time as it was.
+    file.bytes = NEW;
+    expect(await tracker.changed()).toBe(true);
+  });
+
   it("a state that stopped a read is not new until it ends", async () => {
     const { file, tracker } = setup();
     for (const [stop, end] of [

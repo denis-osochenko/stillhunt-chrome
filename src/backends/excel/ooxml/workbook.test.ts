@@ -54,6 +54,18 @@ describe("Workbook", () => {
     }
   });
 
+  it("gives a new tab a sheetId above every one in use, gaps and all", async () => {
+    // As after tabs were deleted: the only tab left has the id a count would give next.
+    const parts = [...unzip(makeBook(FORMULA))].map(([name, data]) => ({
+      name,
+      data: data.toString("utf8").replace(`sheetId="1"`, `sheetId="2"`),
+    }));
+    const wb = await open(makeZip(parts));
+    wb.addSheet("Two", wb.sheet(SHEET).text);
+    const sheets = wb.root.child("sheets")?.all("sheet") ?? [];
+    expect(sheets.map((s) => s.attr("sheetId"))).toEqual(["2", "3"]);
+  });
+
   it("never adds a tab with a name that is taken, whatever its case", async () => {
     const wb = await open({
       sheets: [{ name: "One" }, { name: "Plot", kind: "chartsheet" }],

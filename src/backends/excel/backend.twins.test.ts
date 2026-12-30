@@ -40,6 +40,18 @@ describe("twin rows", () => {
     ).rejects.toMatchObject({ code: "RowNotFound" });
   });
 
+  it("gives the edited row the key it had, so a ref to it still works", async () => {
+    const backend = open(applied("first", "second"));
+    const [, second] = await acme(backend);
+    const ref = must(second).ref;
+    const next = await backend.updateCells(ref, { Salary: "1" }, {});
+    expect(next.key).toBe(ref.key);
+    await backend.updateCells(ref, { Salary: "2" }, {});
+    expect(
+      (await acme(backend)).map((r) => [r.notes, r.salary]),
+    ).toContainEqual(["second", "2"]);
+  });
+
   it("finds unchanged rows again after a restart", async () => {
     const file = applied("first", "second");
     const [, second] = await acme(open(file));

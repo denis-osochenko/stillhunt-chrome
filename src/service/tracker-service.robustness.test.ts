@@ -6,6 +6,7 @@ import { must } from "@@/test/helpers/must";
 import { until } from "@@/test/helpers/until";
 import { fixedFactory } from "@@/test/helpers/fixed-factory";
 import type { TrackerBackend } from "@/backends/types";
+import { MAX_ATTEMPTS } from "./contract/outcomes";
 import { WriteQueue } from "./queue/queue";
 import { TrackerService } from "./tracker-service";
 import {
@@ -206,6 +207,21 @@ describe("TrackerService robustness (T19)", () => {
     const svc = serviceFor(b);
     await svc.retry();
     expect((await q.load())[0]?.attempts).toBe(1);
+  });
+
+  it("a signed-out try at the attempt cap keeps the entry", async () => {
+    const b = await seeded();
+    const q = new WriteQueue({ now: () => 1000 });
+    const { id } = await q.push(insert("Waiting"));
+    for (let i = 0; i < MAX_ATTEMPTS; i++) await q.bump(id);
+    vi.spyOn(b, "insertRow").mockRejectedValue(
+      unsentError("AuthExpired", "Not signed in to Google"),
+    );
+    await serviceFor(b).retry();
+    expect(await q.load()).toMatchObject([
+      { id, attempts: MAX_ATTEMPTS, held: true },
+    ]);
+    expect(await q.dropped()).toBe(0);
   });
 
   it("an entry dropped at the attempt cap is counted in the snapshot until the queue is cleared", async () => {

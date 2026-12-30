@@ -272,6 +272,25 @@ describe("rules over several areas, and several in one block", () => {
     },
   );
 
+  it.each<[Op, string]>([
+    ["delete", "A2:A5"],
+    ["insert", "A2:A7"],
+  ])(
+    "%s: a comparing rule with a formula of its own stays in one piece too",
+    async (op, whole) => {
+      // The limit reads the cell above, so the rows beside the line would read otherwise.
+      const scale = `<cfRule type="colorScale" priority="1"><colorScale><cfvo type="formula" val="A1"/><cfvo type="max"/><color rgb="FFFFFFFF"/><color rgb="FF000000"/></colorScale></cfRule>`;
+      const xml = await after(op, 4, block("A2:A6", scale));
+      expect(
+        [...xml.matchAll(/<conditionalFormatting sqref="([^"]+)"/g)].map(
+          (m) => m[1],
+        ),
+      ).toEqual([whole]);
+      // The formula is the one most of the cells read.
+      expect(xml).toContain(`val="A1"`);
+    },
+  );
+
   it("the 2010 blocks likewise", async () => {
     const xml = await after(
       "delete",

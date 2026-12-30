@@ -73,6 +73,17 @@ describe("TwinKeys", () => {
     expect(second).not.toBe(b);
   });
 
+  it("never gives the key of a row that is gone to the row that now looks like it", () => {
+    const twins = new TwinKeys();
+    const [a, b] = keys(twins.read(docOf(["a", "b"])));
+    // The first row is written and becomes "c": it keeps the key made from "a".
+    const written = { key: a as string, rowNumber: 2 };
+    expect(keys(twins.read(docOf(["c", "b"]), written))).toEqual([a, b]);
+    // Another program rewrites it, and makes the other row read "a".
+    const [, second] = keys(twins.read(docOf(["d", "a"])));
+    expect(second).not.toBe(a);
+  });
+
   it("tells apart rows that differ only in a formula's value", () => {
     const formulas = new Set(["1:8", "2:8"]);
     const twins = new TwinKeys();

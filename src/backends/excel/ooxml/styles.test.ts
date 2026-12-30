@@ -62,6 +62,29 @@ describe("adding styles", () => {
     expect(again.text).toBe(s.text);
   });
 
+  it.each<[string, (s: Styles) => number]>([
+    ["on top of a style", (s) => s.withNumberFormat(0, "0.000")],
+    [
+      "for a copied look",
+      (s) =>
+        s.stylesLike([{ ...s.describe(0), num: { code: "0.000" } }])[0] ?? 0,
+    ],
+  ])("numbers a new format above those in use, %s", (_, add) => {
+    // A count of the formats would give 165 again.
+    const s = book(
+      `<numFmts count="1"><numFmt numFmtId="165" formatCode="0.0"/></numFmts><cellXfs count="1"><xf numFmtId="165"/></cellXfs>`,
+    );
+    const style = add(s);
+    const ids = parseXml(s.text)
+      .child("numFmts")
+      ?.children.map((c) => c.attr("numFmtId"));
+    expect(ids).toEqual(["165", "166"]);
+    expect([s.numberFormat(0), s.numberFormat(style)]).toEqual([
+      "0.0",
+      "0.000",
+    ]);
+  });
+
   it("makes missing blocks at their place, with the prefix of the part", () => {
     const s = new Styles(
       `<x:styleSheet xmlns:x="a"><x:cellXfs count="1"><x:xf numFmtId="0"><x:alignment wrapText="1"/></x:xf></x:cellXfs><x:extLst/></x:styleSheet>`,

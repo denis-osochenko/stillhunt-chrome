@@ -136,6 +136,7 @@ async function setup(
     forConfig,
     createBackend,
     keepOnly,
+    backends,
   };
 }
 
@@ -173,6 +174,34 @@ describe("TrackerConnection", () => {
     expect(t.mem.state().config).toBeNull();
     expect(t.q.clear).not.toHaveBeenCalled();
   });
+
+  it("create with discardPending empties the queue of the old tracker", async () => {
+    const t = await setup({ queued: 2 });
+    await t.conn.create({
+      statusMode: "tracker",
+      discardPending: true,
+    } as never);
+    expect(t.q.clear).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["jobs.xlsx", "old"],
+    ["other.xlsx", "new"],
+  ])(
+    "the same file picked as %s leaves the tracker with id %s",
+    async (name, id) => {
+      const t = await setup();
+      await t.mem.stores.config.write({
+        type: "excel",
+        id: "old",
+        name: "jobs.xlsx",
+      });
+      t.backends.watched = () => true;
+      t.backends.sameFile = async () => true;
+      await t.conn.open({ type: "excel", fileId: "new", name });
+      expect(t.mem.state().config?.id).toBe(id);
+    },
+  );
 
   it("open of an editable file stores edit access", async () => {
     const t = await setup();
