@@ -251,6 +251,7 @@ A new detail goes out when the user leaves its row, presses Enter or closes the 
 | `details?: Detail[]` | The list of the last good read, or of the last write. Kept by a failed load of the same tracker, absent after a switch or disconnect until the next read. |
 | `pendingDetails?` | The queued detail changes of the current tracker with their ids, in order, without the opaque row data of a `restore`. |
 | `endedNames?` | How the last 20 renames, new details and Undos ended: the id of the change, and whether it was written or refused. Stored in the same step as the list it led to. A change that is not in it is in doubt (§6.3). |
+| `rev?` | Rises with every stored copy. The answer to a load can reach a page after a copy that was stored later; the page leaves the older one alone. |
 | `failed` entries of type `detail` | A detail change that failed with no caller waiting. Settings shows and acknowledges them; the board leaves them alone. |
 
 `shownDetails(snapshot)` applies `pendingDetails` to `details` and is the only way a page gets the list. The snapshot lives in `storage.local`, which only extension pages and the worker can read (initial §7), and the copy for job sites is built field by field. A guard test puts a marker value in the details and looks for it in `sh:page`, in the answer of `page.load` and in every RPC a content script may call (M14).

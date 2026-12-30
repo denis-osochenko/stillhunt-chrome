@@ -1,51 +1,66 @@
 <!-- Settings, My details: names and values the popup copies (my-details PRD §6, HLD §9). -->
 <script lang="ts">
-  import { tick } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import { DETAILS_TITLE } from "@/tracker/details";
   import Section from "@/ui/kit/Section.svelte";
   import { canWrite } from "@/ui/shared/can-write";
   import { getServices } from "@/ui/shared/services";
   import { shownDetails } from "@/ui/shared/shown-details";
-  import {
-    createDetailsController,
-    type FocusTarget,
-  } from "./controller.svelte";
+  import type { FocusTarget } from "./removals.svelte";
   import DetailRow from "./DetailRow.svelte";
+  import type { Field } from "./detail-rows";
   import { DESCRIPTION, NOT_SET } from "./detail-text";
+  import { openSection } from "./kept-section";
 
   type Props = { snapshot: TrackerSnapshot };
   let { snapshot }: Props = $props();
-  const { rpc } = getServices();
   const writable = $derived(canWrite(snapshot));
 
   let list = $state<HTMLElement>();
   let addButton = $state<HTMLElement>();
   let undoButton = $state<HTMLElement>();
 
-  async function focus(to: FocusTarget, ifOnUndo = false): Promise<void> {
-    if (ifOnUndo && document.activeElement !== undoButton) return;
+  const nameField = (id: number) =>
+    list?.querySelector<HTMLElement>(`[data-row="${id}"]`);
+
+  async function focus(to: FocusTarget, from?: "undo" | number): Promise<void> {
+    const now = document.activeElement;
+    if (from === "undo" && now !== undoButton) return;
+    if (
+      typeof from === "number" &&
+      !nameField(from)?.closest("li")?.contains(now)
+    )
+      return;
     await tick();
     const target =
       to.at === "add"
         ? addButton
         : to.at === "undo"
           ? undoButton
-          : list?.querySelector<HTMLElement>(`[data-row="${to.id}"]`);
+          : nameField(to.id);
     target?.focus();
   }
 
-  const ctl = createDetailsController({
-    rpc,
-    snapshot: () => snapshot,
-    focus: (to, ifOnUndo) => void focus(to, ifOnUndo),
+  const { ctl, close } = openSection(
+    getServices(),
+    untrack(() => snapshot),
+    (to, from) => void focus(to, from),
+  );
+  onDestroy(close);
+  $effect(() => {
+    const s = snapshot;
+    untrack(() => ctl.take(s));
   });
   // The click comes after the pointer is up; only then may the rows move.
   const pointerUp = () => setTimeout(() => ctl.pointer(false));
   /** Closing the page does not leave the field by itself. */
   function leaveField(): void {
     const field = document.activeElement;
-    if (field instanceof HTMLElement && list?.contains(field)) field.blur();
+    if (!(field instanceof HTMLInputElement) || !list?.contains(field)) return;
+    const id = field.closest("li")?.querySelector<HTMLElement>("[data-row]");
+    // Told directly: a page in the background sends no blur.
+    if (id) ctl.leave(Number(id.dataset["row"]), field.name as Field, "row");
   }
 </script>
 

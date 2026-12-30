@@ -10,6 +10,8 @@ export class Google {
   private readonly api: ReturnType<typeof createFakeSheetsApi>;
   /** How long every answer takes. */
   delayMs = 0;
+  /** No request gets through. */
+  offline = false;
 
   constructor(tables: TrackerTables) {
     this.api = createFakeSheetsApi(tables);
@@ -22,6 +24,7 @@ export class Google {
   }
 
   private async answer(route: Route): Promise<void> {
+    if (this.offline) return route.abort("internetdisconnected");
     const request = route.request();
     const body = request.postData();
     const response = await this.api.fetch(request.url(), {

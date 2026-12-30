@@ -83,6 +83,7 @@ async function run(changes: DetailChange[], sheet: string[][], at: number) {
   const snap = await stored();
   return {
     stopped,
+    names: (snap?.endedNames ?? []).map((e) => e.error?.code ?? "written"),
     end: {
       sheet: b.doc.tables.details,
       told: (snap?.failed ?? []).map((f) => f.company),
@@ -95,30 +96,11 @@ beforeEach(() => fakeBrowser.reset());
 afterEach(() => vi.restoreAllMocks());
 
 it.each<[string, DetailChange[], string[][], string[][], string[]]>([
+  ["a refused rename", [rename("Mobile")], THEIRS, THEIRS, ["Phone"]],
+  ["a refused new detail", [add], THEIRS, THEIRS, ["Mobile"]],
   [
-    "a refused rename, then a value",
-    [rename("Mobile"), value("Mobile")],
-    THEIRS,
-    [H, ["Phone", "111", "p"], ...THEIRS.slice(2)],
-    ["Phone"],
-  ],
-  [
-    "a refused new detail, then its value",
-    [add, value("Mobile")],
-    THEIRS,
-    THEIRS,
-    ["Mobile"],
-  ],
-  [
-    "a refused new detail, then its removal",
-    [add, { kind: "remove", name: "Mobile" }],
-    THEIRS,
-    THEIRS,
-    ["Mobile"],
-  ],
-  [
-    "a rename, then a value",
-    [rename("Cell"), value("Cell")],
+    "a value, then a rename",
+    [value("Phone"), rename("Cell")],
     BEFORE,
     [H, ["Cell", "111", "p"], ["Email", "e", "m"]],
     [],
@@ -132,11 +114,14 @@ it.each<[string, DetailChange[], string[][], string[][], string[]]>([
   ],
 ])("%s", async (_, changes, before, sheet, told) => {
   const end = { sheet, told, waiting: 0 };
-  expect((await run(changes, before, 0)).end).toEqual(end);
+  const whole = await run(changes, before, 0);
+  expect(whole.end).toEqual(end);
   let at = 1;
   for (; at < 60; at++) {
     const r = await run(changes, before, at);
     expect(r.end, `stopped after step ${at}`).toEqual(end);
+    // How a name change ended may be unknown, never wrong.
+    if (r.names.length > 0) expect(r.names).toEqual(whole.names);
     if (!r.stopped) break;
   }
   expect(at).toBeGreaterThan(3);

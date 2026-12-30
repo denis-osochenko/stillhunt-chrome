@@ -1,8 +1,6 @@
 import type { WriteOp } from "@/backends/types";
 import { STORAGE_KEYS, readKey, writeKey } from "@/platform/storage";
-import { givenName, type DetailAttempt } from "@/tracker/details";
-import { fold } from "@/tracker/keys";
-import { readdressed } from "./detail-writes";
+import type { DetailAttempt } from "@/tracker/details";
 
 export interface QueueEntry {
   id: string;
@@ -15,26 +13,8 @@ export interface QueueEntry {
   held?: true;
   /** my-details HLD §6.1: a detail change whose request went out; no answer yet, or none that said it was made. */
   tried?: DetailAttempt;
-  /** my-details HLD §6.3: the entry that gives the name this detail change addresses. */
-  needs?: string;
   /** my-details HLD §6.2: the removal this `restore` undoes. `found`: the op has what the removal took; otherwise that is looked up when its turn comes. */
   undoes?: { id: string; found: boolean };
-}
-
-/** The last waiting change of the same tracker that gives a row the name `op` addresses. */
-function neededBy(
-  op: WriteOp,
-  target: string | undefined,
-  entries: readonly QueueEntry[],
-): string | undefined {
-  if (op.type !== "changeDetail" || op.change.kind === "add") return undefined;
-  const name = fold(op.change.name);
-  return entries.findLast(
-    (e) =>
-      e.target === target &&
-      e.op.type === "changeDetail" &&
-      fold(givenName(e.op.change)) === name,
-  )?.id;
 }
 
 function isEntry(v: unknown): v is QueueEntry {
@@ -81,31 +61,23 @@ export class WriteQueue {
     return (await this.load()).length;
   }
 
-  /**
-   * `id`: made by the caller, so that it can name the entry before it is answered. `needs`: the entry
-   * this one builds on, if it still waits; without it the queue looks for one itself.
-   */
+  /** `id`: made by the caller, so that it can name the entry before it is answered. */
   push(
     op: WriteOp,
     target?: string,
     given: {
       id?: string | undefined;
-      needs?: string | undefined;
       undoes?: QueueEntry["undoes"];
     } = {},
   ): Promise<QueueEntry> {
     const { id = crypto.randomUUID() } = given;
     return this.update((entries) => {
-      const needs = entries.some((e) => e.id === given.needs)
-        ? given.needs
-        : neededBy(op, target, entries);
       const entry: QueueEntry = {
         id,
         op,
         createdAt: this.now(),
         attempts: 0,
         ...(target !== undefined ? { target } : {}),
-        ...(needs !== undefined ? { needs } : {}),
         ...(given.undoes !== undefined ? { undoes: given.undoes } : {}),
       };
       return { entries: [...entries, entry], value: entry };
@@ -137,14 +109,13 @@ export class WriteQueue {
   }
 
   /** Ends an entry that hit its retry cap and counts it. */
-  async drop(id: string, kept?: string): Promise<QueueEntry[]> {
-    const ended = await this.end(id, kept);
+  async drop(id: string): Promise<void> {
+    await this.remove(id);
     const run = this.lock.then(async () =>
       writeKey("local", STORAGE_KEYS.dropped, (await this.readDropped()) + 1),
     );
     this.lock = run.catch(() => undefined);
     await run;
-    return ended;
   }
 
   async clearDropped(): Promise<void> {
@@ -178,34 +149,6 @@ export class WriteQueue {
       entries: entries.map((e) => (e.id === id ? { ...e, tried } : e)),
       value: undefined,
     }));
-  }
-
-  /**
-   * Removes `id`, which ends unwritten. The changes that build on it go on under `kept`, the name its
-   * row still has; without one they end too, with those that build on them, and are returned.
-   * One storage write, so a worker that stops never leaves them without the entry they need.
-   */
-  end(id: string, kept?: string): Promise<QueueEntry[]> {
-    return this.update((entries) => {
-      if (kept !== undefined)
-        return {
-          entries: entries.flatMap((e) => {
-            if (e.id === id) return [];
-            if (e.needs !== id) return [e];
-            const next = { ...e, op: readdressed(e.op, kept) };
-            delete next.needs;
-            return [next];
-          }),
-          value: [],
-        };
-      const gone = new Set([id]);
-      const value = entries.filter((e) => {
-        if (e.needs === undefined || !gone.has(e.needs)) return false;
-        gone.add(e.id);
-        return true;
-      });
-      return { entries: entries.filter((e) => !gone.has(e.id)), value };
-    });
   }
 
   private async read(): Promise<QueueEntry[]> {

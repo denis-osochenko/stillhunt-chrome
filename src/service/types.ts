@@ -46,8 +46,6 @@ export interface WriteOrigin {
   id?: string | undefined;
   /** The id of the tracker the caller shows; the write is refused in any other. */
   tracker?: string | undefined;
-  /** my-details HLD §6.3: the write whose success this one builds on. */
-  after?: string | undefined;
 }
 
 export interface TrackerServiceDeps {

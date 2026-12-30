@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { PREDEFINED_DETAILS } from "@/tracker/details";
-import { filledDetails, shownDetails } from "./shown-details";
+import { PREDEFINED_DETAILS, type DetailChange } from "@/tracker/details";
+import { filledDetails, settledDetails, shownDetails } from "./shown-details";
 
 const PREDEFINED = PREDEFINED_DETAILS.map((name) => ({ name, value: "" }));
+
+const waits = (change: DetailChange | object, i = 0) => ({
+  id: `q${i}`,
+  change: change as DetailChange,
+});
 
 describe("shownDetails", () => {
   it("details that were not read yet show as the predefined names", () => {
@@ -27,7 +32,7 @@ describe("shownDetails", () => {
           { kind: "set", name: "gitlab", field: "value", text: "gl" },
           { kind: "add", name: "Blog", value: "b" },
           { kind: "remove", name: "Email" },
-        ],
+        ].map(waits),
       }),
     ).toEqual([
       { name: "GitLab", value: "gl" },
@@ -40,10 +45,33 @@ describe("shownDetails", () => {
     expect(
       shownDetails({
         pendingDetails: [
-          { kind: "set", name: "Phone", field: "value", text: "007" },
+          waits({ kind: "set", name: "Phone", field: "value", text: "007" }),
         ],
       }).find((d) => d.name === "Phone"),
     ).toEqual({ name: "Phone", value: "007" });
+  });
+});
+
+describe("settledDetails", () => {
+  it("has the values and removals that wait, and only names the sheet has", () => {
+    expect(
+      settledDetails({
+        details: [
+          { name: "Email", value: "a" },
+          { name: "GitHub", value: "" },
+          { name: "Phone", value: "1" },
+        ],
+        pendingDetails: [
+          { kind: "set", name: "GitHub", field: "value", text: "gh" },
+          { kind: "set", name: "GitHub", field: "name", text: "GitLab" },
+          { kind: "add", name: "Blog", value: "b" },
+          { kind: "remove", name: "Email" },
+        ].map(waits),
+      }),
+    ).toEqual([
+      { name: "GitHub", value: "gh" },
+      { name: "Phone", value: "1" },
+    ]);
   });
 });
 

@@ -1,8 +1,9 @@
 import { vi } from "vitest";
 import type { WriteOutcome } from "@/service/contract/outcomes";
-import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import type { EndedName, TrackerSnapshot } from "@/service/contract/snapshot";
 import {
   applyDetailChange,
+  givenName,
   type Detail,
   type DetailChange,
   type DetailEdit,
@@ -44,30 +45,27 @@ export function fakeWorker(start: readonly Detail[] = DETAILS) {
   const changes: DetailEdit[] = [];
   /** What the worker kept of each removal. */
   const kept = new Map<string, DetailChange>();
-  /** Refused changes, for those that build on them: the name the row kept, or the same answer. */
-  const refused = new Map<string, { kept?: string; answer: WriteOutcome }>();
+  /** How changes that name a detail ended, as the worker records it. */
+  const ended: EndedName[] = [];
   const calls: string[] = [];
   const acked: string[][] = [];
 
   const rpc = vi.fn(async (method: string, params: unknown) => {
     calls.push(method);
-    if (method === "tracker.load") return detailsSnap(list);
+    if (method === "tracker.load")
+      return detailsSnap(list, { endedNames: [...ended] });
     if (method === "tracker.ackFailed") {
       acked.push((params as { ids: string[] }).ids);
       return undefined;
     }
-    const { id, after = "", ...sent } = params as DetailRequest;
-    if (method === "tracker.changeDetail") changes.push(sent.change);
+    const { id, change } = params as DetailRequest;
+    if (method === "tracker.changeDetail") changes.push(change);
     await gate;
-    const on = refused.get(after);
-    const change = on?.kept ? { ...sent.change, name: on.kept } : sent.change;
-    const set = on && !on.kept ? on.answer : answers.shift();
+    const set = answers.shift();
     if (set instanceof Error) throw set;
-    if (set?.status === "failed")
-      refused.set(id, {
-        answer: set,
-        ...(change?.kind === "set" ? { kept: change.name } : {}),
-      });
+    if (method === "tracker.changeDetail" && givenName(change) !== null)
+      if (set === undefined || set.status === "done") ended.unshift({ id });
+      else if (set.status === "failed") ended.unshift({ id, error: set.error });
     if (set !== undefined) return set;
     if (method === "tracker.undoRemoval") {
       list = applyDetailChange(list, must(kept.get(id)));
@@ -93,6 +91,7 @@ export function fakeWorker(start: readonly Detail[] = DETAILS) {
     changes,
     calls,
     acked,
+    ended,
     hold(): () => void {
       let open!: () => void;
       gate = new Promise((r) => (open = r));

@@ -51,10 +51,20 @@ export interface FailedWrite {
   key: string;
   /** What the user knows the change by: the company, or the name of the detail (never its value). */
   company: string;
-  /** The name a refused rename, new detail or Undo would have given: rows of a page that show it already are not the sheet's row of that name. */
-  gave?: string;
   error: TrackerErrorInfo;
   at: number;
+}
+
+/** A queued change to My details. */
+export interface PendingDetail {
+  id: string;
+  change: DetailChange;
+}
+
+/** A rename, new detail or Undo that is over: written, or refused with this error. */
+export interface EndedName {
+  id: string;
+  error?: TrackerErrorInfo;
 }
 
 /** HLD §5. Stored in storage.local under sh:snapshot; must survive a JSON round trip. */
@@ -84,7 +94,11 @@ export interface TrackerSnapshot {
   /** The My details list of the last good read or write (my-details HLD §7); absent: not read yet. Pages read it through `shownDetails` only. */
   details?: Detail[];
   /** The queued detail changes of the current tracker, in order, without the row data of a restore. */
-  pendingDetails?: DetailChange[];
+  pendingDetails?: PendingDetail[];
+  /** How the last changes that name a detail ended, newest first (my-details HLD §6.3). A change that is neither here nor waiting is in doubt. */
+  endedNames?: EndedName[];
+  /** Rises with every stored copy, so that a page can tell which of two is newer. */
+  rev?: number;
 }
 
 /** Stored values are untrusted after an upgrade or a bad write: no rows array reads as null. */

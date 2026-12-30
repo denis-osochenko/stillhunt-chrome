@@ -119,8 +119,12 @@ describe("toPageSnapshot", () => {
     const full = snapshot({
       details: [{ name: `${MARK}-name`, value: MARK }],
       pendingDetails: [
-        { kind: "set", name: "Phone", field: "value", text: MARK },
+        {
+          id: "p",
+          change: { kind: "set", name: "Phone", field: "value", text: MARK },
+        },
       ],
+      endedNames: [{ id: "e", error: { code: "Duplicate", message: MARK } }],
       failed: [
         {
           id: "f",

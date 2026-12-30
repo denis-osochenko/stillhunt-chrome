@@ -2,7 +2,7 @@
 <script lang="ts">
   import { NOT_SET } from "./detail-text";
   import type { Leave } from "./controller.svelte";
-  import type { Field, Row } from "./detail-rows";
+  import { keptNote, type Field, type Row } from "./detail-rows";
 
   type Props = {
     row: Row;
@@ -71,6 +71,7 @@
     </svg>
   </button>
   <p role="alert" id="{uid}-error">{row.error}</p>
+  <p class="note" aria-live="polite">{keptNote(row)}</p>
 </li>
 
 <style>
@@ -100,5 +101,10 @@
   }
   p {
     grid-column: 1 / -1;
+  }
+  .note {
+    margin: 0;
+    font-size: var(--sh-text-sm);
+    color: var(--sh-muted);
   }
 </style>

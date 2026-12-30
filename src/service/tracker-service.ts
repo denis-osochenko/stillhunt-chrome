@@ -23,15 +23,11 @@ import {
   type OpenParams,
   type WriteOutcome,
 } from "./contract/outcomes";
-import {
-  expectedRow,
-  readdressed,
-  refusalOf,
-  type Refusal,
-} from "./detail-writes";
+import { expectedRow } from "./detail-writes";
+import { EndedNames } from "./ended-names";
 import { runDrain, type DrainContext } from "./drain";
 import { WriteQueue, type QueueEntry } from "./queue";
-import { keptName, publishedQueue, toFailedWrite } from "./published";
+import { publishedQueue, toFailedWrite } from "./published";
 import { chromeStores, type ServiceStores } from "./stores";
 import type { BackendHandle, TrackerServiceDeps, WriteOrigin } from "./types";
 import { type Detail } from "@/tracker/details";
@@ -55,8 +51,7 @@ export class TrackerService {
   private readonly outcomes = new Map<string, WriteOutcome>();
   /** Entry ids whose `write()` call still waits for an answer (board HLD §8.4). */
   private readonly waiters = new Set<string>();
-  /** Why entries of this instance ended unwritten: a change that needs one may still arrive. */
-  private readonly refused = new Map<string, Refusal>();
+  private readonly ended = new EndedNames();
   private arrivals: Promise<unknown> = Promise.resolve();
 
   constructor(deps: TrackerServiceDeps) {
@@ -188,7 +183,7 @@ export class TrackerService {
   /** Queues the write, or tells why not. */
   private async accept(
     op: WriteOp,
-    { id, tracker, after }: WriteOrigin,
+    { id, tracker }: WriteOrigin,
   ): Promise<QueueEntry | WriteOutcome> {
     const failed = (error: TrackerErrorInfo): WriteOutcome => ({
       status: "failed",
@@ -200,27 +195,9 @@ export class TrackerService {
     const config = await this.stores.config.read();
     if (tracker !== undefined && tracker !== config?.id)
       return failed(SWITCHED);
-    // my-details HLD §6.3: the name it addresses was never given.
-    const refused = await this.refusalFor(after);
-    if (refused !== undefined && refused.kept === undefined) {
-      if (id !== undefined) this.refused.set(id, refused);
-      return failed(refused.error);
-    }
-    const now = refused?.kept ? readdressed(op, refused.kept) : op;
     // Stamped with the tracker it was made for, so a switch cannot redirect it.
     // Persisted before any attempt.
-    return this.queue.push(now, configKey(config), { id, needs: after });
-  }
-
-  /** Why the change `after` ended unwritten; what an earlier worker refused is on record until the page has shown it. */
-  private async refusalFor(
-    after: string | undefined,
-  ): Promise<Refusal | undefined> {
-    if (after === undefined) return undefined;
-    const known = this.refused.get(after);
-    if (known !== undefined) return known;
-    const f = (await this.stores.failed.read()).find((w) => w.id === after);
-    return f && { error: f.error, kept: keptName(f) };
+    return this.queue.push(op, configKey(config), { id });
   }
 
   /** Runs the queue up to the entry and tells its outcome. On the chain, with the id among the waiters. */
@@ -298,7 +275,7 @@ export class TrackerService {
     entry: QueueEntry,
     error: TrackerErrorInfo,
   ): Promise<void> {
-    this.refused.set(entry.id, refusalOf(entry.op, error));
+    this.ended.add(entry, error);
     this.settle(entry.id, { status: "failed", error });
     if (this.waiters.has(entry.id)) return;
     const w = toFailedWrite(
@@ -332,6 +309,7 @@ export class TrackerService {
       handle: () => this.handle(),
       access: () => this.access(),
       settle: (id, outcome) => this.settle(id, outcome),
+      written: (entry) => this.ended.add(entry),
       loadNow: (handle, done) => this.loadNow(handle, done),
       fail: (entry, error) => this.fail(entry, error),
       publishNow: (done, details) => this.publishNow(done, details),
@@ -345,10 +323,14 @@ export class TrackerService {
   ): Promise<TrackerSnapshot> {
     const queued = await this.queue.load();
     const current = configKey(await this.stores.config.read());
+    const stored = await this.stores.snapshot.read();
     return {
       ...snap,
       ...publishedQueue(snap, queued, done, current, prev),
       failed: await this.stores.failed.read(),
+      endedNames: this.ended.publish(stored, snap, current),
+      // The clock keeps it rising when the stored copy was lost.
+      rev: Math.max((stored?.rev ?? 0) + 1, this.deps.now()),
     };
   }
 
@@ -360,8 +342,6 @@ export class TrackerService {
 
   private settle(id: string, outcome: WriteOutcome): void {
     this.outcomes.set(id, outcome);
-    if (outcome.status === "failed" && !this.refused.has(id))
-      this.refused.set(id, { error: outcome.error });
   }
 
   private async loadNow(
