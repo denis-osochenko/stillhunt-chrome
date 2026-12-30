@@ -29,6 +29,7 @@ Date: 2026-12-22. What to know before changing the code of this feature. Extends
 | `src/backends/excel/book.ts` | `Book`: a workbook opened from bytes, its `TrackerDocument`, `apply(plan)`, `bytes()` |
 | `src/backends/excel/read-tracker.ts` | Tabs to `TrackerDocument`: tables, formula and typed cells, category colours |
 | `src/backends/excel/new-tab.ts` | `blankTab(width, look)`: the XML of a new tab with a frozen header; the header fill |
+| `src/backends/excel/twins.ts` | `TwinKeys`: a key for each of several rows of one job (§5) |
 | `src/backends/excel/tidy.ts` | `tidy(book)`: §4.3 of the HLD |
 | `src/backends/excel/rule-parts.ts` | Our conditional formatting as XML; finds, compares and replaces it |
 | `src/backends/excel/dropdowns.ts` | Our data validations as XML; the same |
@@ -277,6 +278,11 @@ throw locked
 - `op` is a function of `src/backends/ops/`. Its `FormulaCell` and `TypedCell` messages speak of the sheet; `ExcelBackend` replaces them with the same sentences about the file, so Google Sheets keeps its texts.
 - `insertRow` gives the new row, the others `CellEdit`s or a side table; `ref`s in results get the row number after the sort (`finalRowNumber`). A new job is written last and then moved to where the shared operation puts it: above the others of its day.
 - `replace`: `createWritable()` → `write` → `getFile()` and compare with `expected` → `close()`. A difference or `NotFoundError` there: `abort()` and `false`. After `close`, `getFile()` again for the stamp of our own file, so `changed()` does not see our save as a change.
+- **Twin rows** (several rows of one job) get a key each, the job's key and a mark, in the `keys` of the document `op` and `load` see. `jobKey` gives the job part; duplicate checks and the board's mark compare that, and `renamedKey` keeps a row's key while its job stays.
+  - `TwinKeys` lives as long as the backend. It remembers what each twin row held: an unchanged row keeps its key wherever it moves, and the row just written keeps its key with its new content. So quick changes made with one `ref` reach one row.
+  - A new mark is a hash of all the row's cells, formulas by their saved value; rows equal in every cell are numbered and interchangeable.
+  - A twin row another program changed gets a new key, so an old `ref` fails with `RowNotFound`. A `ref` by job alone that now matches several rows fails with `AmbiguousRow`.
+  - After the worker restarts, keys come from the content again: a `ref` to a row written before the restart finds no row until the page has loaded anew. A renamed twin leaves the other row with the job's plain key, and an old `ref` to that row fails the same way.
 - `createWritable` succeeds on a deleted file, and `close` would create it anew: the comparison is what stops that.
 - One retry on `NotReadableError` and one on an unreadable ZIP, 200 ms later: another program may be in the middle of writing.
 - `inspect` runs `read`, `Book.open` and `checkContent` only, with `queryPermission({ mode: "read" })`.

@@ -5,7 +5,7 @@
 import { TrackerError } from "@/errors";
 import { columnNames } from "@/tracker/column-names";
 import { toLocalDate } from "@/tracker/dates";
-import { rowKey } from "@/tracker/keys";
+import { jobKey, rowKey } from "@/tracker/keys";
 import type { Cell } from "@/tracker/parse";
 import { dropLastLabel, sameChain } from "@/tracker/status";
 import type { LocalDate, RowRef, UndoRecord } from "@/tracker/types";
@@ -104,7 +104,11 @@ export function updateCells(
   if ("Company" in changes && company === "")
     throw new TrackerError("SchemaInvalid", "Company cannot be empty.");
   const key = rowKey(company, after("Title"));
-  if (rows.some((r) => r !== row && r.ref.key === key))
+  // A twin row may keep its job: only taking another row's job makes a duplicate.
+  if (
+    key !== jobKey(row.ref.key) &&
+    rows.some((r) => jobKey(r.ref.key) === key)
+  )
     throw new TrackerError("Duplicate", "This job is already in the tracker.");
 
   const edits: CellEdit[] = Object.entries(changes).map(([k, value]) => ({

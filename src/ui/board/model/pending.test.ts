@@ -368,3 +368,30 @@ describe("applyPending", () => {
     }
   });
 });
+
+describe("applyPending: twin rows", () => {
+  const key = `${rowKey("Acme", "Engineer")}\u0000abc`;
+  const edit = (company: string) =>
+    applyPending(
+      [{ ...row("Acme", "Engineer"), ref: { key, rowNumber: 2 } }],
+      [
+        {
+          id: "1",
+          type: "updateCells",
+          key,
+          changes: { Company: company },
+          attempts: 0,
+        },
+      ],
+      "single",
+      "2026-12-30",
+    ).rows[0]?.ref.key;
+
+  it("keeps a twin's key while its job stays", () => {
+    expect(edit("ACME")).toBe(key);
+  });
+
+  it("gives a renamed twin the key of its new job", () => {
+    expect(edit("Globex")).toBe(rowKey("Globex", "Engineer"));
+  });
+});
