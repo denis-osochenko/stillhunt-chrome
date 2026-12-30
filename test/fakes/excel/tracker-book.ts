@@ -2,6 +2,7 @@
 import { categoriesNamesTable, SEED_CATEGORIES } from "@/tracker/categories";
 import { ruleSpecs } from "@/tracker/colors";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
+import { DETAILS_TITLE } from "@/tracker/details";
 import { localDateToSerial } from "@/tracker/dates";
 import { ruleFormula } from "@/tracker/formulas";
 import { SEED_LABELS } from "@/tracker/labels";
@@ -134,13 +135,19 @@ export function bookOfTables(
         : cell(c);
     }),
   );
-  const sides = (["statuses", "categories", "settings"] as const).flatMap(
+  const titles = {
+    statuses: "Statuses",
+    categories: "Categories",
+    settings: "Settings",
+    details: DETAILS_TITLE,
+  } as const;
+  const sides = (Object.keys(titles) as (keyof typeof titles)[]).flatMap(
     (tab): SheetSpec[] => {
       const table = tables[tab];
       if (table === undefined) return [];
       return [
         {
-          name: `${tab[0]?.toUpperCase()}${tab.slice(1)}`,
+          name: titles[tab],
           rows: table.map((row, r) =>
             row.map((c, i): BookValue => {
               const hex = String(c ?? "");

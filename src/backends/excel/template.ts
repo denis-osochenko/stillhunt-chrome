@@ -2,6 +2,7 @@
 import { PRODUCT_NAME } from "@/config";
 import { categoriesTable, SEED_CATEGORIES } from "@/tracker/categories";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
+import { seedDetailsTable } from "@/tracker/details";
 import { SEED_LABELS } from "@/tracker/labels";
 import { SEED_SETTINGS } from "@/tracker/settings";
 import { settingsTable, statusesTable } from "@/tracker/tabs";
@@ -100,6 +101,7 @@ export async function newTrackerBytes(
       categories: categoriesTable(SEED_CATEGORIES),
       settings: settingsTable({ statusMode, ...SEED_SETTINGS }),
     },
+    details: { kind: "seed", table: seedDetailsTable() },
   });
   tidy(book);
   return book.bytes();

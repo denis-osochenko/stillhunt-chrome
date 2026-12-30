@@ -17,7 +17,7 @@ import { updateCellsGroups } from "./update-cells";
 export function runBackendContract(
   name: string,
   make: ContractFactory,
-  opts: { details?: false } = {},
+  opts: { noRows?: true } = {},
 ): void {
   const ctx = createCtx(make);
   describe(`backend contract: ${name}`, () => {
@@ -28,6 +28,6 @@ export function runBackendContract(
     headerEditsGroups(ctx);
     schemaGroups(ctx);
     settingsGroups(ctx);
-    if (opts.details !== false) detailsGroups(ctx);
+    detailsGroups(ctx, opts);
   });
 }

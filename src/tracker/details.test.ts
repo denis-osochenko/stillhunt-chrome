@@ -185,6 +185,9 @@ describe("the checks of a name and a value", () => {
     expect(missingDetail("GitHub")).toBe(
       "“GitHub” is no longer in your sheet.",
     );
+    expect(missingDetail(" GitHub ", "file")).toBe(
+      "“GitHub” is no longer in your file.",
+    );
   });
 });
 

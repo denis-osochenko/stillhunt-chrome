@@ -60,7 +60,7 @@ runBackendContract(
       },
     };
   },
-  { details: false },
+  { noRows: true },
 );
 
 describe("ExcelBackend", () => {

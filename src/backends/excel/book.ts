@@ -1,6 +1,8 @@
 /** A tracker file opened from bytes: its document, and changes written into its parts (excel LLD §3.2). */
 import { localDateToSerial } from "@/tracker/dates";
+import { DETAILS_TITLE } from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
+import type { DetailsEdit } from "../ops/details-ops";
 import type { CellEdit, TrackerDocument } from "../ops/table-ops";
 import { DATE_COLUMNS } from "../ops/table-ops";
 import { mapHeader } from "@/tracker/columns";
@@ -28,6 +30,7 @@ import { blankTab, HEADER_FILL } from "./new-tab";
 import { DAYS_1904, readTracker } from "./read-tracker";
 
 export const DATE_FORMAT = "yyyy-mm-dd";
+const TEXT_FORMAT = "@";
 
 /** What one operation changes, in the rows as read. Tidying is not part of it. */
 export interface Plan {
@@ -38,6 +41,8 @@ export interface Plan {
   header?: readonly Cell[];
   /** New side tables; only cells whose text differs are written, a missing tab is added. */
   sides?: Partial<Record<SideTab, Cell[][]>>;
+  /** One change to My details; a missing tab is added. */
+  details?: DetailsEdit;
 }
 
 const text = (c: Cell | undefined): string => String(c ?? "").trim();
@@ -79,16 +84,24 @@ export class Book {
     return sideTabs(all, pickMain(all) as TabRef);
   }
 
+  /** The My details tab; the job list is never it. */
+  get details(): TabRef | undefined {
+    const tab = findTab(this.worksheets, DETAILS_TITLE);
+    return tab?.path === this.main.path ? undefined : tab;
+  }
+
   /**
    * Refuses a file where a side tab's name belongs to the job list or to a tab that is no worksheet:
    * the side tab would be added under a name that exists.
    */
   checkSideNames(): void {
-    const { sides } = this;
-    for (const tab of SIDE_TABS) {
-      const title = SIDE_TITLES[tab];
+    const { sides, details } = this;
+    for (const [title, own] of [
+      ...SIDE_TABS.map((tab) => [SIDE_TITLES[tab], sides[tab]] as const),
+      [DETAILS_TITLE, details] as const,
+    ]) {
       const taken =
-        sides[tab] === undefined ? findTab(this.wb.tabs, title) : undefined;
+        own === undefined ? findTab(this.wb.tabs, title) : undefined;
       if (taken === undefined) continue;
       const kind = taken.path === null ? "a chart or dialog" : "a job list";
       throw unsupported(`${kind} in a tab named “${title}”`);
@@ -106,7 +119,12 @@ export class Book {
       const side = found[tab];
       if (side) paths[tab] = side.path;
     }
-    return (this.docCache ??= readTracker(this.wb, this.main.path, paths));
+    return (this.docCache ??= readTracker(
+      this.wb,
+      this.main.path,
+      paths,
+      this.details?.path,
+    ));
   }
 
   /** The last row with a job; 1 when there is none. */
@@ -140,6 +158,7 @@ export class Book {
         const table = plan.sides?.[tab];
         if (table) this.writeSide(tab, table);
       }
+      if (plan.details) this.writeDetails(plan.details);
     });
   }
 
@@ -209,7 +228,8 @@ export class Book {
       const [row, col] = [e.rowIndex + 1, e.columnIndex + 1];
       if (sheet.cell(row, col)?.child("f")?.attr("t") === "shared")
         expandShared(sheet);
-      this.dropLink(row, col, text(this.doc.tables.main[row - 1]?.[col - 1]));
+      const old = text(this.doc.tables.main[row - 1]?.[col - 1]);
+      this.dropLink(this.main.path, row, col, old);
       const style = sheet.styleAt(row, col);
       if (e.isDate && isLocalDate(e.value))
         this.setDate(sheet, row, col, style, e.value);
@@ -218,13 +238,13 @@ export class Book {
   }
 
   /** A link whose address was the cell's text goes with that text; any other link stays. */
-  private dropLink(row: number, col: number, old: string): void {
-    const sheet = this.mainSheet;
+  private dropLink(path: string, row: number, col: number, old: string): void {
+    const sheet = this.wb.sheet(path);
     const block = sheet.frame.child("hyperlinks");
     if (block === undefined || old === "") return;
     const same = (address: string | undefined): boolean =>
       address?.replace(/\/$/, "") === old.replace(/\/$/, "");
-    const rels = this.wb.pkg.rels(this.main.path);
+    const rels = this.wb.pkg.rels(path);
     const gone = block.children.filter((h) => {
       const area = parseArea(h.attr("ref") ?? "");
       if (
@@ -290,6 +310,91 @@ export class Book {
         if (hex !== "")
           this.setCell(sheet, row, col, styles.withFill(style, hex), "");
       } else this.setCell(sheet, row, col, style, d.value);
+    }
+  }
+
+  // ---- My details ----
+
+  private writeDetails(edit: DetailsEdit): void {
+    switch (edit.kind) {
+      case "none":
+        return;
+      case "seed":
+        return this.seedDetails(edit.table);
+      case "cell":
+        return this.writeDetail(edit.row, edit.column, edit.text);
+      case "append":
+        return this.appendDetail(edit.row, edit.cells);
+      case "delete":
+      case "insert":
+        throw new Error("not built");
+    }
+  }
+
+  /** Into a missing tab, which is made, or a blank one, which keeps its place and look. */
+  private seedDetails(table: Cell[][]): void {
+    const { styles } = this.wb;
+    const found = this.details;
+    const asText = (style: number): number =>
+      styles.withNumberFormat(style, TEXT_FORMAT);
+    let sheet: Worksheet;
+    if (found) sheet = this.wb.sheet(found.path);
+    else {
+      const column = asText(0);
+      const columns = new Map([
+        [1, column],
+        [2, column],
+      ]);
+      sheet = this.wb.addSheet(
+        DETAILS_TITLE,
+        blankTab(columns.size, { styles: columns }),
+      );
+    }
+    table.forEach((cells, r) => {
+      for (let c = 0; c < (table[0]?.length ?? 0); c++) {
+        const [row, col] = [r + 1, c + 1];
+        const value = cells[c] ?? "";
+        // A formula that shows nothing stays unless there is something to say.
+        if (value === "" && sheet.cell(row, col)?.child("f")) continue;
+        const style =
+          r > 0
+            ? asText(sheet.styleAt(row, col))
+            : found
+              ? sheet.styleAt(row, col)
+              : styles.headerStyle(HEADER_FILL);
+        this.setCell(sheet, row, col, style, value);
+      }
+    });
+  }
+
+  private writeDetail(rowIndex: number, column: number, value: string): void {
+    const { path } = this.details as TabRef;
+    const sheet = this.wb.sheet(path);
+    const [row, col] = [rowIndex + 1, column + 1];
+    if (sheet.cell(row, col)?.child("f")?.attr("t") === "shared")
+      expandShared(sheet);
+    const old = text(this.doc.tables.details?.[rowIndex]?.[column]);
+    this.dropLink(path, row, col, old);
+    this.setCell(sheet, row, col, sheet.styleAt(row, col), value);
+  }
+
+  /** The new row takes the formats of the row above; in the user's own columns it gets nothing else. */
+  private appendDetail(rowIndex: number, cells: readonly Cell[]): void {
+    const sheet = this.wb.sheet((this.details as TabRef).path);
+    const row = rowIndex + 1;
+    const above = row > 2 ? row - 1 : null;
+    const columns = new Set(cells.keys());
+    for (const r of sheet.eachRow())
+      if (r.number === above) for (const c of r.cells) columns.add(c.col - 1);
+    for (const c of columns) {
+      const col = c + 1;
+      const value = cells[c] ?? "";
+      const present = sheet.cell(row, col);
+      const style = sheet.styleAt(above ?? row, col);
+      // Nothing to say: a formula that waits there stays, and no cell is made without a format.
+      if (value === "" && (present ? present.child("f") : style === 0))
+        continue;
+      this.setCell(sheet, row, col, style, value);
     }
   }
 }
