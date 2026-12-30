@@ -1,11 +1,10 @@
-import { CATEGORIES_TITLE } from "@/tracker/categories";
 import type { Cell, TrackerTables } from "@/tracker/parse";
 import {
   findTab,
   pickMain,
   sameTitle as same,
-  SETTINGS_TITLE,
-  STATUSES_TITLE,
+  SIDE_TABS,
+  SIDE_TITLES,
 } from "../ops/tabs";
 
 export interface SheetProperties {
@@ -78,9 +77,8 @@ export function tablesFromBatchGet(resp: BatchGetResponse): TrackerTables {
   const tables: TrackerTables = { main: main?.values ?? [] };
   for (const vr of rest) {
     const title = rangeTitle(vr.range ?? "");
-    if (same(title, STATUSES_TITLE)) tables.statuses = vr.values ?? [];
-    else if (same(title, SETTINGS_TITLE)) tables.settings = vr.values ?? [];
-    else if (same(title, CATEGORIES_TITLE)) tables.categories = vr.values ?? [];
+    const tab = SIDE_TABS.find((t) => same(title, SIDE_TITLES[t]));
+    if (tab) tables[tab] = vr.values ?? [];
   }
   return tables;
 }

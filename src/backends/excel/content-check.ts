@@ -58,6 +58,7 @@ class ContentCheck {
     const { wb } = this.book;
     if (wb.pkg.names().some((n) => /^_xmlsignatures\//i.test(n)))
       throw unsupported(WHAT.signature);
+    this.book.checkSideNames();
     new RowMover(wb, this.main, this.map).run();
     for (const { title, path } of wb.tabs)
       if (path !== null) {

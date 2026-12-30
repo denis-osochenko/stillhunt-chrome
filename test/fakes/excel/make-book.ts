@@ -19,6 +19,8 @@ export type BookValue =
 
 export interface SheetSpec {
   name: string;
+  /** What the workbook calls the part, for a tab that is no worksheet. */
+  kind?: "chartsheet";
   rows?: BookValue[][];
   /** Blocks before and after `sheetData`. */
   before?: string;
@@ -218,7 +220,11 @@ export function makeBook(b: BookSpec): Uint8Array {
         name: `${dir}worksheets/_rels/sheet${i + 1}.xml.rels`,
         data: relsXml(s.rels),
       });
-    rels.push({ id: `rId${i + 1}`, kind: "worksheet", target: target(path) });
+    rels.push({
+      id: `rId${i + 1}`,
+      kind: s.kind ?? "worksheet",
+      target: target(path),
+    });
     return `<sheet name="${esc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`;
   });
   add(`${dir}styles.xml`, `${SHEET_TYPE}.styles+xml`, own(stylesXml(b)));

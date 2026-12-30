@@ -186,9 +186,13 @@ function dateText(
 /** Rounds as people do: 1.005 with two decimals is 1.01. */
 function fixed(n: number, decimals: number): string {
   if (n >= 1e15) return n.toFixed(decimals);
-  return Number(
-    `${Math.round(Number(`${n}e${decimals}`))}e-${decimals}`,
-  ).toFixed(decimals);
+  return shift(Math.round(shift(n, decimals)), -decimals).toFixed(decimals);
+}
+
+/** `n * 10 ** by` without binary error, also for a number that already prints with an exponent. */
+function shift(n: number, by: number): number {
+  const [mantissa, exponent = "0"] = String(n).split("e");
+  return Number(`${mantissa}e${Number(exponent) + by}`);
 }
 
 function numberText(value: number, ps: Piece[]): string | null {

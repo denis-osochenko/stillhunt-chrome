@@ -196,6 +196,24 @@ describe("ExcelBackend", () => {
     }
   });
 
+  it.each(["Statuses", "Categories", "Settings"])(
+    "refuses a job list in a tab named %s, untouched",
+    async (name) => {
+      const file = new FakeFile(
+        trackerBook({
+          main: { name },
+          without: ["Statuses", "Categories", "Settings"],
+        }),
+      );
+      const backend = backendOn(file);
+      for (const read of [() => backend.inspect(), () => backend.load()])
+        await expect(read()).rejects.toThrow(
+          `contains a job list in a tab named “${name}”, which Stillhunt can't keep safely`,
+        );
+      expect([file.saves, file.lastModified]).toEqual([0, 1000]);
+    },
+  );
+
   it("speaks of the file, not of the sheet", async () => {
     const file = new FakeFile(
       trackerBook({

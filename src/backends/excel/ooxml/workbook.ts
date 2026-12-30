@@ -109,6 +109,10 @@ export class Workbook {
 
   /** Adds a tab after the last one. */
   addSheet(title: string, xml: string): Worksheet {
+    // Excel calls a workbook with two tabs of one name damaged, whatever their case.
+    const name = title.toLowerCase();
+    if (this.tabList.some((t) => t.title.toLowerCase() === name))
+      throw new Error(`The tab name “${title}” is taken.`);
     const dir = this.path.slice(0, this.path.lastIndexOf("/") + 1);
     const { path, id } = this.pkg.addPart(
       this.path,

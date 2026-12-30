@@ -5,10 +5,18 @@ import type { CellEdit, TrackerDocument } from "../ops/table-ops";
 import { DATE_COLUMNS } from "../ops/table-ops";
 import { mapHeader } from "@/tracker/columns";
 import { tableDiff } from "../ops/table-diff";
-import { pickMain, sideTabs, SIDE_TITLES, type SideTab } from "../ops/tabs";
+import {
+  findTab,
+  pickMain,
+  SIDE_TABS,
+  SIDE_TITLES,
+  sideTabs,
+  type SideTab,
+} from "../ops/tabs";
 import { cellXml, type CellValue } from "./ooxml/cells";
 import { isDateFormat } from "./ooxml/number-format";
 import { RowMover } from "./ooxml/move-parts";
+import { unsupported } from "./ooxml/error";
 import { expandShared } from "./ooxml/move-sheet";
 import { Package } from "./ooxml/package";
 import { cellRef, parseArea } from "./ooxml/refs";
@@ -70,17 +78,34 @@ export class Book {
     return sideTabs(all, pickMain(all) as TabRef);
   }
 
+  /**
+   * Refuses a file where a side tab's name belongs to the job list or to a tab that is no worksheet:
+   * the side tab would be added under a name that exists.
+   */
+  checkSideNames(): void {
+    const { sides } = this;
+    for (const tab of SIDE_TABS) {
+      const title = SIDE_TITLES[tab];
+      const taken =
+        sides[tab] === undefined ? findTab(this.wb.tabs, title) : undefined;
+      if (taken === undefined) continue;
+      const kind = taken.path === null ? "a chart or dialog" : "a job list";
+      throw unsupported(`${kind} in a tab named “${title}”`);
+    }
+  }
+
   get mainSheet(): Worksheet {
     return this.wb.sheet(this.main.path);
   }
 
   get doc(): TrackerDocument {
-    const { statuses, settings, categories } = this.sides;
-    return (this.docCache ??= readTracker(this.wb, this.main.path, {
-      ...(statuses ? { statuses: statuses.path } : {}),
-      ...(settings ? { settings: settings.path } : {}),
-      ...(categories ? { categories: categories.path } : {}),
-    }));
+    const found = this.sides;
+    const paths: Partial<Record<SideTab, string>> = {};
+    for (const tab of SIDE_TABS) {
+      const side = found[tab];
+      if (side) paths[tab] = side.path;
+    }
+    return (this.docCache ??= readTracker(this.wb, this.main.path, paths));
   }
 
   /** The last row with a job; 1 when there is none. */
@@ -105,7 +130,7 @@ export class Book {
       if (plan.header) this.writeHeader(plan.header);
       if (plan.edits?.length) this.writeEdits(plan.edits);
       if (plan.newRow) this.addJob(plan.newRow);
-      for (const tab of ["statuses", "categories", "settings"] as const) {
+      for (const tab of SIDE_TABS) {
         const table = plan.sides?.[tab];
         if (table) this.writeSide(tab, table);
       }
