@@ -90,7 +90,7 @@ for (const mode of ["history", "single"] as const)
     const book = parts.get("xl/workbook.xml")?.toString() ?? "";
     expect(
       [...book.matchAll(/<sheet [^>]*name="([^"]+)"/g)].map((m) => m[1]),
-    ).toEqual(["Tracker", "Statuses", "Categories", "Settings"]);
+    ).toEqual(["Tracker", "Statuses", "Categories", "Settings", "My details"]);
     const main = parts.get("xl/worksheets/sheet1.xml")?.toString() ?? "";
     for (const block of ["autoFilter", "conditionalFormatting"])
       expect(main).toContain(`<${block}`);
