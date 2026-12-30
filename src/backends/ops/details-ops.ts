@@ -7,6 +7,7 @@ import {
   detailNameError,
   detailText,
   detailValueError,
+  changedDetail,
   duplicateDetail,
   givenName,
   missingDetail,
@@ -103,7 +104,7 @@ function removedFrom(
   };
 }
 
-/** Whether the lost try of the same change reached the tab. */
+/** Whether the lost try of the same change reached the tab; a removal that cannot tell is refused. */
 function alreadyMade(
   table: Cell[][],
   t: DetailsTable,
@@ -111,13 +112,15 @@ function alreadyMade(
   tried: DetailAttempt | undefined,
 ): boolean {
   if (tried === undefined) return false;
-  if (change.kind === "remove")
-    return (
-      tried.removed !== undefined &&
-      // Another value: not the row the user removed, whoever wrote it.
-      (find(t, change.name)?.value !== tried.value ||
-        valuesOf(table, t, change.name).length <= tried.removed.twins)
-    );
+  if (change.kind === "remove") {
+    if (tried.removed === undefined) return false;
+    const left = valuesOf(table, t, change.name).length;
+    if (left <= tried.removed.twins) return true;
+    // Another value: not the row the user removed, whoever wrote it.
+    if (find(t, change.name)?.value !== tried.value)
+      throw new TrackerError("Conflict", changedDetail(change.name));
+    return false;
+  }
   // A value is simply written again, and a `restore` counts the rows itself.
   const given = change.kind === "restore" ? null : givenName(change);
   const row = given === null ? undefined : find(t, given);
