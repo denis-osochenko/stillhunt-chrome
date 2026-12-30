@@ -398,6 +398,27 @@ describe("undoing a removal", () => {
     expect((await snap()).pendingWrites).toBe(0);
   });
 
+  it("asked for while the removal is written keeps the row itself when it has to wait", async () => {
+    const { b, svc } = await opened();
+    const queue = async () =>
+      (await fakeBrowser.storage.local.get("sh:queue"))["sh:queue"];
+    const change = b.changeDetail.bind(b);
+    let undo: Promise<unknown> | undefined;
+    vi.spyOn(b, "changeDetail")
+      .mockImplementationOnce(async (...args) => {
+        undo = svc.undoRemoval({ id: ID });
+        await until(async () => expect(await queue()).toHaveLength(2));
+        return change(...args);
+      })
+      .mockRejectedValueOnce(new TrackerError("Offline", "x"));
+    await svc.write(remove, { id: ID });
+    await undo;
+    expect(tab(b)).toHaveLength(2);
+    await fakeBrowser.storage.local.remove("sh:removed"); // kept for a day only
+    await svc.retry();
+    expect(tab(b)).toEqual(ROWS);
+  });
+
   it("asked for right behind the removal comes after it", async () => {
     const { b, svc } = await opened();
     const outs = await Promise.all([

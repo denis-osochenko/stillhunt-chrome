@@ -114,3 +114,16 @@ it("a user who went further is not moved, also after Back", async () => {
     screen.getByRole("heading", { name: `Set up ${PRODUCT_NAME}` }),
   ).toBeTruthy();
 });
+
+it("a user who goes further while the tracker loads is not moved either", async () => {
+  const t = mount(none, true);
+  const file = await screen.findByRole("button", { name: "Excel file" });
+  let answer: (s: TrackerSnapshot) => void = () => {};
+  t.rpc.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+  t.arrive(notHere);
+  await fireEvent.click(file);
+  await screen.findByRole("button", { name: /Create a new tracker/ });
+  answer(notHere);
+  await settled();
+  expect(screen.queryByText(LINE)).toBeNull();
+});

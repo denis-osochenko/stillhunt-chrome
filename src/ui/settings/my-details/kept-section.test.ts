@@ -247,6 +247,15 @@ describe("while the user is on the board", () => {
   });
 });
 
+it("a section opened for another tracker starts anew, also before the page heard of it", async () => {
+  const p = page();
+  const { ctl, close } = await renaming(p);
+  close();
+  const again = p.open(elsewhere);
+  expect(again.ctl).not.toBe(ctl);
+  expect(again.ctl.rows.map((r) => r.name)).not.toContain("Git");
+});
+
 it("a section with nothing to keep starts anew", () => {
   const p = page();
   const { ctl, close } = p.open();
