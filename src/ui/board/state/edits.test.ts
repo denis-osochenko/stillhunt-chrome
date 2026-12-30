@@ -341,3 +341,27 @@ describe("createEdits", () => {
     expect(h.toast).not.toHaveBeenCalled();
   });
 });
+
+it("the way to a card's name now ends, however refused renames cross", async () => {
+  const key = (title: string) => rowKey("Globex", title);
+  const answers: ((o: WriteOutcome) => void)[] = [];
+  const h = makeDeps({ row: undefined, answer: () => done() });
+  let there = true;
+  const edits = createEdits({
+    ...h.deps,
+    rowOf: (k) =>
+      there ? makeRow({ ref: { key: k, rowNumber: 3 } }) : undefined,
+    rpc: (() =>
+      new Promise((r) => answers.push(r))) as unknown as Services["rpc"],
+  });
+  const saves = [
+    edits.edit(key("x"), "Title", "y"),
+    edits.edit(key("y"), "Title", "x"),
+    edits.edit(key("z"), "Title", "y"),
+  ];
+  for (const answer of answers) answer(failed("Duplicate", "x"));
+  await Promise.all(saves);
+  there = false;
+  for (const title of ["x", "y", "z"])
+    expect(edits.keyNow(key(title))).toBe(key(title));
+});

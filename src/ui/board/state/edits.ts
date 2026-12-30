@@ -59,9 +59,11 @@ export function createEdits(d: EditDeps) {
   /** The key the row has now: a save made under its old name still goes to it. */
   function keyNow(key: string): string {
     let at = key;
+    const passed = new Set<string>(); // refused renames can cross and form a circle
     while (d.rowOf(at) === undefined) {
+      passed.add(at);
       const next = renames.get(at);
-      if (next === undefined) return key;
+      if (next === undefined || passed.has(next)) return key;
       at = next;
     }
     return at;
