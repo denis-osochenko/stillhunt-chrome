@@ -281,7 +281,9 @@ throw locked
 
 ### 6.1 Definition
 
-Data rows are 2 to `L`, the last non-blank row (as in `sortOrder`). An operation gives `order: (number | "new")[]`: which present data row, or the new one, stands at each data position. `L′` is `L`, or `L + 1` with a new job. Rows above 2 and below `L` do not move. A row takes its height, `hidden` and other attributes along.
+Data rows are 2 to `L`, the last non-blank row (as in `sortOrder`). An operation gives `order: (number | "new")[]`: which present data row, or the new one, stands at each data position. `L′` is `L`, or `L + 1` with a new job. Rows above 2 and below `L` do not move, except below a block of totals. A row takes its height, `hidden` and other attributes along.
+
+**Totals.** A block below the jobs is totals, not jobs, when the row after the last job has no value and no formula, the rows behind it have no title and no typed date in `Added on` or `Updated on`, and one of their formulas reads a row above the blank one. `read-tracker.ts` leaves the block out of the table. A new job then moves every row below the jobs down by one, so the blank row stays. Without that blank row, or with a title in the block, the rows count as data.
 
 ### 6.2 Areas
 
@@ -289,9 +291,11 @@ For an area with the rows `t` to `b` in the main tab; columns never change.
 
 | Case | Result |
 | --- | --- |
-| Outside the data rows, or whole columns | Unchanged |
+| The header, or whole columns | Unchanged |
+| Below the data rows, one row | Unchanged; one row further down when totals are pushed |
+| Below the data rows (`t > max(2, L)`), several rows | With totals as above; else unsupported (`sqref` lists: unchanged), because later jobs would grow into it |
 | One data row (`t = b`) | The row's new number |
-| All data rows (`t ≤ 2`, `b ≥ L`) | `t` stays; `b` becomes `L′` when it was `L`, else stays |
+| All data rows (`t ≤ 2`, `b ≥ L`) | `t` stays; `b` becomes `L′` when it was `L`, else stays (pushed with the totals) |
 | Some of several data rows | `sqref` lists: split into the new rows, neighbours joined, rows outside the data kept. Everything else: unsupported. |
 
 For formulas the one-row case is tested first, so a reference to the only job follows that job; lists (`sqref`, tables, filters) test "all data rows" first and grow. `autoFilter` and tables that hold only the header (`b = 1 = L`) count as all data rows and grow. A filter that starts at the header or the first job and ends before the last job is stretched to all jobs when rows move: programs write a filter with the rows it had when it was set, and a filter that hides nothing loses nothing.
@@ -314,24 +318,25 @@ A single reference that is one side of `:` with something other than a reference
 | Comments `comment@ref`, threaded comments `@ref` | Cell |
 | Comment shapes (VML) `x:Row` | Row, counted from 0 |
 
-- **Formulas in `sqref` elements** are relative to the top left cell of all areas together. Areas are written from top to bottom, so that this is also the first area. When that cell moves, relative rows in the formula move by the same number; absolute rows go through the map.
+- **Formulas in `sqref` elements** are relative to the top left cell of all areas together. Areas are written from top to bottom, so that this is also the first area. Absolute rows go through the map. Relative rows of the main tab that are the first cell's own row move with that cell. A relative reference to another row is a concrete row in a rule that covers one row, or no row the jobs can reach: it goes through the map, and so does a later or earlier job. In a rule over all jobs it is a position and moves with the first cell. In any other rule it is unsupported. References to other tabs and files never move in a rule; in a rule over some of several rows a relative row in one is unsupported.
+- **`OFFSET`.** A single cell or row that starts an `OFFSET` (with `$`, or outside the main tab) is a place to count from, not a job: on row 1 or 2 it stays, on a later row the jobs can reach it is unsupported.
 - **Hyperlinks** over several jobs are split into one element per run of rows; a new job does not get the link.
-- **Formula tokens:** strings, quoted tab names (`''` inside), structured references in brackets, errors and names are never touched. References to external books (`[1]Tab!B2`) do not move with the jobs, but shift like any other where a formula is written for another cell: a shared formula written out, a rule whose first cell moves. A reference without a tab name belongs to the tab the formula stands in.
+- **Formula tokens:** strings, quoted tab names (`''` inside), structured references in brackets, errors and names are never touched. References to external books (`[1]Tab!B2`) do not move with the jobs, but shift like any other where a shared formula is written out. A reference without a tab name belongs to the tab the formula stands in.
 
 ## 7. Content that refuses a file
 
-`<what>` completes "contains <what>, which Stillhunt can't keep safely" (PRD §4.4, §7.2). `content-check.ts` runs at every read: `RowMover` with a map that moves nothing finds the first seven rows, the check itself the others. A reference to whole columns, or to all jobs and rows below them, needs no change and never refuses a file.
+`<what>` completes "contains <what>, which Stillhunt can't keep safely" (PRD §4.4, §7.2). `content-check.ts` runs at every read: `RowMover` with a map that moves nothing finds the first seven rows, the check itself the others. A reference to whole columns, or to all jobs and rows below them, needs no change and never refuses a file. "Some of the jobs" includes what later adds would turn into that (§6.2): an accepted file takes any number of adds.
 
 | Found | `<what>` |
 | --- | --- |
-| A formula or name over some of the jobs (§6.2) | "a formula that covers only some of the jobs" |
+| A formula or name over some of the jobs, over several rows below them, or with `OFFSET` from a later job (§6.2, §6.3); a rule over several jobs that reads another row | "a formula that covers only some of the jobs" |
 | A chart over some of the jobs | "a chart that covers only some of the jobs" |
 | A pivot table or table over some of the jobs; a filter that starts among them | "a table that covers only some of the jobs" |
-| A merge over several rows that touches a job | "cells merged across several jobs" |
-| An array formula, spill range or data table over several rows that touches a job | "a formula that fills several jobs" |
+| A merge over several rows that touches a job or rows the jobs grow into | "cells merged across several jobs" |
+| An array formula, spill range or data table over several rows that touches a job or rows the jobs grow into | "a formula that fills several jobs" |
 | A reference across several tabs (`First:Last!A5`) that includes the main tab, named or between the ends, and touches the jobs | "a formula across several tabs" |
 | A table with a totals row on the main tab | "a table with a totals row" |
-| Scenarios that change a job, data consolidation that reads jobs, form controls linked to a job | "a scenario or form control tied to a job" |
+| Scenarios that change, data consolidation that reads, or form controls linked to a job or a row that can become one | "a scenario or form control tied to a job" |
 | `_xmlsignatures` | "a digital signature" |
 | More than §4.1 allows | "too much data" |
 | Any other XML part, also a drawing, with a reference to the jobs by the main tab's name in an attribute or text; a text box or picture of the main tab that shows a job without naming the tab (`textlink`, `cellRange`); a relationship to a job (`Target="#Tracker!A3"`), of a cell or a shape; an extension of the main tab (`extLst`) not named in §6.3 whose `ref` or `sqref` lies in the data rows | "content that points at the jobs in a way it doesn't know" |

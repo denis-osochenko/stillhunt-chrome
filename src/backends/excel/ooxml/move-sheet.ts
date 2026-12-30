@@ -1,7 +1,7 @@
 /** The cells of a tab and the blocks around them, for a row map (excel LLD §6.3). */
 import { unsupported } from "./error";
 import { shiftRefs } from "./formula";
-import { type FormulaMover, WHAT } from "./move-formulas";
+import { type FormulaMover, type Rule, WHAT } from "./move-formulas";
 import type { RowEdits } from "./move-edits";
 import { parseArea, parseSqref, printArea } from "./refs";
 import type { RowMap } from "./row-map";
@@ -222,7 +222,8 @@ export class SheetMover {
             : setAttr(el, "sqref", next),
         ),
       );
-      change = (f) => this.formulas.placed(f, host, WHAT.formula, delta);
+      const rule = this.ruleOf(text, delta);
+      change = (f) => this.formulas.placed(f, host, WHAT.formula, rule);
     } else {
       const areas = parseSqref(text) ?? [];
       const height =
@@ -238,6 +239,22 @@ export class SheetMover {
       } else if (d.name === "cfvo")
         this.edits.formulaAttr(d, "val", edits, change);
     }
+  }
+
+  private ruleOf(sqref: string, delta: number): Rule {
+    // `moveSqref` has read the list.
+    const areas = parseSqref(sqref) ?? [];
+    const top = Math.min(...areas.map((a) => a.top));
+    const bottom = Math.max(...areas.map((a) => a.bottom));
+    let next = 2;
+    for (const a of [...areas].sort((x, y) => x.top - y.top))
+      if (a.top <= next) next = Math.max(next, a.bottom + 1);
+    return {
+      top,
+      delta,
+      concrete: top === bottom || !this.map.reaches({ top, bottom }),
+      all: top <= 2 && next > this.map.last,
+    };
   }
 
   private sparkline(

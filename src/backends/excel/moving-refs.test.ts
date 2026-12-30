@@ -63,6 +63,36 @@ const formulas = (book: Book, tab: number): string[] => {
   );
 };
 
+describe("OFFSET from the first job row", () => {
+  const list = "OFFSET(Tracker!$A$2,0,0,COUNTA(Tracker!$A:$A)-1,1)";
+  const options: TrackerOptions = {
+    jobs: THREE,
+    book: { names: `<definedName name="JobList">${list}</definedName>` },
+    tabs: [{ name: "Stats", rows: [[{ f: `COUNTA(${list})`, v: 3 }]] }],
+  };
+
+  it("keeps its start when the job there moves and when jobs are added", async () => {
+    const { backend, book } = open(trackerBook(options));
+    const { rows } = await backend.load();
+    await backend.setStatus(must(rows[0]).ref, "Rejected", ["Applied"]);
+    await add(backend, "Umbrella", "Hooli");
+    const after = await book();
+    expect(after.wb.pkg.text(after.wb.path)).toContain(`>${list}<`);
+    expect(formulas(after, 4)).toEqual([`1:COUNTA(${list})`]);
+  });
+
+  it("refuses a start in a later job row", async () => {
+    const o = (f: string) =>
+      trackerBook({
+        jobs: THREE,
+        tabs: [{ name: "Stats", rows: [[{ f, v: 1 }]] }],
+      });
+    expect(await refused(o("SUM(OFFSET(Tracker!$G$3,0,0,2,1))"))).toContain(
+      SOME,
+    );
+  });
+});
+
 describe("totals below a blank row", () => {
   const total = (label: number, extra: BookValue[][] = []): Uint8Array => {
     const spec = trackerSpec({ jobs: THREE });
@@ -99,6 +129,64 @@ describe("totals below a blank row", () => {
     expect(formulas(await book(), 0)).toEqual(
       extra.length ? ["8:SUM(G2:G6)", "9:G8*12"] : ["8:SUM(G2:G6)"],
     );
+  });
+});
+
+describe("relative references of rules", () => {
+  const jobs: Job[] = [...THREE, ["Stark", "s", "Saved", "2026-03-01"]];
+  const rules = (cf: string, f: string, dv: string, source: string) =>
+    `<conditionalFormatting sqref="${cf}"><cfRule type="expression" priority="1"><formula>${f}</formula></cfRule></conditionalFormatting>` +
+    `<dataValidations><dataValidation type="list" sqref="${dv}"><formula1>${source}</formula1></dataValidation></dataValidations>`;
+  const texts = (book: Book): string[] => {
+    const all = [...book.mainSheet.frame.descendants()];
+    return all.flatMap((e) => {
+      const at = e.attr("sqref");
+      const inner = [...e.descendants()].find(
+        (d) => d.name === "formula" || d.name === "formula1",
+      );
+      return at &&
+        inner &&
+        !inner.text.includes("stillhunt") &&
+        !inner.text.includes("Statuses")
+        ? [`${at} ${inner.text}`]
+        : [];
+    });
+  };
+
+  it("leaves cells of other tabs where they are", async () => {
+    const spec = trackerSpec({
+      jobs,
+      main: { after: rules("A5", "$D5=Lists!A3", "I5", "Lists!A1:A3") },
+      tabs: [{ name: "Lists", rows: [["High"], ["Medium"], ["Low"]] }],
+    });
+    const { backend, book } = open(makeBook(spec));
+    await backend.load();
+    expect(texts(await book())).toEqual(["A2 $D2=Lists!A3", "I2 Lists!A1:A3"]);
+    await add(backend, "Umbrella");
+    expect(texts(await book())).toEqual(["A3 $D3=Lists!A3", "I3 Lists!A1:A3"]);
+  });
+
+  it("follows the job a one-row rule looks at, above or below it", async () => {
+    // Stark (row 5) goes to row 2; the job of row 3 goes to row 4.
+    const { backend, book } = open(
+      trackerBook({
+        jobs,
+        main: { after: rules("A5", "$D5=$D3", "G3", "G3&lt;&gt;G5") },
+      }),
+    );
+    await backend.load();
+    expect(texts(await book())).toEqual(["A2 $D2=$D4", "G4 G4<>G2"]);
+    await add(backend, "Umbrella");
+    expect(texts(await book())).toEqual(["A3 $D3=$D5", "G5 G5<>G3"]);
+  });
+
+  it("refuses a rule over several jobs that looks at another row", async () => {
+    const o = (cf: string, f: string) =>
+      trackerBook({ jobs, main: { after: rules(cf, f, "I2", `"a,b"`) } });
+    expect(await refused(o("A4:H5", "$A4=$A2"))).toContain(SOME);
+    expect(await refused(o("A4:H5", "$A4=Lists!A1"))).toContain(SOME);
+    expect(await refused(o("A4:H5", "$A4=$B4"))).toBe("accepted");
+    expect(await refused(o("A2:H5", "$A2=$A1"))).toBe("accepted");
   });
 });
 

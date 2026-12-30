@@ -4,7 +4,6 @@ import {
   mapRefs,
   references,
   rowsOf,
-  shiftRefs,
   type RefToken,
   type Rows,
 } from "./formula";
@@ -26,6 +25,21 @@ export const WHAT = {
 
 /** `First:Last!`, which holds the tabs between its ends without naming them. No tab name has these characters. */
 const ACROSS_TABS = /:[^<:\\/?*[\]]+!/;
+
+/** `OFFSET(` before a reference: it names the place to count from, not the job there. */
+const COUNTED_FROM = /(?<![\p{L}\p{N}_.])OFFSET\(\s*$/iu;
+
+/** What a rule's relative references are read from (`sqref`). */
+export interface Rule {
+  /** Its first row, to which they are relative. */
+  top: number;
+  /** How far that row moves. */
+  delta: number;
+  /** One cell per column, or away from the jobs: its references are fixed rows like any other. */
+  concrete: boolean;
+  /** It holds all jobs, so they stay positions. */
+  all: boolean;
+}
 
 const lower = (s: string | null | undefined): string => (s ?? "").toLowerCase();
 
@@ -86,7 +100,25 @@ export class FormulaMover {
     });
   }
 
-  private span(ref: RefToken, rows: Rows, what: string): Rows | null {
+  /**
+   * The new rows of a reference; null: it stays. A formula is needed to see the start of an
+   * `OFFSET`, which must stay on the first job row.
+   */
+  private span(
+    formula: string,
+    ref: RefToken,
+    rows: Rows,
+    host: string | null,
+    what: string,
+  ): Rows | null {
+    const anchor =
+      rows.top === rows.bottom &&
+      (ref.a.rowAbs !== "" || !this.isMain(host)) &&
+      COUNTED_FROM.test(formula.slice(0, ref.start));
+    if (anchor && this.map.reaches(rows)) {
+      if (rows.top > 2) throw unsupported(what);
+      return null;
+    }
     if (ref.open) {
       if (this.map.touches(rows)) throw unsupported(what);
       return null;
@@ -99,34 +131,46 @@ export class FormulaMover {
   /** References follow their jobs, with `$` or without: a cell, a chart, a link. */
   absolute(formula: string, host: string | null, what: string): string {
     return mapRefs(formula, (ref, rows) =>
-      this.points(ref, rows, host) ? this.span(ref, rows, what) : null,
+      this.points(ref, rows, host)
+        ? this.span(formula, ref, rows, host, what)
+        : null,
     );
   }
 
   /**
-   * A formula read relative to a cell of the main tab, or of a name: rows with `$` follow their
-   * jobs; the others keep their distance to the cell, which moved by `delta`.
+   * A formula of the main tab, of a name or of a table column. Rows with `$` follow their jobs.
+   * Those without are positions beside the cell that reads them: in a `rule` they move with it,
+   * unless they name another job's row, which only a concrete rule can follow. References to
+   * other tabs stay.
    */
   placed(
     formula: string,
     host: string | null,
     what: string,
-    delta: number,
+    rule?: Rule,
   ): string {
-    const mapped = mapRefs(formula, (ref, rows) => {
-      if (!this.points(ref, rows, host)) return null;
-      const fixed = [ref.a, ...(ref.b ? [ref.b] : [])].filter(
-        (e) => e.rowAbs !== "",
-      );
-      if (fixed.length === 0) return null;
-      if (ref.b === undefined || fixed.length === 2)
-        return this.span(ref, rows, what);
-      // `$B$2:$B2` counts from the first job down: right as long as it starts there.
-      const row = (fixed[0] as { row: number }).row;
-      if (row > 2 && this.map.isData(row)) throw unsupported(what);
-      return null;
+    return mapRefs(formula, (ref, rows) => {
+      const main = this.points(ref, rows, host);
+      const ends = ref.b ? [ref.a, ref.b] : [ref.a];
+      const relative = ends.filter((e) => e.rowAbs === "");
+      const away = relative.some((e) => e.row !== rule?.top);
+      if (rule && relative.length > 0 && !rule.concrete && !rule.all)
+        if (!main || away) throw unsupported(what);
+      if (!main) return null;
+      if (relative.length === 0 || (rule?.concrete && away))
+        return this.span(formula, ref, rows, host, what);
+      if (relative.length < ends.length) {
+        // `$B$2:$B2` counts from the first job down: right as long as it starts there.
+        const fixed = ends.find((e) => e.rowAbs !== "") as { row: number };
+        if (fixed.row > 2 && this.map.isData(fixed.row))
+          throw unsupported(what);
+      }
+      const delta = rule?.delta ?? 0;
+      const [a, b = a] = ends.map((e) =>
+        e.rowAbs === "" ? e.row + delta : e.row,
+      ) as [number, number?];
+      return { top: Math.min(a, b), bottom: Math.max(a, b) };
     });
-    return shiftRefs(mapped, delta, 0);
   }
 
   /** A formula of another tab, read relative to each of `height` cells that stay where they are. */
@@ -140,7 +184,8 @@ export class FormulaMover {
       if (!this.points(ref, rows, host)) return null;
       const relative =
         ref.a.rowAbs === "" || (ref.b !== undefined && ref.b.rowAbs === "");
-      if (!relative || height === 1) return this.span(ref, rows, what);
+      if (!relative || height === 1)
+        return this.span(formula, ref, rows, host, what);
       if (!this.map.stays({ top: rows.top, bottom: rows.bottom + height - 1 }))
         throw unsupported(what);
       return null;

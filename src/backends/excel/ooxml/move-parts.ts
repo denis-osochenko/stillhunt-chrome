@@ -85,7 +85,7 @@ export class RowMover {
         for (const el of root.descendants())
           if (/^(calculatedColumn|totalsRow)Formula$/.test(el.name))
             this.edits.formulaText(el, edits, (f) =>
-              this.formulas.placed(f, host, WHAT.formula, 0),
+              this.formulas.placed(f, host, WHAT.formula),
             );
       });
     if (!isMain) return;
@@ -106,7 +106,7 @@ export class RowMover {
         this.edits.formulaText(el, edits, (f) => {
           if (name === FILTER_NAME) return this.filterName(f);
           const what = name.startsWith("_xlchart") ? WHAT.chart : WHAT.formula;
-          return this.formulas.placed(f, null, what, 0);
+          return this.formulas.placed(f, null, what);
         });
       }
     });
