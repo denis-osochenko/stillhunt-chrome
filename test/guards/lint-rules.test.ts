@@ -261,7 +261,7 @@ describe("import zones", () => {
 
   it("the popup may not import the onboarding or settings UI", async () => {
     for (const mod of [
-      "onboarding/focus",
+      "onboarding/flag",
       "settings/outcome",
       "settings/Settings.svelte",
     ])
@@ -325,7 +325,7 @@ describe("import zones", () => {
     for (const mod of [
       "settings/outcome",
       "settings/Settings.svelte",
-      "onboarding/focus",
+      "onboarding/flag",
       "popup/services",
     ])
       expect(await zoneErrors("src/ui/board/a.ts", `import '../${mod}';`)).toBe(
@@ -354,9 +354,10 @@ describe("import zones", () => {
     }
   });
 
-  it("the popup and the board may not import what only Settings shows of a storage", async () => {
+  it("the popup and the board may not import what only Settings or set-up shows of a storage", async () => {
     for (const file of ["src/ui/popup/a.ts", "src/ui/board/a.ts"]) {
       expect(await zoneErrors(file, "import '@/ui/storage/settings';")).toBe(1);
+      expect(await zoneErrors(file, "import '@/ui/storage/setup';")).toBe(1);
       expect(await zoneErrors(file, "import '@/ui/storage';")).toBe(0);
     }
   });
@@ -366,7 +367,7 @@ describe("import zones", () => {
     expect(await zoneErrors(file, "import '../words';")).toBe(0);
     for (const screen of [
       "board/model/search",
-      "onboarding/focus",
+      "onboarding/flag",
       "popup/services",
       "settings/outcome",
     ])

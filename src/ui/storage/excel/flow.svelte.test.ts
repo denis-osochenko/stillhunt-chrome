@@ -2,11 +2,12 @@ import { PRODUCT_NAME } from "@/config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fileProblem, noAccess } from "@/backends/excel/problem";
 import { TrackerError } from "@/errors";
-import type { FileServices } from "@/ui/storage/excel/services";
+import type { FileServices } from "./services";
 import { fakeFileServices, fakeServices } from "@@/test/helpers/services";
 import { settingsSnap } from "@@/test/helpers/settings";
-import { createOnboarding } from "../controller.svelte";
-import type { OnboardingOptions } from "../types";
+import { withFlows } from "@@/test/helpers/setup-flows";
+import { createOnboarding } from "@/ui/onboarding/controller.svelte";
+import type { OnboardingOptions } from "@/ui/onboarding/types";
 
 const PREVIEW = {
   tab: "Tracker",
@@ -46,9 +47,8 @@ function setup(
     getToken: vi.fn(async () => "tok"),
     signOut: vi.fn(signOut ?? (async () => {})),
   };
-  const ctl = createOnboarding(
-    fakeServices({ rpc: rpc as never, files, auth }),
-    opts,
+  const ctl = withFlows(
+    createOnboarding(fakeServices({ rpc: rpc as never, files, auth }), opts),
   );
   const sent = (method: string) =>
     rpc.mock.calls.filter((c) => c[0] === method).map((c) => c[1]);

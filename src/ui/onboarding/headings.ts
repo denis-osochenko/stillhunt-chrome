@@ -1,5 +1,5 @@
 /** HLD §9: the heading (and tab title) of each onboarding step. */
-import type { Result, Step } from "./types";
+import type { Result, Step } from "@/ui/storage/types";
 
 export interface HeadingContext {
   confirmName: string;

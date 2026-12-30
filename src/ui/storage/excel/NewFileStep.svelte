@@ -5,17 +5,18 @@
   import { MAX_NAME_LENGTH } from "@/config";
   import { focusOnMount } from "../focus";
   import { STATUS_EXAMPLES } from "../status-examples";
-  import type { Onboarding } from "../controller.svelte";
+  import type { SetupView } from "../types";
+  import type { ExcelFlow } from "./flow.svelte";
 
-  let { ctl }: { ctl: Onboarding } = $props();
-  const ready = $derived(ctl.excel.nameOk && !ctl.picking);
+  let { ctl, flow }: { ctl: SetupView; flow: ExcelFlow } = $props();
+  const ready = $derived(flow.nameOk && !ctl.picking);
 </script>
 
 <h2 tabindex="-1" use:focusOnMount>{ctl.heading}</h2>
 <form
   onsubmit={(e) => {
     e.preventDefault();
-    if (ready) void ctl.excel.create();
+    if (ready) void flow.create();
   }}
 >
   <StatusModePicker

@@ -4,16 +4,17 @@
   import { STATUS_EXAMPLES } from "../status-examples";
   import { focusOnMount } from "../focus";
   import AccountButton from "./AccountButton.svelte";
-  import type { Onboarding } from "../controller.svelte";
+  import type { SetupView } from "../types";
+  import type { GoogleFlow } from "./flow.svelte";
 
-  let { ctl }: { ctl: Onboarding } = $props();
+  let { ctl, flow }: { ctl: SetupView; flow: GoogleFlow } = $props();
 </script>
 
 <h2 tabindex="-1" use:focusOnMount>{ctl.heading}</h2>
 <form
   onsubmit={(e) => {
     e.preventDefault();
-    if (ctl.nameOk && !ctl.pickingFolder) void ctl.create();
+    if (ctl.nameOk && !flow.pickingFolder) void flow.create();
   }}
 >
   <StatusModePicker
@@ -35,8 +36,8 @@
     </span>
     <button
       type="button"
-      disabled={ctl.pickingFolder}
-      onclick={ctl.changeFolder}
+      disabled={flow.pickingFolder}
+      onclick={flow.changeFolder}
     >
       Change
     </button>
@@ -45,12 +46,12 @@
     <button
       type="submit"
       class="primary"
-      disabled={ctl.pickingFolder || !ctl.nameOk}
+      disabled={flow.pickingFolder || !ctl.nameOk}
     >
       Create tracker
     </button>
     <button type="button" onclick={ctl.back}>Back</button>
-    <AccountButton {ctl} disabled={ctl.pickingFolder} />
+    <AccountButton {flow} disabled={flow.pickingFolder} />
   </div>
 </form>
 

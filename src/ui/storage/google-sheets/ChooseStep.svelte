@@ -2,9 +2,10 @@
   import ChoiceCard from "@/ui/kit/ChoiceCard.svelte";
   import { focusOnMount } from "../focus";
   import AccountButton from "./AccountButton.svelte";
-  import type { Onboarding } from "../controller.svelte";
+  import type { SetupView } from "../types";
+  import type { GoogleFlow } from "./flow.svelte";
 
-  let { ctl }: { ctl: Onboarding } = $props();
+  let { ctl, flow }: { ctl: SetupView; flow: GoogleFlow } = $props();
 </script>
 
 <h2 tabindex="-1" use:focusOnMount>{ctl.heading}</h2>
@@ -13,7 +14,7 @@
     id="choice-new"
     title="Create a new tracker"
     disabled={ctl.picking}
-    onclick={ctl.chooseNew}
+    onclick={flow.chooseNew}
   >
     {#snippet icon()}
       <svg viewBox="0 0 28 28" aria-hidden="true">
@@ -28,7 +29,7 @@
     id="choice-existing"
     title="Open an existing tracker"
     disabled={ctl.picking}
-    onclick={ctl.chooseExisting}
+    onclick={flow.chooseExisting}
   >
     {#snippet icon()}
       <svg viewBox="0 0 28 28" aria-hidden="true">
@@ -51,7 +52,7 @@
   </span>
   <span class="account">
     <span class="muted">Wrong Google account?</span>
-    <AccountButton {ctl} disabled={ctl.picking} />
+    <AccountButton {flow} disabled={ctl.picking} />
   </span>
 </div>
 

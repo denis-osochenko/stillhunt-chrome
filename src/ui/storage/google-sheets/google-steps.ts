@@ -1,4 +1,4 @@
-/** The Google side of onboarding: every `services.auth` and `services.pick` call. Errors propagate to the controller. */
+/** The Google side of set-up: every `services.auth` and `services.pick` call. Errors propagate to the flow. */
 import {
   MAX_NAME_LENGTH,
   PICKER_API_KEY,
@@ -7,12 +7,11 @@ import {
 } from "@/config";
 import type { StatusMode } from "@/tracker/types";
 import type { Services } from "@/ui/shared/services";
-import { sheetUrlOf as urlOfSheet } from "@/ui/storage/google-sheets/link";
-import type { Folder, PickedFile, Result } from "./types";
+import type { Folder, PickedFile } from "../types";
 
 type Google = Pick<Services, "auth" | "pick">;
 
-/** The stored sign-in has expired: the controller routes to the sign-in step. */
+/** The stored sign-in has expired: the flow routes to the sign-in step. */
 export const SIGN_IN_NEEDED = Symbol("sign-in-needed");
 
 const isCode = (e: unknown, code: string) =>
@@ -91,11 +90,3 @@ export const openRequest = (file: PickedFile, discard: boolean) =>
     },
     discard,
   );
-
-/** The spreadsheet behind a connected tracker; null when there is none. */
-export function sheetUrlOf(result: Result | null): string | null {
-  const s = result?.snapshot;
-  return s?.backend === "google-sheets" && s.source
-    ? urlOfSheet(s.source.id)
-    : null;
-}
