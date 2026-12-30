@@ -528,6 +528,8 @@ describe("startWorker", () => {
         cleanUp,
       });
     start(false);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(cleanUp).not.toHaveBeenCalled();
     start(true);
     await until(() => expect(warn).toHaveBeenCalled());
     expect(cleanUp).toHaveBeenCalledTimes(1);

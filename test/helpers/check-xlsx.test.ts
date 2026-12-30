@@ -128,3 +128,16 @@ describe("checkXlsx", () => {
     expect(checkXlsx(broken(part, from, to)).join("\n")).toContain(message);
   });
 });
+
+describe("unzip", () => {
+  it.each([
+    ["in front of the data", false],
+    ["behind the data", true],
+  ])("finds a wrong checksum %s", (_, descriptor) => {
+    const zip = Buffer.from(makeZip([{ name: "a", data: "text", descriptor }]));
+    expect([...unzip(zip).keys()]).toEqual(["a"]);
+    const at = descriptor ? zip.indexOf(Buffer.from("PK\u0007\u0008")) + 4 : 14;
+    zip.writeUInt32LE(1, at);
+    expect(() => unzip(zip)).toThrow("two different sizes of a");
+  });
+});

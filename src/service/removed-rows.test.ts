@@ -24,6 +24,18 @@ describe("removedRows", () => {
     expect(await find("1", "b")).toBeUndefined();
   });
 
+  it("deletes only what is older than a day", async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const add = (id: string, at: number) =>
+      removedRows.keep({ id, at, target: "a", removed: row(id) });
+    await add("old", 1000);
+    await add("new", 2000);
+    await removedRows.prune(1000 + day);
+    const { "sh:removed": left } =
+      await fakeBrowser.storage.local.get("sh:removed");
+    expect(left).toMatchObject([{ id: "new" }]);
+  });
+
   it("keeps the five newest rows", async () => {
     for (const id of ["1", "2", "3", "4", "5", "6"]) await keep(id);
     expect(await find("1")).toBeUndefined();

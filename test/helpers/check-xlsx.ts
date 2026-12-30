@@ -51,6 +51,13 @@ export function unzip(bytes: Uint8Array): Map<string, Buffer> {
     if (localName !== name) throw new Error(`zip: names of ${name}`);
     const data = at + 30 + b.readUInt16LE(at + 26) + b.readUInt16LE(at + 28);
     const raw = b.subarray(data, data + packed);
+    // The checksum and the sizes stand twice: in the directory, and beside or behind the data.
+    const later = (b.readUInt16LE(p + 8) & 8) !== 0;
+    const own = later ? data + packed + 4 : at + 14;
+    if (later && b.readUInt32LE(own - 4) !== 0x08074b50)
+      throw new Error(`zip: descriptor of ${name}`);
+    if (!b.subarray(own, own + 12).equals(b.subarray(p + 16, p + 28)))
+      throw new Error(`zip: two different sizes of ${name}`);
     const content = method === 0 ? raw : inflateRawSync(raw);
     if (crc32(content) !== b.readUInt32LE(p + 16))
       throw new Error(`zip: checksum of ${name}`);
