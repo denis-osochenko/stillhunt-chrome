@@ -1,5 +1,6 @@
 /** add-page HLD §5, board HLD §8.5, §10: the add form's state, validation, duplicate check, draft and submit. */
 import type { callRpc } from "@/service/contract/tracker-rpc";
+import type { TrackerErrorInfo } from "@/errors";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { WriteOutcome } from "@/service/contract/outcomes";
 import { resolveDefaultStatus } from "@/tracker/settings";
@@ -22,8 +23,11 @@ import {
 } from "./types";
 
 const DRAFT_DELAY_MS = 200;
-const QUEUED_TEXT =
-  "Saved here. It will be added when the tracker is reachable.";
+/** A file that cannot be used has a reason the user can do something about. */
+const queuedText = (error: TrackerErrorInfo): string =>
+  error.code === "FileProblem"
+    ? `Saved here. ${describeError(error).message} The job will be added when the file can be used again.`
+    : "Saved here. It will be added when the tracker is reachable.";
 
 export interface JobFormDeps {
   rpc: typeof callRpc;
@@ -232,7 +236,7 @@ export function createJobForm(deps: JobFormDeps) {
       } else if (out.status === "queued") {
         submitted = { outcome: out, row };
         deps.onSubmitted?.(row);
-        result = { kind: "queued", text: QUEUED_TEXT };
+        result = { kind: "queued", text: queuedText(out.error) };
         reset();
       } else if (out.error.code === "Duplicate") {
         result = { kind: "duplicate", text: duplicateText() };
