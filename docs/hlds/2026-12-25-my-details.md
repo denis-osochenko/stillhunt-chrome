@@ -332,6 +332,7 @@ The changes are: a new text (`set`), a new detail (`add`), Remove, and Undo of a
 - **Can lose data.** A change is lost when the worker is killed in the moment before it stored it. The section says "Something went wrong. Try again." and shows the old text.
 - **Can lose data.** When a new detail had to wait and is refused later, because its name was added by hand meanwhile, the value typed for it is gone. The user is told that the detail couldn't be saved.
 - **Can lose data.** When the worker stops before a new detail or a rename has reached it, and a row of that name was added by hand that Settings has not shown yet, a value typed right after goes to that row.
+- **Can lose data.** Undo brings back the notes on a removed row, but not comment threads: Google does not give them to Stillhunt with the row.
 - A formula in the user's own column of a removed row comes back as it was written. If rows above were added or removed before Undo, it can point to another row.
 - A refusal that comes while the user is on the board or after the page closed is told only if the change had been waiting.
 - A row whose cells take over 200,000 characters comes back with its name and value only.
