@@ -217,6 +217,27 @@ describe("Undo", () => {
     expect(t.ctl.toasts).toHaveLength(0);
   });
 
+  it("of a move goes to the card's new name when the company was changed since", async () => {
+    const t = setup({
+      handlers: {
+        "tracker.setStatus": () => done(transition("Rejected", "Applied")),
+        "tracker.updateCells": () => done({}),
+        "tracker.undoStatus": () => done({}),
+      },
+    });
+    await t.ctl.init();
+    t.state.server = controllerSnap([controllerRow("Globex", ["Rejected"], 2)]);
+    await t.ctl.move(GLOBEX, "Rejected");
+    t.state.server = controllerSnap([
+      controllerRow("Initech", ["Rejected"], 2),
+    ]);
+    await t.ctl.edit(GLOBEX, "Company", "Initech");
+    await t.ctl.undo();
+    expect(t.calls("tracker.undoStatus")).toMatchObject([
+      { ref: { key: rowKey("Initech", "") } },
+    ]);
+  });
+
   it("of a waiting move cancels the entry and the card returns", async () => {
     const t = setup({
       handlers: {

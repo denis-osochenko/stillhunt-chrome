@@ -242,17 +242,18 @@ export function createBoard(
         return;
       }
     }
+    const key = edits.keyNow(u.key);
     const entry = overlay.track({
       id: overlay.nextId(),
       type: "undoStatus",
-      key: u.key,
+      key,
       previous: u.before,
       updatedOn: u.updatedOn,
       attempts: 0,
     });
     const outcome = await send(() =>
       rpc("tracker.undoStatus", {
-        ref: rowOf(u.key)?.ref ?? u.ref,
+        ref: rowOf(key)?.ref ?? u.ref,
         undo: u.undo,
         updatedOn: u.updatedOn,
         expected: u.after,
@@ -405,6 +406,7 @@ export function createBoard(
     dismiss: toasts.dismiss,
     move,
     undo,
+    keyNow: edits.keyNow,
     edit: edits.edit,
     useMine: edits.useMine,
     /** The add dialog finished: re-read, then highlight the new card for 2 s. */

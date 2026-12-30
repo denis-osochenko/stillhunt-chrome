@@ -109,7 +109,8 @@
     go: () => ReturnType<typeof ctl.edit>,
     s: typeof session,
   ) {
-    if (!ctl.rows.some((r) => r.ref.key === k)) return { error: NO_LONGER };
+    const now = ctl.keyNow(k);
+    if (!ctl.rows.some((r) => r.ref.key === now)) return { error: NO_LONGER };
     if (s === session) {
       saving++;
       failure = null;

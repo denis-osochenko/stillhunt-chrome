@@ -52,14 +52,28 @@ export function failedSaveText(company: string, error: unknown): string {
 export function createEdits(d: EditDeps) {
   // Plain bookkeeping, never read reactively.
   const conflicts = new Map<string, string>();
+  /** Rows renamed on this page: the key before to the key after. */
+  const renames = new Map<string, string>();
   const slot = (key: string, header: string) => `${key}\n${fold(header)}`;
 
+  /** The key the row has now: a save made under its old name still goes to it. */
+  function keyNow(key: string): string {
+    let at = key;
+    while (d.rowOf(at) === undefined) {
+      const next = renames.get(at);
+      if (next === undefined) return key;
+      at = next;
+    }
+    return at;
+  }
+
   async function write(
-    key: string,
+    from: string,
     header: string,
     value: string,
     expected: string | undefined,
   ): Promise<EditResult> {
+    const key = keyNow(from);
     const row = d.rowOf(key);
     if (row === undefined) return { error: describeError(undefined).message };
     const was = cellText(row, header);
@@ -71,6 +85,8 @@ export function createEdits(d: EditDeps) {
           fold(header) === "title" ? value : row.title,
         )
       : key;
+    renames.delete(next); // no circles: the row has this name again
+    if (next !== key) renames.set(key, next);
     const entry = d.track({
       id: d.nextId(),
       type: "updateCells",
@@ -93,6 +109,7 @@ export function createEdits(d: EditDeps) {
       return { ok: true, key: next };
     }
     d.untrack(entry);
+    if (renames.get(key) === next) renames.delete(key);
     if (d.selected() === next) d.select(key);
     // The field that would show the failure is gone (panel closed or on another card): say it here (PRD §3).
     if (d.selected() !== key)
@@ -110,6 +127,7 @@ export function createEdits(d: EditDeps) {
   }
 
   return {
+    keyNow,
     /** `expected`: the value the edit started from; the row's current value when omitted. */
     edit: (key: string, header: string, value: string, expected?: string) =>
       write(key, header, value, expected),
