@@ -1,6 +1,6 @@
 /** Links and merged cells that belong to one row alone. */
 import { mapRefs } from "../formula";
-import { cellRef, intersects, parseArea, type Area } from "../refs";
+import { cellRef, intersects, MAX_COL, parseArea, type Area } from "../refs";
 import type { Workbook } from "../workbook";
 import type { Worksheet } from "../worksheet";
 import { appendTo, escape, setAttr, type El } from "../xml";
@@ -17,14 +17,20 @@ function onRow(
 ): { el: El; span: Span }[] {
   return (sheet.frame.child(block)?.children ?? []).flatMap((el) => {
     const area = parseArea(el.attr("ref") ?? "");
-    return area && area.top === row && area.bottom === row
+    return area &&
+      area.top === row &&
+      area.bottom === row &&
+      area.right <= MAX_COL
       ? [{ el, span: { left: area.left, right: area.right } }]
       : [];
   });
 }
 
 export const readMerges = (sheet: Worksheet, row: number): Span[] =>
-  onRow(sheet, "mergeCells", row).map((m) => m.span);
+  onRow(sheet, "mergeCells", row)
+    .map((m) => m.span)
+    // A merge of one cell is none.
+    .filter((s) => s.left < s.right);
 
 export function readLinks(
   wb: Workbook,

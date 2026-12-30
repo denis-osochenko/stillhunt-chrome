@@ -1,11 +1,11 @@
 /** The cells of one row and its own attributes, read into a line and written from it. */
 import { shiftRefs } from "../formula";
-import { cellRef, parseArea } from "../refs";
+import { cellRef, MAX_COL, parseArea } from "../refs";
 import { decodeEscapes, encodeEscapes } from "../strings";
 import type { Workbook } from "../workbook";
 import type { Worksheet } from "../worksheet";
 import { escape, parseXml, type El } from "../xml";
-import type { LineCell, RowLook, Value } from "./line-data";
+import { LOOK, type LineCell, type RowLook, type Value } from "./line-data";
 import { readRuns, runsXml } from "./rich";
 
 /** The row as the worksheet holds it: its element is not part of what `Worksheet` offers. */
@@ -33,15 +33,7 @@ function bareStyle(sheet: Worksheet, row: number): (col: number) => number {
   return (col) => own ?? sheet.columnStyle(col);
 }
 
-const LOOK = [
-  "ht",
-  "customHeight",
-  "hidden",
-  "outlineLevel",
-  "collapsed",
-  "thickTop",
-  "thickBot",
-] as const;
+const LOOK_NAMES = Object.keys(LOOK) as (keyof typeof LOOK)[];
 
 export function readLook(
   sheet: Worksheet,
@@ -50,9 +42,9 @@ export function readLook(
 ): RowLook {
   const el = slotOf(sheet, row)?.el;
   const look: RowLook = {};
-  for (const name of LOOK) {
+  for (const name of LOOK_NAMES) {
     const value = el?.attr(name);
-    if (value !== undefined) look[name] = value;
+    if (value !== undefined && LOOK[name](value)) look[name] = value;
   }
   const custom = el?.attr("customFormat");
   if (custom === "1" || custom === "true")
@@ -67,7 +59,7 @@ export function writeLook(
   look: RowLook,
   style: number | undefined,
 ): void {
-  const attrs = LOOK.map((name) =>
+  const attrs = LOOK_NAMES.map((name) =>
     look[name] === undefined ? "" : ` ${name}="${escape(look[name])}"`,
   ).join("");
   const format = style === undefined ? "" : ` s="${style}" customFormat="1"`;
@@ -131,7 +123,8 @@ export function readCells(
   const present = cellsOf(sheet, row).filter(
     // An empty cell that looks like no cell is none.
     ({ col, el }) =>
-      el.children.length > 0 || Number(el.attr("s") ?? 0) !== bare(col),
+      col <= MAX_COL &&
+      (el.children.length > 0 || Number(el.attr("s") ?? 0) !== bare(col)),
   );
   return present.map(({ col, el }) => {
     const cell: LineCell = { col, style: style(Number(el.attr("s") ?? 0)) };
@@ -151,7 +144,7 @@ export function readCells(
     const area = type === "array" ? parseArea(f.attr("ref") ?? "") : null;
     cell.formula =
       area && area.top === row && area.bottom === row
-        ? { text: f.text, array: area.right - area.left }
+        ? { text: f.text, array: Math.min(area.right, MAX_COL) - col }
         : { text: f.text };
     return cell;
   });

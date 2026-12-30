@@ -42,6 +42,9 @@ interface Difference {
   borderId?: number;
 }
 
+/** Built-in formats Excel shows as the user's region writes them; a code of the same text does not. */
+const REGIONAL: ReadonlySet<number> = new Set([14, 22]);
+
 const WHITE = "#FFFFFF";
 const argb = (hex: string): string => `FF${hex.slice(1).toUpperCase()}`;
 
@@ -242,11 +245,9 @@ export class Styles {
     const id = Number(xf?.attr("numFmtId") ?? 0);
     const quoted = xf?.attr("quotePrefix");
     return {
-      // A number with no code is one of the built-in ones, or points at nothing.
-      num:
-        id > 0 && id < 164 && this.formatCode(id) === undefined
-          ? { id }
-          : { code: this.numberFormat(style) },
+      num: this.isNumbered(id)
+        ? { id }
+        : { code: this.numberFormat(style) || "General" },
       font: item("fonts", "font", "fontId"),
       fill: item("fills", "fill", "fillId"),
       border: item("borders", "border", "borderId"),
@@ -256,11 +257,16 @@ export class Styles {
     };
   }
 
-  private formatCode(id: number): string | undefined {
-    const own = this.items("numFmts").find(
-      (f) => Number(f.attr("numFmtId")) === id,
-    );
-    return own?.attr("formatCode") ?? BUILTIN_FORMATS[id];
+  private ownFormat(id: number): string | undefined {
+    return this.items("numFmts")
+      .find((f) => Number(f.attr("numFmtId")) === id)
+      ?.attr("formatCode");
+  }
+
+  /** Whether a format is known by its number and not by a code. */
+  private isNumbered(id: number): boolean {
+    if (id <= 0 || id >= 164 || this.ownFormat(id) !== undefined) return false;
+    return REGIONAL.has(id) || BUILTIN_FORMATS[id] === undefined;
   }
 
   /** The number of a format code here, added when it is not there. */
@@ -268,7 +274,12 @@ export class Styles {
     if (code === "General") return 0;
     const builtin = Object.keys(BUILTIN_FORMATS)
       .map(Number)
-      .find((id) => this.formatCode(id) === code);
+      .find(
+        (id) =>
+          !REGIONAL.has(id) &&
+          this.ownFormat(id) === undefined &&
+          BUILTIN_FORMATS[id] === code,
+      );
     if (builtin !== undefined) return builtin;
     const own = this.items("numFmts");
     const found = own.find((f) => f.attr("formatCode") === code);
@@ -282,24 +293,63 @@ export class Styles {
     return id;
   }
 
-  private itemLike(block: string, node: StyleNode): number {
-    const wanted = JSON.stringify(node);
-    const found = this.items(block).findIndex(
-      (el) => JSON.stringify(this.node(el)) === wanted,
-    );
-    return found >= 0 ? found : this.add(block, nodeXml(node));
+  /** Items of a block by their look; the first of equal ones. */
+  private lookup(
+    block: string,
+    look: (el: El, index: number) => unknown,
+  ): Map<string, number> {
+    const found = new Map<string, number>();
+    this.items(block).forEach((el, i) => {
+      const key = JSON.stringify(look(el, i));
+      if (!found.has(key)) found.set(key, i);
+    });
+    return found;
   }
 
-  /** A style of this file that looks like `def`: an equal one, or a new one. */
-  styleLike(def: StyleDef): number {
-    const wanted = JSON.stringify(def);
-    const count = Math.max(1, this.items("cellXfs").length);
-    for (let style = 0; style < count; style++)
-      if (JSON.stringify(this.describe(style)) === wanted) return style;
-    const num = "id" in def.num ? def.num.id : this.formatId(def.num.code);
-    const font = this.itemLike("fonts", def.font);
-    const fill = this.itemLike("fills", def.fill);
-    const border = this.itemLike("borders", def.border);
+  /** For each look a style of this file: an equal one, or a new one. */
+  stylesLike(defs: readonly StyleDef[]): number[] {
+    const styles = this.lookup("cellXfs", (_, i) => this.describe(i));
+    // A file without the block has its one default style.
+    if (styles.size === 0) styles.set(JSON.stringify(this.describe(0)), 0);
+    const itemsOf = (block: string): ((node: StyleNode) => number) => {
+      const known = this.lookup(block, (el) => this.node(el));
+      return (node) => {
+        const key = JSON.stringify(node);
+        const index = known.get(key) ?? this.add(block, nodeXml(node));
+        known.set(key, index);
+        return index;
+      };
+    };
+    const font = itemsOf("fonts");
+    const fill = itemsOf("fills");
+    const border = itemsOf("borders");
+    return defs.map((def) => {
+      const key = JSON.stringify(def);
+      let style = styles.get(key);
+      if (style === undefined) {
+        style = this.addStyle(
+          def,
+          font(def.font),
+          fill(def.fill),
+          border(def.border),
+        );
+        styles.set(key, style);
+      }
+      return style;
+    });
+  }
+
+  private addStyle(
+    def: StyleDef,
+    font: number,
+    fill: number,
+    border: number,
+  ): number {
+    let num: number;
+    if ("code" in def.num) num = this.formatId(def.num.code);
+    // A file that redefines the number would show its own code.
+    else if (this.ownFormat(def.num.id) === undefined) num = def.num.id;
+    else num = this.formatId(BUILTIN_FORMATS[def.num.id] ?? "General");
     const flag = (name: string, on: unknown): string =>
       on ? ` ${name}="1"` : "";
     const inner = [def.alignment, def.protection]

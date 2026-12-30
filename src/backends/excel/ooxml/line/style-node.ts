@@ -32,6 +32,9 @@ export const STYLE_ELEMENTS: ReadonlySet<string> = new Set(
   ).split(" "),
 );
 
+/** A font size as the format writes it. */
+export const isSize = (text: string): boolean => /^\d+(\.\d+)?$/.test(text);
+
 const COLORS = new Set(["color", "fgColor", "bgColor"]);
 const COLOR_ATTRS = new Set(["rgb", "theme", "indexed", "tint"]);
 
@@ -54,6 +57,7 @@ export function styleNode(
   }
   const kids = el.children
     .filter((c) => STYLE_ELEMENTS.has(c.name))
+    .filter((c) => c.name !== "sz" || isSize(c.attr("val") ?? ""))
     .map((c) => styleNode(c, theme, palette));
   return {
     n: el.name,

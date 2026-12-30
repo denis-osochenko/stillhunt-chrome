@@ -574,7 +574,7 @@ The private file system's handles store in IndexedDB, open in the worker, surviv
 | `ooxml/refs.test.ts`, `formula.test.ts` | `$`, whole rows and columns, quoted names with `''`, structured, external, 3-D, strings with references in them, `A2:INDEX(…)` |
 | `ooxml/row-map.test.ts` | Each row of §6.2, for a sort, an insert and both; one job; no jobs; split and joined areas |
 | `ooxml/move-parts.test.ts` | One case per row of §6.3, with the formula base of a split area |
-| `ooxml/line/line-copy.test.ts` | Each row of §6.4 copied, pasted and copied again, into a blank file and into the file it left; renumbered styles; refused and hostile texts |
+| `ooxml/line/line-copy.test.ts`, `comments.test.ts` | Each row of §6.4 copied, pasted and copied again, into a blank file and into the file it left; renumbered styles; refused and hostile texts |
 | `tracker/file-rules.test.ts` | Agrees with `matchesSpec` over the cells of `formulas.test.ts` through a small evaluator of the functions used; length for 16, 60 and 200 labels; the split; quotes; no text over 255 |
 | `backends/excel/book.test.ts`, `rule-parts.test.ts`, `dropdowns.test.ts` | Reading and each kind of write (§3.2), a file check after each; our rules and dropdowns found, compared and replaced beside the user's |
 | `backends/excel/template.test.ts` | Both modes: file check, four tabs, seed, dropdowns; reading it writes nothing |
