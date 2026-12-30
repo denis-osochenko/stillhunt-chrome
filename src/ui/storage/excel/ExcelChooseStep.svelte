@@ -1,17 +1,18 @@
 <!-- Create a new Excel tracker or open one (excel PRD §4.2). -->
 <script lang="ts">
   import { PRODUCT_NAME } from "@/config";
-  import { notHereText } from "@/ui/storage/excel/problem-text";
+  import { notHereText } from "./problem-text";
   import ChoiceCard from "@/ui/kit/ChoiceCard.svelte";
   import { focusOnMount } from "../focus";
-  import type { Onboarding } from "../controller.svelte";
+  import type { SetupView } from "../types";
+  import type { ExcelFlow } from "./flow.svelte";
 
-  let { ctl }: { ctl: Onboarding } = $props();
+  let { ctl, flow }: { ctl: SetupView; flow: ExcelFlow } = $props();
 </script>
 
 <h2 tabindex="-1" use:focusOnMount>{ctl.heading}</h2>
-{#if ctl.excel.notHere !== null}
-  <p role="status">{notHereText(ctl.excel.notHere)}</p>
+{#if flow.notHere !== null}
+  <p role="status">{notHereText(flow.notHere)}</p>
 {:else if ctl.switchingFrom}
   <p>
     This changes the tracker on every computer that uses this Chrome profile.
@@ -22,7 +23,7 @@
     id="choice-new"
     title="Create a new tracker"
     disabled={ctl.picking}
-    onclick={ctl.excel.chooseNew}
+    onclick={flow.chooseNew}
   >
     {#snippet icon()}
       <svg viewBox="0 0 28 28" aria-hidden="true">
@@ -37,7 +38,7 @@
     id="choice-existing"
     title="Open an existing tracker"
     disabled={ctl.picking}
-    onclick={ctl.excel.pickExisting}
+    onclick={flow.pickExisting}
   >
     {#snippet icon()}
       <svg viewBox="0 0 28 28" aria-hidden="true">

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { PRODUCT_NAME } from "@/config";
   import { wordsFor } from "@/ui/storage/words";
-  import { focusOnMount } from "../focus";
+  import { focusOnMount } from "@/ui/storage/focus";
   import type { Onboarding } from "../controller.svelte";
 
   let { ctl }: { ctl: Onboarding } = $props();

@@ -8,6 +8,7 @@ import type { Services } from "@/ui/shared/services";
 import { until as poll } from "@@/test/helpers/until";
 import { fakeFileServices, fakeSiteServices } from "@@/test/helpers/services";
 import { settingsSnap } from "@@/test/helpers/settings";
+import { withFlows } from "@@/test/helpers/setup-flows";
 import { createOnboarding } from "./controller.svelte";
 
 const snap = (over: Partial<TrackerSnapshot> = {}) =>
@@ -66,7 +67,7 @@ function setup(
     sites: fakes.sites,
     files: fakeFileServices(),
   } as unknown as Services;
-  const ctl = createOnboarding(services, opts);
+  const ctl = withFlows(createOnboarding(services, opts));
   void ctl.chooseGoogle(); // the Google steps are tested here, the rest in excel/
   return { ctl, ...fakes };
 }

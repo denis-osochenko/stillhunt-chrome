@@ -94,10 +94,10 @@ ui/
   settings/
     Settings.svelte  AboutFooter.svelte  outcome.ts
     sections/  AppearanceSection.svelte  BoardSection.svelte  LabelsSection.svelte  PreferencesSection.svelte  StatusModeSection.svelte  StorageSection.svelte  TrackerName.svelte  setting-picker.svelte.ts  chain-count.ts  tracker-stats.ts
-  onboarding/  Onboarding.svelte, its controller (the step machine), google-steps.ts (sign-in, account and Picker steps), progress, the sites step state and status-examples.ts; steps/ holds one component per step
+  onboarding/  Onboarding.svelte, its controller (the step machine and the storage choice), progress, headings and the sites step state; steps/ holds the steps both storages share
   popup/       the toolbar popup: Popup.svelte, its controller, header and added view
   job-form/    JobForm.svelte and the form logic the popup and the board's add dialog share
-  storage/     the storage UIs: types, index, settings, what the pages share (FileNotice, access, watch, words) and one folder per storage (google-sheets/, excel/)
+  storage/     the storage UIs: types, index, settings, setup, what the pages and set-up share (FileNotice, access, watch, words, focus, status-examples) and one folder per storage (google-sheets/, excel/) with its set-up flow and steps
   kit/         shared components: BrandBar, IconButton, Mark, Notice, Ripples, Section, StatusPill, StatusSelect, and tone-style.ts
   styles/      tokens, fonts, base and component stylesheets, with their tests
   shared/      services.ts  can-write.ts  error-text.ts  sheet-url.ts  color-scheme.ts  app-view.ts

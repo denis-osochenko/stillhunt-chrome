@@ -1,3 +1,4 @@
+import { MAX_FILE_NAME_LENGTH, MAX_NAME_LENGTH } from "@/config";
 import type {
   Detail,
   DetailAttempt,
@@ -24,6 +25,17 @@ export type { CellValues };
 
 export const BACKEND_TYPES = ["google-sheets", "excel"] as const;
 export type BackendType = (typeof BACKEND_TYPES)[number];
+
+/** What the check of a request holds each storage to. */
+export const REQUEST_RULES: Record<
+  BackendType,
+  { nameMax: number; createNeedsFile: boolean }
+> = {
+  // Google Sheets makes its own file.
+  "google-sheets": { nameMax: MAX_NAME_LENGTH, createNeedsFile: false },
+  // Excel writes into the file the page picked, whose name the system allows to be long.
+  excel: { nameMax: MAX_FILE_NAME_LENGTH, createNeedsFile: true },
+};
 
 /** Which tracker file a backend works on: its kind, the file's id and its display name. */
 export interface BackendConfig {

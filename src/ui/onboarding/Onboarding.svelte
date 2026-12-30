@@ -5,20 +5,13 @@
   import Progress from "./Progress.svelte";
   import { progressStep } from "./progress";
   import type { Current, OnboardingOptions } from "./types";
-  import ExcelChooseStep from "./excel/ExcelChooseStep.svelte";
-  import FileRefusedStep from "./excel/FileRefusedStep.svelte";
-  import NewFileStep from "./excel/NewFileStep.svelte";
-  import StorageStep from "./excel/StorageStep.svelte";
-  import ChooseStep from "./steps/ChooseStep.svelte";
+  import { setupPartsOf } from "@/ui/storage/setup";
   import ConfirmOpenStep from "./steps/ConfirmOpenStep.svelte";
   import DiscardStep from "./steps/DiscardStep.svelte";
   import DoneStep from "./steps/DoneStep.svelte";
   import ErrorStep from "./steps/ErrorStep.svelte";
-  import NewTrackerStep from "./steps/NewTrackerStep.svelte";
-  import ReadOnlyConfirmStep from "./steps/ReadOnlyConfirmStep.svelte";
-  import ReadOnlyRefusedStep from "./steps/ReadOnlyRefusedStep.svelte";
   import SitesStep from "./steps/SitesStep.svelte";
-  import SignInStep from "./steps/SignInStep.svelte";
+  import StorageStep from "./steps/StorageStep.svelte";
   import WorkingStep from "./steps/WorkingStep.svelte";
 
   type Props = Pick<OnboardingOptions, "start" | "current"> & {
@@ -57,35 +50,25 @@
 
   export const untouched = (): boolean => ctl.untouched;
   export const follow = (tracker: Current): void => ctl.follow(tracker);
+
+  const parts = $derived(setupPartsOf(ctl.storage));
+  /** The chosen storage's own step; undefined for a shared one. */
+  const Own = $derived(parts.steps[ctl.step]);
 </script>
 
 <main>
   <Progress current={progressStep(ctl.step, ctl.error?.backTo)} />
 
   {#if ctl.checking}
-    <p role="status">Checking sign-in…</p>
+    <p role="status">{parts.checking}</p>
+  {:else if Own && ctl.storage}
+    <Own {ctl} flow={ctl.flowOf(ctl.storage)} />
   {:else if ctl.step === "storage"}
     <StorageStep {ctl} />
-  {:else if ctl.step === "excelChoose"}
-    <ExcelChooseStep {ctl} />
-  {:else if ctl.step === "excelNew"}
-    <NewFileStep {ctl} />
-  {:else if ctl.step === "excelAccess" || ctl.step === "excelRefused"}
-    <FileRefusedStep {ctl} />
-  {:else if ctl.step === "signIn"}
-    <SignInStep {ctl} />
-  {:else if ctl.step === "newOrExisting"}
-    <ChooseStep {ctl} />
-  {:else if ctl.step === "statusMode"}
-    <NewTrackerStep {ctl} />
   {:else if ctl.step === "working"}
     <WorkingStep {ctl} />
   {:else if ctl.step === "confirmOpen"}
     <ConfirmOpenStep {ctl} />
-  {:else if ctl.step === "readOnlyConfirm"}
-    <ReadOnlyConfirmStep {ctl} />
-  {:else if ctl.step === "readOnlyRefused"}
-    <ReadOnlyRefusedStep {ctl} />
   {:else if ctl.step === "discard"}
     <DiscardStep {ctl} />
   {:else if ctl.step === "sites"}

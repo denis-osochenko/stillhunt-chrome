@@ -14,16 +14,6 @@ const OWNERS = [
   "src/entrypoints/background.ts",
 ];
 
-/** The set-up steps and the check of the set-up requests, not yet behind the storage UI. */
-const NOT_YET = new Set([
-  "src/service/validate.ts",
-  "src/ui/onboarding/controller.svelte.ts",
-  "src/ui/onboarding/excel/flow.svelte.ts",
-  "src/ui/onboarding/google-steps.ts",
-  "src/ui/onboarding/initial-state.ts",
-  "src/ui/onboarding/steps/DoneStep.svelte",
-]);
-
 const NAMED = new RegExp(`(["'\`])(${BACKEND_TYPES.join("|")})\\1`);
 
 export const namesStorage = (file: string, text: string): boolean =>
@@ -36,14 +26,10 @@ const read = (file: string): string =>
 
 describe("storage types", () => {
   it("are named only by the backends, the storage UIs and the lists of them", () => {
-    const offenders = trackedFiles("src").filter(
-      (f) => !NOT_YET.has(f) && namesStorage(f, read(f)),
+    const offenders = trackedFiles("src").filter((f) =>
+      namesStorage(f, read(f)),
     );
     expect(offenders).toEqual([]);
-  });
-
-  it("the short list holds only files that still name one", () => {
-    expect([...NOT_YET].filter((f) => !namesStorage(f, read(f)))).toEqual([]);
   });
 
   it("flags a shared screen that asks for a type", () => {

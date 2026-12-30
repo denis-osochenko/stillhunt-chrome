@@ -1,7 +1,11 @@
 /** Runtime checks for RPC params: nothing malformed reaches the write queue or the backend. */
-import { MAX_FILE_NAME_LENGTH, MAX_NAME_LENGTH } from "@/config";
+import { MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
-import { BACKEND_TYPES, type BackendType } from "@/backends/types";
+import {
+  BACKEND_TYPES,
+  REQUEST_RULES,
+  type BackendType,
+} from "@/backends/types";
 import {
   DETAIL_NAME_MAX,
   DETAIL_VALUE_MAX,
@@ -268,19 +272,17 @@ export const VALIDATORS: Validators = {
     if (discard !== undefined) out.discardPending = discard;
     if (o["folderId"] !== undefined)
       out.folderId = id(o["folderId"], "folderId");
-    // Excel writes into the file the page picked; Google Sheets makes its own.
-    if (out.type === "excel" || o["fileId"] !== undefined)
+    if (REQUEST_RULES[out.type].createNeedsFile || o["fileId"] !== undefined)
       out.fileId = id(o["fileId"], "fileId");
     return out;
   },
   "tracker.open": (p) => {
     const o = obj(p, "params");
     const type = discriminator(o);
-    const max = type === "excel" ? MAX_FILE_NAME_LENGTH : MAX_NAME_LENGTH;
     const out: RpcMap["tracker.open"]["params"] = {
       type,
       fileId: id(o["fileId"], "fileId"),
-      name: str(o["name"], "name", max),
+      name: str(o["name"], "name", REQUEST_RULES[type].nameMax),
     };
     const discard = optBool(o, "discardPending");
     if (discard !== undefined) out.discardPending = discard;

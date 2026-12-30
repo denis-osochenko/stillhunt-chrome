@@ -59,6 +59,7 @@ Date: 2026-12-22. What to know before changing the code of this feature. Extends
 | `src/file-system-access.d.ts` | Types TypeScript's DOM library lacks: the pickers, `queryPermission`, `requestPermission` |
 | `src/ui/storage/types.ts`, `index.ts` | `StorageUi`, `StorageSettingsUi`, `Words`; `STORAGES`, `storageOf(type)` (extension points LLD §3) |
 | `src/ui/storage/settings.ts` | `SETTINGS_PARTS`, `settingsPartsOf(type)`: the parts only Settings shows |
+| `src/ui/storage/setup.ts` | `SETUP_PARTS`, `setupPartsOf(type)`, `storageWithStep(step)`: each storage's set-up (extension points LLD §3) |
 | `src/ui/storage/words.ts`, `shared-words.ts`, `copy-note.ts` | `wordsFor(type)` (§9.4); the pieces of texts both entries use |
 | `src/ui/storage/excel/entry.ts`, `words.ts` | The Excel entry and its texts |
 | `src/ui/storage/google-sheets/entry.ts`, `words.ts`, `link.ts`, `AccountSection.svelte` | The Google Sheets entry, its texts, `sheetUrlOf(id)`, its Account section |
@@ -67,9 +68,9 @@ Date: 2026-12-22. What to know before changing the code of this feature. Extends
 | `src/ui/storage/access.svelte.ts` | `createFileAccess(files)` → `{ asking, ask(fileId) }` |
 | `src/ui/storage/watch.ts` | `watchFile(...)` (§11.1) |
 | `src/ui/storage/FileNotice.svelte`, `excel/FileNotes.svelte` | The notice of Settings for the ways out `allow` and `setUpAgain`; the three notes of PRD §4.5 |
-| `src/ui/onboarding/excel/flow.svelte.ts` | Storage choice and Excel steps: pick, access, inspect, create, open |
-| `src/ui/onboarding/excel/file-name.ts` | `suggestedFileName(name)` |
-| `src/ui/onboarding/excel/StorageStep.svelte`, `ExcelChooseStep.svelte`, `NewFileStep.svelte`, `FileRefusedStep.svelte` | The steps; the last one shows both "needs to change this file" and the refusals |
+| `src/ui/storage/excel/flow.svelte.ts` | Excel set-up: pick, access, inspect, create, open |
+| `src/ui/storage/excel/file-name.ts` | `suggestedFileName(name)` |
+| `src/ui/onboarding/steps/StorageStep.svelte`, `ui/storage/excel/ExcelChooseStep.svelte`, `NewFileStep.svelte`, `FileRefusedStep.svelte` | The storage choice and the Excel steps; the last one shows both "needs to change this file" and the refusals |
 | `src/ui/settings/sections/TrackerName.svelte` | The tracker's name, link and storage type |
 | `src/ui/storage/excel/ExcelTracker.svelte`, `DisconnectSection.svelte` | The Excel lines of the Tracker section; its section in place of Account |
 | `src/ui/kit/StatusModePicker.svelte` | The status mode radio group with its examples as a prop, used by both "New tracker" steps |
@@ -90,7 +91,7 @@ Date: 2026-12-22. What to know before changing the code of this feature. Extends
 | `src/entrypoints/background.ts`, `options/App.svelte`, `popup/App.svelte` | The Excel provider, `keepOnly` at start, `ui.openBoard`; `files` in the page services |
 | `src/content/{page,start-site}.ts` | §12 |
 | `src/ui/shared/{can-write,error-text,services,site-state,sheet-url}.ts` | `canWrite` is false for file errors; the three codes pass their message through; `Services.files`; words of the "applies to this browser only" line; the links come from the storage's entry |
-| `src/ui/onboarding/*` | Steps `storage`, `excelChoose`, `excelNew`, `excelAccess`, `excelRefused`; no `checkSession` at start; progress and headings |
+| `src/ui/onboarding/*`, `src/ui/storage/**` | Steps `storage`, `excelChoose`, `excelNew`, `excelAccess`, `excelRefused`; no `checkSession` at start; progress and headings |
 | `src/ui/app/{App.svelte,router.ts}` | `unconfigured` is true for `FileNotHere`; set-up gets its start step and the current tracker; the file watch |
 | `src/ui/settings/{Settings.svelte,sections/*}` | §11.5 |
 | `src/ui/board/**` | §11.4 |
@@ -98,7 +99,7 @@ Date: 2026-12-22. What to know before changing the code of this feature. Extends
 | `eslint.config.js` | Zones: the two backends apart; `excel/ooxml` imports nothing from `src/` outside itself |
 | `wxt.config.ts`, `package.json`, `README.md`, `CONTRIBUTING.md`, `docs/branding.md`, `site/index.html`, `site/privacy.html` | PRD §10. `test/guards/repo-files.test.ts` forbids "local file" in `branding.md`. |
 
-`src/ui/onboarding/`, `src/ui/onboarding/steps/` and `src/ui/settings/sections/` are at the cap of 12 files: new components go to the part folders above.
+`src/ui/storage/`, `ui/storage/google-sheets/`, `ui/storage/excel/` and `src/ui/settings/sections/` are at the cap of 12 files.
 
 ## 3. Interfaces
 
@@ -509,8 +510,8 @@ The queue and the drain are those of every storage (board LLD §3, my-details LL
 
 ### 11.6 Set-up
 
-- The texts of the steps, their buttons and notes are those of PRD §4.1–§4.5 and §6, word for word; `DoneStep` shows `FileNotes` and no link for Excel.
-- `createOnboarding(services, { start, current })`: `start` is `storage`, or `excelChoose` for `FileNotHere`; `current` is the connected tracker or null and drives the switch texts.
+- The texts of the steps, their buttons and notes are those of PRD §4.1–§4.5 and §6, word for word; `DoneStep` shows the storage's `doneNotes` (`FileNotes` for Excel) and the link of its entry (none for Excel).
+- `createOnboarding(services, { start, current })`: `start` is `storage`, or the storage's `openHere` (`excelChoose`) for `FileNotHere`; `current` is the connected tracker or null and drives the switch texts.
 - Set-up reads `start` and `current` once, so `App.svelte` shows it only from the worker's `tracker.load`, never from a stored snapshot: that one can be older than the settings Chrome has synced.
 - `services.connection.subscribe` reports a change of `sh:backend`. While set-up is `untouched` (no tracker known, on `storage`, nothing chosen yet), the page loads again: a `FileNotHere` tracker is taken over by `follow` (Create or open), any other connected one ends set-up. A set-up the user has gone into stays as it is.
 - Steps and segments: `storage`, `signIn` → 1; choosing, naming, `confirmOpen`, `excelAccess`, `excelRefused`, `working`, `discard` → 2; `sites`, `done` → 3. The caption is "Step n of 3: storage, tracker, done".
@@ -521,7 +522,7 @@ The queue and the drain are those of every storage (board LLD §3, my-details LL
 - Names on screen (PRD §14.2): the storage cards are buttons named by their title, "Excel file" and "Google Sheets"; the field's label is "File name" and `.xlsx` stands beside it as text; the message of `FileRefusedStep` and `FileNotice` has the role `alert`.
 - After `pickExisting` the flow calls `ask` at once. `false` leads to `excelAccess`; **Try again** calls `ask` from its own click, **Pick another** the picker.
 - A `FileProblem` from inspect, create or open leads to `excelRefused` with `refusalText`; other errors keep the existing error step.
-- When `current` is a Google Sheets tracker and Excel is connected, the flow calls `auth.signOut()`; a failure there is logged and does not fail the switch. That is the only Google call on the path, and it belongs to the Sheets tracker being left.
+- When a tracker of another storage replaces `current`, the controller calls `leave()` of the flow left; the Google flow's calls `auth.signOut()`; a failure there is logged and does not fail the switch. That is the only Google call on the path, and it belongs to the Sheets tracker being left.
 
 ## 12. Job sites
 
@@ -570,7 +571,7 @@ The private file system's handles store in IndexedDB, open in the worker, surviv
 | `service/site-access.test.ts`, `validate.test.ts`, `backend-config.test.ts`, `connection.test.ts` | §10.4; new params and wrong ones; round trip of the Excel config; `keepOnly` at each end |
 | `platform/file-handles.test.ts`, `file-picker.test.ts`, `app-page.test.ts` | Store calls against a small in-memory IndexedDB fake; late lookup of the pickers, closed dialog, options passed; `restart` |
 | `ui/storage/**/*.test.ts` | Every text of §9.3 and §9.4 word for word; `asking` after 300 ms; watch starts, stops, never overlaps |
-| `ui/onboarding/excel/*.test.ts`, `controller*.test.ts`, `Onboarding*.test.ts` | Both storage paths; no `getToken` before Google Sheets is chosen; closed dialogs; refused access; each refusal; switch texts; sign-out only when leaving Sheets; no pickers; start at Create or open |
+| `ui/storage/excel/*.test.ts`, `controller*.test.ts`, `Onboarding*.test.ts`, `StorageStep.test.ts` | Both storage paths; no `getToken` before Google Sheets is chosen; closed dialogs; refused access; each refusal; switch texts; sign-out only when leaving Sheets; no pickers; start at Create or open |
 | `ui/popup`, `ui/job-form`, `ui/board`, `ui/settings`, `ui/app` tests | One case per cell of the state table of HLD §5.3; the ten rows of PRD §8.1 for both types; draft kept on refusal and on closing; failed save keeps its notice |
 | `content/page.test.ts` | Three codes: label, hover text, click |
 | `test/guards/lint-rules.test.ts`, `manifest.test.ts`, `site/site.test.ts`, `repo-files.test.ts` | New zones; description and unchanged permissions; public text |

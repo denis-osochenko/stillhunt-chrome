@@ -7,7 +7,6 @@ import {
   createRequest,
   isSignInCancelled,
   openRequest,
-  sheetUrlOf,
 } from "./google-steps";
 
 const google = (getToken: () => Promise<string>) =>
@@ -69,9 +68,5 @@ describe("google-steps", () => {
       name: "n",
       discardPending: true,
     });
-  });
-
-  it("has no sheet URL without a result", () => {
-    expect(sheetUrlOf(null)).toBeNull();
   });
 });

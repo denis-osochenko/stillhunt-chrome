@@ -165,10 +165,10 @@ const productionZones = [
     from: "./src/service",
     except: ["./contract"],
   },
-  // The popup and the board bundle no part of a storage that only Settings shows (extension points LLD §3).
+  // The popup and the board bundle no part of a storage that only Settings or set-up shows (extension points LLD §3).
   {
     target: ["./src/ui/popup", "./src/ui/board"],
-    from: "./src/ui/storage/settings.ts",
+    from: ["./src/ui/storage/settings.ts", "./src/ui/storage/setup.ts"],
   },
   // A storage's entry serves every screen, so it imports none of them.
   {

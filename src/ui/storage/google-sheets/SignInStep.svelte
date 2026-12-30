@@ -1,9 +1,10 @@
 <script lang="ts">
   import { PRODUCT_NAME } from "@/config";
   import { focusOnMount } from "../focus";
-  import type { Onboarding } from "../controller.svelte";
+  import type { SetupView } from "../types";
+  import type { GoogleFlow } from "./flow.svelte";
 
-  let { ctl }: { ctl: Onboarding } = $props();
+  let { ctl, flow }: { ctl: SetupView; flow: GoogleFlow } = $props();
   const promises = [
     `${PRODUCT_NAME} opens only the spreadsheets it creates or you pick.`,
     "It never reads your email, contacts or other files.",
@@ -36,10 +37,10 @@
   {/each}
 </ul>
 <div class="actions">
-  <button class="primary" disabled={ctl.signingIn} onclick={ctl.signIn}>
+  <button class="primary" disabled={flow.signingIn} onclick={flow.signIn}>
     Sign in with Google
   </button>
-  <button disabled={ctl.signingIn} onclick={ctl.back}>Back</button>
+  <button disabled={flow.signingIn} onclick={ctl.back}>Back</button>
   {#if ctl.canCancel}<button onclick={ctl.cancel}>Cancel</button>{/if}
 </div>
 

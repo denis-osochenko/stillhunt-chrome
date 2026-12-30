@@ -1,46 +1,37 @@
-/** The Excel side of set-up (excel LLD §11.6): dialogs, access, preview, create and open. The controller owns the steps. */
+/** The Excel side of set-up (excel LLD §11.6): dialogs, access, preview, create and open. The host owns the step machine. */
 import { MAX_FILE_NAME_LENGTH, MAX_NAME_LENGTH } from "@/config";
 import type { TrackerPreview } from "@/backends/types";
 import type { TrackerErrorInfo } from "@/errors";
-import { createFileAccess } from "@/ui/storage/access.svelte";
-import { refusalText } from "@/ui/storage/excel/problem-text";
-import type { Services } from "@/ui/shared/services";
+import { readonlyView } from "@/ui/shared/readonly-view";
+import { createFileAccess } from "../access.svelte";
 import type {
   Action,
-  Current,
-  OnboardingForm,
-  OnboardingUi,
   PickedFile,
   Result,
+  SetupFlow,
+  SetupHost,
   Step,
 } from "../types";
 import { fileBase, suggestedFileName } from "./file-name";
-
-/** What the controller lends to the flow. */
-export interface FlowHost {
-  services: Services;
-  ui: OnboardingUi;
-  form: OnboardingForm;
-  /** A function: a tracker can arrive by sync while set-up is open. */
-  current(): Current | null;
-  go(step: Step): void;
-  /** The shared error and "Discard pending writes?" steps. */
-  fail(e: unknown, again: Action, backTo: Step): Promise<void>;
-  /** The tracker is connected: job sites come next. */
-  connected(result: Result): void;
-}
+import { refusalText } from "./problem-text";
 
 const withDiscard = (d: boolean) => (d ? { discardPending: true } : {});
 
-export function createExcelFlow(host: FlowHost) {
+export function createExcelFlow(host: SetupHost) {
   const { ui, form, go } = host;
-  const { rpc, files, auth } = host.services;
+  const { rpc, files } = host.services;
   const access = createFileAccess(files);
+  const state = $state({
+    /** The file that still needs access. */
+    file: null as PickedFile | null,
+    /** Why a file was refused. */
+    refused: "",
+  });
   // Non-reactive: what goes on once Chrome gives access.
   let afterAccess: (() => Promise<void>) | null = null;
 
   function needAccess(file: PickedFile, next: () => Promise<void>): void {
-    ui.file = file;
+    state.file = file;
     afterAccess = next;
     go("excelAccess");
   }
@@ -52,21 +43,13 @@ export function createExcelFlow(host: FlowHost) {
   ): Promise<void> {
     const info = e as Partial<TrackerErrorInfo> | null;
     if (info?.code === "FileProblem") {
-      ui.refused = refusalText(file.name, info.file, info.message ?? "");
+      state.refused = refusalText(file.name, info.file, info.message ?? "");
       return go("excelRefused");
     }
     if (info?.code === "FileAccess") {
       return needAccess(file, () => again(false));
     }
     await host.fail(e, again, "excelChoose");
-  }
-
-  /** Leaving a Google Sheets tracker ends its sign-in; a failure there does not undo the switch. */
-  function leaveGoogle(): void {
-    if (host.current()?.backend !== "google-sheets") return;
-    auth
-      .signOut()
-      .catch((e: unknown) => console.warn("Could not sign out of Google", e));
   }
 
   async function connect(
@@ -82,7 +65,6 @@ export function createExcelFlow(host: FlowHost) {
       return problem(e, file, (d) => connect(file, call, d));
     }
     host.connected(result);
-    leaveGoogle();
   }
 
   const open = (file: PickedFile): Promise<void> =>
@@ -145,8 +127,18 @@ export function createExcelFlow(host: FlowHost) {
     }
   }
 
-  return {
+  const flow = {
     supported: files.supported(),
+    async choose() {
+      go("excelChoose");
+    },
+    useFile: (file: PickedFile) => open(file),
+    async pickAnother() {
+      go("excelChoose");
+    },
+    back() {
+      go(ui.step === "excelChoose" ? "storage" : "excelChoose");
+    },
     /** The name of a tracker file this computer has never opened; null otherwise. */
     get notHere() {
       const current = host.current();
@@ -178,10 +170,17 @@ export function createExcelFlow(host: FlowHost) {
         allow(file, () => inspect(file)),
       ),
     async tryAccessAgain() {
-      const file = ui.file;
+      const file = state.file;
       const next = afterAccess;
       if (file && next) await allow(file, next);
     },
     open,
-  };
+  } satisfies SetupFlow & Record<string, unknown>;
+  // The state is read through getters: components cannot assign it.
+  return Object.defineProperties(
+    flow,
+    Object.getOwnPropertyDescriptors(readonlyView(state)),
+  ) as typeof flow & Readonly<typeof state>;
 }
+
+export type ExcelFlow = ReturnType<typeof createExcelFlow>;

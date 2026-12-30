@@ -2,9 +2,10 @@
 <script lang="ts">
   import { PRODUCT_NAME } from "@/config";
   import { focusOnMount } from "../focus";
-  import type { Onboarding } from "../controller.svelte";
+  import type { SetupView } from "../types";
+  import type { ExcelFlow } from "./flow.svelte";
 
-  let { ctl }: { ctl: Onboarding } = $props();
+  let { ctl, flow }: { ctl: SetupView; flow: ExcelFlow } = $props();
 </script>
 
 <h2 tabindex="-1" use:focusOnMount>{ctl.heading}</h2>
@@ -13,14 +14,14 @@
     {PRODUCT_NAME} needs to change this file to keep your tracker.
   </p>
 {:else}
-  <p role="alert">{ctl.refused}</p>
+  <p role="alert">{flow.refused}</p>
 {/if}
 <div class="actions">
   {#if ctl.step === "excelAccess"}
     <button
       class="primary"
       disabled={ctl.picking}
-      onclick={ctl.excel.tryAccessAgain}
+      onclick={flow.tryAccessAgain}
     >
       Try again
     </button>
@@ -28,7 +29,7 @@
   <button
     class:primary={ctl.step === "excelRefused"}
     disabled={ctl.picking}
-    onclick={ctl.excel.pickExisting}
+    onclick={flow.pickExisting}
   >
     Pick another
   </button>
