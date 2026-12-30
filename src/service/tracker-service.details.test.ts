@@ -95,7 +95,10 @@ describe("My details in the service", () => {
     expect(out).toMatchObject({ status: "queued", error: { code: "Offline" } });
     expect(await snap()).toMatchObject({
       pendingDetails: [
-        { kind: "set", name: "GitHub", field: "value", text: "one" },
+        {
+          id: out.status === "queued" ? out.id : "",
+          change: { kind: "set", name: "GitHub", field: "value", text: "one" },
+        },
       ],
       pendingWrites: 1,
       waitingWrites: 1,
@@ -290,7 +293,7 @@ describe("undoing a removal", () => {
       status: "queued",
     });
     expect((await snap()).pendingDetails).toMatchObject([
-      { kind: "restore", name: "Phone", value: "1" },
+      { change: { kind: "restore", name: "Phone", value: "1" } },
     ]);
     await serviceFor(b).retry();
     expect(tab(b)).toEqual(ROWS);
@@ -418,114 +421,101 @@ describe("undoing a removal", () => {
   });
 });
 
-describe("changes that need a waiting rename", () => {
+describe("how name changes ended (HLD §6.3)", () => {
   beforeEach(() => fakeBrowser.reset());
-
-  it("never reach the row that has the name now", async () => {
-    const { b, svc } = await start();
-    edited(b, [H, ["Phone", "1"], ["GitHub", "gh"]]);
-    await svc.load();
-    offlineOnce(b);
-    await svc.write(
-      op({ kind: "set", name: "Phone", field: "name", text: "Mobile" }),
-    );
-    offlineOnce(b);
-    await svc.write(setValue("Mobile", "111"));
-    const theirs = [H, ["GitHub", "gh"], ["Mobile", "999 precious"]];
-    edited(b, theirs);
-    await svc.retry();
-    expect(tab(b)).toEqual(theirs);
-    const error = { message: "“Phone” is no longer in your sheet." };
-    expect(await failed()).toMatchObject([
-      { company: "Phone", error },
-      { company: "Phone", gave: "Mobile", error },
-    ]);
-    expect((await snap()).pendingWrites).toBe(0);
-  });
-
-  it("go on under the old name when the row kept it", async () => {
-    const { b, svc } = await start();
-    edited(b, [H, ["Phone", "1"]]);
-    await svc.load();
-    offlineOnce(b);
-    await svc.write(
-      op({ kind: "set", name: "Phone", field: "name", text: "Mobile" }),
-    );
-    offlineOnce(b);
-    await svc.write(setValue("Mobile", "111"));
-    edited(b, [H, ["Phone", "1"], ["Mobile", "9"]]);
-    await svc.retry();
-    expect(tab(b)).toEqual([H, ["Phone", "111"], ["Mobile", "9"]]);
-    expect(await failed()).toHaveLength(1);
-  });
-
-  it("end with a refused new detail", async () => {
-    const { b, svc } = await start();
-    offlineOnce(b);
-    await svc.write(op({ kind: "add", name: "Site", value: "" }));
-    offlineOnce(b);
-    await svc.write(setValue("Site", "mine"));
-    const theirs = [H, ["Site", "theirs"]];
-    edited(b, theirs);
-    await svc.retry();
-    expect(tab(b)).toEqual(theirs);
-    expect(await failed()).toMatchObject([{ company: "Site", gave: "Site" }]);
-  });
-
-  it("are written after it when it goes through", async () => {
-    const { b, svc } = await start();
-    edited(b, [H, ["Phone", "1"]]);
-    offlineOnce(b);
-    await svc.write(
-      op({ kind: "set", name: "Phone", field: "name", text: "Mobile" }),
-    );
-    await svc.write(setValue("Mobile", "111"));
-    expect(tab(b)).toEqual([H, ["Mobile", "111"]]);
-  });
-
-  it("also when they arrive after it was refused", async () => {
-    const { b, svc } = await start();
-    edited(b, [H, ["Phone", "1"], ["Mobile", "999 precious"]]);
-    const error = { code: "Duplicate" };
-    const rename = op({
-      kind: "set",
-      name: "Phone",
-      field: "name",
-      text: "Mobile",
-    });
-    expect(await svc.write(rename, { id: ID })).toMatchObject({ error });
-    await svc.write(setValue("Mobile", "111"), { after: ID });
-    expect(tab(b)).toEqual([H, ["Phone", "111"], ["Mobile", "999 precious"]]);
-
-    const add = op({ kind: "add", name: "Mobile", value: "" });
-    const next = "223e4567-e89b-42d3-a456-426614174000";
-    expect(await svc.write(add, { id: next })).toMatchObject({ error });
-    expect(
-      await svc.write(op({ kind: "remove", name: "Mobile" }), { after: next }),
-    ).toMatchObject({ status: "failed", error });
-    expect(tab(b)).toHaveLength(3);
-  });
-});
-
-it("a change that builds on one an earlier worker refused goes on under the name the row kept", async () => {
-  const { b, svc } = await start();
-  edited(b, [H, ["Phone", "1"]]);
   const rename = op({
     kind: "set",
     name: "Phone",
     field: "name",
     text: "Mobile",
   });
-  vi.spyOn(b, "changeDetail").mockRejectedValueOnce(
-    new TrackerError("Offline", "x"),
-  );
-  expect(await svc.write(rename, { id: ID })).toMatchObject({
-    status: "queued",
+  const ended = async () => (await snap()).endedNames;
+  const taken = {
+    id: ID,
+    error: { code: "Duplicate", message: "“Mobile” is already in the list." },
+  };
+
+  it("a written one is on record in the copy that has its list", async () => {
+    const { b, svc } = await start();
+    edited(b, [H, ["Phone", "1"]]);
+    let first: unknown;
+    const load = b.load.bind(b);
+    vi.spyOn(b, "load").mockImplementationOnce(async () => {
+      const { details, endedNames, pendingDetails } = await snap();
+      first = { details, endedNames, pendingDetails };
+      return load();
+    });
+    await svc.write(rename, { id: ID });
+    expect(first).toEqual({
+      details: [{ name: "Mobile", value: "1" }],
+      endedNames: [{ id: ID }],
+      pendingDetails: [],
+    });
+    expect(await ended()).toEqual([{ id: ID }]);
   });
-  edited(b, [H, ["Phone", "1"], ["Mobile", "theirs"]]);
-  await serviceFor(b).retry();
-  await serviceFor(b).write(setValue("Mobile", "mine"), { after: ID });
-  expect(tab(b)).toEqual([H, ["Phone", "mine"], ["Mobile", "theirs"]]);
+
+  it("a refused one has its reason, also when its caller was told, and also for the next worker", async () => {
+    const { b, svc } = await start();
+    edited(b, [H, ["Phone", "1"], ["Mobile", "9"]]);
+    await svc.write(rename, { id: ID });
+    expect(await ended()).toEqual([taken]);
+    await serviceFor(b).load();
+    expect(await ended()).toEqual([taken]);
+  });
+
+  it("one that waited, a new detail and an Undo are on record too; values and removals are not", async () => {
+    const { b, svc } = await start();
+    offlineOnce(b);
+    await svc.write(op({ kind: "add", name: "Site", value: "" }), { id: ID });
+    expect(await ended()).toEqual([]);
+    await svc.write(setValue("Email", "e"));
+    expect(await ended()).toEqual([{ id: ID }]);
+    const removal = "223e4567-e89b-42d3-a456-426614174000";
+    await svc.write(op({ kind: "remove", name: "Email" }), { id: removal });
+    expect(await ended()).toHaveLength(1);
+    await svc.undoRemoval({ id: removal });
+    expect(await ended()).toHaveLength(2);
+  });
+
+  it("a cancelled one is not", async () => {
+    const { b, svc } = await start();
+    offlineOnce(b);
+    await svc.write(rename, { id: ID });
+    await svc.cancelPending({ id: ID });
+    expect(await ended()).toEqual([]);
+  });
+
+  it("the last twenty are kept, of this tracker only", async () => {
+    const { b, svc } = await start();
+    for (let i = 0; i < 22; i++)
+      await svc.write(op({ kind: "add", name: `New ${i}`, value: "" }), {
+        id: `id${i}`,
+      });
+    expect((await ended())?.map((e) => e.id)).toEqual(
+      Array.from({ length: 20 }, (_, i) => `id${21 - i}`),
+    );
+    const other = new TrackerService({
+      backends: fixedFactory({
+        backend: b,
+        kind: "google-sheets",
+        config: { type: "google-sheets", id: "m2" },
+        source: { name: "Other", id: "m2" },
+      }),
+      now: () => 2000,
+    });
+    await other.load();
+    expect(await ended()).toEqual([]);
+  });
+
+  it("every stored copy has a higher number than the one before", async () => {
+    const { b, svc } = await start();
+    const first = must((await snap()).rev);
+    await svc.write(setValue("Email", "e"));
+    const second = must((await snap()).rev);
+    expect(second).toBeGreaterThan(first);
+    await serviceFor(b).load();
+    expect((await snap()).rev).toBeGreaterThan(second);
+  });
 });
 
 it("a change made for another tracker is refused", async () => {

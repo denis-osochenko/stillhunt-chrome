@@ -6,7 +6,7 @@ import {
   offline,
   refusal,
 } from "@@/test/helpers/my-details";
-import { make, settled } from "@@/test/helpers/details-controller.svelte";
+import { make, settled } from "@@/test/helpers/details-controller";
 import { must } from "@@/test/helpers/must";
 
 describe("a refusal", () => {
@@ -35,130 +35,23 @@ describe("a refusal", () => {
     expect(t.ctl.status).toBe("“GitHub” is no longer in your sheet.");
     expect(t.worker.changes).toEqual([]);
   });
-
-  it("of a waiting rename gives the row up: the sheet's row of that name is another", async () => {
-    const t = make();
-    t.worker.answers.push(offline());
-    const { id } = t.row("GitHub");
-    t.edit(id, "name", "Mobile");
-    await settled();
-    t.ctl.type(id, "value", "mine");
-    t.push(
-      detailsSnap([{ name: "Mobile", value: "theirs" }], {
-        failed: [
-          {
-            id: "f",
-            type: "detail",
-            key: "github",
-            company: "GitHub",
-            gave: "Mobile",
-            error: {
-              code: "RowNotFound",
-              message: "“GitHub” is no longer in your sheet.",
-            },
-            at: 1,
-          },
-        ],
-      }),
-    );
-    expect(t.list()).toEqual([["Mobile", "theirs"]]);
-    expect(t.ctl.status).toContain("“GitHub” is no longer in your sheet.");
-  });
-
-  it("of a waiting rename gives the row its name back and keeps what is being typed", async () => {
-    const t = make();
-    t.worker.answers.push(offline());
-    const { id } = t.row("GitHub");
-    t.edit(id, "name", "Mobile");
-    await settled();
-    t.ctl.type(id, "value", "half a val");
-    t.push(
-      detailsSnap(
-        [
-          { name: "GitHub", value: "" },
-          { name: "Mobile", value: "theirs" },
-        ],
-        {
-          failed: [
-            {
-              id: "f",
-              type: "detail",
-              key: "github",
-              company: "GitHub",
-              gave: "Mobile",
-              error: { code: "Duplicate", message: "taken" },
-              at: 1,
-            },
-          ],
-        },
-      ),
-    );
-    expect(t.list()).toEqual([
-      ["GitHub", "half a val"],
-      ["Mobile", "theirs"],
-    ]);
-    expect(t.row("GitHub").id).toBe(id);
-    t.ctl.leave(id, "value", "field");
-    await settled();
-    expect(t.worker.changes.at(-1)).toEqual({
-      kind: "set",
-      name: "GitHub",
-      field: "value",
-      text: "half a val",
-    });
-  });
 });
 
 describe("changes made while an earlier one is not answered", () => {
-  it("are with the worker at once, each naming the one it builds on", () => {
+  it("are with the worker at once", () => {
     const t = make();
     t.worker.hold();
-    const { id } = t.row("GitHub");
-    t.edit(id, "name", "Git");
-    t.edit(id, "value", "gh");
     t.edit(t.row("Full name").id, "value", "Ann");
+    t.edit(t.row("GitHub").id, "value", "gh");
     t.ctl.remove(t.row("Email").id);
     t.ctl.undo();
     expect(t.worker.changes).toEqual([
-      { kind: "set", name: "GitHub", field: "name", text: "Git" },
-      { kind: "set", name: "Git", field: "value", text: "gh" },
       { kind: "set", name: "Full name", field: "value", text: "Ann" },
+      { kind: "set", name: "GitHub", field: "value", text: "gh" },
       { kind: "remove", name: "Email" },
     ]);
     expect(t.worker.calls.at(-1)).toBe("tracker.undoRemoval");
-    const [rename, value, other] = t.requests();
-    expect(value).toMatchObject({ after: must(rename).id, tracker: "sheet1" });
-    expect(other).not.toHaveProperty("after");
-  });
-
-  it("are kept under the old name when the rename they build on is refused", async () => {
-    const t = make();
-    t.worker.answers.push(refusal("Duplicate", "Taken."));
-    const { id } = t.row("GitHub");
-    t.edit(id, "name", "Site");
-    t.edit(id, "value", "gh");
-    await settled();
-    expect(t.requests()).toHaveLength(2);
-    expect(t.row("Site")).toMatchObject({
-      value: "gh",
-      saved: { name: "GitHub", value: "gh" },
-      error: "Taken.",
-    });
-    expect(t.ctl.status).toBe("GitHub saved.");
-  });
-
-  it("a removal too, and its Undo", async () => {
-    const t = make();
-    t.worker.answers.push(refusal("ReadOnly", "No."));
-    const { id } = t.row("GitHub");
-    t.edit(id, "name", "Site");
-    t.ctl.remove(id);
-    await settled();
-    expect(t.ctl.status).toBe("Could not save: No. GitHub removed.");
-    t.ctl.undo();
-    await settled();
-    expect(t.ctl.status).toBe("GitHub put back.");
-    expect(t.list()).toEqual(DETAILS.map((d) => [d.name, d.value]));
+    expect(t.requests()[0]).toMatchObject({ tracker: "sheet1" });
   });
 
   it("a refusal is told also when an earlier answer took the row off the list", async () => {
@@ -183,10 +76,14 @@ describe("a change whose answer is lost", () => {
     t.worker.rpc
       .mockRejectedValueOnce(new Error("port closed"))
       .mockResolvedValueOnce(
-        detailsSnap([...DETAILS, { name: "Site", value: "" }]),
+        detailsSnap([...DETAILS, { name: "Site", value: "" }], {
+          endedNames: t.worker.ended,
+        }),
       );
     const id = t.add();
-    t.edit(id, "name", "Site");
+    t.edit(id, "name", "Site", "row");
+    const sent = must(t.requests()[0]).id;
+    must(t.worker.ended).push({ id: sent });
     await settled();
     expect(t.ctl.status).toBe("Something went wrong. Try again.");
     expect(t.list()).toHaveLength(4);
@@ -245,7 +142,7 @@ describe("“Not saved yet”", () => {
       field: "value",
       text: "v",
     } as const;
-    t.push(detailsSnap(DETAILS, { pendingDetails: [change] }));
+    t.push(detailsSnap(DETAILS, { pendingDetails: [{ id: "q1", change }] }));
     expect(t.ctl.status).toMatch(/^Not saved yet/);
     t.push(detailsSnap());
     expect(t.ctl.status).toBe("");
@@ -268,7 +165,7 @@ describe("“Not saved yet”", () => {
       field: "value",
       text: "v",
     } as const;
-    t.push(detailsSnap(DETAILS, { pendingDetails: [change] }));
+    t.push(detailsSnap(DETAILS, { pendingDetails: [{ id: "q1", change }] }));
     t.push(detailsSnap());
     answer(refusal("RowNotFound", "Gone."));
     await settled();

@@ -111,8 +111,9 @@ Its description is "Save what you paste often and copy it from the popup. A deta
 
 - **The list:** one row per detail in sheet order, with a **Name** field (160px), a **Value** field (the free width) and a remove button with a bin icon. An empty value shows the placeholder "Not set". One pair of column headings, Name and Value, sits above the list.
 - **Saving:** a field saves when the user leaves it or presses Enter, if its text changed. There is no Save button. The line under the list then reads "GitHub saved."
-- **Add a detail** (outlined button under the list) appends an empty row and puts the cursor in its Name. Nothing is written until it has a name. A new row left without a name and a value disappears.
+- **Add a detail** (outlined button under the list) appends an empty row and puts the cursor in its Name. It saves when the user leaves the row or presses Enter, and nothing is written until it has a name. A new row left without a name and a value disappears.
 - **Remove** takes the detail out at once, without a question. The line under the list reads "GitHub removed." with **Undo**, which puts it back in its place with its value. Undo is offered until the next change in the section or until the page closes.
+- **While a new name is being saved**, other changes to that row wait for it: a value typed meanwhile and **Remove** follow as soon as the name is saved or refused. When that takes long, for example offline, the row says "Saved once the name is saved." or "Removed once the name is saved."
 - **Errors** appear under the row and nothing is written until they are fixed; the typed text stays in the field:
   - Name left empty: "Give this detail a name."
   - Name already used: "“GitHub” is already in the list."

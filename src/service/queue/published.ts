@@ -1,11 +1,11 @@
 import type { TrackerErrorInfo } from "@/errors";
 import { STORAGE_KEYS, readKey, removeKey, writeKey } from "@/platform/storage";
-import { givenName, type DetailChange } from "@/tracker/details";
 import { fold, rowKey } from "@/tracker/keys";
 import { parseStatus } from "@/tracker/status";
 import type { QueueEntry } from "./queue";
 import type {
   FailedWrite,
+  PendingDetail,
   PendingWrite,
   TrackerSnapshot,
 } from "../contract/snapshot";
@@ -85,13 +85,12 @@ function toWritten(e: QueueEntry, snap: TrackerSnapshot): PendingWrite[] {
 }
 
 /** The queued detail changes as the pages see them: a restore's row data is for the backend only. */
-function toPendingDetails(entries: readonly QueueEntry[]): DetailChange[] {
-  return entries.flatMap(({ op }): DetailChange[] => {
+function toPendingDetails(entries: readonly QueueEntry[]): PendingDetail[] {
+  return entries.flatMap(({ id, op }): PendingDetail[] => {
     if (op.type !== "changeDetail") return [];
-    if (op.change.kind !== "restore") return [op.change];
     const change = { ...op.change };
-    delete change.data;
-    return [change];
+    if (change.kind === "restore") delete change.data;
+    return [{ id, change }];
   });
 }
 
@@ -145,15 +144,12 @@ export function toFailedWrite(
   at: number,
 ): FailedWrite | null {
   if (entry.op.type === "changeDetail") {
-    const { change } = entry.op;
-    const { name } = change;
-    const gave = givenName(change);
+    const { name } = entry.op.change;
     return {
       id: entry.id,
       type: "detail",
       key: fold(name),
       company: name,
-      ...(gave !== null ? { gave } : {}),
       error,
       at,
     };
@@ -166,10 +162,6 @@ export function toFailedWrite(
       : (snap?.rows.find((r) => r.ref.key === p.key)?.company ?? "");
   return { id: p.id, type: p.type, key: p.key, company, error, at };
 }
-
-/** The name the row of a refused rename still has; a refused new detail has no row. */
-export const keptName = (f: FailedWrite): string | undefined =>
-  f.gave !== undefined && f.gave !== f.company ? f.company : undefined;
 
 /** A stored record with the shape the pages read; anything else is dropped. */
 export function isFailedWrite(v: unknown): v is FailedWrite {

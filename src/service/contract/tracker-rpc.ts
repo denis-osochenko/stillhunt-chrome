@@ -41,8 +41,6 @@ export interface DetailRequest {
   id: string;
   /** `source.id` of the tracker on the page. */
   tracker: string;
-  /** The request that gives the row the name this one addresses, while it is not answered. */
-  after?: string;
   change: DetailEdit;
 }
 

@@ -113,6 +113,7 @@ describe("MyDetailsSection", () => {
     ) as HTMLInputElement;
     const value = field("Value");
     await fill(name, "Site", value);
+    await fireEvent.keyDown(value, { key: "Enter" });
     await until(() => expect(status()).toBe("Site saved."));
     expect(document.activeElement).toBe(value);
     expect(field("Site value")).toBe(value);

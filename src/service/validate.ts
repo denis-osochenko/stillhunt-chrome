@@ -301,9 +301,6 @@ export const VALIDATORS: Validators = {
     return {
       id: queueId(o["id"], "id"),
       tracker: id(o["tracker"], "tracker"),
-      ...(o["after"] === undefined
-        ? {}
-        : { after: queueId(o["after"], "after") }),
       change: detailEdit(o["change"]),
     };
   },

@@ -197,8 +197,8 @@ describe("detail changes", () => {
     const { data, ...shown } = change;
     expect(data).toBeDefined();
     expect(out.pendingDetails).toEqual([
-      shown,
-      { kind: "remove", name: "Email" },
+      { id: "e1", change: shown },
+      { id: "e1", change: { kind: "remove", name: "Email" } },
     ]);
     expect(out.pending).toEqual([]);
     expect(out.pendingWrites).toBe(4);
@@ -222,7 +222,6 @@ describe("detail changes", () => {
       type: "detail",
       key: "github",
       company: "GitHub",
-      gave: "GitHub",
       error,
       at: 9,
     });

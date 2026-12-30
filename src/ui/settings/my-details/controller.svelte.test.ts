@@ -7,7 +7,7 @@ import {
   offline,
   refusal,
 } from "@@/test/helpers/my-details";
-import { make, settled } from "@@/test/helpers/details-controller.svelte";
+import { make, settled } from "@@/test/helpers/details-controller";
 import { must } from "@@/test/helpers/must";
 
 const WAITS =
@@ -156,7 +156,7 @@ describe("errors under a row", () => {
     });
   });
 
-  it("a value waits for a name with an error, and goes after it", async () => {
+  it("a value waits for a name with an error, and goes with the right one", async () => {
     const t = make();
     const { id } = t.row("GitHub");
     t.edit(id, "name", "Email");
@@ -166,8 +166,8 @@ describe("errors under a row", () => {
     t.edit(id, "name", "Git");
     await settled();
     expect(t.worker.changes).toEqual([
+      { kind: "set", name: "GitHub", field: "value", text: "v" },
       { kind: "set", name: "GitHub", field: "name", text: "Git" },
-      { kind: "set", name: "Git", field: "value", text: "v" },
     ]);
   });
 
@@ -249,18 +249,37 @@ describe("a new row", () => {
     ]);
   });
 
-  it("is added when it gets a name, then its value is a change of its own", async () => {
+  it("is added with its value when the row is left, not on the way to the value", async () => {
     const t = make();
     const id = t.add();
     t.edit(id, "name", "Site");
+    await settled();
+    expect(t.worker.changes).toEqual([]);
     t.edit(id, "value", "ann.test", "row");
     await settled();
     expect(t.worker.changes).toEqual([
-      { kind: "add", name: "Site", value: "" },
-      { kind: "set", name: "Site", field: "value", text: "ann.test" },
+      { kind: "add", name: "Site", value: "ann.test" },
     ]);
     expect(t.row("Site").id).toBe(id);
     expect(t.ctl.status).toBe("Site saved.");
+  });
+
+  it("does not take a name that is used, and says so on the way to the value", () => {
+    const t = make();
+    const id = t.add();
+    t.edit(id, "name", "email");
+    expect(t.ctl.rows.at(-1)).toMatchObject({ wrong: "name" });
+  });
+
+  it("is saved on Enter in its Name", async () => {
+    const t = make();
+    const id = t.add();
+    t.edit(id, "name", "Site", "enter");
+    t.ctl.leave(id, "name", "field");
+    await settled();
+    expect(t.worker.changes).toEqual([
+      { kind: "add", name: "Site", value: "" },
+    ]);
   });
 
   it("takes along a value typed first", async () => {
@@ -271,7 +290,7 @@ describe("a new row", () => {
       error: "Give this detail a name.",
       wrong: "name",
     });
-    t.edit(id, "name", "Site");
+    t.edit(id, "name", "Site", "row");
     await settled();
     expect(t.worker.changes).toEqual([
       { kind: "add", name: "Site", value: "ann.test" },
@@ -282,31 +301,31 @@ describe("a new row", () => {
     const t = make();
     const id = t.add();
     t.ctl.type(id, "value", "x".repeat(501));
-    t.edit(id, "name", "Site");
+    t.edit(id, "name", "Site", "row");
     await settled();
     expect(t.worker.changes).toEqual([]);
     expect(t.ctl.rows.at(-1)).toMatchObject({ wrong: "value" });
   });
 
-  it("a refused add ends the value sent after it, and a new name takes it along", async () => {
+  it("a refused one stays with its texts, and a new name takes the value along", async () => {
     const t = make();
     t.worker.answers.push(
       refusal("Duplicate", "“Site” is already in the list."),
     );
     const id = t.add();
-    t.edit(id, "name", "Site");
-    t.edit(id, "value", "v");
+    t.ctl.type(id, "name", "Site");
+    t.edit(id, "value", "v", "row");
     await settled();
-    expect(t.worker.changes).toHaveLength(2);
     expect(t.ctl.rows.at(-1)).toMatchObject({
       id,
       wrong: "name",
+      error: "“Site” is already in the list.",
       value: "v",
       saved: null,
     });
-    t.edit(id, "name", "My site");
+    t.edit(id, "name", "My site", "row");
     await settled();
-    expect(t.worker.changes[2]).toEqual({
+    expect(t.worker.changes[1]).toEqual({
       kind: "add",
       name: "My site",
       value: "v",
@@ -349,6 +368,9 @@ describe("the window loses the focus", () => {
     const id = t.add();
     t.ctl.leave(id, "name", "window");
     t.edit(id, "value", "v", "window");
+    t.edit(id, "name", "Site", "window");
+    expect(t.worker.changes).toEqual([]);
+    t.ctl.type(id, "name", "");
     expect(t.ctl.rows.at(-1)).toMatchObject({ id, error: "", value: "v" });
     t.ctl.leave(id, "value", "row");
     expect(t.ctl.rows.at(-1)).toMatchObject({
@@ -447,30 +469,6 @@ describe("Remove", () => {
     expect(t.ctl.status).toBe("Email removed.");
   });
 
-  it("after a rename that still runs, goes to the new name", async () => {
-    const t = make();
-    const open = t.worker.hold();
-    const { id } = t.row("GitHub");
-    t.edit(id, "name", "Git");
-    t.ctl.remove(id);
-    expect(t.ctl.status).toBe("Git removed.");
-    open();
-    await settled();
-    expect(t.worker.changes[1]).toEqual({ kind: "remove", name: "Git" });
-  });
-
-  it("of a new row whose add runs ends with a refused add", async () => {
-    const t = make();
-    t.worker.answers.push(refusal("ReadOnly", "View only."));
-    const id = t.add();
-    t.edit(id, "name", "Site");
-    t.ctl.remove(id);
-    await settled();
-    expect(t.ctl.canUndo).toBe(false);
-    expect(t.ctl.status).toBe("Could not save: View only.");
-    expect(t.list()).toHaveLength(3);
-  });
-
   it("a refused removal brings the row back with its typed text", async () => {
     const t = make();
     t.worker.answers.push(refusal("ReadOnly", "View only."));
@@ -486,7 +484,7 @@ describe("Remove", () => {
       saved: { name: "Email" },
       error: "“GitHub” is already in the list.",
     });
-    expect(t.focus.at(-1)).toEqual({ at: "name", id, ifOnUndo: true });
+    expect(t.focus.at(-1)).toEqual({ at: "name", id, from: "undo" });
   });
 
   it("of a detail that is gone says so and offers no Undo", async () => {
@@ -499,7 +497,7 @@ describe("Remove", () => {
     expect(t.ctl.status).toBe("“Email” is no longer in your sheet.");
     expect(t.ctl.canUndo).toBe(false);
     expect(t.list()).toHaveLength(2);
-    expect(t.focus.at(-1)).toEqual({ at: "add", ifOnUndo: true });
+    expect(t.focus.at(-1)).toEqual({ at: "add", from: "undo" });
   });
 });
 
@@ -521,7 +519,7 @@ describe("Undo", () => {
     expect(t.focus.at(-1)).toEqual({
       at: "name",
       id: t.row("GitHub").id,
-      ifOnUndo: true,
+      from: "undo",
     });
   });
 

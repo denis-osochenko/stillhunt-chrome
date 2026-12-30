@@ -149,12 +149,10 @@ test("details are kept in the file as typed, come back whole, and are copied whe
   await test.step("edit and add: text cells, as typed", async () => {
     await options.fillAndLeave(myDetails.value("GitHub"), "007");
     await expect(myDetails.message("GitHub saved.")).toBeVisible();
-    await tab.getByRole("button", { name: "Add a detail" }).click();
+    await myDetails.addButton.click();
     await myDetails.names.last().fill("Code");
-    await options.fillAndLeave(
-      tab.getByRole("textbox", { name: "Value", exact: true }),
-      "=1+1",
-    );
+    await myDetails.newValue.fill("=1+1");
+    await myDetails.addButton.focus(); // a new detail is saved when its row is left
     await expect.poll(() => texts(files, 5)).toEqual(["Code", "=1+1"]);
     expect((await row(files, 3))[1]).toMatchObject({
       type: "inlineStr",

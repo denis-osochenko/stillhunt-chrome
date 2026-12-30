@@ -1,5 +1,4 @@
 /** What the queue does for changes to My details only (my-details HLD §6). */
-import type { TrackerErrorInfo } from "@/errors";
 import {
   runOp,
   type DetailOptions,
@@ -21,25 +20,6 @@ export interface DetailContext {
   stores: ServiceStores;
   deps: { now: () => number };
 }
-
-/** Why a change ended unwritten, for the changes that build on it. */
-export interface Refusal {
-  error: TrackerErrorInfo;
-  /** The name its row keeps; absent when there is no such row. */
-  kept?: string | undefined;
-}
-
-export const refusalOf = (op: WriteOp, error: TrackerErrorInfo): Refusal => ({
-  error,
-  kept:
-    op.type === "changeDetail" && op.change.kind === "set"
-      ? op.change.name
-      : undefined,
-});
-
-/** The same change for the name the row kept. */
-export const readdressed = (op: WriteOp, name: string): WriteOp =>
-  op.type === "changeDetail" ? { ...op, change: { ...op.change, name } } : op;
 
 /** What the waiting `removal` will take out, once the changes `before` it are made. */
 export function expectedRow(

@@ -1,15 +1,16 @@
 // @vitest-environment happy-dom
 /** The section over the real worker service: whatever the user does and however Google fails, both end with one list. */
-import { flushSync } from "svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { TrackerError } from "@/errors";
 import type { MemoryBackend } from "@/backends/memory";
 import type { DetailRequest } from "@/service/contract/tracker-rpc";
+import { onSnapshot } from "@/service/contract/snapshot";
 import { parseDetails } from "@/tracker/details";
-import { make, settled } from "@@/test/helpers/details-controller.svelte";
+import { make, settled } from "@@/test/helpers/details-controller";
 import { must } from "@@/test/helpers/must";
 import { seeded, serviceFor, stored } from "@@/test/helpers/tracker-service";
+import { isKept } from "./detail-rows";
 
 const H = ["Name", "Value"];
 const START = [H, ["Full name", "Ann"], ["Email", "e"], ["Phone", "+48"]];
@@ -23,35 +24,89 @@ function fail(b: MemoryBackend, arrives: boolean): void {
   });
 }
 
+/** A service that gets no further than its next step with the sheet once it is stopped. */
+function workerOver(b: MemoryBackend) {
+  let stopped = false;
+  const backend = new Proxy(b, {
+    get(target, key) {
+      const v: unknown = Reflect.get(target, key);
+      if (typeof v !== "function") return v;
+      return (...args: unknown[]): unknown =>
+        stopped ? new Promise(() => {}) : Reflect.apply(v, target, args);
+    },
+  });
+  return { svc: serviceFor(backend), stop: () => (stopped = true) };
+}
+
 async function open() {
   await fakeBrowser.storage.local.clear();
   const b = await seeded();
   b.doc = { ...b.doc, tables: { ...b.doc.tables, details: START } };
-  const svc = serviceFor(b);
+  let worker = workerOver(b);
+  let svc = worker.svc;
   await svc.load();
   const snap = must(await stored());
   const t = make(must(snap.details));
-  t.worker.rpc.mockImplementation((async (method: string, p: unknown) => {
+  let stopped!: () => void;
+  let died!: Promise<never>;
+  const started = () => {
+    died = new Promise((_, no) => (stopped = () => no(new Error("closed"))));
+    died.catch(() => {});
+  };
+  started();
+  const answer = async (method: string, p: unknown) => {
+    if (method === "tracker.load") return svc.load();
     if (method === "tracker.undoRemoval")
       return svc.undoRemoval(p as { id: string });
     if (method === "tracker.ackFailed")
       return svc.ackFailed(p as { ids: string[] });
-    const { change, id, after } = p as DetailRequest;
-    return svc.write({ type: "changeDetail", change }, { id, after });
-  }) as never);
+    const { change, id } = p as DetailRequest;
+    return svc.write({ type: "changeDetail", change }, { id });
+  };
+  t.worker.rpc.mockImplementation(((method: string, p: unknown) =>
+    Promise.race([answer(method, p), died])) as never);
   return {
     ...t,
     b,
     snap,
-    /** Lets Google answer everything and the page see it. */
+    /** Lets Google answer everything and the page see it, also what goes out only then. */
     async end() {
-      for (let i = 0; i < 40; i++) await settled();
-      do await svc.retry();
-      while (must(await stored()).pendingWrites > 0);
+      for (let round = 0; round < 4; round++) {
+        for (let i = 0; i < 40; i++) await settled();
+        do await svc.retry();
+        while (must(await stored()).pendingWrites > 0);
+        await this.show();
+      }
+    },
+    /** The page gets the stored copy. */
+    async show() {
       t.push({ ...snap, ...must(await stored()) });
       for (let i = 0; i < 10; i++) await settled();
-      flushSync();
     },
+    /** The page reads the sheet again. */
+    async read() {
+      await svc.load();
+      await this.show();
+    },
+    /** Chrome stops the worker: calls under way are never answered, a new worker takes over. */
+    async restart() {
+      worker.stop();
+      for (let i = 0; i < 20; i++) await settled();
+      worker = workerOver(b);
+      svc = worker.svc;
+      stopped();
+      started();
+    },
+    /** Somebody else adds a detail. */
+    addTheirs(name: string, value: string) {
+      const details = [...must(b.doc.tables.details), [name, value]];
+      b.doc = { ...b.doc, tables: { ...b.doc.tables, details } };
+    },
+    /** The rows that are in the sheet. */
+    saved: () =>
+      t.ctl.rows.flatMap((r) =>
+        r.saved === null ? [] : [[r.saved.name, r.saved.value]],
+      ),
     sheet: () =>
       parseDetails(b.doc.tables.details).map((d) => [d.name, d.value]),
   };
@@ -79,15 +134,18 @@ it("text typed for a refused new detail never reaches the row somebody else adde
   const t = await open();
   fail(t.b, false);
   const id = t.add();
-  t.edit(id, "name", "Site");
+  t.edit(id, "name", "Site", "row");
   for (let i = 0; i < 10; i++) await settled();
   const theirs = [...START, ["Site", "theirs"]];
   t.b.doc = { ...t.b.doc, tables: { ...t.b.doc.tables, details: theirs } };
   t.edit(id, "value", "mine");
   await t.end();
-  expect(t.row("Site").value).toBe("theirs");
-  t.edit(t.row("Site").id, "value", t.row("Site").value);
-  await t.end();
+  // Theirs is a row of its own; ours stays with its text and says why.
+  expect(t.list().slice(-2)).toEqual([
+    ["Site", "theirs"],
+    ["Site", "mine"],
+  ]);
+  expect(t.ctl.rows.at(-1)).toMatchObject({ id, saved: null, wrong: "name" });
   expect(t.b.doc.tables.details).toEqual(theirs);
 });
 
@@ -97,7 +155,7 @@ describe("a change made in the moment a waiting name is refused", () => {
     const t = await open();
     fail(t.b, false);
     const id = kind === "add" ? t.add() : t.row("Phone").id;
-    t.edit(id, "name", "Site");
+    t.edit(id, "name", "Site", "row");
     for (let i = 0; i < 10; i++) await settled();
     t.push({ ...t.snap, ...must(await stored()) });
     const theirs = [...START, ["Site", "theirs"]];
@@ -128,7 +186,7 @@ describe("a change made in the moment a waiting name is refused", () => {
       await t.end();
       expect(values(t, "Site")).toEqual(["theirs"]);
       expect(values(t, "Phone")).toEqual([kind === "add" ? "+48" : "mine"]);
-      expect(t.list()).toEqual(t.sheet());
+      expect(t.saved()).toEqual(t.sheet());
     },
   );
 
@@ -165,7 +223,7 @@ describe("any order of actions, answered or not", () => {
         if (roll(4) === 0) fail(t.b, roll(2) === 0);
         const row = t.ctl.rows[roll(Math.max(1, t.ctl.rows.length))];
         const act = roll(6);
-        if (act === 0) t.edit(t.add(), "name", `New ${step}`);
+        if (act === 0) t.edit(t.add(), "name", `New ${step}`, "row");
         else if (row && act === 1) t.edit(row.id, "name", `Name ${step}`);
         else if (row && act <= 3) t.edit(row.id, "value", `v${step}`);
         else if (row && act === 4) t.ctl.remove(row.id);
@@ -176,6 +234,203 @@ describe("any order of actions, answered or not", () => {
       expect(t.list()).toEqual(t.sheet());
       for (const r of t.ctl.rows)
         expect(r.saved).toEqual({ name: r.name, value: r.value });
+    },
+  );
+});
+
+describe("somebody else has a row of the same name", () => {
+  const wait = async () => {
+    for (let i = 0; i < 10; i++) await settled();
+  };
+  const theirs = (t: { sheet: () => string[][] }) =>
+    t.sheet().filter(([, v]) => v === "theirs");
+
+  /** Phone is being renamed to Mobile, which waits; their Mobile is in the list too. */
+  async function bothShown() {
+    const t = await open();
+    fail(t.b, false);
+    const { id } = t.row("Phone");
+    t.edit(id, "name", "Mobile");
+    await wait();
+    t.addTheirs("Mobile", "theirs");
+    const pending = must(await stored());
+    t.push({
+      ...t.snap,
+      ...pending,
+      details: [...must(pending.details), { name: "Mobile", value: "theirs" }],
+    });
+    const other = must(t.ctl.rows.find((r) => r.value === "theirs"));
+    return { ...t, id, other: other.id };
+  }
+
+  it("both rows are on screen, each with its own value", async () => {
+    const t = await bothShown();
+    expect(t.other).not.toBe(t.id);
+    expect(t.ctl.rows.find((r) => r.id === t.id)).toMatchObject({
+      name: "Mobile",
+      value: "+48",
+      saved: { name: "Phone" },
+    });
+  });
+
+  it("a value typed in one of them goes to that one", async () => {
+    const t = await bothShown();
+    t.edit(t.id, "value", "ours");
+    t.edit(t.other, "value", "changed");
+    await t.end();
+    expect(t.sheet().slice(2)).toEqual([
+      ["Phone", "ours"],
+      ["Mobile", "changed"],
+    ]);
+  });
+
+  it("text that is being typed stays where it is typed", async () => {
+    const t = await bothShown();
+    t.ctl.type(t.id, "value", "half");
+    t.ctl.type(t.other, "value", "a val");
+    await t.end();
+    expect(t.ctl.rows.map((r) => [r.saved?.name, r.value]).slice(2)).toEqual([
+      ["Phone", "half"],
+      ["Mobile", "a val"],
+    ]);
+  });
+
+  it("Remove takes the one that was clicked", async () => {
+    const t = await bothShown();
+    t.ctl.remove(t.other);
+    await t.end();
+    expect(t.sheet().map(([n]) => n)).toEqual(["Full name", "Email", "Phone"]);
+  });
+
+  it("a second new name for a refused new detail leaves theirs alone", async () => {
+    const t = await open();
+    fail(t.b, false);
+    const id = t.add();
+    t.edit(id, "name", "Site", "row");
+    await wait();
+    t.addTheirs("Site", "theirs");
+    t.edit(id, "name", "Blog", "row");
+    await t.end();
+    expect(theirs(t)).toEqual([["Site", "theirs"]]);
+    expect(t.sheet().at(-1)).toEqual(["Blog", ""]);
+    t.edit(t.row("Blog").id, "value", "b");
+    await t.end();
+    expect(t.sheet().at(-1)).toEqual(["Blog", "b"]);
+  });
+
+  it.each(["value", "remove"] as const)(
+    "a %s after a refused Undo leaves theirs alone",
+    async (act) => {
+      const t = await open();
+      t.ctl.remove(t.row("Phone").id);
+      await wait();
+      fail(t.b, false);
+      t.ctl.undo();
+      await wait();
+      await t.show();
+      const { id } = t.row("Phone");
+      t.addTheirs("Phone", "theirs");
+      if (act === "value") t.edit(id, "value", "ours");
+      else t.ctl.remove(id);
+      await t.end();
+      expect(theirs(t)).toEqual([["Phone", "theirs"]]);
+      expect(t.ctl.status).toContain("already in the list");
+    },
+  );
+
+  it("a worker that stops after it refused the rename has it on record", async () => {
+    const t = await open();
+    t.addTheirs("Mobile", "theirs");
+    const load = t.b.load.bind(t.b);
+    let reading = false;
+    vi.spyOn(t.b, "load").mockImplementationOnce(() => {
+      reading = true;
+      return new Promise(() => {});
+    });
+    const { id } = t.row("Phone");
+    t.edit(id, "name", "Mobile");
+    t.edit(id, "value", "ours");
+    for (let i = 0; i < 40 && !reading; i++) await settled();
+    expect(reading).toBe(true);
+    vi.spyOn(t.b, "load").mockImplementation(load);
+    await t.restart();
+    await t.end();
+    expect(theirs(t)).toEqual([["Mobile", "theirs"]]);
+    expect(t.sheet()[2]).toEqual(["Phone", "ours"]);
+    expect(t.ctl.rows.find((r) => r.id === id)).toMatchObject({
+      name: "Mobile",
+      wrong: "name",
+    });
+  });
+
+  it("nothing kept is sent when nobody knows how the rename ended", async () => {
+    const t = await open();
+    fail(t.b, false);
+    const { id } = t.row("Phone");
+    t.edit(id, "name", "Mobile");
+    await wait();
+    await t.show();
+    t.edit(id, "value", "ours");
+    const before = t.requests().length;
+    const now = must(await stored());
+    t.push({
+      ...t.snap,
+      ...now,
+      pendingDetails: [],
+      endedNames: [],
+      details: [...must(now.details), { name: "Mobile", value: "theirs" }],
+    });
+    await wait();
+    expect(t.requests()).toHaveLength(before);
+    expect(t.ctl.rows.find((r) => r.id === id)).toMatchObject({
+      name: "Mobile",
+      value: "ours",
+      saved: { name: "Phone" },
+      naming: null,
+    });
+  });
+
+  it.each(Array.from({ length: 60 }, (_, i) => i + 100))(
+    "no order of actions changes a row the user did not touch (%i)",
+    async (seed) => {
+      const t = await open();
+      const roll = dice(seed);
+      const NAMES = ["Phone", "Mobile", "Site", "Email"];
+      // As in the browser, the page gets every copy that is stored.
+      onSnapshot((s) => t.push({ ...t.snap, ...s }));
+      /** Rows of somebody else, by value; a touched one is the user's to change. */
+      const alone = new Set<string>();
+      const touch = (r: { value: string; saved: { value: string } | null }) => {
+        alone.delete(r.saved?.value ?? "");
+      };
+      for (let step = 0; step < 12; step++) {
+        if (roll(3) === 0) fail(t.b, roll(2) === 0);
+        const row = t.ctl.rows[roll(Math.max(1, t.ctl.rows.length))];
+        const name = must(NAMES[roll(NAMES.length)]);
+        const act = roll(9);
+        if (act === 0) {
+          const id = t.add();
+          t.ctl.type(id, "name", name);
+          t.edit(id, "value", `new ${step}`, "row");
+        } else if (act <= 2 && !t.sheet().some(([n]) => n === name)) {
+          t.addTheirs(name, `theirs ${step}`);
+          alone.add(`theirs ${step}`);
+        } else if (act === 3) t.ctl.undo();
+        else if (act === 4 && roll(2) === 0) await t.restart();
+        else if (row !== undefined) {
+          touch(row);
+          if (act === 5) t.edit(row.id, "name", name, "row");
+          else if (act <= 7) t.edit(row.id, "value", `v${step}`, "row");
+          else t.ctl.remove(row.id);
+        }
+        for (let i = roll(5); i > 0; i--) await settled();
+      }
+      await t.end();
+      await t.read();
+      const values = t.sheet().map(([, v]) => v);
+      for (const v of alone) expect(values).toContain(v);
+      expect(t.saved()).toEqual(t.sheet());
+      expect(t.ctl.rows.filter(isKept)).toEqual([]);
     },
   );
 });

@@ -460,14 +460,13 @@ describe("startWorker", () => {
       await callRpc("tracker.changeDetail", {
         id,
         tracker,
-        after: id,
         change,
       }),
     ).toEqual(done);
     expect(service.write.mock.calls).toEqual([
       [
         { type: "changeDetail", change },
-        { id, tracker, after: id },
+        { id, tracker },
       ],
     ]);
     expect(await callRpc("tracker.undoRemoval", { id })).toEqual(done);

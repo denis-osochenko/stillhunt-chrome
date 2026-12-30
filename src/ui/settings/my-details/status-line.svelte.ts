@@ -13,6 +13,10 @@ export function createStatusLine() {
     get text(): string {
       return [...refusals, outcome].filter((t) => t !== "").join(" ");
     },
+    /** It says that something was not saved. */
+    get refused(): boolean {
+      return refusals.length > 0;
+    },
     /** The user did something; returns its number. */
     begin(): number {
       refusals = [];

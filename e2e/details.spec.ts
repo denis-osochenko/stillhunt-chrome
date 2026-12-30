@@ -218,6 +218,65 @@ test("a value typed in Settings reaches one cell and the popup; Undo brings a re
   });
 });
 
+test("a value typed while a rename waits is kept across the board and reaches the renamed row", async ({
+  context,
+  options,
+  worker,
+}) => {
+  const google = new Google({
+    main: [[...STANDARD_COLUMNS]],
+    details: [
+      ["Name", "Value"],
+      ["Phone", "+48 555"],
+    ],
+  });
+  await google.install(context);
+  await worker.seedTracker(
+    tracker([], {
+      source: { id: google.sheetId, name: E2E_SHEET_NAME },
+      loadedAt: 1,
+    }),
+    google.sheetId,
+  );
+  await worker.signIn();
+  await options.open();
+  const { myDetails } = options;
+  await expect(myDetails.value("Phone")).toHaveValue("+48 555");
+
+  google.offline = true;
+  await worker.signIn();
+  await options.fillAndLeave(myDetails.names.first(), "Mobile");
+  const value = myDetails.value("Phone");
+  await expect(value).toBeFocused();
+  await options.fillAndLeave(value, "+48 777");
+  const note = myDetails.message("Saved once the name is saved.");
+  await expect(note).toBeVisible();
+
+  await options.backToBoard.click();
+  await expect(myDetails.heading).toBeHidden();
+  await options.reopenSettings();
+  await expect(note).toBeVisible();
+  await expect(value).toHaveValue("+48 777");
+
+  // The next change takes along what waits. A new detail goes out when its row is left.
+  google.offline = false;
+  await worker.signIn();
+  await myDetails.addButton.click();
+  await expect(myDetails.names.nth(1)).toBeFocused();
+  await options.fillAndLeave(myDetails.names.nth(1), "Site");
+  // A new row has no name of its own yet: its value is just "Value".
+  await myDetails.newValue.fill("ann.test");
+  await myDetails.addButton.focus();
+  await expect
+    .poll(() => google.details)
+    .toEqual([
+      ["Name", "Value"],
+      ["Mobile", "+48 777"],
+      ["Site", "ann.test"],
+    ]);
+  await expect(note).toBeHidden();
+});
+
 for (const over of ["Settings", "the board"])
   test(`closing the tab on ${over} during a save loses neither the changes that wait nor the text in the field`, async ({
     context,

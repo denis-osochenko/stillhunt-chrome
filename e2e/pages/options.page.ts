@@ -17,6 +17,10 @@ export class OptionsPage extends ExtensionPage {
   get backToBoard(): Locator {
     return this.page.getByRole("button", { name: "← Board" });
   }
+  /** Opens Settings again from the board, in the same tab. */
+  async reopenSettings(): Promise<void> {
+    await this.page.getByRole("button", { name: "Settings" }).click();
+  }
   /** A Settings section by its heading. */
   section(name: string): Locator {
     return this.page.getByRole("heading", { name });
@@ -26,8 +30,10 @@ export class OptionsPage extends ExtensionPage {
     heading: Locator;
     names: Locator;
     value: (name: string) => Locator;
+    newValue: Locator;
     removeButton: (name: string) => Locator;
     undoButton: Locator;
+    addButton: Locator;
     message: (text: string) => Locator;
   } {
     return {
@@ -35,9 +41,11 @@ export class OptionsPage extends ExtensionPage {
       names: this.page.getByRole("textbox", { name: "Name", exact: true }),
       value: (name) =>
         this.page.getByRole("textbox", { name: `${name} value` }),
+      newValue: this.page.getByRole("textbox", { name: "Value", exact: true }),
       removeButton: (name) =>
         this.page.getByRole("button", { name: `Remove ${name}` }),
       undoButton: this.page.getByRole("button", { name: "Undo" }),
+      addButton: this.page.getByRole("button", { name: "Add a detail" }),
       message: (text) => this.page.getByText(text, { exact: true }),
     };
   }

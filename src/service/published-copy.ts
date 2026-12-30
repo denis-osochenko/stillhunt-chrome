@@ -11,6 +11,7 @@ import { configKey } from "./backend-config";
 import { NOT_CONFIGURED } from "./contract/outcomes";
 import { emptySnapshot, type TrackerSnapshot } from "./contract/snapshot";
 import { publishedQueue } from "./queue/published";
+import type { EndedNames } from "./queue/ended-names";
 import type { QueueEntry, WriteQueue } from "./queue/queue";
 import { staleSnapshot } from "./stale-snapshot";
 import type { ServiceStores } from "./stores";
@@ -20,6 +21,7 @@ interface CopyDeps {
   deps: TrackerServiceDeps;
   stores: ServiceStores;
   queue: WriteQueue;
+  ended: EndedNames;
   access(): Promise<Access>;
   fail(entry: QueueEntry, error: TrackerErrorInfo): Promise<void>;
 }
@@ -152,10 +154,14 @@ export class PublishedCopy {
   ): Promise<TrackerSnapshot> {
     const queued = await this.queue.load();
     const current = configKey(await this.stores.config.read());
+    const stored = await this.stores.snapshot.read();
     return {
       ...snap,
       ...publishedQueue(snap, queued, done, current, prev),
       failed: await this.stores.failed.read(),
+      endedNames: this.core.ended.publish(stored, snap, current),
+      // The clock keeps it rising when the stored copy was lost.
+      rev: Math.max((stored?.rev ?? 0) + 1, this.deps.now()),
     };
   }
 }

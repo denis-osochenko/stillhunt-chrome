@@ -497,7 +497,6 @@ describe("tracker.changeDetail", () => {
       change,
     });
     rejects("tracker.changeDetail", { ...FROM, id: "q1", change });
-    rejects("tracker.changeDetail", { ...FROM, after: "q1", change });
     rejects("tracker.changeDetail", { id, change });
     rejects("tracker.undoRemoval", { id: "q1" });
     expect(VALIDATORS["tracker.undoRemoval"]({ id, x: 1 })).toEqual({ id });
