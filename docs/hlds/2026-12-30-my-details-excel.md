@@ -107,7 +107,13 @@ An Excel file has no "delete row", so Stillhunt does what Excel does on that com
 
 The code that moves the jobs' rows when they are sorted already finds all these places. It gets a second kind of move, "one row out" or "one row in". That is simpler than a sort: no range is torn apart, so none of the refusals about "some of the jobs" apply here.
 
-**Undo** puts a row in at the old place with its values, numbers and formulas, also in the user's own columns, and with its cell formats.
+**Undo puts the whole line back**, not only what Stillhunt knows of it. Before the row is deleted, the backend hands over everything on it, and the worker keeps that in the buffer that Undo already has (Details HLD §6.2):
+
+| | |
+| --- | --- |
+| **What is kept** | Every cell of the row, also the user's own columns: values, formulas, formats, comments with their replies, links, and the height of the row. Formats are kept as what they look like, not by their number in the file, because another program may renumber them. |
+| **Where and how long** | In this browser only (`storage.local`, which job sites cannot read). The last five rows, for up to a day, and gone with a switch, a disconnect or a discard. The day is for a Remove that waits or whose answer is lost; the button itself goes when Settings closes. |
+| **Who understands it** | Only the backend that made it. The service stores it unread, so each storage keeps what a whole line is there. |
 
 **What cannot be followed** is refused at the Remove, not when the file is picked: content that points at this tab in a way Stillhunt does not know. The user sees "Can't remove GitHub: the file contains <what>, which Stillhunt can't keep safely. Delete the row in Excel." Everything else keeps working. Refusing the whole file for a button that may never be used would be too much.
 
@@ -169,15 +175,15 @@ The detail changes are: a new text, a new detail, Remove, and Undo of a Remove. 
 - When two jobs have the same company and title and Stillhunt restarted or another program changed the file while a change to one of them waited, that change can be refused, because Stillhunt cannot tell which of the two was meant.
 - **Can lose data.** Editing the file in Excel at the same moment can lose one side's change (Excel HLD §13). The user is warned in set-up and in Settings.
 - **Can overwrite data.** Two people who change the same value in a synced file: the later one wins.
-- **Can lose data.** A comment or a link on the removed row goes with it, and Undo does not bring it back. With Google Sheets, a note does come back.
+- **Can lose data.** A row that takes more than 200,000 characters comes back with its name and value only, as with Google Sheets.
+- **Can lose data.** In a Google Sheet, Undo brings back notes but not comment threads: Google does not give them to Stillhunt with the row.
 - A formula that pointed at the removed row keeps `#REF!` after Undo, as with Google Sheets.
-- When another program saved the file between Remove and Undo, the row comes back with its values and formulas, but with the format of the row above it: that program may have renumbered the formats.
 - A formula in a value is replaced by text when the value is edited in Settings, as with Google Sheets. Remove and Undo bring the formula back.
 
 ## 5. Testing
 
 - The shared contract group for details runs on the Excel backend unchanged, also the cases that expect a deleted row.
-- Deleting and putting back a row: one file per place of the table in D1, and Remove followed by Undo gives the same cells as before. By hand before the release: open such a file in Excel after a Remove, and compare it with a row deleted in Excel.
+- Deleting and putting back a row: one file per place of the table in D1, and Remove followed by Undo gives the same line as before, with a comment, a link and a format, also when the formats were renumbered in between. By hand before the release: open such a file in Excel after a Remove, and compare it with a row deleted in Excel.
 - The contract suite gets a group for errors: each backend's failures are refused or unavailable, and an unavailable one wrote nothing or can be tried again safely.
 - The storage UI entries: each way out has its button and text, for every storage. The existing screen tests stay as they are, which shows that nothing changed on screen.
 - Unit tests for each edit in a file made by hand: moved and own columns, a formula, a date, a blank line, a chart sheet of that name. Every untouched part of the file stays byte-equal.
