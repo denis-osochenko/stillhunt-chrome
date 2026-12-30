@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import { STANDARD_COLUMNS } from "@/tracker/columns";
+import { resolveRow } from "@/tracker/rows";
+import type { Cell } from "@/tracker/parse";
+import { parseDocument, type TrackerDocument } from "../ops/table-ops";
+import { TwinKeys } from "./twins";
+
+/** A document of rows of one job, each with its notes. */
+const docOf = (
+  notes: string[],
+  o: { formulas?: Set<string>; extra?: Cell } = {},
+): TrackerDocument => ({
+  tables: {
+    main: [
+      [...STANDARD_COLUMNS, "Days"],
+      ...notes.map((n) => [
+        "Acme",
+        "Engineer",
+        "",
+        "",
+        "",
+        "",
+        "",
+        n,
+        o.extra ?? "",
+      ]),
+    ],
+    statuses: [],
+    categories: [],
+    settings: [],
+  },
+  rules: [],
+  ...(o.formulas ? { formulas: o.formulas } : {}),
+});
+const refs = (doc: TrackerDocument) =>
+  parseDocument(doc).rows.map((r) => r.ref);
+const keys = (doc: TrackerDocument) => refs(doc).map((r) => r.key);
+
+describe("TwinKeys", () => {
+  it("gives each row of a job a key that finds it, equal rows too", () => {
+    const doc = new TwinKeys().read(docOf(["a", "a", "b"]));
+    expect(new Set(keys(doc)).size).toBe(3);
+    for (const ref of refs(doc))
+      expect(resolveRow(parseDocument(doc).rows, ref)).toMatchObject({
+        ok: true,
+        row: { ref },
+      });
+  });
+
+  it("leaves the key of a job's only row alone", () => {
+    const doc = docOf(["a"]);
+    expect(keys(new TwinKeys().read(doc))).toEqual(keys(doc));
+  });
+
+  it("follows rows that move", () => {
+    const twins = new TwinKeys();
+    const [a, b] = keys(twins.read(docOf(["a", "b"])));
+    expect(keys(twins.read(docOf(["b", "a"])))).toEqual([b, a]);
+  });
+
+  it("keeps the written row's key, also when it now equals the other", () => {
+    const twins = new TwinKeys();
+    const [a, b] = keys(twins.read(docOf(["a", "b"])));
+    const written = { key: a as string, rowNumber: 3 };
+    expect(keys(twins.read(docOf(["b", "b"]), written))).toEqual([b, a]);
+  });
+
+  it("gives a row changed elsewhere a key that no row had", () => {
+    const twins = new TwinKeys();
+    const [a, b] = keys(twins.read(docOf(["a", "b"])));
+    const [first, second] = keys(twins.read(docOf(["a", "c"])));
+    expect(first).toBe(a);
+    expect(second).not.toBe(b);
+  });
+
+  it("ignores a formula's value", () => {
+    const formulas = new Set(["1:8", "2:8"]);
+    const twins = new TwinKeys();
+    const before = keys(twins.read(docOf(["a", "b"], { formulas, extra: 1 })));
+    expect(keys(twins.read(docOf(["a", "b"], { formulas, extra: 2 })))).toEqual(
+      before,
+    );
+  });
+});

@@ -120,6 +120,7 @@ sequenceDiagram
 ```
 
 - **Conflicts** are the shared ones: the row is found by key, and the status or cells the page saw are compared with the file.
+- **Two rows of one job** can both be changed: each has its own key, which follows the row through Stillhunt's own saves and sorts. When another program changed such a row, the change is refused (LLD §5).
 - **The second `getFile`** also protects a deleted file: `createWritable` works on a missing file and `close` would bring it back.
 - **A failed save** leaves the file as it was. An ordinary refusal (conflict, duplicate) is followed by a read, so the page shows what the file has. A file problem is published with the last good copy (§5.3).
 - **Three attempts** that all find a changed file end as "another program is using it".

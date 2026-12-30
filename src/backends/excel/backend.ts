@@ -30,6 +30,7 @@ import { inspectBook } from "./inspect";
 import { OoxmlError } from "./ooxml/error";
 import { fileProblem } from "./problem";
 import { tidy } from "./tidy";
+import { TwinKeys } from "./twins";
 import { RETRY_MS, type Sleep, type TrackerFile } from "./tracker-file";
 
 const ATTEMPTS = 3;
@@ -39,6 +40,8 @@ interface Change<T> {
   plan?: Plan;
   /** The document with the change; its order is the one the file gets. */
   after: ops.TrackerDocument;
+  /** The row written, by the key it was found with and its number before the sort. */
+  edited?: RowRef;
   /** `place` gives a row's number after the sort. */
   result: (place: (ref: RowRef) => RowRef) => T;
 }
@@ -82,6 +85,7 @@ const orderIn = (doc: ops.TrackerDocument): number[] | null =>
 export class ExcelBackend implements TrackerBackend {
   private readonly today: () => LocalDate;
   private readonly now: () => Date;
+  private readonly twins = new TwinKeys();
 
   constructor(
     private readonly open: () => Promise<TrackerFile>,
@@ -114,25 +118,38 @@ export class ExcelBackend implements TrackerBackend {
     }
   }
 
+  /** `doc` with keys for its twin rows. */
+  private keyed(
+    doc: ops.TrackerDocument,
+    edited?: RowRef,
+  ): ops.TrackerDocument {
+    return isTracker(doc) ? this.twins.read(doc, edited) : doc;
+  }
+
   /** Reads, applies `op`, tidies and saves; starts again when another program was faster. */
   private async change<T>(
     op: (doc: ops.TrackerDocument) => Change<T>,
-  ): Promise<{ result: T; book: Book; name: string }> {
+  ): Promise<{ result: T; doc: ops.TrackerDocument; name: string }> {
     const file = await this.open();
     for (let i = 0; i < ATTEMPTS; i++) {
       const { book, stamp } = await this.read(file, "readwrite");
-      const { plan, after, result } = op(book.doc);
+      const { plan, after, edited, result } = op(this.keyed(book.doc));
       if (plan) this.write(book, plan, after);
       tidy(book);
       if (!book.changed || (await file.replace(await book.bytes(), stamp))) {
         const order = orderIn(after);
+        const place = (ref: RowRef): RowRef => ({
+          ...ref,
+          rowNumber: finalRowNumber(ref.rowNumber, order),
+        });
+        const saved = this.keyed(book.doc, edited && place(edited));
         return {
-          book,
+          doc: saved,
           name: file.name,
-          result: result((ref) => ({
-            ...ref,
-            rowNumber: finalRowNumber(ref.rowNumber, order),
-          })),
+          result: result((ref) => {
+            const at = place(ref);
+            return { ...at, key: saved.keys?.get(at.rowNumber) ?? at.key };
+          }),
         };
       }
     }
@@ -155,11 +172,10 @@ export class ExcelBackend implements TrackerBackend {
   // ---- the operations ----
 
   async load(): Promise<LoadResult> {
-    const { book, name } = await this.change((doc) => ({
+    const { doc, name } = await this.change((doc) => ({
       after: doc,
       result: () => undefined,
     }));
-    const { doc } = book;
     if (!isTracker(doc)) throw fileProblem(name, "notTracker");
     const { schema, rows, unknownLabels } = ops.parseDocument(doc);
     return {
@@ -201,6 +217,7 @@ export class ExcelBackend implements TrackerBackend {
       return {
         plan: { edits },
         after,
+        edited: r.ref,
         result: (place): StatusResult => ({ ...r, ref: place(r.ref) }),
       };
     });
@@ -219,7 +236,12 @@ export class ExcelBackend implements TrackerBackend {
           edits,
           ref: next,
         } = rowOps.updateCells(doc, ref, changes, expected);
-        return { plan: { edits }, after, result: (place) => place(next) };
+        return {
+          plan: { edits },
+          after,
+          edited: { key: ref.key, rowNumber: next.rowNumber },
+          result: (place) => place(next),
+        };
       } catch (e) {
         throw ownMessage(e);
       }
@@ -239,7 +261,12 @@ export class ExcelBackend implements TrackerBackend {
         edits,
         ref: row,
       } = rowOps.undoStatus(doc, ref, undo, updatedOn, expected);
-      return { plan: { edits }, after, result: (place) => place(row) };
+      return {
+        plan: { edits },
+        after,
+        edited: row,
+        result: (place) => place(row),
+      };
     });
     return result;
   }

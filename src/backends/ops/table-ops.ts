@@ -11,7 +11,7 @@ import {
   type RuleSpec,
 } from "@/tracker/colors";
 import { mapHeader, STANDARD_COLUMNS } from "@/tracker/columns";
-import { rowKey } from "@/tracker/keys";
+import { jobKey, rowKey } from "@/tracker/keys";
 import { SEED_LABELS, findLabel, validateLabel } from "@/tracker/labels";
 import {
   parseTracker,
@@ -57,6 +57,8 @@ export interface TrackerDocument {
   formulas?: ReadonlySet<string>;
   /** "rowIndex:columnIndex" (as `formulas`) of user-column cells whose unformatted value is a number or boolean, mapped to the text the sheet shows (board HLD §8.3). */
   typed?: ReadonlyMap<string, string>;
+  /** Row number -> key, for rows that company and title do not tell apart (excel LLD §5). */
+  keys?: ReadonlyMap<number, string>;
 }
 
 const text = (c: Cell | undefined): string => String(c ?? "").trim();
@@ -72,7 +74,17 @@ export function parseDocument(
   doc: TrackerDocument,
 ): ReturnType<typeof parseTracker> {
   try {
-    return parseTracker(doc.tables);
+    const parsed = parseTracker(doc.tables);
+    const { keys } = doc;
+    if (keys === undefined) return parsed;
+    const rows = parsed.rows.map((r) => {
+      const { rowNumber } = r.ref;
+      return {
+        ...r,
+        ref: { key: keys.get(rowNumber) ?? r.ref.key, rowNumber },
+      };
+    });
+    return { ...parsed, rows };
   } catch (e) {
     if (e instanceof SchemaError)
       throw new TrackerError("SchemaInvalid", e.message);
@@ -118,7 +130,7 @@ export function insertRow(
   }
   const { schema, rows } = parseDocument(doc);
   const key = rowKey(fields.company, fields.title);
-  if (rows.some((r) => r.ref.key === key))
+  if (rows.some((r) => jobKey(r.ref.key) === key))
     throw new TrackerError("Duplicate", "This job is already in the tracker.");
   // A new row is added and updated today, unless the caller passed dates.
   const filled: NewRow = {
