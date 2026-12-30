@@ -190,6 +190,25 @@ describe("relative references of rules", () => {
   });
 });
 
+describe("a running range in a rule over all jobs", () => {
+  /** Marks a company already seen between job row `from` and the row of the cell. */
+  const running = (from: number): Uint8Array =>
+    trackerBook({
+      jobs: THREE,
+      main: {
+        after: `<conditionalFormatting sqref="A2:A4"><cfRule type="expression" priority="1"><formula>COUNTIF($A$${from}:$A2,$A2)&gt;1</formula></cfRule></conditionalFormatting>`,
+      },
+    });
+
+  it("is taken when it starts at the first job", async () => {
+    expect(await refused(running(2))).toBe("accepted");
+  });
+
+  it("is refused at pick when it starts at a later job, which may move", async () => {
+    expect(await refused(running(3))).toContain(SOME);
+  });
+});
+
 describe("content in rows the jobs grow into", () => {
   const one: Job[] = [["Acme", "a", "Applied", "2026-03-04"]];
 

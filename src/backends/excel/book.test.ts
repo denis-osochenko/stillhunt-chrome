@@ -7,8 +7,10 @@ import {
 import { checkXlsx, unzip } from "@@/test/helpers/check-xlsx";
 import { must } from "@@/test/helpers/must";
 import { categoriesTable, SEED_CATEGORIES } from "@/tracker/categories";
+import { DETAILS_TITLE } from "@/tracker/details";
 import { statusesTable } from "@/tracker/tabs";
 import { Book } from "./book";
+import { cellXml } from "./ooxml/cells";
 import { readZip } from "./ooxml/zip";
 
 const open = (o: TrackerOptions = {}) => Book.open(trackerBook(o));
@@ -197,6 +199,52 @@ describe("Book: edits", () => {
       "E4+1",
       "E5+1",
     ]);
+  });
+});
+
+describe("Book: a change in steps", () => {
+  it("reads the rows as they were before it, also after a step wrote", async () => {
+    const book = await open();
+    let read: unknown;
+    book.edit(() => {
+      const { prefix } = book.mainSheet;
+      book.mainSheet.setCell(2, 1, cellXml(prefix, "A2", 0, "Initrode"));
+      read = main(book)[1]?.[0];
+    });
+    expect(read).toBe("Globex");
+    expect(main(book)[1]?.[0]).toBe("Initrode");
+  });
+});
+
+describe("Book: My details", () => {
+  it("seeding a blank tab leaves a formula that shows nothing where the seed has nothing", async () => {
+    const waiting = { f: `T("")`, v: "" };
+    const book = await open({
+      tabs: [
+        {
+          name: DETAILS_TITLE,
+          rows: [
+            [null, null],
+            [null, waiting],
+            [null, waiting],
+          ],
+        },
+      ],
+    });
+    const table = [
+      ["Name", "Value"],
+      ["Email", ""],
+      ["Phone", "1"],
+    ];
+    book.apply({ details: { kind: "seed", table } });
+    const next = await saved(book);
+    const sheet = next.wb.sheet(must(next.details).path);
+    // One waits still; the other had to give way to what the seed says.
+    expect([2, 3].map((row) => sheet.cell(row, 2)?.child("f")?.text)).toEqual([
+      `T("")`,
+      undefined,
+    ]);
+    expect(next.doc.tables.details?.[2]).toEqual(["Phone", "1"]);
   });
 });
 

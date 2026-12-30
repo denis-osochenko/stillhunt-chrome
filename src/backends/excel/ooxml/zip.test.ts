@@ -61,6 +61,15 @@ describe("readZip", () => {
     expect(all.map(text)).toEqual([long, "x", long]);
   });
 
+  it("passes over an end signature in the comment that claims more than is there", () => {
+    // The signature, the fields of an end record, and a comment length beyond the file.
+    const fake = `PK\u0005\u0006${"\u0001".repeat(18)}`;
+    const entries = readZip(
+      makeZip([{ name: "a.xml", data: "x" }], { comment: `see ${fake} here` }),
+    );
+    expect(entries.map((e) => e.name)).toEqual(["a.xml"]);
+  });
+
   it.each([
     ["no end record", () => new TextEncoder().encode("plain text, not a zip!")],
     ["too short", () => new Uint8Array(3)],
