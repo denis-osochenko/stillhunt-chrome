@@ -2,8 +2,8 @@
 import { MAX_FILE_NAME_LENGTH, MAX_NAME_LENGTH } from "@/config";
 import type { TrackerPreview } from "@/backends/types";
 import type { TrackerErrorInfo } from "@/errors";
-import { createFileAccess } from "@/ui/file/access.svelte";
-import { refusalText } from "@/ui/file/problem-text";
+import { createFileAccess } from "@/ui/storage/access.svelte";
+import { refusalText } from "@/ui/storage/excel/problem-text";
 import type { Services } from "@/ui/shared/services";
 import type {
   Action,

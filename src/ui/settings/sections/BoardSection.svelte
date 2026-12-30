@@ -11,7 +11,7 @@
     STALE_CHOICES,
   } from "@/tracker/settings";
   import { toneFromColour } from "@/tracker/tone";
-  import { wordsFor } from "@/ui/file/words";
+  import { wordsFor } from "@/ui/storage/words";
   import { canWrite } from "@/ui/shared/can-write";
   import Section from "@/ui/kit/Section.svelte";
   import { toneStyle } from "@/ui/kit/tone-style";

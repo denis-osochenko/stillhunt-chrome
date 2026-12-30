@@ -3,7 +3,7 @@
   import { tick } from "svelte";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import { DETAILS_TITLE } from "@/tracker/details";
-  import { wordsFor } from "@/ui/file/words";
+  import { wordsFor } from "@/ui/storage/words";
   import Section from "@/ui/kit/Section.svelte";
   import { canWrite } from "@/ui/shared/can-write";
   import { getServices } from "@/ui/shared/services";

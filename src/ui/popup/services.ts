@@ -2,7 +2,7 @@
 import type { Draft } from "@/service/contract/drafts";
 import type { callRpc } from "@/service/contract/tracker-rpc";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
-import type { FileServices } from "@/ui/file/services";
+import type { FileServices } from "@/ui/storage/excel/services";
 import type { SiteServices } from "@/ui/shared/site-access";
 
 export interface PopupServices {
@@ -29,6 +29,6 @@ export interface PopupServices {
   openDetails: () => Promise<void>;
   /** Writes text to the clipboard; called straight from a click. */
   copy: (text: string) => Promise<void>;
-  openSheet: (sheetId: string) => Promise<void>;
+  openSheet: (url: string) => Promise<void>;
   close: () => void;
 }

@@ -11,7 +11,7 @@
   } from "@/service/contract/site-health";
   import { onSnapshot, readSnapshot } from "@/service/contract/snapshot";
   import AppShell from "@/ui/app/App.svelte";
-  import { browserFileServices } from "@/ui/file/services";
+  import { browserFileServices } from "@/ui/storage/excel/services";
   import { clearOnboardingFlag } from "@/ui/onboarding/flag";
   import { browserSiteServices } from "@/ui/shared/site-access";
   import type { Services } from "@/ui/shared/services";

@@ -4,7 +4,7 @@ import type {
   PendingWrite,
   TrackerSnapshot,
 } from "@/service/contract/snapshot";
-import type { FileServices } from "@/ui/file/services";
+import type { FileServices } from "@/ui/storage/excel/services";
 import type { Services } from "@/ui/shared/services";
 import { createBoard } from "@/ui/board/state/controller.svelte";
 import { SEED_CATEGORIES } from "@/tracker/categories";

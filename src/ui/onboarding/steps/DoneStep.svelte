@@ -1,5 +1,5 @@
 <script lang="ts">
-  import FileNotes from "@/ui/file/FileNotes.svelte";
+  import FileNotes from "@/ui/storage/excel/FileNotes.svelte";
   import Notice from "@/ui/kit/Notice.svelte";
   import { focusOnMount } from "../focus";
   import type { Onboarding } from "../controller.svelte";

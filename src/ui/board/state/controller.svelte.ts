@@ -10,8 +10,8 @@ import type {
   TrackerRow,
   UndoRecord,
 } from "@/tracker/types";
-import { createFileAccess } from "@/ui/file/access.svelte";
-import { wordsFor } from "@/ui/file/words";
+import { createFileAccess } from "@/ui/storage/access.svelte";
+import { storageOf } from "@/ui/storage";
 import { canWrite } from "@/ui/shared/can-write";
 import { describeError } from "@/ui/shared/error-text";
 import type { Services } from "@/ui/shared/services";
@@ -97,7 +97,7 @@ export function createBoard(
       ? EMPTY
       : buildBoard(overlay.effective(s), view, today(), overlay.writes);
   });
-  const words = $derived(wordsFor(snapshot?.backend));
+  const words = $derived(storageOf(snapshot?.backend).words);
   const reason = (company: string, e: TrackerErrorInfo): string =>
     e.code === "Conflict"
       ? words.movedConflict(company)
@@ -276,8 +276,9 @@ export function createBoard(
     const away = hiddenAt === null ? 0 : clock.now() - hiddenAt;
     hiddenAt = null;
     tick++; // `today` may have changed while the page was away
-    // The app page reads an Excel file each time it shows (excel LLD §11.1).
-    if (away > HIDDEN_MS && snapshot?.backend !== "excel") void reload();
+    // The page reads a watched storage each time it shows (excel LLD §11.1).
+    if (away > HIDDEN_MS && !storageOf(snapshot?.backend).watched)
+      void reload();
   }
 
   const edits = createEdits({

@@ -3,7 +3,7 @@
   import { onMount } from "svelte";
   import type { Detail } from "@/tracker/details";
   import { createPopup } from "./controller.svelte";
-  import { watchFile } from "@/ui/file/watch";
+  import { watchFile } from "@/ui/storage/watch";
   import AddedView from "./AddedView.svelte";
   import DetailsBand from "./DetailsBand.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
@@ -79,6 +79,7 @@
       ctl={ctl.jobForm}
       duplicateHint={ctl.duplicateHint}
       onOpenSheet={ctl.hasSheet ? () => void ctl.openSheet() : undefined}
+      openLabel={ctl.words.openTracker}
     />
   {:else if ctl.view === "added"}
     <AddedView {ctl} />
@@ -87,12 +88,12 @@
       {#if ctl.view === "setup"}
         <p>{ctl.setupText}</p>
         <button type="button" class="primary" onclick={() => void ctl.setUp()}>
-          Set up tracker
+          {ctl.setupButton}
         </button>
       {:else if ctl.view === "signin"}
-        <p>Sign in to Google to add jobs.</p>
+        <p>{ctl.words.signInToAdd}</p>
         <button type="button" class="primary" onclick={() => void ctl.signIn()}>
-          Sign in
+          {ctl.signInButton}
         </button>
       {:else if ctl.view === "problem"}
         <p role="alert">{ctl.problem}</p>
@@ -101,16 +102,16 @@
           class="primary"
           onclick={() => void ctl.setUpAgain()}
         >
-          Set up again
+          {ctl.problemButton}
         </button>
       {:else if ctl.view === "readonly"}
-        <p>This spreadsheet is view-only, so jobs can't be added.</p>
+        <p>{ctl.words.viewOnly}</p>
         <button
           type="button"
           class="primary"
           onclick={() => void ctl.openSheet()}
         >
-          Open sheet
+          {ctl.words.openTracker}
         </button>
       {/if}
       <p class="out">{ctl.status.text}</p>

@@ -1,5 +1,6 @@
 import type { BackendType } from "@/backends/types";
 import type { callRpc } from "@/service/contract/tracker-rpc";
+import { storageOf } from "./index";
 
 export const WATCH_MS = 1000;
 
@@ -15,14 +16,14 @@ export interface WatchOptions {
 }
 
 /**
- * Keeps an open page and the Excel file in step (excel LLD §11.1): asks the worker every second
- * whether the file changed, and reads it when the page becomes visible. Returns the stop.
+ * Keeps an open page and a watched storage in step (excel LLD §11.1): asks the worker every second
+ * whether it changed, and reads it when the page becomes visible. Returns the stop.
  */
 export function watchFile(o: WatchOptions): () => void {
-  const excel = (): boolean => o.backend() === "excel";
+  const watched = (): boolean => storageOf(o.backend()).watched;
   let polling = false;
   const poll = async (): Promise<void> => {
-    if (polling || !excel()) return;
+    if (polling || !watched()) return;
     polling = true;
     try {
       await o.rpc("tracker.poll", undefined);
@@ -33,7 +34,7 @@ export function watchFile(o: WatchOptions): () => void {
     }
   };
   const shown = (): void => {
-    if (o.doc.visibilityState === "visible" && excel())
+    if (o.doc.visibilityState === "visible" && watched())
       o.rpc("tracker.load", undefined).catch(() => undefined);
   };
   const timer = setInterval(() => void poll(), o.every ?? WATCH_MS);

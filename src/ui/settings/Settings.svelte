@@ -7,9 +7,10 @@
   import Notice from "@/ui/kit/Notice.svelte";
   import { getServices } from "@/ui/shared/services";
   import { goTo, type SettingsSection } from "@/ui/shared/app-view";
-  import { createFileAccess } from "@/ui/file/access.svelte";
-  import FileNotice from "@/ui/file/FileNotice.svelte";
-  import AccountSection from "./sections/AccountSection.svelte";
+  import { storageOf } from "@/ui/storage";
+  import { createFileAccess } from "@/ui/storage/access.svelte";
+  import FileNotice from "@/ui/storage/FileNotice.svelte";
+  import { settingsPartsOf } from "@/ui/storage/settings";
   import { sheetUrl } from "@/ui/shared/sheet-url";
   import AppearanceSection from "./sections/AppearanceSection.svelte";
   import BoardSection from "./sections/BoardSection.svelte";
@@ -18,7 +19,6 @@
   import LabelsSection from "./sections/LabelsSection.svelte";
   import StatusModeSection from "./sections/StatusModeSection.svelte";
   import StorageSection from "./sections/StorageSection.svelte";
-  import DisconnectSection from "./tracker/DisconnectSection.svelte";
   import MyDetailsSection from "./my-details/MyDetailsSection.svelte";
   import AboutFooter from "./AboutFooter.svelte";
 
@@ -49,6 +49,8 @@
   // Reconnect, Refresh, Discard or Sign in is running in the Tracker section.
   let trackerWorking = $state(false);
   const sheet = $derived(sheetUrl(snapshot));
+  const words = $derived(storageOf(snapshot.backend).words);
+  const parts = $derived(settingsPartsOf(snapshot.backend));
   const toBoard = () => goTo("board");
 
   /** Scrolls to the section's heading and focuses it; a section that is not on the page is ignored. */
@@ -76,7 +78,7 @@
           target="_blank"
           rel="noreferrer"
         >
-          Open sheet
+          {words.openTracker}
         </a>
       {/if}
       <button class="bar-solid" onclick={toBoard}> ← Board </button>
@@ -123,11 +125,7 @@
   <JobSitesSection {snapshot} />
   <!-- board HLD §9.2: Board goes right after Adding jobs. -->
   <BoardSection {snapshot} />
-  {#if snapshot.backend === "excel"}
-    <DisconnectSection disabled={trackerWorking} {onDisconnected} />
-  {:else}
-    <AccountSection {snapshot} disabled={trackerWorking} {onDisconnected} />
-  {/if}
+  <parts.accountSection {snapshot} disabled={trackerWorking} {onDisconnected} />
 </main>
 <AboutFooter />
 

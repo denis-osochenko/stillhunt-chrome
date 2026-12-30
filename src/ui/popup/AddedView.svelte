@@ -46,26 +46,26 @@
   <footer class="pp-footer">
     <button
       type="button"
-      class:primary={ctl.isFile}
-      class:alone={ctl.isFile}
+      class:primary={!ctl.hasSheet}
+      class:alone={!ctl.hasSheet}
       onclick={() => ctl.addAnother()}
     >
       Add another
     </button>
-    {#if ctl.sheetName !== "" && !ctl.isFile}
+    {#if ctl.sheetName !== "" && ctl.hasSheet}
       <button
         type="button"
         class="primary"
         onclick={() => void ctl.openSheet()}
       >
-        Open sheet
+        {ctl.words.openTracker}
       </button>
     {/if}
   </footer>
 {/if}
 
 <style>
-  /* The only button of an Excel tracker's footer stands where the main one always is. */
+  /* With no tracker to open, the footer's only button stands where the main one always is. */
   .alone {
     margin-left: auto;
   }

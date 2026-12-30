@@ -1,9 +1,16 @@
 /** The notice line of PRD §5.2: the first condition that applies. */
 import { PRODUCT_NAME } from "@/config";
+import { wayOut } from "@/errors";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
-import { fileNotice } from "@/ui/file/problem-text";
-import { wordsFor } from "@/ui/file/words";
-import { clock } from "@/ui/shared/clock";
+import { storageOf } from "@/ui/storage";
+import type { OutButton } from "@/ui/storage/types";
+
+/** The ways out with a notice of their own; any other failure is a failed read. */
+const KINDS = {
+  signIn: "signIn",
+  allow: "fileAccess",
+  setUpAgain: "fileProblem",
+} as const;
 
 export interface Notice {
   kind:
@@ -16,8 +23,7 @@ export interface Notice {
     | "siteNudge";
   text: string;
   /** Label of the button, null when the notice has none. */
-  action:
-    "Settings" | "Sign in" | "Try again" | "Allow" | "Set up again" | null;
+  action: OutButton | "Settings" | null;
   /** Second button; only the site nudge has one. */
   secondary?: "Not here";
   /** The site a siteNudge is for. */
@@ -27,7 +33,7 @@ export interface Notice {
 export function noticeOf(
   s: TrackerSnapshot | null,
   nudge: { siteId: string; name: string } | null = null,
-  /** Chrome is asking for access to the file. */
+  /** The browser is asking for access to the tracker. */
   asking = false,
 ): Notice | null {
   if (s === null) return null;
@@ -38,24 +44,15 @@ export function noticeOf(
       action: "Settings",
     };
   }
-  if (s.error?.code === "AuthExpired") {
-    return {
-      kind: "signIn",
-      text: "Signed out of Google. Sign in to save changes and see the latest copy.",
-      action: "Sign in",
-    };
+  const storage = storageOf(s.backend);
+  const way = wayOut(s.error);
+  if (way === "signIn" || way === "allow" || way === "setUpAgain") {
+    const { text, button } = storage.out[way](s, asking);
+    return { kind: KINDS[way], text, action: button };
   }
-  const file = fileNotice(s, asking);
-  if (file !== null) return file;
   if (s.error !== undefined) {
-    const at = clock(s.loadedAt);
-    const { unreachable } = wordsFor(s.backend);
-    return {
-      kind: "readFailed",
-      text:
-        at === "" ? unreachable : `${unreachable} Showing the copy from ${at}.`,
-      action: "Try again",
-    };
+    const { text, button } = storage.out.wait(s);
+    return { kind: "readFailed", text, action: button };
   }
   const waiting = s.waitingWrites ?? 0;
   if (waiting > 0) {
