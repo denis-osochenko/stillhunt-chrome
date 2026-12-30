@@ -111,12 +111,13 @@ describe("writes to an Excel tracker", () => {
     const shown = await saved();
     expect(shown).toMatchObject({ stale: true, error: problem });
     expect(shown.rows).toHaveLength(4);
-    // The poll does not try the locked file again, nor clear the notice.
-    f.heal();
+    // While the file is locked, the poll keeps the notice.
     await service.poll();
     expect((await saved()).error).toMatchObject(problem);
-    await service.load();
+    f.heal();
+    await service.poll();
     expect((await saved()).error).toBeUndefined();
+    expect(f.saves).toBe(1); // only the tidying of the first load
   });
 
   it("a conflict brings the rows of the file", async () => {
@@ -255,6 +256,58 @@ describe("connecting an Excel file", () => {
     expect(snapshot).toMatchObject({ source: { id: "a" }, stale: false });
     expect((await readBackendConfig())?.id).toBe("a");
     expect([...handles.map.entries()]).toEqual([["a", files.b]]);
+  });
+
+  describe("picking a file again", () => {
+    async function connected(files: Record<string, FakeFile>) {
+      const t = await setup(files);
+      await t.service.load();
+      return t;
+    }
+    const pickedId = async (service: TrackerService) => {
+      await service.open(open("b"));
+      return (await readBackendConfig())?.id;
+    };
+
+    it("the same file keeps the id while it works", async () => {
+      const f = file();
+      const { service } = await connected({ a: f, b: f });
+      expect(await pickedId(service)).toBe("a");
+    });
+
+    it("the same file keeps the id when its access was withdrawn", async () => {
+      const f = file();
+      const { service } = await connected({ a: f, b: f });
+      f.permission = "prompt";
+      await service.load();
+      expect((await saved()).error?.code).toBe("FileAccess");
+      f.permission = "granted"; // by the pick
+      expect(await pickedId(service)).toBe("a");
+    });
+
+    it("without a way to compare, withdrawn access joins by name", async () => {
+      const a = file();
+      const b = file();
+      Object.assign(a, { isSameEntry: undefined });
+      const { service } = await connected({ a, b });
+      a.permission = "prompt";
+      await service.load();
+      expect(await pickedId(service)).toBe("a");
+    });
+
+    it.each<[string, (a: FakeFile) => void]>([
+      ["lost its access", (a) => (a.permission = "prompt")],
+      ["is damaged", (a) => a.change(new Uint8Array([1]))],
+    ])(
+      "another file of the same name is a switch when the current one %s",
+      async (_, spoil) => {
+        const a = file();
+        const { service } = await connected({ a, b: file() });
+        spoil(a);
+        await service.load();
+        expect(await pickedId(service)).toBe("b");
+      },
+    );
   });
 
   it("a failed open or create leaves the tracker and its file", async () => {

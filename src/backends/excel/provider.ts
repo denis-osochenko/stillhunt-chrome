@@ -78,6 +78,12 @@ export function excelProvider(
       const file = await fileOf(id);
       return file === null ? !absent.has(id) : file.changed();
     },
+    async sameFile(id, other) {
+      const [a, b] = await Promise.all([handles.read(id), handles.read(other)]);
+      if (!a?.isSameEntry || !b) return undefined;
+      // It looks at the paths only, so it needs no access.
+      return a.isSameEntry(b as FileSystemFileHandle).catch(() => undefined);
+    },
     async rekey(from, to) {
       await handles.rekey(from, to);
       files.delete(from);

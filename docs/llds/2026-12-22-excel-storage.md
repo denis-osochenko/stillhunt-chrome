@@ -114,6 +114,8 @@ export interface BackendProvider {
   moveToFolder?(id: string, folderId: string): Promise<void>;
   /** Whether the file or the access to it differs from the last read or save attempt. Absent: not watched. */
   changed?(id: string): Promise<boolean>;
+  /** Whether both ids lead to one and the same file; undefined when this browser cannot compare them. */
+  sameFile?(id: string, other: string): Promise<boolean | undefined>;
   /** Moves what this browser holds for `from` to `to`. */
   rekey?(from: string, to: string): Promise<void>;
   /** Drops what this browser holds for every tracker but `id`. */
@@ -126,11 +128,12 @@ The Excel provider has no `canEdit` and no `moveToFolder`: a file that cannot be
 ### 3.2 File and workbook (`src/backends/excel/`)
 
 ```ts
-/** The four methods PRD §14.3 allows, and the name. */
+/** The four methods PRD §14.3 allows, the name, and `isSameEntry`, which reads nothing. */
 export type TrackerFileHandle = Pick<
   FileSystemFileHandle,
   "name" | "getFile" | "createWritable" | "queryPermission" | "requestPermission"
->;
+> &
+  Partial<Pick<FileSystemFileHandle, "isSameEntry">>;
 
 /** What the provider needs from the platform. */
 export interface HandleStore {
@@ -145,7 +148,7 @@ export class TrackerFile {
   read(): Promise<{ bytes: Uint8Array; stamp: FileStamp; name: string }>;
   /** false: the file is not the one `expected` describes; nothing was written. */
   replace(bytes: Uint8Array, expected: FileStamp): Promise<boolean>;
-  /** Whether `probe()` answers other than what the last `read` or `replace` left (§5); true when there was none. */
+  /** Whether `probe()` answers other than what the last `read` or `replace` left, or a lock has ended (§5); true when there was none. */
   changed(): Promise<boolean>;
 }
 
@@ -277,7 +280,8 @@ throw locked
 - `createWritable` succeeds on a deleted file, and `close` would create it anew: the comparison is what stops that.
 - One retry on `NotReadableError` and one on an unreadable ZIP, 200 ms later: another program may be in the middle of writing.
 - `inspect` runs `read`, `Book.open` and `checkContent` only, with `queryPermission({ mode: "read" })`.
-- `probe()` uses `queryPermission` and `getFile` only and gives a key: `lastModified:size`, or the code and reason of what stopped it. It never opens the content. A `read` stores the key of the file it read or, when it failed, of what stopped it; a `replace` that worked, the key of the new file; one that failed keeps the key of the file that was read. `changed()` compares with it. So a save that failed on a locked file leaves the key of the unchanged file: the poll does not try again or clear the notice, while a file that comes back, changes or gets its access back is read at once.
+- `probe()` uses `queryPermission` and `getFile` only and gives a key: `lastModified:size`, or the code and reason of what stopped it. It never opens the content. A `read` stores the key of the file it read or, when it failed, of what stopped it; a `replace` that worked, the key of the new file; one that failed keeps the key of the file that was read. `changed()` compares with it. So a file that comes back, changes or gets its access back is read at once.
+- A lock changes neither time nor size, so after a `locked` failure `changed()` also tries the blocked step, until a read succeeds. A blocked read: it reads again. A blocked `createWritable`: it opens one and aborts it. A blocked `write` or `close` can only be tried by saving, so it answers true after 2 polls, then 4, 8 and so on up to 64, until a save succeeds. That read makes the page editable again and writes only if the file needs tidying. A healthy file is never tried.
 
 ## 6. The row map
 
@@ -447,7 +451,7 @@ if (handle.queued === false)
 ### 10.3 Connection
 
 - `create`: `backends.create(type, { title, statusMode, fileId })`; the config's name is the handle's name. The rest is as for Sheets.
-- `open`: after `ensureSchema` succeeded, the id is decided: the current config's id when it is also Excel, has the same name, and it has no file here (`FileNotHere`) or a file with a `FileProblem`: by its snapshot, else by a look at the file; otherwise the picked one. In the first case `backends.rekey(picked, current)` and a new handle object for that id.
+- `open`: after `ensureSchema` succeeded, the id is decided. The current config's id is kept when that is also Excel with the same name and `backends.sameFile` (`isSameEntry` on the two stored handles) says it is the same file. When it says another file, the id is kept only if the current one is `missing`, so moved. When there is nothing to compare, it is kept if the current tracker is `FileNotHere`, `FileProblem` or `FileAccess`. The problem is that of its snapshot, else of a look at the file. In every other case the picked id is stored. A kept id gets `backends.rekey(picked, current)` and a new handle object.
 - Both call `backends.keepOnly(config)` after the config is stored; `disconnect` calls `keepOnly(null)`. A failure there is logged only. A failed open leaves the present tracker and its handle as they were.
 - At worker start, handles that are not the config's and older than a day are removed.
 - `inspect` passes the type through.
@@ -493,6 +497,8 @@ if (handle.queued === false)
 
 - The texts of the steps, their buttons and notes are those of PRD §4.1–§4.5 and §6, word for word; `DoneStep` shows `FileNotes` and no link for Excel.
 - `createOnboarding(services, { start, current })`: `start` is `storage`, or `excelChoose` for `FileNotHere`; `current` is the connected tracker or null and drives the switch texts.
+- Set-up reads `start` and `current` once, so `App.svelte` shows it only from the worker's `tracker.load`, never from a stored snapshot: that one can be older than the settings Chrome has synced.
+- `services.connection.subscribe` reports a change of `sh:backend`. While set-up is `untouched` (no tracker known, on `storage`, nothing chosen yet), the page loads again: a `FileNotHere` tracker is taken over by `follow` (Create or open), any other connected one ends set-up. A set-up the user has gone into stays as it is.
 - Steps and segments: `storage`, `signIn` → 1; choosing, naming, `confirmOpen`, `excelAccess`, `excelRefused`, `working`, `discard` → 2; `sites`, `done` → 3. The caption is "Step n of 3: storage, tracker, done".
 - `pickNew` passes `types: [{ description: "Excel file", accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] } }]`; `pickExisting` also `excludeAcceptAllOption: true` and `multiple: false`.
 - `AbortError` from a picker is a closed dialog: the step stays as it was, with what was typed.

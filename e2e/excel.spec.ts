@@ -351,3 +351,31 @@ test("the tracker is still there after a browser restart", async ({
     await again.close();
   }
 });
+
+test("settings synced after a start without them: set-up names the file", async ({
+  appTabs,
+  onboarding,
+  worker,
+}) => {
+  await test.step("the install tab finds no tracker, and that is stored", async () => {
+    await expect
+      .poll(async () => {
+        const stored = await worker.storageGet("local", "sh:snapshot");
+        return (stored as { error?: { code: string } } | undefined)?.error
+          ?.code;
+      })
+      .toBe("NotConfigured");
+    await appTabs.closeAll();
+  });
+
+  await worker.set("sync", "sh:backend", {
+    type: "excel",
+    sheetId: "of-another-computer",
+    sheetName: NAME,
+  });
+  await onboarding.open();
+  await expect(
+    onboarding.tab.getByText(`Your tracker is the Excel file “${NAME}”.`),
+  ).toBeVisible();
+  await expect(onboarding.button("Open an existing tracker")).toBeVisible();
+});

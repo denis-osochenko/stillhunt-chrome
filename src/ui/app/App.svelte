@@ -1,6 +1,6 @@
 <!-- The options page as one app: set-up, Board and Settings views (board HLD §5.1). -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { PRODUCT_NAME } from "@/config";
   import { APP_VIEWS, type AppView } from "@/platform/app-page";
   import { siteById } from "@/sites/catalog";
@@ -60,6 +60,7 @@
   let switching = $state(false);
   let loadError = $state("");
   let hash = $state(location.hash);
+  let setup = $state<Onboarding>();
 
   /** One markup branch per view-table row: a new APP_VIEWS entry fails typecheck here until the markup grows a branch for it. */
   const RENDERED: Record<AppView, true> = { board: true, settings: true };
@@ -85,6 +86,9 @@
     document.title = titleFor(boardFirstLoad ? "board" : view);
   });
 
+  const needsSetup = (s: TrackerSnapshot | null): boolean =>
+    forceOnboarding || unconfigured(s);
+
   /** A pushed snapshot always wins; a read never replaces a newer one. */
   function adopt(s: TrackerSnapshot, pushed: boolean) {
     if (
@@ -96,7 +100,7 @@
     snapshot = s;
     // A snapshot makes an earlier failed load stale.
     loadError = "";
-    if (onboarding === null) onboarding = forceOnboarding || unconfigured(s);
+    if (onboarding === null) onboarding = needsSetup(s);
     // Latch: once set-up shows, it stays until the done step's Open board, so a pushed
     // configured snapshot cannot replace the done step.
     if (unconfigured(s) && onboarding === false) onboarding = true;
@@ -106,31 +110,44 @@
   async function load() {
     loadError = "";
     const stored = await snapshots.read();
-    let first = stored;
-    if (first === null) {
-      try {
-        first = await rpc("tracker.load", undefined);
-      } catch (e) {
-        if ((e as { code?: string } | null)?.code !== "NotConfigured") {
-          loadError = describeError(e).message;
-          onboarding = forceOnboarding;
-          return;
-        }
+    // A stored "no tracker" can be older than the settings Chrome has synced since, and set-up
+    // is built from what it is told first. So only the worker's answer may lead to set-up.
+    const shown = stored !== null && !needsSetup(stored);
+    if (shown) adopt(stored, false);
+    try {
+      adopt(await rpc("tracker.load", undefined), false);
+    } catch (e) {
+      // A stored copy that is on screen stays.
+      if (stored !== null) {
+        if (!shown) adopt(stored, false);
+      } else if ((e as { code?: string } | null)?.code !== "NotConfigured") {
+        loadError = describeError(e).message;
+        onboarding = forceOnboarding;
+        return;
       }
     }
-    if (first !== null) adopt(first, false);
-    onboarding = forceOnboarding || unconfigured(snapshot);
-    if (stored !== null) {
-      // Show what was stored, then ask the worker for a fresh copy.
-      try {
-        const fresh = await rpc("tracker.load", undefined);
-        adopt(fresh, false);
-        // The stored copy can be out of date: the tracker is no longer connected.
-        if (unconfigured(snapshot)) onboarding = true;
-      } catch {
-        /* the stored copy stays */
-      }
+    // The copy on screen can be out of date: the tracker is no longer connected.
+    if (shown && unconfigured(snapshot)) onboarding = true;
+    onboarding ??= needsSetup(snapshot);
+  }
+
+  /**
+   * The connection changed, e.g. the profile's settings have synced. A set-up in which nothing
+   * is chosen yet follows the new tracker; one the user has gone into stays as it is.
+   */
+  async function connectionChanged() {
+    if (onboarding === false || (setup && !setup.untouched())) return;
+    const s = await rpc("tracker.load", undefined).catch(() => null);
+    await tick();
+    if (s === null || !setup?.untouched()) return;
+    adopt(s, true);
+    if (!unconfigured(s)) {
+      onboarding = false;
+      onOnboardingFinished?.();
+      return;
     }
+    const { current } = setupFor(s);
+    if (current) setup.follow(current);
   }
 
   function retry() {
@@ -145,6 +162,9 @@
       .read()
       .then((h) => (healths = healths.length ? healths : h))
       .catch(() => {});
+    const stopConnection = services.connection.subscribe(
+      () => void connectionChanged(),
+    );
     const stopWatch = watchFile({
       rpc,
       backend: () => snapshot?.backend ?? null,
@@ -153,6 +173,7 @@
     void load();
     return () => {
       stopWatch();
+      stopConnection();
       stop();
       stopHealth();
     };
@@ -197,6 +218,7 @@
   <!-- add-page HLD §8: the bar spans the window, the column below it is page-w wide. -->
   <BrandBar size="page" narrow title={`Set up ${PRODUCT_NAME}`} />
   <Onboarding
+    bind:this={setup}
     {...setupFor(snapshot)}
     onCancel={switching ? () => (switching = false) : undefined}
     onFinished={finished}

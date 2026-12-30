@@ -3,6 +3,7 @@
   import { REPO_URL, SITE_URL } from "@/config";
   import { getToken, signOut } from "@/platform/auth";
   import { pickFolder, pickSpreadsheet } from "@/platform/picker-client";
+  import { STORAGE_KEYS, watchKey } from "@/platform/storage";
   import { callRpc } from "@/service/contract/tracker-rpc";
   import {
     onSiteHealths,
@@ -20,6 +21,9 @@
     auth: { getToken, signOut },
     pick: { spreadsheet: pickSpreadsheet, folder: pickFolder },
     files: browserFileServices(),
+    connection: {
+      subscribe: (cb) => watchKey("sync", STORAGE_KEYS.backend, cb),
+    },
     snapshots: { read: readSnapshot, subscribe: onSnapshot },
     health: { read: readSiteHealths, subscribe: onSiteHealths },
     sites: browserSiteServices(),

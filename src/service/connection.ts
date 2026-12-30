@@ -1,4 +1,9 @@
-import { toErrorInfo, TrackerError, type TrackerErrorCode } from "@/errors";
+import {
+  toErrorInfo,
+  TrackerError,
+  type TrackerErrorCode,
+  type TrackerErrorInfo,
+} from "@/errors";
 import { trackerTitle } from "@/tracker/title";
 import { configKey, type BackendConfig } from "./backend-config";
 import { requireTracker } from "./access";
@@ -13,6 +18,13 @@ import { formatQuietly } from "./drain";
 import type { WriteQueue } from "./queue";
 import type { ServiceStores } from "./stores";
 import type { BackendFactory, BackendHandle } from "./types";
+
+/** The errors that leave this browser unable to use its file. */
+const UNUSABLE: readonly TrackerErrorCode[] = [
+  "FileNotHere",
+  "FileProblem",
+  "FileAccess",
+];
 
 /** What the connection calls need from the service. */
 export interface ConnectionCore {
@@ -132,9 +144,9 @@ export class TrackerConnection {
   }
 
   /**
-   * excel LLD §10.3: the file with the current tracker's name takes over its id when this browser
-   * has no file for it, or one with a problem. Then a moved file, or a second computer, joins the
-   * tracker instead of switching every other computer to a new one.
+   * excel LLD §10.3: keeps the current tracker's id when the picked file is that tracker. Then a
+   * moved file, a file whose access was withdrawn, or a second computer joins the tracker instead
+   * of switching every other computer to a new one.
    */
   private async sameFile(picked: BackendConfig): Promise<BackendConfig> {
     const c = this.core;
@@ -147,8 +159,17 @@ export class TrackerConnection {
       !c.backends.watched(current)
     )
       return picked;
-    const code = await this.problemOf(current);
-    if (code !== "FileNotHere" && code !== "FileProblem") return picked;
+    const same = await c.backends.sameFile(current, picked.id);
+    if (same !== true) {
+      const problem = await this.problemOf(current);
+      // Another file under the same name is the tracker only if the tracker's own is gone, so
+      // moved. With no file to compare here, the name has to do.
+      const joins =
+        same === false
+          ? problem?.file?.reason === "missing"
+          : problem !== undefined && UNUSABLE.includes(problem.code);
+      if (!joins) return picked;
+    }
     await c.backends.rekey(picked.id, current);
     return current;
   }
@@ -156,16 +177,15 @@ export class TrackerConnection {
   /** What stops this browser from using the current tracker: as last shown, else as it is now. */
   private async problemOf(
     current: BackendConfig,
-  ): Promise<TrackerErrorCode | undefined> {
+  ): Promise<TrackerErrorInfo | undefined> {
     const c = this.core;
     const shown = await c.stores.snapshot.read();
-    if (shown?.source?.id === current.id && shown.error)
-      return shown.error.code;
+    if (shown?.source?.id === current.id && shown.error) return shown.error;
     try {
       await c.backends.inspect(current.type, current.id);
       return undefined;
     } catch (e) {
-      return toErrorInfo(e).code;
+      return toErrorInfo(e);
     }
   }
 

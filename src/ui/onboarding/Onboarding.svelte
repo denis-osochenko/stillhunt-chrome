@@ -4,7 +4,7 @@
   import { createOnboarding } from "./controller.svelte";
   import Progress from "./Progress.svelte";
   import { progressStep } from "./progress";
-  import type { OnboardingOptions } from "./types";
+  import type { Current, OnboardingOptions } from "./types";
   import ExcelChooseStep from "./excel/ExcelChooseStep.svelte";
   import FileRefusedStep from "./excel/FileRefusedStep.svelte";
   import NewFileStep from "./excel/NewFileStep.svelte";
@@ -51,6 +51,9 @@
       document.title = title;
     },
   });
+
+  export const untouched = (): boolean => ctl.untouched;
+  export const follow = (tracker: Current): void => ctl.follow(tracker);
 </script>
 
 <main>

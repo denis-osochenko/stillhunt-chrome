@@ -102,7 +102,7 @@ describe("TrackerFile.replace", () => {
     expect(await failure(tracker.replace(NEW, stamp))).toBe(expected);
     expect([file.bytes, file.saves]).toEqual([OLD, 0]);
     expect(file.aborts).toBe(step === "createWritable" ? 0 : 1);
-    // The poll neither tries again nor clears the notice: the file is the one it was.
+    // While it lasts, the poll neither tries again nor clears the notice.
     expect(await tracker.changed()).toBe(false);
   });
 
@@ -112,6 +112,57 @@ describe("TrackerFile.replace", () => {
     file.permission = "prompt";
     expect(await failure(tracker.replace(NEW, stamp))).toBe("FileAccess");
     expect(file.bytes).toEqual(OLD);
+  });
+});
+
+describe("TrackerFile.changed after a lock", () => {
+  it.each<[FileStep, string]>([
+    ["read", "NotReadableError"],
+    ["createWritable", "NoModificationAllowedError"],
+  ])("%s: says so once the file is free again", async (step, name) => {
+    const { file, tracker } = setup();
+    const { stamp } = await tracker.read();
+    file.fail(step, name);
+    await failure(
+      step === "read" ? tracker.read() : tracker.replace(NEW, stamp),
+    );
+    for (let i = 0; i < 3; i++) expect(await tracker.changed()).toBe(false);
+    file.heal();
+    expect(await tracker.changed()).toBe(true);
+    await tracker.read();
+    expect(await tracker.changed()).toBe(false);
+    expect([file.bytes, file.saves]).toEqual([OLD, 0]);
+  });
+
+  // Only a save shows that one can be finished, so a read is asked for, less and less often.
+  it("close: asks for a read after a growing number of polls", async () => {
+    const { file, tracker } = setup();
+    file.fail("close", "NoModificationAllowedError");
+    const polls = async () => {
+      const { stamp } = await tracker.read();
+      await failure(tracker.replace(NEW, stamp));
+      let n = 1;
+      while (!(await tracker.changed()) && n < 100) n++;
+      return n;
+    };
+    const waits: number[] = [];
+    for (let i = 0; i < 8; i++) waits.push(await polls());
+    expect(waits).toEqual([2, 4, 8, 16, 32, 64, 64, 64]);
+
+    file.heal();
+    const { stamp } = await tracker.read();
+    expect(await tracker.changed()).toBe(false);
+    await tracker.replace(NEW, stamp);
+    file.fail("close", "NoModificationAllowedError");
+    expect(await polls()).toBe(2);
+  });
+
+  it("a healthy file is never tried", async () => {
+    const { file, tracker } = setup();
+    await tracker.read();
+    file.fail("read", "NotReadableError").fail("createWritable", "AbortError");
+    expect(await tracker.changed()).toBe(false);
+    expect(file.aborts).toBe(0);
   });
 });
 

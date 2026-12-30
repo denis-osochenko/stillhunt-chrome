@@ -45,6 +45,7 @@ function optionsProps(first: TrackerSnapshot | null, over = {}) {
     about: ABOUT,
     sites: fakeSiteServices(),
     files: fakeFileServices(),
+    connection: { subscribe: () => () => {} },
     snapshots: {
       read: vi.fn(async () => first),
       subscribe: vi.fn((cb: (s: TrackerSnapshot) => void) => {

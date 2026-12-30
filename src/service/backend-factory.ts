@@ -75,6 +75,9 @@ export function createBackendFactory(deps: {
     async changed(config) {
       return (await provider(config.type).changed?.(config.id)) ?? false;
     },
+    async sameFile(config, id) {
+      return provider(config.type).sameFile?.(config.id, id);
+    },
     async rekey(from, config) {
       await provider(config.type).rekey?.(from, config.id);
     },
