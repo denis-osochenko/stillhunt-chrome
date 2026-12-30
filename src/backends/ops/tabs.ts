@@ -6,13 +6,16 @@ export const MAIN_TITLE = "Tracker";
 export const STATUSES_TITLE = "Statuses";
 export const SETTINGS_TITLE = "Settings";
 
-export type SideTab = "statuses" | "settings" | "categories";
-
-export const SIDE_TITLES: Record<SideTab, string> = {
+/** Every side tab; a missing one is added in this order. */
+export const SIDE_TITLES = {
   statuses: STATUSES_TITLE,
-  settings: SETTINGS_TITLE,
   categories: CATEGORIES_TITLE,
-};
+  settings: SETTINGS_TITLE,
+} as const;
+
+export type SideTab = keyof typeof SIDE_TITLES;
+
+export const SIDE_TABS = Object.keys(SIDE_TITLES) as readonly SideTab[];
 
 export const sameTitle = (a: string, b: string): boolean => fold(a) === fold(b);
 
@@ -37,7 +40,7 @@ export function sideTabs<T extends { title: string }>(
   main: T,
 ): Partial<Record<SideTab, T>> {
   const out: Partial<Record<SideTab, T>> = {};
-  for (const name of ["statuses", "settings", "categories"] as const) {
+  for (const name of SIDE_TABS) {
     const tab = findTab(tabs, SIDE_TITLES[name]);
     if (tab !== undefined && tab !== main) out[name] = tab;
   }

@@ -12,6 +12,7 @@ import type {
   TrackerSchema,
   UndoRecord,
 } from "@/tracker/types";
+import type { SIDE_TITLES, SideTab } from "./ops/tabs";
 
 export type { CellValues };
 
@@ -47,7 +48,7 @@ export interface TrackerPreview {
   tab: string;
   isTracker: boolean;
   missingColumns: StandardColumn[];
-  missingTabs: ("Statuses" | "Categories" | "Settings")[];
+  missingTabs: (typeof SIDE_TITLES)[SideTab][];
   dataRows: number;
   /** Whether the signed-in user may edit the file (the backend decides). */
   canEdit: boolean;

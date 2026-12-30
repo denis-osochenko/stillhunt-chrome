@@ -16,6 +16,7 @@ import { withFormulas, withTyped } from "../ops/formula-cells";
 import * as rowOps from "../ops/row-ops";
 import { finalRowNumber, orderOf } from "../ops/sorting";
 import * as ops from "../ops/table-ops";
+import { SIDE_TABS } from "../ops/tabs";
 import type {
   CellChanges,
   CellValues,
@@ -65,7 +66,7 @@ function ownMessage(e: unknown): unknown {
 /** The side tables of `next`; a tab that is still blank is not made. */
 function sidesOf({ tables }: ops.TrackerDocument): NonNullable<Plan["sides"]> {
   const sides: NonNullable<Plan["sides"]> = {};
-  for (const tab of ["statuses", "categories", "settings"] as const)
+  for (const tab of SIDE_TABS)
     if (!ops.isBlankTable(tables[tab])) sides[tab] = tables[tab];
   return sides;
 }

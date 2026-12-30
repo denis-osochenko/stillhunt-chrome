@@ -5,7 +5,13 @@ import type { CellEdit, TrackerDocument } from "../ops/table-ops";
 import { DATE_COLUMNS } from "../ops/table-ops";
 import { mapHeader } from "@/tracker/columns";
 import { tableDiff } from "../ops/table-diff";
-import { pickMain, sideTabs, SIDE_TITLES, type SideTab } from "../ops/tabs";
+import {
+  pickMain,
+  SIDE_TABS,
+  SIDE_TITLES,
+  sideTabs,
+  type SideTab,
+} from "../ops/tabs";
 import { cellXml, type CellValue } from "./ooxml/cells";
 import { isDateFormat } from "./ooxml/number-format";
 import { RowMover } from "./ooxml/move-parts";
@@ -75,12 +81,13 @@ export class Book {
   }
 
   get doc(): TrackerDocument {
-    const { statuses, settings, categories } = this.sides;
-    return (this.docCache ??= readTracker(this.wb, this.main.path, {
-      ...(statuses ? { statuses: statuses.path } : {}),
-      ...(settings ? { settings: settings.path } : {}),
-      ...(categories ? { categories: categories.path } : {}),
-    }));
+    const found = this.sides;
+    const paths: Partial<Record<SideTab, string>> = {};
+    for (const tab of SIDE_TABS) {
+      const side = found[tab];
+      if (side) paths[tab] = side.path;
+    }
+    return (this.docCache ??= readTracker(this.wb, this.main.path, paths));
   }
 
   /** The last row with a job; 1 when there is none. */
@@ -105,7 +112,7 @@ export class Book {
       if (plan.header) this.writeHeader(plan.header);
       if (plan.edits?.length) this.writeEdits(plan.edits);
       if (plan.newRow) this.addJob(plan.newRow);
-      for (const tab of ["statuses", "categories", "settings"] as const) {
+      for (const tab of SIDE_TABS) {
         const table = plan.sides?.[tab];
         if (table) this.writeSide(tab, table);
       }
