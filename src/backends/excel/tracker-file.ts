@@ -11,7 +11,7 @@ import { RefMover } from "./move-refs";
 import { SheetMover } from "./move-sheet";
 import { cannotKeep } from "./ooxml/errors";
 import { formatNumber } from "./ooxml/number-format";
-import { mapFormula, parseRange } from "./ooxml/refs";
+import { mapFormula, MAX_ROW, parseRange } from "./ooxml/refs";
 import type { Sheet } from "./ooxml/sheet";
 import type { XmlElement } from "./ooxml/xml";
 import { RowMove } from "./row-move";
@@ -68,7 +68,7 @@ export class TrackerFile {
     this.main = pickMain(wb);
   }
 
-  /** Reads the file and refuses one that a save could not keep right. */
+  /** Reads the file and refuses one that a save could not keep right, now or after more jobs. */
   static async open(bytes: Uint8Array): Promise<TrackerFile> {
     const file = new TrackerFile(await Workbook.open(bytes));
     const { pkg, part } = file.wb;
@@ -80,7 +80,7 @@ export class TrackerFile {
     if (kinds.has("origin")) throw cannotKeep("a digital signature");
     if (kinds.has("revisionHeaders"))
       throw cannotKeep("the change history of a shared workbook");
-    file.moveRows(RowMove.none(file.lastJob()));
+    file.moveRows(RowMove.check(file.lastJob(), file.reach()));
     return file;
   }
 
@@ -163,6 +163,15 @@ export class TrackerFile {
     return lastJobRow(this.wb.table(this.main));
   }
 
+  /** The last row that new jobs fill before one has to move the rows below. Those then move with every job. */
+  private reach(): number {
+    const main = this.wb.table(this.main);
+    const last = lastJobRow(main);
+    const isFree = this.freeRows(main[0]?.length ?? 0);
+    const taken = this.main.rowNumbers().find((r) => r > last && !isFree(r));
+    return taken === undefined ? MAX_ROW : taken - 1;
+  }
+
   private moveRows(move: RowMove): void {
     const refs = new RefMover(this.wb, this.main, move);
     refs.all();
@@ -197,7 +206,7 @@ export class TrackerFile {
     const move = RowMove.add(
       last,
       physical,
-      !this.isFree(last + 1, main[last], cells.length),
+      !this.freeRows(cells.length)(last + 1),
     );
     this.moveRows(move);
     const row = move.newRow;
@@ -210,33 +219,32 @@ export class TrackerFile {
     return row;
   }
 
-  /** Whether a job can be written into the row: it is empty but for formulas about the row itself, filled down in advance. */
-  private isFree(
-    row: number,
-    values: Cell[] | undefined,
-    width: number,
-  ): boolean {
-    const standard = new Set(
-      Object.values(mapHeader(this.wb.table(this.main)[0] ?? []).columns),
-    );
-    const cells = this.main.cells(row);
-    for (let col = 0; col < Math.max(width, values?.length ?? 0); col++) {
-      const formula = cells.get(col)?.first("f");
-      if (formula === undefined || standard.has(col)) {
-        if (formula !== undefined || text(values?.[col]) !== "") return false;
-        continue;
-      }
+  /** Tells whether a job can be written into a row: it is empty but for formulas about the row itself, filled down in advance. */
+  private freeRows(width: number): (row: number) => boolean {
+    const main = this.wb.table(this.main);
+    const standard = new Set(Object.values(mapHeader(main[0] ?? []).columns));
+    const texts = new Map(this.main.formulas().map((f) => [f.el, f.text]));
+    const isOwn = (formula: string, row: number): boolean => {
       let own = true;
-      const source =
-        this.main.formulas().find((f) => f.el === formula)?.text ?? "";
-      mapFormula(source, (ref) => {
+      mapFormula(formula, (ref) => {
         if (ref.sheet === null && (ref.r1 !== row || ref.r2 !== row))
           own = own && ref.r1 === ref.r2 && ref.abs1;
         return null;
       });
-      if (!own) return false;
-    }
-    return true;
+      return own;
+    };
+    return (row) => {
+      const values = main[row - 1];
+      const cells = this.main.cells(row);
+      for (let col = 0; col < Math.max(width, values?.length ?? 0); col++) {
+        const formula = cells.get(col)?.first("f");
+        if (formula === undefined) {
+          if (text(values?.[col]) !== "") return false;
+        } else if (standard.has(col) || !isOwn(texts.get(formula) ?? "", row))
+          return false;
+      }
+      return true;
+    };
   }
 
   private writeCell(

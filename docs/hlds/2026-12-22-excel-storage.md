@@ -78,10 +78,12 @@ Who asks, and what "none" means for it:
 | Formulas on every tab, named ranges, charts, pivot sources, linked shapes, sparklines, links to a place in the file | The file is refused: "it contains a chart that shows only some of the job rows". |
 | Areas of conditional formats, dropdowns, protected ranges, cell links | Split up: every job takes its part along. |
 | Print areas and titles | Left as they are; they describe the page, not the jobs. |
-| Comments, notes, one-row pictures, heights and formats of rows | Follow their row. Larger pictures and charts float and stay. |
+| Comments, notes, one-row pictures, heights and formats of rows | Follow their row. Larger pictures and charts float and stay, also when the jobs grow into their rows; they move only with rows that are pushed down. |
 | Tables and the filter from row 1 | Cover all jobs, new ones too. |
 
-The check runs on open with a move of nothing (`RowMove.none`), which walks the same code as a real move. So a file that opens can also be sorted. Refused outright, because their rows cannot change places: cells merged across jobs, array formulas over several jobs, a table that starts below row 1 or has a total row, a pivot table or controls on the main tab, what-if data. Also refused: macros, digital signatures, the change history of a shared workbook.
+The check runs on open with a move of nothing (`RowMove.check`), which walks the same code as a real move. So a file that opens can also be sorted, and it takes any number of new jobs: the check counts the rows that jobs will grow into as job rows. Those go up to the first row under the jobs that is not free. From there on every new job moves the rows below, with all that points at them, so what lies there is never reached. A range of the same rows on several tabs can't move, so only whole columns and the header row are kept.
+
+Refused outright, because their rows cannot change places: cells merged across jobs, array formulas over several jobs, a table that starts below row 1 or has a total row, a pivot table or controls on the main tab, what-if data. Also refused: macros, digital signatures, the change history of a shared workbook.
 
 Formula results are not computed. The file keeps the stored result of every formula, and a full recalculation is asked of the program that opens it next (PRD §5).
 

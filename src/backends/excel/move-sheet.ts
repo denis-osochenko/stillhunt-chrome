@@ -301,8 +301,8 @@ export class SheetMover {
           endRow === row ||
           (endRow === row + 1 && Number(to?.first("rowOff")?.text()) === 0);
         const isPicture = anchor.first("pic") !== undefined;
-        if (this.move.hits(row, row) && !(oneRow && isPicture)) continue;
-        const by = this.move.row(row) - row;
+        const goes = oneRow && isPicture;
+        const by = (goes ? this.move.row(row) : this.move.floating(row)) - row;
         if (by === 0) continue;
         from.setText(String(row - 1 + by));
         if (endRow !== undefined) end?.setText(String(endRow - 1 + by));

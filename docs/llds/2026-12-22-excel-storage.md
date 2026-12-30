@@ -5,7 +5,7 @@ Date: 2026-12-22. What to know before changing the code of this feature. Extends
 ## 1. Rules that must not be broken
 
 1. **Keep what is not ours.** Never rebuild a part from a model. Read the XML tree, change the elements that need it, and call `touch()` on the sheet or `pkg.touch(part)`; an untouched part keeps its bytes. An element or attribute the code does not know is left alone.
-2. **A file that opens can be sorted.** Everything that refers to rows goes through `RefMover` or `SheetMover`, also when nothing moves: `TrackerFile.open` runs both with `RowMove.none`. A new kind of reference needs its case there and a refusal (`cannotKeep`) for what cannot be kept, or a save would silently point it at other jobs.
+2. **A file that opens can be sorted and can take more jobs.** Everything that refers to rows goes through `RefMover` or `SheetMover`, also when nothing moves: `TrackerFile.open` runs both with `RowMove.check`, where `hits` is also true for rows that later jobs will fill (`TrackerFile.reach`). Ask `hits` or `range`, never compare with `last`, or our own save turns the file into one we refuse. `tracker-file.growth.test.ts` adds jobs to a file and reads it after each. A new kind of reference needs its case there and a refusal (`cannotKeep`) for what cannot be kept, or a save would silently point it at other jobs.
 3. **Never write a cell or a row number around `TrackerFile`.** `edit`, `addRow`, `sort` and `writeTable` keep the sheet, its references and the cached document in step.
 4. **One read, one replace.** A backend method works inside `withFile`. It never keeps a workbook between calls: the file may have changed.
 5. **Nothing about a file is queued** (HLD §6). `sh:queue`, `sh:failed` and `pendingWrites` stay empty for an Excel tracker.
@@ -50,6 +50,7 @@ Date: 2026-12-22. What to know before changing the code of this feature. Extends
 - **References that never need moving**: whole columns, an `OFFSET($A$2,…)` start and `$A$2:INDEX(…)`, which mean "the first job row, whichever job stands there".
 - **A list with one job**: `A2:A2`, and `A2:A5` over all jobs, take in a new job; `A2:H2` is one job and follows it.
 - **Colour rules and dropdowns**: formulas in them are relative to the first cell of their area. `ruleFormula` keeps relative rows at their distance and moves absolute ones with their jobs.
+- **Priorities of conditional formats** are 32-bit numbers over both lists of a tab. The second half of a data bar, in the extension list, has none; it is left out when rules are numbered.
 - **Dropdowns** cover 5,000 rows, not the whole column, because some programs store one rule per cell. `repair()` extends ours to all used rows and all names. Excel moves a dropdown whose list is on another tab into the extension list; `dropdowns()` finds it in both places.
 - **Filter**: the tab's filter has a hidden name, `_xlnm._FilterDatabase`; `syncFilterName` keeps both equal, else Excel repairs the file.
 - **Links**: a cell's web link follows its text in the Link column, and elsewhere only when the text was the link itself.

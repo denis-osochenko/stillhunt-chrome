@@ -159,6 +159,31 @@ describe("pictures", () => {
     });
   });
 
+  it("larger ones and charts right under the jobs stay when a new job takes that row", async () => {
+    const t = await tracker(
+      { rels: [{ id: "r1", kind: "drawing", target: "../drawings/d.xml" }] },
+      {
+        parts: {
+          "xl/drawings/d.xml": {
+            xml: `<d:wsDr xmlns:d="d">${[
+              anchor("chart", 6, 20, "graphicFrame"),
+              anchor("small", 6, 6, "graphicFrame"),
+              anchor("large", 6, 9),
+              anchor("floating", 6, null),
+            ].join("")}</d:wsDr>`,
+          },
+        },
+      },
+    );
+    expect((await t.add()).rowNumber).toBeLessThan(6);
+    expect(places(await t.part("xl/drawings/d.xml"))).toEqual({
+      chart: [6, 20],
+      small: [6, 6],
+      large: [6, 9],
+      floating: [6],
+    });
+  });
+
   it("under the jobs make room together with their rows", async () => {
     const [header = [], ...rest] = jobs().rows ?? [];
     const t = await tracker(

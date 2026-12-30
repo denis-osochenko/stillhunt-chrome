@@ -4,6 +4,7 @@ import { cannotKeep } from "./ooxml/errors";
 import {
   formatRange,
   mapFormula,
+  MAX_ROW,
   parseRange,
   type FormulaRef,
 } from "./ooxml/refs";
@@ -56,8 +57,8 @@ export class RefMover {
       return null;
     if (hits && ref.openEnded) throw cannotKeep(what);
     if (ref.lastSheet !== undefined) {
-      // The same rows of several tabs: they can only stay.
-      if (hits && !(ref.r1 <= 2 && ref.r2 > this.move.last))
+      // The same rows of several tabs: they can only stay, so no job may ever cross their edge.
+      if (ref.r2 >= 2 && !(ref.r1 <= 2 && ref.r2 >= MAX_ROW))
         throw cannotKeep(what);
       return null;
     }

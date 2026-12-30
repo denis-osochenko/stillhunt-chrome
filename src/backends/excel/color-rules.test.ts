@@ -70,6 +70,27 @@ describe("updateColorRules", () => {
     expect(sheet.root.toString()).toBe(xml);
   });
 
+  it("counts on past a data bar, whose second half in the extension list has no priority", async () => {
+    // As Excel writes it: the two halves belong together by id.
+    const bar =
+      '<conditionalFormatting sqref="B2:B9"><cfRule type="dataBar" priority="4"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar></cfRule></conditionalFormatting>';
+    const half =
+      '<extLst><ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}" xmlns:x14="x14" xmlns:xm="xm"><x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{A}"><x14:dataBar/></x14:cfRule><xm:sqref>B2:B9</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>';
+    const specs = [spec("#111111"), spec("#222222")];
+    for (const [rules, wanted] of [
+      [bar, [4, 5, 6]],
+      [rule(OLD, 1) + bar, [1, 2, 4]],
+    ] as const) {
+      const { wb, sheet } = await make(rules + half);
+      updateColorRules(wb, sheet, specs, 1, 2);
+      const all = [...sheet.root.descendants("cfRule")];
+      const given = all.flatMap((r) => r.int("priority") ?? []);
+      expect(given.sort((a, b) => a - b)).toEqual(wanted);
+      // The user's half is as it was.
+      expect(sheet.root.toString()).toContain(half.slice(8, -9));
+    }
+  });
+
   it("keeps the place ours had between the user's rules", async () => {
     const { wb, sheet, priorities } = await make(
       rule("$A2=1", 1) + rule(OLD, 2) + rule("$B2=1", 3),

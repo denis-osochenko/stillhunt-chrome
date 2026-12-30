@@ -12,7 +12,7 @@ describe("RowMove", () => {
       1, 3, 4, 5, 2, 6,
     ]);
     expect(sort.newLast).toBe(5);
-    expect(RowMove.none(5).isNone).toBe(true);
+    expect(RowMove.check(5, 5).isNone).toBe(true);
   });
 
   it("adds a job, moving the rows below only when they are in the way", () => {
@@ -47,6 +47,25 @@ describe("RowMove", () => {
     expect(first.hits(1, 10)).toBe(false);
   });
 
+  it("leaves what floats where it is, also in the row a new job takes", () => {
+    expect([5, 6, 7].map((r) => reuse.floating(r))).toEqual([5, 6, 7]);
+    expect([5, 6, 7].map((r) => room.floating(r))).toEqual([5, 7, 8]);
+  });
+
+  it("counts the rows jobs will grow into when a file is checked", () => {
+    const check = RowMove.check(3, 8);
+    expect(check.range(2, 3)).toEqual({ r1: 2, r2: 3 });
+    expect(check.range(2, 5)).toEqual({ r1: 2, r2: 5 });
+    expect(check.range(5, 9)).toBeNull();
+    expect(check.range(9, 12)).toEqual({ r1: 9, r2: 12 });
+    expect(check.split(5, 9)).toEqual([{ r1: 5, r2: 9 }]);
+    // No jobs and no free row: the first one still lands under the header.
+    const empty = RowMove.check(1, 1);
+    expect(empty.hits(1, 4)).toBe(true);
+    expect(empty.hits(1, 1)).toBe(false);
+    expect(empty.hits(2, 4)).toBe(false);
+  });
+
   it("treats a list with one job as a list when asked", () => {
     const add = RowMove.add(2, [1, 0], false);
     expect(add.range(2, 2, true)).toEqual({ r1: 2, r2: 3 });
@@ -67,7 +86,7 @@ describe("RowMove", () => {
       { r1: 2, r2: 2 },
       { r1: 6, r2: 9 },
     ]);
-    expect(RowMove.none(5).split(3, 9)).toEqual([{ r1: 3, r2: 9 }]);
-    expect(RowMove.none(5).split(1, 3)).toEqual([{ r1: 1, r2: 3 }]);
+    expect(RowMove.check(5, 5).split(3, 9)).toEqual([{ r1: 3, r2: 9 }]);
+    expect(RowMove.check(5, 5).split(1, 3)).toEqual([{ r1: 1, r2: 3 }]);
   });
 });

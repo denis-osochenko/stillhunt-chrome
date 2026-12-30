@@ -16,7 +16,8 @@ interface Rule {
   el: XmlElement;
   owner: XmlElement;
   ours: boolean;
-  priority: number;
+  /** Undefined for the second half of a data bar in the extension list: it applies with its first half. */
+  priority: number | undefined;
 }
 
 /** Every conditional format of the tab in the order it applies, the ones in the extension list too. */
@@ -32,10 +33,10 @@ function allRules(sheet: Sheet): Rule[] {
         el,
         owner,
         ours: isOurFormula(el.first("formula")?.text() ?? ""),
-        priority: el.int("priority") ?? Number.MAX_SAFE_INTEGER,
+        priority: el.int("priority"),
       })),
     )
-    .sort((a, b) => a.priority - b.priority);
+    .sort((a, b) => (a.priority ?? Infinity) - (b.priority ?? Infinity) || 0);
 }
 
 export const ourRuleCount = (sheet: Sheet): number =>
@@ -94,10 +95,12 @@ export function updateColorRules(
     if (owner.all("cfRule").length === 0) sheet.root.remove(owner);
   }
   const first = rules.findIndex((r) => r.ours);
-  const users = rules.filter((r) => !r.ours);
-  const before =
-    first < 0 ? users : rules.slice(0, first).filter((r) => !r.ours);
-  const after = users.slice(before.length);
+  const numbers = (of: readonly Rule[]) =>
+    of.flatMap(({ el, ours, priority }) =>
+      ours || priority === undefined ? [] : [{ el, priority }],
+    );
+  const before = numbers(first < 0 ? rules : rules.slice(0, first));
+  const after = first < 0 ? [] : numbers(rules.slice(first));
   let priority = Math.max(0, ...before.map((r) => r.priority));
   const owner = sheet.root.make("conditionalFormatting", {
     sqref: formatRange({ r1: 1, c1: 0, r2: MAX_ROW, c2: width - 1 }),

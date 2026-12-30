@@ -22,14 +22,21 @@ export class RowMove {
     readonly added: boolean,
     /** Rows under the jobs move down to make room for it. */
     readonly shift: 0 | 1,
+    /** The last row that counts as a job row for `hits`. */
+    private readonly reach = last >= 2 ? last : 0,
   ) {
     // order[i] is the data row (0 = row 2) that ends at place i.
     this.to = new Map((order ?? []).map((from, i) => [from + 2, i + 2]));
   }
 
-  /** Nothing moves: used to check a file without changing it. */
-  static none(last: number): RowMove {
-    return new RowMove(last, null, false, 0);
+  /**
+   * Nothing moves: used to check a file without changing it. `reach` is the
+   * last row jobs can grow into without moving the rows below them. What lies
+   * on those rows counts as lying on jobs already, and so does what goes from
+   * the header down: the first job lands in it.
+   */
+  static check(last: number, reach: number): RowMove {
+    return new RowMove(last, null, false, 0, reach);
   }
 
   static sort(last: number, order: readonly number[]): RowMove {
@@ -65,9 +72,14 @@ export class RowMove {
     return this.to.get(r) ?? r;
   }
 
-  /** Whether the rows include a job row. */
+  /** The new row of what lies over the tab and belongs to no job: only rows pushed down take it along. */
+  floating(r: number): number {
+    return r > this.last ? this.tail(r) : r;
+  }
+
+  /** Whether the rows include a job row; in a check, one of now or later. */
   hits(r1: number, r2: number): boolean {
-    return this.last >= 2 && r1 <= this.last && r2 >= 2;
+    return r1 <= this.reach && r2 >= 2;
   }
 
   /**
@@ -113,7 +125,7 @@ export class RowMove {
       else out.push({ r1: r, r2: r });
     }
     if (r2 > this.last) {
-      const from = this.tail(this.last + 1);
+      const from = this.tail(Math.max(r1, this.last + 1));
       const prev = out[out.length - 1];
       if (prev !== undefined && prev.r2 === from - 1) prev.r2 = this.tail(r2);
       else out.push({ r1: from, r2: this.tail(r2) });
