@@ -1,6 +1,6 @@
-# My details in an Excel tracker, and one queue for both storages
+# Storages behind one contract, and My details in an Excel tracker
 
-Date: 2026-12-30. How [My details](../prds/2026-12-25-my-details.md) works when the tracker is an [Excel file](../prds/2026-12-22-excel-storage.md). Extends the [my-details HLD](2026-12-25-my-details.md) and the [excel HLD](2026-12-22-excel-storage.md); where they differ, this file wins. It also replaces decision E7 of the excel HLD: changes to an Excel tracker go through the same queue as changes to a Google Sheet (D2). "Details HLD §n" and "Excel HLD §n" cite those two. Code for this feature cites `details-excel HLD §n`.
+Date: 2026-12-30. How a storage plugs in, how changes reach it, and how [My details](../prds/2026-12-25-my-details.md) works when the tracker is an [Excel file](../prds/2026-12-22-excel-storage.md). Extends the [my-details HLD](2026-12-25-my-details.md) and the [excel HLD](2026-12-22-excel-storage.md); where they differ, this file wins. It also replaces decision E7 of the excel HLD: changes to an Excel tracker go through the same queue as changes to a Google Sheet (D2). It extends the plug-in point of the [extension points HLD](2026-12-19-extension-points.md) §4 to errors and to the UI (D4). "Details HLD §n" and "Excel HLD §n" cite those two. Code for this feature cites `details-excel HLD §n`.
 
 ## 1. What the user gets
 
@@ -15,22 +15,78 @@ The same feature as with Google Sheets: the band in the popup, the section in Se
 
 A new Excel tracker is made with the tab and the six predefined names. A file without the tab, or with a blank one, gets it with the first change in Settings, never on a read. A tracker downloaded from Google Sheets brings its details along.
 
-## 2. Data flow
+## 2. Architecture
 
-Only the parts in **bold** are new. The rules for reading the tab and for each change are the shared ones in `src/tracker/details.ts` and `src/backends/ops/details-ops.ts`.
+A storage is two parts, each behind a contract: a **backend** in the worker and a **storage UI** in the pages. Everything above the contracts is written once and does not know which storage is connected. The dashed parts show where a future storage goes, here a server with an API.
+
+### 2.1 The worker: how a change is saved
 
 ```mermaid
-flowchart LR
-  SET["Settings, board, popup"] -- "any change" --> TS["TrackerService"]
-  TS --> Q["<b>One queue</b>"]
-  Q -- "Google Sheets" --> GS["Sheets backend"]
-  Q -- "<b>Excel</b>" --> XL["Excel backend<br/><b>changeDetail</b>"]
-  OPS["details-ops: one change, one edit"] --> GS
-  OPS --> XL
-  XL -- "<b>edit as cells</b>" --> BOOK["Book"] -- "whole file, checked" --> FILE[("The .xlsx file")]
-  TS -- "removed row, for Undo" --> REM[("storage.local")]
-  TS -- "snapshot with details" --> POP["Popup band, Settings"]
+flowchart TB
+  PAGES["Popup, board, Settings, set-up"]
+  SVC["TrackerService<br/>one order for all changes, Undo, the published copy"]
+  Q["One queue<br/>stores each change, retries, waits"]
+  C{{"Backend contract<br/>BackendProvider and TrackerBackend"}}
+  GS["Google Sheets backend"]
+  XL["Excel backend"]
+  API["API backend"]
+  G[("Google Sheet")]
+  F[(".xlsx file")]
+  S[("Server")]
+  PAGES -- "RPC" --> SVC --> Q --> C
+  C --> GS --> G
+  C --> XL --> F
+  C -.-> API -.-> S
+  classDef contract stroke-width:3px
+  classDef future stroke-dasharray:5 5
+  class C contract
+  class API,S future
 ```
+
+The backend contract, in words:
+
+| Part | What a backend promises |
+| --- | --- |
+| **Connect** | Create a tracker, look at an existing one before it is opened, say whether the user may edit it |
+| **Load** | The whole tracker in the product's own terms: jobs, labels, settings, details. Only two hints of a sheet are left, both optional: the id for a link to a row, and that a value is a formula. |
+| **Change** | One method per kind of change. It is made completely or not at all, and checked against what the user saw. How is private: Remove deletes a row in a Google Sheet and empties two cells in a file (D1). |
+| **Fail** | Every error says one of two things: the change is **refused**, with the reason, or the storage is **unavailable**, with the way out (D4). The queue needs to know nothing else. |
+| **Optional** | Notice changes made elsewhere, folders, view-only trackers. A backend leaves out what it does not have. |
+
+One suite of contract tests runs against every backend. So the queue, Undo and the pages can rely on the contract without knowing the backend.
+
+### 2.2 The pages: what differs on screen
+
+```mermaid
+flowchart TB
+  PAGES["Popup, board, Settings, set-up<br/>shared screens, no check for a storage type"]
+  C{{"Storage UI contract<br/>one entry per storage"}}
+  GS["Google Sheets<br/>sign-in, sheet picker, account"]
+  XL["Excel<br/>file picker, Allow, file notes"]
+  API["API<br/>its own sign-in"]
+  PAGES --> C
+  C --> GS
+  C --> XL
+  C -.-> API
+  classDef contract stroke-width:3px
+  classDef future stroke-dasharray:5 5
+  class C contract
+  class API future
+```
+
+An entry holds what a storage says and does differently: its texts, its set-up steps, its block in the Tracker section, its link to the tracker and to a row (or none), and the button for each way out of a problem. An entry that lacks something is a type error.
+
+### 2.3 Adding a storage
+
+1. A backend folder that passes the contract tests.
+2. A storage UI folder with its entry.
+3. One line in the list of types, one in the worker's list of backends, one in the list of storage UIs, and a permission in the manifest if it needs one.
+
+The service, the queue, Undo, the board, the popup and the shared parts of Settings do not change. The contract is built for the two storages that exist. A server that pushes changes, or trackers shared by several users, would still need design of their own.
+
+### 2.4 My details in the file
+
+The rules for reading the tab and for each change are shared by both backends (`src/tracker/details.ts`, `src/backends/ops/details-ops.ts`).
 
 - **Reading.** The tab is read with the other side tabs, on every read of the file. A number or date typed by hand is shown as the file formats it.
 - **Writing.** A change is an ordinary Excel save (Excel HLD §4.2): read the file, apply the change, check that nobody changed the file meanwhile, replace it whole. Text is written as a text cell, so `+48`, `007` and `=1+1` stay as typed. In a tab that Stillhunt makes, both columns also have the text format, so a value typed there by hand keeps its `+` or `0`.
@@ -64,6 +120,21 @@ What this means:
 
 **D3. A file whose `My details` tab is something else is refused when it is picked:** the job list itself has that name, or the name belongs to a chart sheet. The same rule already holds for `Statuses`, `Categories` and `Settings`. The alternative, refusing only the first change, tells the user weeks later.
 
+**D4. The storage type is known only inside its own two folders.** The backend contract exists and is kept. Two things go around it today, and this build closes them:
+
+| Today | Then |
+| --- | --- |
+| The service keeps lists of error codes that may wait or that mean "file unusable" | The backend says it with the error: refused, or unavailable with one way out: **wait**, **sign in**, **allow**, **open it here**, **set up again**. Queue and pages act on that. |
+| Eleven UI files compare the type with `"excel"` or `"google-sheets"` | The pages ask the storage UI entry. `words.ts` already works this way for texts. |
+
+A lint rule refuses a storage type's name outside its folders and the lists of §2.3, so it stays that way.
+
+| Option | Trade-off |
+| --- | --- |
+| **Close both gaps now (recommended)** | The queue change (D2) touches the same error handling anyway, and Excel's UI is not released yet. Moves working UI code, mainly set-up, without a change on screen. |
+| Only the errors now, the UI with the third storage | Less to review now. Each new feature adds more type checks, and the third storage starts with a refactoring. |
+| Also build a sample API backend | Would prove the contract further, but is code nobody uses. The in-memory backend of the tests already is a third implementation. |
+
 ## 4. What can go wrong
 
 The detail changes are: a new text, a new detail, Remove, and Undo of a Remove. They share one path with each other and with the changes to jobs, labels and settings, so they share the answers unless one is named.
@@ -92,10 +163,12 @@ The detail changes are: a new text, a new detail, Remove, and Undo of a Remove. 
 ## 5. Testing
 
 - The shared contract group for details runs on the Excel backend too. Its two cases that expect a deleted row get the Excel answer beside the Google one.
+- The contract suite gets a group for errors: each backend's failures are refused or unavailable, and an unavailable one wrote nothing or can be tried again safely.
+- The storage UI entries: each way out has its button and text, for every storage. The existing screen tests stay as they are, which shows that nothing changed on screen.
 - Unit tests for each edit in a file made by hand: moved and own columns, a formula, a date, a blank line, a chart sheet of that name. Every untouched part of the file stays byte-equal.
 - Service: the queue tests run for an Excel tracker too: a locked file, withdrawn access, then both back, a restart of the worker in between, a switch, and stops after every step. The tests of the direct write go.
 - Browser tests: a job added and a detail changed while access is withdrawn, saved after **Allow**. And a new Excel tracker, a value saved, copied from the popup, removed and put back.
 
 ## 6. Documents that change with the build
 
-The excel PRD: "never queued" in §3, "Save" in §5, the popup without access in §7.1, and the texts about a failed change. The my-details PRD: Remove in an Excel file (§9, M8). The excel HLD: E7, E12, the picture in §4.2, and the storage table in §9. Both low-level designs.
+The excel PRD: "never queued" in §3, "Save" in §5, the popup without access in §7.1, and the texts about a failed change. The my-details PRD: Remove in an Excel file (§9, M8). The extension points HLD: §4 (errors, the storage UI). The excel HLD: E7, E12, the picture in §4.2, and the storage table in §9. Both low-level designs.
