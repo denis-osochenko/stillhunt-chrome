@@ -1,4 +1,4 @@
-# Stillhunt: high-level design (Excel file storage)
+# Excel file storage
 
 Date: 2026-12-22. How the [Excel storage PRD](../prds/2026-12-22-excel-storage.md) is built. Extends the [initial HLD](2026-12-16-initial.md), the [add-page HLD](2026-12-17-add-page.md), the [board HLD](2026-12-18-board.md), the [job sites HLD](2026-12-19-job-sites.md) the [extension points HLD](2026-12-19-extension-points.md) and the [my-details HLD](2026-12-25-my-details.md); where they differ, this file wins. "PRD §n" and "M1"–"M16" cite the Excel storage PRD; the other files are cited by name. Code for this feature cites `excel HLD §n`. What to know before editing the code: [LLD](../llds/2026-12-22-excel-storage.md).
 

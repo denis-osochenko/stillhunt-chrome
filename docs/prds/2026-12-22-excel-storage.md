@@ -1,4 +1,4 @@
-# Stillhunt: product requirements (Excel file storage)
+# Excel file storage
 
 Date: 2026-12-22. Extends the [initial PRD](2026-12-16-initial.md), the [add-page PRD](2026-12-17-add-page.md), the [board PRD](2026-12-18-board.md), the [settings tidy-up PRD](2026-12-18-settings-tidy.md) the [job sites PRD](2026-12-19-job-sites.md) and the [my-details PRD](2026-12-25-my-details.md); where they differ, this file wins. Sections cited as "initial §n", "add-page §n", "board §n", "job sites §n" and "my-details §n" are in those files.
 

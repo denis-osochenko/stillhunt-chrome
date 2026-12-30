@@ -1,4 +1,4 @@
-# Stillhunt: low-level design (Excel file storage)
+# Excel file storage
 
 Date: 2026-12-22. What to know before changing the code of this feature. Extends the earlier LLDs; where they differ, this file wins. Requirements: [PRD](../prds/2026-12-22-excel-storage.md). Architecture: [HLD](../hlds/2026-12-22-excel-storage.md). "M1"–"M15" are the must-haves of PRD §14.1.
 
