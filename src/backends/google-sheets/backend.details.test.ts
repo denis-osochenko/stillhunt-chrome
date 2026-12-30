@@ -37,6 +37,18 @@ it("what a change will do is told before it is sent: its answer can be lost", as
   expect([sent, batches(api).length]).toEqual([0, 1]);
 });
 
+it("nothing is sent when what it will do could not be stored", async () => {
+  const { api, backend } = open([H, ["Email", "a"]]);
+  await expect(
+    backend.changeDetail(setValue("Email", "b"), {
+      sending: async () => {
+        throw new Error("storage is full");
+      },
+    }),
+  ).rejects.toThrow("storage is full");
+  expect(batches(api)).toEqual([]);
+});
+
 describe("the request of each edit", () => {
   it("a value change is one updateCells of one cell, as a stringValue", async () => {
     const { api, backend } = open([H, ["Email", "a"], ["Phone", "b"]]);
