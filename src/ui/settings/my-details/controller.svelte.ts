@@ -87,6 +87,8 @@ export function createDetailsController(o: {
     row[field].trim() !== (sent.get(row.id)?.[field] ?? row.saved?.[field]);
 
   const layout = createLayoutHold();
+  /** The status text while the pointer is down: Undo stands beside it. */
+  let heldText = $state<string | null>(null);
   let focused: number | null = null;
   /** The errors as they will show; `rows` follows when the pointer is up. */
   const errors = new Map<number, { field: Field; text: string }>();
@@ -154,6 +156,7 @@ export function createDetailsController(o: {
       announced.add(f.id);
       line.refuse(failedLaterText(f.company, f.error));
       sender.forget(f.id);
+      if (undo?.id === f.id) withdraw(undo, { at: "add" });
       if (f.gave !== undefined) rows = withoutName(rows, f.gave, f.company);
     }
     adoptList(shownDetails(s));
@@ -180,9 +183,12 @@ export function createDetailsController(o: {
     else line.refuse(refusal(answer));
   }
 
-  /** A change of a row begins: the last message and Undo go. */
+  /** A change of a row begins: the last message and Undo go. When the click on Undo is what saves the field, that Undo is still done. */
   function startChange(): number {
-    undo = null;
+    const last = undo;
+    layout.settle(() => {
+      if (undo === last && last?.undoing !== true) undo = null;
+    });
     return line.begin();
   }
   function onItsWay(id: number, texts: Partial<Detail>): void {
@@ -359,7 +365,7 @@ export function createDetailsController(o: {
       return rows;
     },
     get status() {
-      return line.text;
+      return heldText ?? line.text;
     },
     get canUndo() {
       return undo !== null;
@@ -389,7 +395,10 @@ export function createDetailsController(o: {
       // Left by its button: a new row still has to say what it lacks.
       else if (how === "row" && row.saved === null) commit(row, "name", how);
     },
-    pointer: layout.pointer,
+    pointer(down: boolean): void {
+      heldText = down ? line.text : null;
+      layout.pointer(down);
+    },
 
     add(): void {
       let row = rows.find((r) => isEmptyNew(r) && !adding.has(r.id));

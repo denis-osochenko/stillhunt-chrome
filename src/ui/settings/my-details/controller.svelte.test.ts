@@ -367,6 +367,37 @@ describe("a click that leaves a field", () => {
     expect(t.ctl.rows[2]).toMatchObject({ error: "Give this detail a name." });
   });
 
+  it("a press on Undo that saves another field still undoes", async () => {
+    const t = make();
+    t.ctl.remove(t.row("Email").id);
+    await settled();
+    t.ctl.type(t.row("GitHub").id, "value", "new");
+    t.ctl.pointer(true);
+    t.ctl.leave(t.row("GitHub").id, "value", "row");
+    // Neither the button nor the text beside it moves under the pointer.
+    expect(t.ctl.canUndo).toBe(true);
+    expect(t.ctl.status).toBe("Email removed.");
+    t.ctl.undo();
+    t.ctl.pointer(false);
+    await settled();
+    expect(t.list()).toContainEqual(["GitHub", "new"]);
+    expect(t.ctl.rows.map((r) => r.name)).toContain("Email");
+    expect(t.ctl.canUndo).toBe(false);
+  });
+
+  it("a press elsewhere that saves a field ends the Undo when the pointer is up", async () => {
+    const t = make();
+    t.ctl.remove(t.row("Email").id);
+    await settled();
+    t.ctl.type(t.row("GitHub").id, "value", "new");
+    t.ctl.pointer(true);
+    t.ctl.leave(t.row("GitHub").id, "value", "row");
+    t.ctl.pointer(false);
+    await settled();
+    expect(t.ctl.canUndo).toBe(false);
+    expect(t.ctl.status).toBe("GitHub saved.");
+  });
+
   it("an empty new row goes only when the pointer is up", () => {
     const t = make();
     const id = t.add();
