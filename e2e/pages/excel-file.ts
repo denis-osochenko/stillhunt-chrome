@@ -10,11 +10,13 @@ interface TestWindow {
   __suggested?: string;
   __permission?: Permission;
   __grant?: () => Promise<void>;
+  __held?: FileSystemWritableFileStream;
 }
 interface TestWorker {
   __query?: "granted" | "prompt";
   __createWritable?: FileSystemFileHandle["createWritable"];
   __calls?: string[];
+  __resume?: () => void;
 }
 
 const decode = (s: string): string =>
@@ -132,6 +134,50 @@ export class ExcelFiles {
             )
         : g.__createWritable;
     }, on);
+  }
+
+  /**
+   * Another program opens the file for writing and keeps it; `release` lets it go. Unlike `lock`,
+   * a new worker finds the file held too.
+   */
+  async hold(name: string): Promise<void> {
+    await this.outside.evaluate(async (n) => {
+      const dir = await navigator.storage.getDirectory();
+      const file = await dir.getFileHandle(n);
+      // Not in TypeScript's DOM library.
+      const create = file.createWritable.bind(file) as (o: {
+        mode: "exclusive";
+        keepExistingData: true;
+      }) => Promise<FileSystemWritableFileStream>;
+      (window as unknown as TestWindow).__held = await create({
+        mode: "exclusive",
+        keepExistingData: true,
+      });
+    }, name);
+  }
+
+  async release(): Promise<void> {
+    await this.outside.evaluate(async () => {
+      await (window as unknown as TestWindow).__held?.abort();
+    });
+  }
+
+  /** The next saves stop just before the file, until `resume`. */
+  async stall(): Promise<void> {
+    await this.worker().evaluate(() => {
+      const g = globalThis as TestWorker;
+      const proto = FileSystemFileHandle.prototype;
+      const real = (g.__createWritable ??= proto.createWritable);
+      const gate = new Promise<void>((open) => (g.__resume = open));
+      proto.createWritable = async function (this: FileSystemFileHandle, ...a) {
+        await gate;
+        return real.apply(this, a);
+      };
+    });
+  }
+
+  async resume(): Promise<void> {
+    await this.worker().evaluate(() => (globalThis as TestWorker).__resume?.());
   }
 
   /** Another program writes the file. */

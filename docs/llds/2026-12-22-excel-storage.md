@@ -599,7 +599,7 @@ The queue and the drain are those of every storage (board LLD §3, my-details LL
 | `test/helpers/check-xlsx.ts` | The file check: ZIP through `node:zlib` (not our reader), CRC, well-formed XML, every relationship target and content type, style and `dxf` indexes in range, block order of §4.3, no overlapping validations, formula limits, unique names, `sheetId`s and priorities |
 | `e2e/pages/excel-file.ts` | Replaces the pickers before the page loads, returns handles of the browser's private file system, reads and changes the file from outside |
 
-The private file system's handles store in IndexedDB, open in the worker, survive a restart and always say `granted`. Withdrawn access is a test-side replacement of `queryPermission` and `requestPermission` on `FileSystemFileHandle.prototype` in the page and in the worker; a locked file, of `createWritable` in the worker.
+The private file system's handles store in IndexedDB, open in the worker, survive a restart and always say `granted`. Withdrawn access is a test-side replacement of `queryPermission` and `requestPermission` on `FileSystemFileHandle.prototype` in the page and in the worker; a locked file, of `createWritable` in the worker. A file that stays held across a restart of the worker is held for real, by an exclusive writable of the outside page; the worker is ended through the DevTools protocol (`ServiceWorker.stopAllWorkers`).
 
 ### 13.2 Cases by file
 
@@ -637,7 +637,7 @@ The private file system's handles store in IndexedDB, open in the worker, surviv
 
 ### 13.3 End to end
 
-`e2e/excel.spec.ts` and `e2e/excel-problems.spec.ts`, against the built extension:
+`e2e/excel.spec.ts`, `e2e/excel-problems.spec.ts` and `e2e/excel-details.spec.ts`, against the built extension:
 
 | Must-have | Scenario |
 | --- | --- |
@@ -655,6 +655,8 @@ The private file system's handles store in IndexedDB, open in the worker, surviv
 | M13 | A second browser start with the same profile shows the board and saves |
 | M14 | Every request of the browser is recorded in all of the above: none to Google, no `identity` call |
 | M15 | The existing specs, with **Google Sheets** chosen first in set-up |
+| M12, waiting | A job added and a detail changed while the file is held wait, also after the worker restarted, and are saved when it is let go |
+| M16 | Edit, add, Remove and Undo in Settings: text cells in the file, a row with a fill, a note and an own column back whole; a Remove the file cannot take refused; the popup copies, without **Edit**, without access and with the file gone, and Settings shows text |
 
 ## 14. Manual checks
 

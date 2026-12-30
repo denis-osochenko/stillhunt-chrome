@@ -158,7 +158,10 @@ export const test = base.extend<Fixtures>({
     );
     // A test that restarts the browser has closed this one.
     const calls = await serviceWorker
-      .evaluate(() => (globalThis as unknown as { __calls: string[] }).__calls)
+      // A worker started again in the middle of the test has no list.
+      .evaluate(
+        () => (globalThis as unknown as { __calls?: string[] }).__calls ?? [],
+      )
       .catch(() => []);
     requests.push(...calls);
   },
