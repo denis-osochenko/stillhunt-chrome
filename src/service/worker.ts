@@ -101,6 +101,7 @@ export function startWorker({
     if (dropped) return;
     dropped = true;
     await removeKey("local", STORAGE_KEYS.snapshot);
+    await removeKey("local", STORAGE_KEYS.removed);
   };
   const gate = async (): Promise<void> => {
     if (!ready || (await ready())) return;

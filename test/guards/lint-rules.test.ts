@@ -354,6 +354,25 @@ describe("import zones", () => {
     }
   });
 
+  it("the popup and the board may not import what only Settings shows of a storage", async () => {
+    for (const file of ["src/ui/popup/a.ts", "src/ui/board/a.ts"]) {
+      expect(await zoneErrors(file, "import '@/ui/storage/settings';")).toBe(1);
+      expect(await zoneErrors(file, "import '@/ui/storage';")).toBe(0);
+    }
+  });
+
+  it("a storage UI imports no screen", async () => {
+    const file = "src/ui/storage/excel/a.ts";
+    expect(await zoneErrors(file, "import '../words';")).toBe(0);
+    for (const screen of [
+      "board/model/search",
+      "onboarding/focus",
+      "popup/services",
+      "settings/outcome",
+    ])
+      expect(await zoneErrors(file, `import '@/ui/${screen}';`)).toBe(1);
+  });
+
   it("the popup may not import the board or the app UI", async () => {
     expect(
       await zoneErrors(

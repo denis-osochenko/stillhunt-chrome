@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
-import { rowUrl, sheetUrl, sheetUrlOf } from "./sheet-url";
+import { rowUrl, sheetUrl } from "./sheet-url";
+import { sheetUrlOf } from "@/ui/storage/google-sheets/link";
 
 const base = {
   backend: "google-sheets",

@@ -1,6 +1,6 @@
 <!-- What the Tracker section adds for a file: where it is, who backs it up, and the notes (excel PRD §6, §8.1). -->
 <script lang="ts">
-  import FileNotes from "@/ui/file/FileNotes.svelte";
+  import FileNotes from "./FileNotes.svelte";
 </script>
 
 <div class="excel">

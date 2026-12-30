@@ -1,13 +1,9 @@
 /** add-page HLD §5: the toolbar popup as a controller; the component only renders it. */
+import { wayOut, type WayOut } from "@/errors";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { NewRow } from "@/tracker/rows";
-import { createFileAccess } from "@/ui/file/access.svelte";
-import {
-  accessNeededText,
-  fileNotice,
-  notHereText,
-} from "@/ui/file/problem-text";
-import { wordsFor } from "@/ui/file/words";
+import { createFileAccess } from "@/ui/storage/access.svelte";
+import { storageOf } from "@/ui/storage";
 import { canWrite } from "@/ui/shared/can-write";
 import type { Tone } from "@/tracker/tone";
 import { createJobForm } from "@/ui/job-form/controller.svelte";
@@ -54,12 +50,19 @@ export function createPopup(services: PopupServices) {
   const siteNudge = createSiteNudge(services.sites, () => snapshot);
 
   const access = createFileAccess(services.files);
-  const isFile = () => snapshot?.backend === "excel";
-  /** Chrome's question for the tracker file; the first call of a click. */
+  const storage = () => storageOf(snapshot?.backend);
+  /** The storage's text and button, while the tracker is shut in that way. */
+  const shut = (way: WayOut) =>
+    snapshot && wayOut(snapshot.error) === way
+      ? storage().out[way](snapshot)
+      : null;
+  /** The browser's question for access to the tracker; the first call of a click. */
   const askAccess = () => access.ask(snapshot?.source?.id ?? "");
 
-  const fileReady = async (): Promise<string | null> =>
-    (await askAccess()) ? null : accessNeededText(snapshot?.source?.name ?? "");
+  const accessReady = async (): Promise<string | null> =>
+    (await askAccess())
+      ? null
+      : storage().words.accessNeeded(snapshot?.source?.name ?? "");
   const copying = createCopying(services.copy);
 
   // The popup's draft is per tab; without a tab there is nothing to keep.
@@ -79,9 +82,9 @@ export function createPopup(services: PopupServices) {
     draft,
     prefill,
     // Asked even when nothing is known to be wrong: Chrome answers at once while it still allows.
-    prepare: () => (isFile() ? fileReady() : null),
+    prepare: () => (storage().asksAccess ? accessReady() : null),
     // Chrome's question can close the popup.
-    keepDraft: isFile,
+    keepDraft: () => storage().asksAccess,
     onSubmitted: (row: NewRow) => {
       written = {
         company: row.company,
@@ -97,16 +100,20 @@ export function createPopup(services: PopupServices) {
     !ready ? "loading" : written !== null ? "added" : viewOf(snapshot),
   );
 
+  /** Offered also after an add that left the sign-in lapsed. */
+  const trackerPage = (): string | null =>
+    snapshot?.backend ? storage().link.tracker(snapshot) : null;
+
   function viewOf(s: TrackerSnapshot | null): View {
     if (s === null || s.backend === null) return "setup";
-    switch (s.error?.code) {
-      case "FileNotHere":
+    switch (wayOut(s.error)) {
+      case "openHere":
         return "setup";
-      case "AuthExpired":
+      case "signIn":
         return "signin";
-      case "FileProblem":
+      case "setUpAgain":
         return "problem";
-      case "FileAccess":
+      case "allow":
         return "form"; // the add asks for access
     }
     return canWrite(s) ? "form" : "readonly";
@@ -128,11 +135,11 @@ export function createPopup(services: PopupServices) {
     prefill.link = pageUrl(t?.url);
     await jobForm.init();
     ready = true;
-    if (isFile()) await readFile();
+    if (storage().watched) await readAgain();
   }
 
-  /** The stored copy is on screen; an Excel file is read each time a page opens (excel HLD §6). */
-  async function readFile(): Promise<void> {
+  /** The stored copy is on screen; a watched storage is read each time a page opens (excel HLD §6). */
+  async function readAgain(): Promise<void> {
     const fresh = await rpc("tracker.load", undefined).catch(() => null);
     if (fresh && (fresh.loadedAt ?? 0) >= (snapshot?.loadedAt ?? 0))
       snapshot = fresh;
@@ -179,28 +186,36 @@ export function createPopup(services: PopupServices) {
       return jobForm.duplicateRow;
     },
     addAnother,
-    /** What is wrong with the tracker file; "" outside the problem view. */
+    /** What is wrong with the tracker; "" outside the problem view. */
     get problem() {
-      return fileNotice(snapshot)?.text ?? "";
+      return shut("setUpAgain")?.text ?? "";
+    },
+    get problemButton() {
+      return shut("setUpAgain")?.button;
     },
     /** Why there is nothing to add to yet. */
     get setupText() {
-      return snapshot?.error?.code === "FileNotHere"
-        ? notHereText(snapshot.source?.name ?? "")
-        : "No tracker is set up yet.";
+      return shut("openHere")?.text ?? "No tracker is set up yet.";
+    },
+    get setupButton() {
+      return shut("openHere")?.button ?? "Set up tracker";
+    },
+    get signInButton() {
+      return shut("signIn")?.button;
     },
     get duplicateHint() {
-      return wordsFor(snapshot?.backend).duplicateInPopup;
+      return storage().words.duplicateInPopup;
+    },
+    /** The texts for this tracker's storage. */
+    get words() {
+      return storage().words;
     },
     get backend() {
       return snapshot?.backend ?? null;
     },
-    get isFile() {
-      return isFile();
-    },
-    /** There is a sheet to open; an Excel file cannot be opened from here (excel PRD §8). */
+    /** The tracker has a page to open; an Excel file has none (excel PRD §8). */
     get hasSheet() {
-      return snapshot?.backend === "google-sheets" && snapshot.source !== null;
+      return trackerPage() !== null;
     },
     get sheetName() {
       return snapshot?.source?.name ?? "";
@@ -237,11 +252,12 @@ export function createPopup(services: PopupServices) {
     openSettings: () => open(services.openOptions(false)),
     /** Opens the Board view and closes the popup (board HLD §10); asks for a file's access on the way. */
     async openBoard() {
-      if (snapshot?.error?.code === "FileAccess") await askAccess();
+      if (wayOut(snapshot?.error) === "allow") await askAccess();
       await open(services.openBoard());
     },
     openSheet: async () => {
-      if (snapshot?.source) await open(services.openSheet(snapshot.source.id));
+      const url = trackerPage();
+      if (url !== null) await open(services.openSheet(url));
     },
   };
 }

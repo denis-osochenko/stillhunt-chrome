@@ -7,7 +7,7 @@ import {
 } from "@/config";
 import type { StatusMode } from "@/tracker/types";
 import type { Services } from "@/ui/shared/services";
-import { sheetUrlOf as urlOfSheet } from "@/ui/shared/sheet-url";
+import { sheetUrlOf as urlOfSheet } from "@/ui/storage/google-sheets/link";
 import type { Folder, PickedFile, Result } from "./types";
 
 type Google = Pick<Services, "auth" | "pick">;

@@ -3,7 +3,7 @@ import { vi } from "vitest";
 import { TrackerError } from "@/errors";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { trackerTitle } from "@/tracker/title";
-import type { FileServices } from "@/ui/file/services";
+import type { FileServices } from "@/ui/storage/excel/services";
 import type { SiteServices } from "@/ui/shared/site-access";
 import { fakeFileServices, fakeSiteServices } from "@@/test/helpers/services";
 import { SERVICES_KEY } from "@/ui/shared/services";

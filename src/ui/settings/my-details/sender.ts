@@ -6,13 +6,15 @@ import { ask, askUndo, type Answer } from "./answers";
 export interface Sender {
   /** Some answers are still to come. */
   readonly busy: boolean;
-  /** Tells the worker which unanswered change gives the row its name, if one does. */
+  /** Tells the worker which change gives the row its name, unless that one is known to be written. */
   change(
     row: number,
     id: string,
     change: DetailEdit,
     done: (answer: Answer) => void,
   ): void;
+  /** The change with this id was refused, and its row has another name now. */
+  forget(id: string): void;
   /** Undoes the removal that was sent with this id. */
   undo(id: string, done: (answer: Answer) => void): void;
 }
@@ -25,7 +27,7 @@ export function createSender(
 ): Sender {
   let line = Promise.resolve();
   let waiting = 0;
-  /** Per row, the change on its way that names it. */
+  /** Per row, the change that names it, until it is written or refused. One that waits in the worker can still be refused, and the page hears of that only later. */
   const naming = new Map<number, { id: string }>();
 
   function take(answer: Promise<Answer>, done: (answer: Answer) => void): void {
@@ -52,9 +54,14 @@ export function createSender(
       if (givenName(change) !== null) naming.set(row, own);
       const after = giver === undefined ? {} : { after: giver.id };
       take(ask(rpc, { id, tracker, ...after, change }), (answer) => {
-        if (naming.get(row) === own) naming.delete(row);
+        const ended = answer.status === "done" || answer.status === "failed";
+        if (ended && naming.get(row) === own) naming.delete(row);
         done(answer);
       });
+    },
+    forget(id) {
+      for (const [row, giver] of naming)
+        if (giver.id === id) naming.delete(row);
     },
     undo: (id, done) => take(askUndo(rpc, id), done),
   };

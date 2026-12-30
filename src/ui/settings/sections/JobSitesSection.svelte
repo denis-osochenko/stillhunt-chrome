@@ -6,7 +6,7 @@
   import { resolveFreshHours, resolveSiteSetting } from "@/tracker/settings";
   import SiteList from "@/ui/kit/SiteList.svelte";
   import Section from "@/ui/kit/Section.svelte";
-  import { wordsFor } from "@/ui/file/words";
+  import { wordsFor } from "@/ui/storage/words";
   import { canWrite } from "@/ui/shared/can-write";
   import { describeError } from "@/ui/shared/error-text";
   import { getServices } from "@/ui/shared/services";

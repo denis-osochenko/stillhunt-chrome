@@ -318,7 +318,7 @@ The changes are: a new text (`set`), a new detail (`add`), Remove, and Undo of a
 | --- | --- | --- |
 | The write succeeds, its answer is lost, it is retried | The section says that the change is saved when the tracker is reachable; then the list is right, without an error | Written once (§6.1), except for a very late request (Known limitations). Undo pressed in between brings the row back whole (§6.2). |
 | Google is down, slow or signed out | The change stays in the list, marked as waiting | It waits in the queue, in order, also across a restart. After the retry cap it is dropped, and the Tracker section says so. |
-| Google or the rules refuse the change | The reason, in the status line or under the row; typed text stays; a removed row comes back | Nothing is written. Waiting changes that build on a refused rename go on under the old name, those that build on a refused new detail end with it (§6.3). All others go on. |
+| Google or the rules refuse the change | The reason, in the status line or under the row; typed text stays, also when a rename that waited is refused; a removed row comes back | Nothing is written. Waiting changes that build on a refused rename go on under the old name, those that build on a refused new detail end with it (§6.3). All others go on. |
 | Two changes overlap, or one starts before the other ended | Both outcomes; a refusal is not replaced by a later success | One after another in the order made, in the page and in the worker, also from two open pages |
 | The page closes midway, or the user goes to the board | Nothing more in that page. A change that waited and is refused later shows the next time Settings opens. | Every change is with the worker since the field was left, and closing the page leaves the field. Undo is gone with the section. |
 | The worker stops midway | "Something went wrong. Try again.", then the list as it is, for which the page asks at once. After a removal, Undo is still offered. | The entry and what it found are stored before the request, so the next worker goes on as after a lost answer. |
@@ -337,7 +337,7 @@ The changes are: a new text (`set`), a new detail (`add`), Remove, and Undo of a
 - A refusal that comes while the user is on the board or after the page closed is told only if the change had been waiting.
 - A row whose cells take over 200,000 characters comes back with its name and value only.
 - A retry takes a row that another person gave the same name and the same value meanwhile for its own. The list then holds what was asked for, in their row.
-- When the answer to a rename is lost and the value of that row is then changed by hand, the retry reports the rename as failed although it was made.
+- When the answer to a rename or a new detail is lost and the value of that row is then changed by hand, the retry reports the change as failed although it was made. After a new detail, waiting changes that build on it end too.
 - When an answer is lost and the tab is then blanked by hand, the retry fills it with the predefined names and the change.
 
 ## 16. Risks

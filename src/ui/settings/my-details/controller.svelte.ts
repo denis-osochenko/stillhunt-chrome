@@ -19,8 +19,16 @@ import { fold } from "@/tracker/keys";
 import { describeError } from "@/ui/shared/error-text";
 import type { Services } from "@/ui/shared/services";
 import { shownDetails } from "@/ui/shared/shown-details";
+import { wordsFor } from "@/ui/storage/words";
 import { accepted, refusal, type Answer } from "./answers";
-import { adopt, isEmptyNew, newRow, type Field, type Row } from "./detail-rows";
+import {
+  adopt,
+  isEmptyNew,
+  newRow,
+  withoutName,
+  type Field,
+  type Row,
+} from "./detail-rows";
 import {
   failedLaterText,
   putBackText,
@@ -70,6 +78,7 @@ export function createDetailsController(o: {
   const sent = new Map<number, Partial<Detail>>();
   /** New rows whose `add` is on its way. */
   const adding = new Set<number>();
+  const place = () => wordsFor(o.snapshot().backend).place;
   const announced = new Set<string>(); // failed changes already shown
 
   const find = (id: number): Row | undefined =>
@@ -78,6 +87,8 @@ export function createDetailsController(o: {
     row[field].trim() !== (sent.get(row.id)?.[field] ?? row.saved?.[field]);
 
   const layout = createLayoutHold();
+  /** The status text while the pointer is down: Undo stands beside it. */
+  let heldText = $state<string | null>(null);
   let focused: number | null = null;
   /** The errors as they will show; `rows` follows when the pointer is up. */
   const errors = new Map<number, { field: Field; text: string }>();
@@ -129,7 +140,7 @@ export function createDetailsController(o: {
       if (row.saved !== null && !listed.has(fold(row.saved.name)))
         // The row goes; what was typed in it must not go without a word.
         if (isChange(row, "name") || isChange(row, "value"))
-          line.refuse(missingDetail(row.saved.name));
+          line.refuse(missingDetail(row.saved.name, place()));
     rows = adopt(
       rows,
       list.filter((d) => !gone.has(fold(d.name))),
@@ -144,10 +155,9 @@ export function createDetailsController(o: {
     for (const f of failed.toReversed()) {
       announced.add(f.id);
       line.refuse(failedLaterText(f.company, f.error));
-      // A row under a name it never got: another row of the sheet may have it.
-      rows = rows.filter(
-        (r) => f.gave === undefined || fold(r.saved?.name) !== fold(f.gave),
-      );
+      sender.forget(f.id);
+      if (undo?.id === f.id) withdraw(undo, { at: "add" });
+      if (f.gave !== undefined) rows = withoutName(rows, f.gave, f.company);
     }
     adoptList(shownDetails(s));
     if (failed.length === 0) return;
@@ -173,9 +183,12 @@ export function createDetailsController(o: {
     else line.refuse(refusal(answer));
   }
 
-  /** A change of a row begins: the last message and Undo go. */
+  /** A change of a row begins: the last message and Undo go. When the click on Undo is what saves the field, that Undo is still done. */
   function startChange(): number {
-    undo = null;
+    const last = undo;
+    layout.settle(() => {
+      if (undo === last && last?.undoing !== true) undo = null;
+    });
     return line.begin();
   }
   function onItsWay(id: number, texts: Partial<Detail>): void {
@@ -352,7 +365,7 @@ export function createDetailsController(o: {
       return rows;
     },
     get status() {
-      return line.text;
+      return heldText ?? line.text;
     },
     get canUndo() {
       return undo !== null;
@@ -382,7 +395,10 @@ export function createDetailsController(o: {
       // Left by its button: a new row still has to say what it lacks.
       else if (how === "row" && row.saved === null) commit(row, "name", how);
     },
-    pointer: layout.pointer,
+    pointer(down: boolean): void {
+      heldText = down ? line.text : null;
+      layout.pointer(down);
+    },
 
     add(): void {
       let row = rows.find((r) => isEmptyNew(r) && !adding.has(r.id));

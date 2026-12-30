@@ -199,6 +199,23 @@ test("a value typed in Settings reaches one cell and the popup; Undo brings a re
       table[3],
     ]);
   });
+
+  await test.step("a click on Undo that leaves a changed field saves it and undoes", async () => {
+    await worker.signIn();
+    await myDetails.removeButton("Phone").click();
+    await expect(myDetails.message("Phone removed.")).toBeVisible();
+    await expect.poll(() => google.details).toHaveLength(3);
+    await myDetails.value("Email").fill("lee@example.test");
+    // As slow as a hand: the field is left on the press, the click comes with the release.
+    await myDetails.undoButton.click({ delay: 80 });
+    await expect(myDetails.message("Phone put back.")).toBeVisible();
+    expect(google.details).toEqual([
+      table[0],
+      ["Email", "lee@example.test", "work"],
+      ["GitHub", "=ann", "since 2015"],
+      table[3],
+    ]);
+  });
 });
 
 for (const over of ["Settings", "the board"])

@@ -11,7 +11,7 @@
   import BrandBar from "@/ui/kit/BrandBar.svelte";
   import Onboarding from "@/ui/onboarding/Onboarding.svelte";
   import Settings from "@/ui/settings/Settings.svelte";
-  import { watchFile } from "@/ui/file/watch";
+  import { watchFile } from "@/ui/storage/watch";
   import {
     goTo,
     hashOf,

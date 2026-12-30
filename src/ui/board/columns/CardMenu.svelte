@@ -248,7 +248,7 @@
       onpointerenter={hideSub}
       onclick={() => onclose()}
     >
-      Open row in sheet ↗
+      {ctl.words.openRow}
     </a>
   {/if}
   {#if sub}

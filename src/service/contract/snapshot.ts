@@ -51,7 +51,7 @@ export interface FailedWrite {
   key: string;
   /** What the user knows the change by: the company, or the name of the detail (never its value). */
   company: string;
-  /** The name a refused rename or new detail would have given: rows of a page that show it already are not the sheet's row of that name. */
+  /** The name a refused rename, new detail or Undo would have given: rows of a page that show it already are not the sheet's row of that name. */
   gave?: string;
   error: TrackerErrorInfo;
   at: number;

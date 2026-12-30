@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fileProblem, noAccess, notHere } from "@/backends/excel/problem";
 import { toErrorInfo, type TrackerError } from "@/errors";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
-import { accessNeededText } from "@/ui/file/problem-text";
+import { wordsFor } from "@/ui/storage/words";
 import { fakeSiteServices } from "@@/test/helpers/services";
 import { settingsSnap } from "@@/test/helpers/settings";
 import { createPopup } from "./controller.svelte";
@@ -123,7 +123,7 @@ describe("Add to tracker", () => {
     expect(t.order).toEqual(["ask"]);
     expect(t.ctl.status).toEqual({
       kind: "failed",
-      text: accessNeededText(NAME),
+      text: wordsFor("excel").accessNeeded(NAME),
     });
     expect(t.ctl.form.company).toBe("Acme");
     expect(t.services.drafts.write).toHaveBeenCalledWith(

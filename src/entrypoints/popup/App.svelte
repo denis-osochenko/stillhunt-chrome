@@ -6,9 +6,8 @@
   import { openAppPage } from "@/platform/app-page";
   import Popup from "@/ui/popup/Popup.svelte";
   import type { PopupServices } from "@/ui/popup/services";
-  import { browserFileServices } from "@/ui/file/services";
+  import { browserFileServices } from "@/ui/storage/excel/services";
   import { browserSiteServices } from "@/ui/shared/site-access";
-  import { sheetUrlOf } from "@/ui/shared/sheet-url";
 
   const services: PopupServices = {
     rpc: callRpc,
@@ -29,8 +28,8 @@
     openBoard: () => openAppPage("board"),
     openDetails: () => openAppPage("settings", { section: "my-details" }),
     copy: async (text) => navigator.clipboard.writeText(text),
-    openSheet: async (sheetId) => {
-      await browser.tabs.create({ url: sheetUrlOf(sheetId) });
+    openSheet: async (url) => {
+      await browser.tabs.create({ url });
     },
     close: () => window.close(),
   };

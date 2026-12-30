@@ -507,6 +507,27 @@ describe("changes that need a waiting rename", () => {
   });
 });
 
+it("a change that builds on one an earlier worker refused goes on under the name the row kept", async () => {
+  const { b, svc } = await start();
+  edited(b, [H, ["Phone", "1"]]);
+  const rename = op({
+    kind: "set",
+    name: "Phone",
+    field: "name",
+    text: "Mobile",
+  });
+  vi.spyOn(b, "changeDetail").mockRejectedValueOnce(
+    new TrackerError("Offline", "x"),
+  );
+  expect(await svc.write(rename, { id: ID })).toMatchObject({
+    status: "queued",
+  });
+  edited(b, [H, ["Phone", "1"], ["Mobile", "theirs"]]);
+  await serviceFor(b).retry();
+  await serviceFor(b).write(setValue("Mobile", "mine"), { after: ID });
+  expect(tab(b)).toEqual([H, ["Phone", "mine"], ["Mobile", "theirs"]]);
+});
+
 it("a change made for another tracker is refused", async () => {
   fakeBrowser.reset();
   const { b, svc } = await start();

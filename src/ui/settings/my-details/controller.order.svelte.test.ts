@@ -64,6 +64,49 @@ describe("a refusal", () => {
     expect(t.list()).toEqual([["Mobile", "theirs"]]);
     expect(t.ctl.status).toContain("“GitHub” is no longer in your sheet.");
   });
+
+  it("of a waiting rename gives the row its name back and keeps what is being typed", async () => {
+    const t = make();
+    t.worker.answers.push(offline());
+    const { id } = t.row("GitHub");
+    t.edit(id, "name", "Mobile");
+    await settled();
+    t.ctl.type(id, "value", "half a val");
+    t.push(
+      detailsSnap(
+        [
+          { name: "GitHub", value: "" },
+          { name: "Mobile", value: "theirs" },
+        ],
+        {
+          failed: [
+            {
+              id: "f",
+              type: "detail",
+              key: "github",
+              company: "GitHub",
+              gave: "Mobile",
+              error: { code: "Duplicate", message: "taken" },
+              at: 1,
+            },
+          ],
+        },
+      ),
+    );
+    expect(t.list()).toEqual([
+      ["GitHub", "half a val"],
+      ["Mobile", "theirs"],
+    ]);
+    expect(t.row("GitHub").id).toBe(id);
+    t.ctl.leave(id, "value", "field");
+    await settled();
+    expect(t.worker.changes.at(-1)).toEqual({
+      kind: "set",
+      name: "GitHub",
+      field: "value",
+      text: "half a val",
+    });
+  });
 });
 
 describe("changes made while an earlier one is not answered", () => {
@@ -231,4 +274,37 @@ describe("“Not saved yet”", () => {
     await settled();
     expect(t.ctl.status).toBe("Gone.");
   });
+});
+
+it("text typed in a row that went is told in the words of the storage", () => {
+  const t = make();
+  t.push(detailsSnap(undefined, { backend: "excel" }));
+  t.ctl.type(t.row("GitHub").id, "value", "half a val");
+  t.push(detailsSnap([], { backend: "excel" }));
+  expect(t.ctl.status).toContain("“GitHub” is no longer in your file.");
+});
+
+it("a removal that waited and is refused later takes its Undo along", async () => {
+  const t = make();
+  t.worker.answers.push(offline());
+  t.ctl.remove(t.row("GitHub").id);
+  await settled();
+  expect(t.ctl.canUndo).toBe(true);
+  const id = must(t.requests().at(-1)).id;
+  t.push(
+    detailsSnap(undefined, {
+      failed: [
+        {
+          id,
+          type: "detail",
+          key: "github",
+          company: "GitHub",
+          error: { code: "Forbidden", message: "x" },
+          at: 1,
+        },
+      ],
+    }),
+  );
+  expect(t.row("GitHub")).toBeDefined();
+  expect(t.ctl.canUndo).toBe(false);
 });

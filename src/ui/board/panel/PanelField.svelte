@@ -4,7 +4,7 @@
   import type { EditResult } from "../state/edits";
   import { createFieldEdit, type CheckResult } from "./field-edit.svelte";
   import { isHttp } from "../shared/http-link";
-  import type { Words } from "@/ui/file/words";
+  import type { Words } from "@/ui/storage/words";
   import Notice from "@/ui/kit/Notice.svelte";
 
   let {

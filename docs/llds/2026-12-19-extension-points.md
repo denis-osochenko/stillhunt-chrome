@@ -42,6 +42,14 @@ For a backend of type `<type>`:
 
 **Errors.** A backend throws `TrackerError` with a code of `TRACKER_ERROR_CODES`, or adds one. `wayOut` (`src/errors.ts`) maps every code: null is a refusal, anything else means "unavailable" and keeps the change in the queue. `isShut` holds for allow, open here and set up again: pages are read-only, and the last good copy is shown with the error. Throw with `unsentError` when nothing can have been written, so the try is not counted. The queue and the pages use these two functions and no list of codes.
 
+**The storage UI.** What the pages say and do differently for `<type>` is one entry in `src/ui/storage/`:
+
+1. `ui/storage/<type>/entry.ts`: a `StorageUi` (`ui/storage/types.ts`) with its `words`, `link` (null where there is no page to open), `out` (text and button for each way out, also for those the storage never raises), `signIn`, `watched` and `asksAccess`.
+2. `ui/storage/index.ts`: add it to `STORAGES`. `ui/storage/settings.ts`: add its `trackerBlock` (or null) and `accountSection` to `SETTINGS_PARTS`. Typecheck lists both while they are missing.
+3. `ui/storage/index.test.ts` checks every way out of every entry. `test/guards/storage-types.test.ts` fails when a file outside the storage folders and the lists names a type.
+
+The popup and the board import `ui/storage` but not `ui/storage/settings.ts`, so they bundle nothing that only Settings shows; an entry imports no screen. Lint zones hold both. The content script takes only `wayOut` and keeps its own texts.
+
 ## 4. Add an app view
 
 For a view `<view>`:

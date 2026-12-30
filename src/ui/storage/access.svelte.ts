@@ -1,4 +1,4 @@
-import type { FileServices } from "./services";
+import type { FileServices } from "./excel/services";
 
 /** Chrome answers at once unless it shows its own question. */
 const QUESTION_MS = 300;

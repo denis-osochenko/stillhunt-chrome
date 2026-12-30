@@ -1,7 +1,7 @@
 <!-- The connected tracker: its name, a link where there is one to open, and its storage type (excel PRD §6, §8.1). -->
 <script lang="ts">
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
-  import { wordsFor } from "@/ui/file/words";
+  import { wordsFor } from "@/ui/storage/words";
   import { sheetUrl } from "@/ui/shared/sheet-url";
 
   let { snapshot }: { snapshot: TrackerSnapshot } = $props();

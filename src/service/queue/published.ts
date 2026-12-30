@@ -147,7 +147,7 @@ export function toFailedWrite(
   if (entry.op.type === "changeDetail") {
     const { change } = entry.op;
     const { name } = change;
-    const gave = change.kind === "restore" ? null : givenName(change);
+    const gave = givenName(change);
     return {
       id: entry.id,
       type: "detail",
@@ -166,6 +166,10 @@ export function toFailedWrite(
       : (snap?.rows.find((r) => r.ref.key === p.key)?.company ?? "");
   return { id: p.id, type: p.type, key: p.key, company, error, at };
 }
+
+/** The name the row of a refused rename still has; a refused new detail has no row. */
+export const keptName = (f: FailedWrite): string | undefined =>
+  f.gave !== undefined && f.gave !== f.company ? f.company : undefined;
 
 /** A stored record with the shape the pages read; anything else is dropped. */
 export function isFailedWrite(v: unknown): v is FailedWrite {

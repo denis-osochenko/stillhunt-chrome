@@ -1,4 +1,5 @@
 import { PRODUCT_NAME } from "@/config";
+import { wayOut } from "@/errors";
 import type { BackendType } from "@/backends/types";
 import { APP_VIEWS, type AppView } from "@/platform/app-page";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
@@ -11,14 +12,14 @@ export const unconfigured = (s: TrackerSnapshot | null): boolean =>
   s === null ||
   s.backend === null ||
   s.error?.code === "NotConfigured" ||
-  s.error?.code === "FileNotHere";
+  wayOut(s.error) === "openHere";
 
 /** Where set-up begins, and the tracker it would replace (excel LLD §11.6). */
 export function setupFor(s: TrackerSnapshot | null): {
   start: "storage" | "excelChoose";
   current: { backend: BackendType; name: string; notHere: boolean } | null;
 } {
-  const notHere = s?.error?.code === "FileNotHere";
+  const notHere = wayOut(s?.error) === "openHere";
   return {
     start: notHere ? "excelChoose" : "storage",
     current:

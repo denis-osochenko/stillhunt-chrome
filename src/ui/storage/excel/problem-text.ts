@@ -2,40 +2,27 @@
 import { PRODUCT_NAME } from "@/config";
 import type { FileProblemInfo } from "@/errors";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
-import { clock } from "@/ui/shared/clock";
-
-export interface FileNoticeText {
-  kind: "fileAccess" | "fileProblem";
-  text: string;
-  action: "Allow" | "Set up again";
-}
+import { withCopyTime } from "../copy-note";
 
 const EVERY_VISIT =
   "If Chrome offers “Allow on every visit”, choose it and Chrome won't ask again.";
 
-/** The notice of the pages; null when the file is fine. `asking`: Chrome shows its own question. */
-export function fileNotice(
-  s: Pick<TrackerSnapshot, "error" | "loadedAt"> | null,
-  asking = false,
-): FileNoticeText | null {
-  const error = s?.error;
-  if (error?.code === "FileAccess")
-    return {
-      kind: "fileAccess",
-      text: asking ? `${error.message} ${EVERY_VISIT}` : error.message,
-      action: "Allow",
-    };
-  if (error?.code !== "FileProblem") return null;
-  const at = clock(s?.loadedAt ?? null);
-  return {
-    kind: "fileProblem",
-    text:
-      at === ""
-        ? error.message
-        : `${error.message} Showing the copy from ${at}.`,
-    action: "Set up again",
-  };
+type Shown = Pick<TrackerSnapshot, "error" | "loadedAt" | "source">;
+
+/** The file is closed to the extension; `asking`: Chrome shows its own question. */
+export function allowText(s: Shown, asking = false): string {
+  const text =
+    s.error?.message ??
+    `Allow access to “${s.source?.name ?? ""}” to see the latest copy and make changes.`;
+  return asking ? `${text} ${EVERY_VISIT}` : text;
 }
+
+/** The file cannot be used; the message carries the reason. */
+export const problemText = (s: Shown): string =>
+  withCopyTime(
+    s.error?.message ?? `Can't use “${s.source?.name ?? ""}”.`,
+    s.loadedAt,
+  );
 
 /** Why set-up refuses a file; `message` is the notice sentence, for the reasons without a text of their own. */
 export function refusalText(
@@ -57,7 +44,3 @@ export function refusalText(
 
 export const notHereText = (name: string): string =>
   `Your tracker is the Excel file “${name}”. Open it on this computer.`;
-
-/** The popup's status after Chrome's question was answered with no. */
-export const accessNeededText = (name: string): string =>
-  `${PRODUCT_NAME} needs access to “${name}” to add this job. Click Add to tracker again and allow it.`;

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { fileProblem, noAccess } from "@/backends/excel/problem";
 import { toErrorInfo, type TrackerError } from "@/errors";
-import type { FileServices } from "@/ui/file/services";
+import type { FileServices } from "@/ui/storage/excel/services";
 import {
   controllerRows,
   controllerSnap,
