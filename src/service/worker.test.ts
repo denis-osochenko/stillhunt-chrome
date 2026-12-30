@@ -370,6 +370,11 @@ describe("startWorker", () => {
       onOnline: () => {},
     });
     expect(await callRpc("tracker.disconnect", undefined)).toEqual(snap);
+    await callRpc("tracker.disconnect", { discardPending: false });
+    expect(service.disconnect.mock.calls).toEqual([
+      [undefined],
+      [{ discardPending: false }],
+    ]);
     await expect(
       callRpc("tracker.inspect", {
         type: "excel",

@@ -160,8 +160,8 @@ export function startWorker({
     "site.health": ({ siteId, state }) =>
       reportHealth(siteId, state).then(() => undefined),
     "tracker.inspect": (params) => service.inspect(params),
-    "tracker.disconnect": async () => {
-      const snapshot = await service.disconnect();
+    "tracker.disconnect": async (params) => {
+      const snapshot = await service.disconnect(params);
       try {
         await siteAccess?.disconnect();
       } catch (e) {

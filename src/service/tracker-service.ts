@@ -170,8 +170,8 @@ export class TrackerService {
     return this.deps.backends.inspect(params.type, params.fileId);
   }
 
-  disconnect(): Promise<TrackerSnapshot> {
-    return this.connection.disconnect();
+  disconnect(params?: { discardPending: boolean }): Promise<TrackerSnapshot> {
+    return this.connection.disconnect(params);
   }
 
   /** Drains every persisted entry, including ones left by an earlier worker. */

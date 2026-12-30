@@ -152,7 +152,7 @@ The **Tracker** section shows the storage type next to the name, for example "Jo
 - The line "Backup and sync are up to you. Keep the file in a folder your cloud storage syncs." and the notes of §4.5.
 - **Set up again** when there is a file problem (§7.2).
 - **Switch** starts at the storage choice (§4.1), for both types. Waiting changes are asked about first, as with Google Sheets. Switching copies no data; the choice step then says "Your current tracker stays where it is. To bring its jobs along, open a copy of it as an existing tracker." with "How to move a Google Sheet to Excel" expanding to: "In Google Sheets choose File > Download > Microsoft Excel (.xlsx), save it where you want to keep it, then open it here."
-- **Account** is replaced by one button, **Disconnect**: "Stillhunt forgets this file. The file itself is not changed." Waiting changes are asked about first. It also gives back job-site access, as in job sites §9.
+- **Account** is replaced by one button, **Disconnect**: "Stillhunt forgets this file. The file itself is not changed." Waiting changes are asked about first: "Some changes are not in the file yet. If you disconnect now, they are lost for good.", with **Discard and disconnect** and **Keep them**. It also gives back job-site access, as in job sites §9.
 - Finishing a switch from Google Sheets to Excel also signs out of Google. Switching back asks for the sign-in again.
 
 An existing Google Sheets user sees no change and no suggestion to switch, apart from the new choice under **Switch**.

@@ -360,6 +360,7 @@ The changes are those to jobs, labels and settings, and to details: a new text, 
 - **Can overwrite data.** A detail's value that waited replaces one typed into the file by hand meanwhile. Of two people who change the same value in a synced file, the later one wins.
 - When two jobs have the same company and title, a change to one of them that waits can be refused after a restart of the worker or a change by another program, because Stillhunt cannot tell which of the two was meant.
 - A formula elsewhere that pointed at a removed row keeps `#REF!` after Undo.
+- **Can mislead.** A range that ended or began at a removed detail gets one row shorter, as in Excel, and Undo does not make it longer again. A total or chart over the user's own column of the My details tab then leaves that row out.
 - A formula in a detail's value is replaced by text when the value is edited in Settings. Remove and Undo bring it back.
 - **Can lose data. Editing in Excel at the same moment** can lose one side's change: between the last check and `close` there is a short gap no browser call closes. The user is told (PRD §4.2, §4.5).
 - **A page closed during a save** gets no answer. The popup keeps its draft until the job is saved or waits in the queue; the next opening shows what the file has.

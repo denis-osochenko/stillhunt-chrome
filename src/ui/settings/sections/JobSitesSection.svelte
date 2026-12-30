@@ -8,10 +8,9 @@
   import Section from "@/ui/kit/Section.svelte";
   import { wordsFor } from "@/ui/storage/words";
   import { canWrite } from "@/ui/shared/can-write";
-  import { describeError } from "@/ui/shared/error-text";
   import { getServices } from "@/ui/shared/services";
   import { siteView } from "@/ui/shared/site-state";
-  import { describeOutcome } from "../outcome";
+  import { createSaveMessage } from "../save-message.svelte";
   import { createSettingPicker, withCurrent } from "./setting-picker.svelte";
 
   // Job sites PRD §6, HLD §7: one switch per site, Fresh posts under LinkedIn.
@@ -25,7 +24,7 @@
   let granted = $state<Record<string, boolean>>({});
   let record = $state<SitesRecord>({});
   let busy = $state<string | null>(null);
-  let message = $state("");
+  const message = createSaveMessage(() => snapshot);
 
   async function refreshGrants(): Promise<void> {
     const next: Record<string, boolean> = {};
@@ -61,21 +60,21 @@
     keys: ["freshHours"],
   });
   const freshValue = $derived(picker.picked.freshHours ?? String(fresh.hours));
-  const status = $derived(message || picker.message);
+  const status = $derived(message.text || picker.message);
 
   async function onToggle(id: string, next: boolean): Promise<void> {
     // grant() must be the first call: Chrome needs the click's user activation.
     const ok = next ? await sites.grant(id) : true;
     busy = id;
-    message = "";
+    message.clear();
     try {
       if (next && !ok) return;
       if (next) granted = { ...granted, [id]: true };
       const out = await sites.choose(id, next);
-      message = describeOutcome(out) ?? "";
+      message.outcome(out);
       await refreshGrants();
     } catch (e) {
-      message = describeError(e).message;
+      message.error(e);
       await refreshGrants();
     } finally {
       busy = null;

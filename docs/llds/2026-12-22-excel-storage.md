@@ -562,7 +562,9 @@ The queue and the drain are those of every storage (board LLD §3, my-details LL
 - `Settings.svelte` shows `FileNotice` above the sections, and last the `accountSection` of the storage's settings parts: `DisconnectSection` for Excel, `AccountSection` for Google Sheets.
 - `StorageSection` is shared: name and type come from `TrackerName`, and `trackerBlock` of the settings parts (`ExcelTracker` for Excel) follows. The sign-in line and **Sign in** follow the way out `signIn`, **Reconnect** a view-only tracker.
 - `TrackerName` shows the type for both storages ("· Excel file", "· Google Sheets"); `ExcelTracker` holds the hint of PRD §8.1 row 3, the backup line of PRD §6 and `FileNotes`.
-- **Disconnect** is `tracker.disconnect`; the worker's handler gives back the job sites as for Sheets. No `signOut`.
+- **Disconnect** is `tracker.disconnect` with `discardPending: false`: while changes wait the worker refuses it with `PendingWrites`, and the section asks before it sends `true`.
+- `createSaveMessage` (`ui/settings/save-message.svelte.ts`) is the status line of the sections that save a setting: "Not saved yet" goes when nothing waits any more.
+- After `tracker.disconnect` the worker's handler gives back the job sites as for Sheets. No `signOut`.
 
 ### 11.6 Set-up
 

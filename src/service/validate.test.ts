@@ -67,6 +67,15 @@ describe("VALIDATORS", () => {
       expect(VALIDATORS[m](undefined)).toBeUndefined();
   });
 
+  it("tracker.disconnect takes a flag", () => {
+    const check = VALIDATORS["tracker.disconnect"];
+    expect(check({ discardPending: false, x: 1 })).toEqual({
+      discardPending: false,
+    });
+    expect(check({})).toBeUndefined();
+    rejects("tracker.disconnect", { discardPending: "no" });
+  });
+
   it("tracker.insertRow accepts an empty title (company-only row)", () => {
     expect(
       VALIDATORS["tracker.insertRow"]({ company: "Acme", title: "" }),

@@ -106,7 +106,11 @@ export const RPC = {
   ),
   /** excel LLD §10.2: a page is open; the worker looks whether the file changed. */
   "tracker.poll": rpc<undefined, undefined>(PAGE_ONLY),
-  "tracker.disconnect": rpc<undefined, TrackerSnapshot>(PAGE_ONLY),
+  /** `discardPending: false`: refused with `PendingWrites` while changes wait. */
+  "tracker.disconnect": rpc<
+    { discardPending: boolean } | undefined,
+    TrackerSnapshot
+  >(PAGE_ONLY),
 } as const;
 
 export type RpcMap = {

@@ -40,10 +40,11 @@ export class TrackerConnection {
   constructor(private readonly core: ConnectionCore) {}
 
   /** Forgets the tracker: empties the queue, removes the config, stores the empty snapshot. */
-  disconnect(): Promise<TrackerSnapshot> {
+  disconnect(params?: { discardPending: boolean }): Promise<TrackerSnapshot> {
     const c = this.core;
     c.dropInflight();
     return c.serial(async () => {
+      await this.guardPending(params?.discardPending ?? true);
       await c.queue.clear();
       await c.stores.failed.clear();
       await c.stores.removed.clear();

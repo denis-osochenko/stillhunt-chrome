@@ -216,7 +216,11 @@ export const VALIDATORS: Validators = {
   "tracker.load": none,
   "tracker.refresh": none,
   "tracker.discardPending": none,
-  "tracker.disconnect": none,
+  "tracker.disconnect": (p) => {
+    if (p === undefined) return undefined;
+    const discard = optBool(obj(p, "params"), "discardPending");
+    return discard === undefined ? undefined : { discardPending: discard };
+  },
   "ui.openOptions": none,
   "ui.openBoard": none,
   "tracker.poll": none,

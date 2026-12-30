@@ -32,9 +32,34 @@ it("forgets the file through the worker and never touches Google", async () => {
   expect(screen.queryByText(/Google|Account/)).toBeNull();
   await clickButton("Disconnect");
   await until(() => expect(p.onDisconnected).toHaveBeenCalledWith(none));
-  expect(p.rpc.mock.calls).toEqual([["tracker.disconnect", undefined]]);
+  expect(p.rpc.mock.calls).toEqual([
+    ["tracker.disconnect", { discardPending: false }],
+  ]);
   expect(p.signOut).not.toHaveBeenCalled();
   expect(p.getToken).not.toHaveBeenCalled();
+});
+
+it("asks before changes that wait are lost", async () => {
+  const p = mount({
+    rpc: vi.fn(async (_: string, params: { discardPending: boolean }) => {
+      if (!params.discardPending)
+        throw Object.assign(new Error("x"), { code: "PendingWrites" });
+      return none;
+    }),
+  });
+  await clickButton("Disconnect");
+  await screen.findByText(/^Some changes are not in the file yet\./);
+  expect(p.onDisconnected).not.toHaveBeenCalled();
+  expect(document.activeElement?.textContent.trim()).toBe("Keep them");
+
+  await clickButton("Keep them");
+  expect(screen.queryByText(/^Some changes/)).toBeNull();
+  expect(p.rpc).toHaveBeenCalledTimes(1);
+
+  await clickButton("Disconnect");
+  await screen.findByText(/^Some changes/);
+  await clickButton("Discard and disconnect");
+  await until(() => expect(p.onDisconnected).toHaveBeenCalledWith(none));
 });
 
 it("a failure says so and can be tried again", async () => {

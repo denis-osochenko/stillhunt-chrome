@@ -2,9 +2,8 @@
 // A pick shows while its save is in flight and until the next load shows the sheet's value.
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import type { SettingKey } from "@/tracker/settings";
-import { describeError } from "@/ui/shared/error-text";
 import type { Services } from "@/ui/shared/services";
-import { describeOutcome } from "../outcome";
+import { createSaveMessage } from "../save-message.svelte";
 
 /** The choices with `n` added in order when it is not one of them. */
 export function withCurrent(choices: readonly number[], n: number): number[] {
@@ -20,7 +19,7 @@ export function createSettingPicker(o: {
 }) {
   let picked = $state<Partial<Record<SettingKey, string>>>({});
   let busy = $state(false);
-  let message = $state("");
+  const message = createSaveMessage(o.snapshot);
 
   // A string, so a new snapshot object with the same values changes nothing.
   const loaded = $derived.by(() => {
@@ -39,16 +38,16 @@ export function createSettingPicker(o: {
   async function save(key: SettingKey, value: string): Promise<void> {
     if (busy) return;
     busy = true;
-    message = "";
+    message.clear();
     picked = { ...picked, [key]: value };
     let kept = false;
     try {
       const out = await o.rpc("tracker.setSetting", { key, value });
-      message = describeOutcome(out) ?? "";
+      message.outcome(out);
       // A queued change stays picked until the next successful load shows the sheet's value.
       kept = out.status !== "failed";
     } catch (e) {
-      message = describeError(e).message;
+      message.error(e);
     } finally {
       busy = false;
       if (!kept) picked = { ...picked, [key]: undefined };
@@ -63,7 +62,7 @@ export function createSettingPicker(o: {
       return busy;
     },
     get message() {
-      return message;
+      return message.text;
     },
     save,
   };

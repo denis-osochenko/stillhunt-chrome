@@ -255,6 +255,22 @@ describe("TrackerService robustness (T19)", () => {
     expect(await queueLen()).toBe(2);
   });
 
+  it("disconnect keeps everything while changes wait, unless they may be lost", async () => {
+    const b = await seeded();
+    const svc = serviceFor(b);
+    await svc.load();
+    vi.spyOn(b, "insertRow").mockRejectedValue(
+      new TrackerError("Offline", "x"),
+    );
+    await svc.write({ type: "insertRow", fields: { company: "A", title: "" } });
+    await expect(
+      svc.disconnect({ discardPending: false }),
+    ).rejects.toMatchObject({ code: "PendingWrites" });
+    expect((await stored())?.pendingWrites).toBe(1);
+    expect((await svc.disconnect({ discardPending: true })).backend).toBeNull();
+    expect((await stored())?.pendingWrites).toBe(0);
+  });
+
   it("disconnect clears config, queue and snapshot", async () => {
     const b = await seeded();
     await b.insertRow({ company: "Acme", title: "T" });
