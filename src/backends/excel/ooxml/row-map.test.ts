@@ -117,6 +117,17 @@ describe("mapAreas", () => {
     expect(sqref("A2:A1000 C3", SORT)).toBe("A2:A1000 C5");
   });
 
+  it("grows an area over the only job, wherever that job goes", () => {
+    for (const order of [
+      ["new", 0],
+      [0, "new"],
+    ] as const) {
+      expect(sqref("A2:H2 J2", new RowMap(2, order))).toBe("A2:H3 J2:J3");
+      expect(sqref("A2", new RowMap(2, order, true))).toBe("A2:A3");
+    }
+    expect(sqref("A2 C3", RowMap.still(2))).toBe("A2 C3");
+  });
+
   it("a new job does not take the format of its neighbours", () => {
     expect(sqref("A2:H3", BOTH)).toBe("A4:H4 A6:H6");
   });

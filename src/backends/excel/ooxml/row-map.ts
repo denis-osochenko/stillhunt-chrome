@@ -209,10 +209,14 @@ export class RowMap implements RowPlan {
   }
 
   /**
-   * As `mapSpan`, but some jobs become the rows they moved to, neighbours joined.
+   * As `mapSpan`, but some jobs become the rows they moved to, neighbours joined, and an area
+   * over the only job grows.
    * `grows: false`: an area over all jobs does not take in a new one.
    */
   splitSpan(s: Span, grows = true): Span[] {
+    // The only job is all jobs here; a reference to it follows it instead.
+    if (grows && s.top === 2 && s.bottom === 2 && this.last === 2)
+      return [{ top: 2, bottom: this.newLast }];
     const whole = this.mapSpan(s);
     if (whole !== null && (grows || whole.bottom === s.bottom)) return [whole];
     const spans: Span[] = [];

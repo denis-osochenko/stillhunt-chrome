@@ -183,6 +183,18 @@ describe("relative references of rules", () => {
     expect(texts(await book())).toEqual(["A3 $D3=Lists!A3", "I3 Lists!A1:A3"]);
   });
 
+  it("a rule and a dropdown over the only job take in the jobs added later", async () => {
+    const after = rules("A2:H2", '$D2="Offer"', "I2", '"yes,no"');
+    const { backend, book } = open(
+      trackerBook({ jobs: [["Acme", "a", "Applied", TODAY]], main: { after } }),
+    );
+    await add(backend, "Umbrella", "Hooli");
+    expect(texts(await book())).toEqual([
+      'A2:H4 $D2="Offer"',
+      'I2:I4 "yes,no"',
+    ]);
+  });
+
   it("follows the job a one-row rule looks at, above or below it", async () => {
     // Stark (row 5) goes to row 2; the job of row 3 goes to row 4.
     const { backend, book } = open(
