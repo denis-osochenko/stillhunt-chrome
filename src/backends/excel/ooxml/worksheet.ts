@@ -197,18 +197,28 @@ export class Worksheet {
       }
   }
 
-  /** Rows go to where `to` says; a row takes its height and other attributes along. */
-  moveRows(to: (row: number) => number): void {
+  /**
+   * Rows go to where `to` says, and go away for null; a row takes its height and other
+   * attributes along.
+   */
+  moveRows(to: (row: number) => number | null): void {
     let moved = false;
+    const gone = new Set<RowSlot>();
     for (const r of this.rows) {
       const next = to(r.number);
       if (next === r.number) continue;
       moved = true;
+      if (next === null) {
+        gone.add(r);
+        if (r.cells.some((c) => c.el.child("f"))) this.formulasChanged = true;
+        continue;
+      }
       r.number = next;
       r.changed = true;
       if (r.cells.some((c) => c.el.child("f"))) this.formulasChanged = true;
     }
     if (!moved) return;
+    this.rows = this.rows.filter((r) => !gone.has(r));
     this.rows.sort((a, b) => a.number - b.number);
     this.rowsChanged = true;
   }

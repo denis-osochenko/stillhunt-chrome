@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { unzip } from "@@/test/helpers/check-xlsx";
 import { makeZip } from "@@/test/fakes/excel/zip";
-import { crc32 } from "./crc32";
 import { OoxmlError } from "./error";
 import {
+  crc32,
   MAX_UNPACKED,
   packEntry,
   readZip,

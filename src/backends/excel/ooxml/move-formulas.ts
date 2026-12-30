@@ -1,4 +1,4 @@
-/** Formulas that point at jobs, rewritten for their new rows (excel LLD §6.3). */
+/** Formulas and attributes that name rows, rewritten for a row plan (excel LLD §6.3, §6.4). */
 import { unsupported } from "./error";
 import {
   mapRefs,
@@ -7,21 +7,18 @@ import {
   type RefToken,
   type Rows,
 } from "./formula";
-import type { RowMap } from "./row-map";
+import {
+  parseArea,
+  parseCell,
+  parseSqref,
+  printArea,
+  printSqref,
+  type Area,
+} from "./refs";
+import { GONE, WHAT, type Gone, type RowPlan, type Span } from "./row-map";
+import { setAttr, setText, type Edit, type El } from "./xml";
 
-/** What a file holds when it is refused (excel LLD §7): it completes "contains …". */
-export const WHAT = {
-  formula: "a formula that covers only some of the jobs",
-  chart: "a chart that covers only some of the jobs",
-  table: "a table that covers only some of the jobs",
-  merge: "cells merged across several jobs",
-  fill: "a formula that fills several jobs",
-  tabs: "a formula across several tabs",
-  totals: "a table with a totals row",
-  control: "a scenario or form control tied to a job",
-  signature: "a digital signature",
-  unknown: "content that points at the jobs in a way it doesn't know",
-} as const;
+export { WHAT };
 
 /** `First:Last!`, which holds the tabs between its ends without naming them. No tab name has these characters. */
 const ACROSS_TABS = /:[^<:\\/?*[\]]+!/;
@@ -50,7 +47,7 @@ export class FormulaMover {
   constructor(
     titles: readonly string[],
     main: string,
-    readonly map: RowMap,
+    readonly map: RowPlan,
   ) {
     this.tabs = titles.map(lower);
     this.main = lower(main);
@@ -82,7 +79,7 @@ export class FormulaMover {
         at <= Math.max(first, last) &&
         !this.map.stays(rows)
       )
-        throw unsupported(WHAT.tabs);
+        throw unsupported(this.map.what.tabs);
       return false;
     }
     return this.isMain(ref.sheet ?? host);
@@ -110,7 +107,8 @@ export class FormulaMover {
     rows: Rows,
     host: string | null,
     what: string,
-  ): Rows | null {
+  ): Rows | Gone | null {
+    if (this.map.follows) return this.map.mapSpan(rows);
     const anchor =
       rows.top === rows.bottom &&
       (ref.a.rowAbs !== "" || !this.isMain(host)) &&
@@ -157,6 +155,13 @@ export class FormulaMover {
       if (rule && relative.length > 0 && !rule.concrete && !rule.all)
         if (!main || away) throw unsupported(what);
       if (!main) return null;
+      // A name or a table column: without `$` a row is an offset, which no line changes.
+      if (this.map.follows && relative.length > 0) {
+        const [a, b = a] = ends.map((e) =>
+          e.rowAbs === "" ? e.row : this.map.mapRow(e.row),
+        ) as [number, number?];
+        return { top: Math.min(a, b), bottom: Math.max(a, b) };
+      }
       if (relative.length === 0 || (rule?.concrete && away))
         return this.span(formula, ref, rows, host, what);
       if (relative.length < ends.length) {
@@ -192,3 +197,121 @@ export class FormulaMover {
     });
   }
 }
+
+/** Edits of single attributes and texts; an edit is made only when something changes. */
+export class RowEdits {
+  constructor(readonly map: RowPlan) {}
+
+  formulaText(el: El, edits: Edit[], fn: (formula: string) => string): void {
+    const before = el.text;
+    const after = fn(before);
+    if (after !== before) edits.push(setText(el, after));
+  }
+
+  formulaAttr(
+    el: El,
+    name: string,
+    edits: Edit[],
+    fn: (formula: string) => string,
+  ): void {
+    const before = el.attr(name);
+    if (before === undefined) return;
+    const after = fn(before);
+    if (after !== before) edits.push(setAttr(el, name, after));
+  }
+
+  /** An element whose area is gone goes with it. */
+  areaAttr(
+    el: El,
+    name: string,
+    edits: Edit[],
+    fn: (a: Area) => Span | Gone | null,
+    what: string = this.map.what.table,
+  ): void {
+    const text = el.attr(name);
+    if (text === undefined) return;
+    const area = parseArea(text);
+    if (area === null) throw unsupported(this.map.what.unknown);
+    const next = fn(area);
+    if (next === null) throw unsupported(what);
+    if (next === GONE) edits.push(removal(el));
+    else if (next.top !== area.top || next.bottom !== area.bottom)
+      edits.push(setAttr(el, name, printArea({ ...area, ...next })));
+  }
+
+  cellAttr(el: El, name: string, edits: Edit[]): void {
+    const at = parseCell(el.attr(name) ?? "");
+    if (at === null) return;
+    if (this.map.gone(at.row)) {
+      edits.push(removal(el));
+      return;
+    }
+    const row = this.map.mapRow(at.row);
+    if (row !== at.row)
+      edits.push(
+        setAttr(
+          el,
+          name,
+          printArea({ top: row, bottom: row, left: at.col, right: at.col }),
+        ),
+      );
+  }
+
+  /** A filter, table or sort with everything of it that names its rows. */
+  list(el: El, edits: Edit[], stretch: boolean): void {
+    const whole: Edit[] = [];
+    this.listArea(el, whole, stretch);
+    // A list that goes takes what is inside along.
+    if (whole.some((e) => e.text === "" && e.start === el.start)) {
+      edits.push(...whole);
+      return;
+    }
+    edits.push(...whole);
+    const gone: El[] = [];
+    for (const d of el.descendants()) {
+      if (!LISTS.has(d.name)) continue;
+      if (gone.some((g) => d.start >= g.start && d.end <= g.end)) continue;
+      const own: Edit[] = [];
+      this.listArea(d, own, stretch);
+      if (own.some((e) => e.text === "" && e.start === d.start)) gone.push(d);
+      edits.push(...own);
+    }
+  }
+
+  private listArea(el: El, edits: Edit[], stretch: boolean): void {
+    this.areaAttr(el, "ref", edits, (a) =>
+      el.name === "sortState" || el.name === "sortCondition"
+        ? this.map.mapSorted(a, stretch)
+        : this.map.mapList(a, stretch),
+    );
+  }
+
+  /** Writes the areas at their new rows; how far their top left cell moved. */
+  moveSqref(
+    text: string,
+    write: (text: string) => void,
+    drop: () => void,
+  ): number {
+    const areas = parseSqref(text);
+    if (areas === null) throw unsupported(this.map.what.unknown);
+    const before = this.map.asIs(areas);
+    const after = this.map.mapAreas(areas);
+    if (printSqref(before) === printSqref(after)) return 0;
+    if (after.length === 0) {
+      drop();
+      return 0;
+    }
+    write(printSqref(after));
+    const top = (list: Area[]): number => Math.min(...list.map((a) => a.top));
+    return top(after) - top(before);
+  }
+}
+
+const LISTS = new Set(["autoFilter", "sortState", "sortCondition"]);
+
+/** The edit that takes an element out. */
+export const removal = (el: El): Edit => ({
+  start: el.start,
+  end: el.end,
+  text: "",
+});
