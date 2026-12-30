@@ -50,3 +50,31 @@ export function adopt(
   });
   return [...listed, ...rows.filter((r) => r.saved === null)];
 }
+
+/**
+ * The rows after the change that `gave` one of them its name was refused: another row of the sheet
+ * may have that name. A renamed row goes back to `kept`, with what is being typed in it; a row that
+ * was to be new under `gave` goes.
+ */
+export function withoutName(
+  rows: readonly Row[],
+  gave: string,
+  kept: string,
+): Row[] {
+  const has = (r: Row, name: string): boolean =>
+    r.saved !== null && fold(r.saved.name) === fold(name);
+  const row = rows.find((r) => has(r, gave));
+  if (row === undefined || row.saved === null) return [...rows];
+  if (gave === kept) return rows.filter((r) => r !== row);
+  const { saved } = row;
+  // A list that came before the refusal may show the old name in a row of its own.
+  const listed = rows.find((r) => r !== row && has(r, kept))?.saved;
+  const next = { name: kept, value: listed?.value ?? saved.value };
+  const back: Row = {
+    ...row,
+    saved: next,
+    name: row.name === saved.name ? kept : row.name,
+    value: row.value === saved.value ? next.value : row.value,
+  };
+  return rows.flatMap((r) => (r === row ? [back] : has(r, kept) ? [] : [r]));
+}

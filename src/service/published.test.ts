@@ -222,6 +222,7 @@ describe("detail changes", () => {
       type: "detail",
       key: "github",
       company: "GitHub",
+      gave: "GitHub",
       error,
       at: 9,
     });

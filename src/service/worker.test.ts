@@ -555,6 +555,7 @@ describe("startWorker", () => {
     it("every handler but ui.openOptions refuses, drops the snapshot once and keeps the queue", async () => {
       await fakeBrowser.storage.local.set({
         "sh:snapshot": snap,
+        "sh:removed": [{ id: "r" }],
         "sh:queue": [{ id: "q" }],
       });
       const service = fakeService();
@@ -589,12 +590,14 @@ describe("startWorker", () => {
       expect(service.retry).not.toHaveBeenCalled();
       const local = await fakeBrowser.storage.local.get(null);
       expect(local["sh:snapshot"]).toBeUndefined();
+      expect(local["sh:removed"]).toBeUndefined();
       expect(local["sh:queue"]).toEqual([{ id: "q" }]);
     });
 
     it("drops the snapshot at start, with no RPC, and keeps the queue", async () => {
       await fakeBrowser.storage.local.set({
         "sh:snapshot": snap,
+        "sh:removed": [{ id: "r" }],
         "sh:queue": [{ id: "q" }],
       });
       const service = fakeService();
@@ -607,6 +610,7 @@ describe("startWorker", () => {
       await new Promise((r) => setTimeout(r, 0));
       const local = await fakeBrowser.storage.local.get(null);
       expect(local["sh:snapshot"]).toBeUndefined();
+      expect(local["sh:removed"]).toBeUndefined();
       expect(local["sh:queue"]).toEqual([{ id: "q" }]);
       expect(service.retry).not.toHaveBeenCalled();
     });
