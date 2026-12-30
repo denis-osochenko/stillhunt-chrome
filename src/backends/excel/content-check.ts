@@ -46,7 +46,7 @@ class ContentCheck {
 
   constructor(private readonly book: Book) {
     this.main = book.main;
-    this.map = RowMap.still(book.lastRow);
+    this.map = RowMap.still(book.lastRow, book.totals);
     this.formulas = new FormulaMover(
       book.wb.tabs.map((t) => t.title),
       this.main.title,
@@ -71,7 +71,7 @@ class ContentCheck {
 
   private inJobs(sqref: string): boolean {
     const areas = parseSqref(sqref);
-    return areas === null || areas.some((a) => this.map.touches(a));
+    return areas === null || areas.some((a) => this.map.reaches(a));
   }
 
   // ---- scenarios and controls ----

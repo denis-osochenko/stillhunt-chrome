@@ -30,7 +30,9 @@ describe("RowMap", () => {
   ])("%s: the cases of an area", (_, map, last) => {
     // Outside the data rows.
     expect(map.mapSpan(span(1))).toEqual(span(1));
-    expect(map.mapSpan(span(6, 9))).toEqual(span(6, 9));
+    expect(map.mapSpan(span(last + 1))).toEqual(span(last + 1));
+    // Rows that later jobs would grow into.
+    expect(map.mapSpan(span(last + 1, 9))).toBeNull();
     // Whole columns, and longer than the data.
     expect(map.mapSpan(span(1, 1_048_576))).toEqual(span(1, 1_048_576));
     expect(map.mapSpan(span(2, 1000))).toEqual(span(2, 1000));
@@ -60,7 +62,8 @@ describe("RowMap", () => {
     expect(second.mapList(span(2), false)).toEqual(span(2, 3));
     expect(BOTH.mapList(span(1, 5), false)).toEqual(span(1, 6));
     expect(BOTH.mapList(span(1, 99), false)).toEqual(span(1, 99));
-    expect(BOTH.mapList(span(8, 9), false)).toEqual(span(8, 9));
+    expect(BOTH.mapList(span(8, 9), false)).toBeNull();
+    expect(BOTH.mapList(span(8), false)).toEqual(span(8));
   });
 
   it("a list over some jobs is refused, unless it is one that stretches", () => {
@@ -79,6 +82,16 @@ describe("RowMap", () => {
   it("with no jobs an ordinary area stays", () => {
     const map = new RowMap(1, ["new"]);
     expect(map.mapSpan(span(2, 50))).toEqual(span(2, 50));
+  });
+
+  it("rows below totals go down with a new job, and only then", () => {
+    const add = new RowMap(5, [0, 1, 2, 3, "new"], true);
+    expect([1, 5, 6, 7].map((r) => add.mapRow(r))).toEqual([1, 5, 7, 8]);
+    expect(add.mapSpan(span(7, 9))).toEqual(span(8, 10));
+    expect(add.mapSpan(span(2, 9))).toEqual(span(2, 10));
+    expect(add.mapList(span(1, 1_048_576), false)).toEqual(span(1, 1_048_576));
+    const sort = new RowMap(5, [2, 0, 3, 1], true);
+    expect(sort.mapRow(7)).toBe(7);
   });
 
   it("the still map moves nothing and still finds what covers some jobs", () => {

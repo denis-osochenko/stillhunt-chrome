@@ -3,11 +3,14 @@ import { DATE_COLUMNS, type TrackerDocument } from "../ops/table-ops";
 import { typedCells } from "../ops/formula-cells";
 import type { SideTab } from "../ops/tabs";
 import { mapHeader } from "@/tracker/columns";
+import { toLocalDate } from "@/tracker/dates";
 import type { Cell } from "@/tracker/parse";
 import { readCell } from "./ooxml/cells";
 import { displayText } from "./ooxml/number-format";
 import { parseArea } from "./ooxml/refs";
+import { totalsBelow } from "./ooxml/totals";
 import type { Workbook } from "./ooxml/workbook";
+import type { Worksheet } from "./ooxml/worksheet";
 
 /** Days between the two date systems of the format. */
 export const DAYS_1904 = 1462;
@@ -52,12 +55,52 @@ function formulaCells(wb: Workbook, path: string): Set<string> {
   return found;
 }
 
+const titleOf = (wb: Workbook, path: string): string =>
+  wb.tabs.find((t) => t.path === path)?.title ?? "";
+
+/**
+ * Takes a block of totals below the jobs out of the table: behind a blank row, rows that are no
+ * jobs (no title, no typed date) with a formula over the rows above.
+ */
+function dropTotals(
+  table: Cell[][],
+  formulas: ReadonlySet<string>,
+  sheet: Worksheet,
+  title: string,
+): void {
+  const { columns } = mapHeader(table[0] ?? []);
+  if (columns.Title === undefined) return;
+  const dates = DATE_COLUMNS.map((c) => columns[c]);
+  const isJob = (row: Cell[], r: number): boolean =>
+    !isBlank(row[columns.Title as number]) ||
+    dates.some(
+      (c) =>
+        c !== undefined &&
+        !formulas.has(`${r}:${c}`) &&
+        (typeof row[c] === "number" || toLocalDate(row[c] ?? "") !== undefined),
+    );
+  // The blank row is at index `gap`: the jobs end at row `gap`.
+  let lastJob = 0;
+  table.forEach((row, r) => {
+    if (r > 0 && isJob(row, r)) lastJob = r;
+  });
+  for (let gap = lastJob + 1; gap < table.length; gap++)
+    if (table[gap]?.length === 0 && totalsBelow(sheet, gap, title)) {
+      table.length = gap;
+      while (table.length > 1 && table[table.length - 1]?.length === 0)
+        table.pop();
+      return;
+    }
+}
+
 export function readTracker(
   wb: Workbook,
   main: string,
   sides: Partial<Record<SideTab, string>>,
 ): TrackerDocument {
   const table = tableOf(wb, main);
+  const formulas = formulaCells(wb, main);
+  dropTotals(table, formulas, wb.sheet(main), titleOf(wb, main));
   if (wb.date1904) {
     const { columns } = mapHeader(table[0] ?? []);
     const dates = DATE_COLUMNS.map((c) => columns[c]);
@@ -95,7 +138,6 @@ export function readTracker(
       row[1] =
         wb.styles.fillColor(wb.sheet(sides.categories).styleAt(i + 1, 2)) ?? "";
     }
-  const formulas = formulaCells(wb, main);
   return {
     tables: {
       main: table,

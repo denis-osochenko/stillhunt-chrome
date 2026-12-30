@@ -1,7 +1,7 @@
 /** The cells of a tab and the blocks around them, for a row map (excel LLD §6.3). */
 import { unsupported } from "./error";
 import { shiftRefs } from "./formula";
-import { type FormulaMover, WHAT } from "./move-formulas";
+import { type FormulaMover, type Rule, WHAT } from "./move-formulas";
 import type { RowEdits } from "./move-edits";
 import { parseArea, parseSqref, printArea } from "./refs";
 import type { RowMap } from "./row-map";
@@ -92,9 +92,16 @@ export class SheetMover {
       const edits: Edit[] = [];
       if (isMain && type !== undefined && type !== "normal") {
         const area = parseArea(f.attr("ref") ?? "");
-        if (area && this.map.touches(area)) {
-          if (area.top !== area.bottom) throw unsupported(WHAT.fill);
-          this.edits.areaAttr(f, "ref", edits, (a) => this.map.mapSpan(a));
+        if (area) {
+          if (area.top !== area.bottom && this.map.reaches(area))
+            throw unsupported(WHAT.fill);
+          this.edits.areaAttr(
+            f,
+            "ref",
+            edits,
+            (a) => this.map.mapSpan(a),
+            WHAT.fill,
+          );
         }
         for (const name of ["r1", "r2"])
           if (type === "dataTable") this.edits.cellAttr(f, name, edits);
@@ -141,7 +148,7 @@ export class SheetMover {
             "ref",
             edits,
             (a) =>
-              a.top !== a.bottom && this.map.touches(a)
+              a.top !== a.bottom && this.map.reaches(a)
                 ? null
                 : this.map.mapSpan(a),
             WHAT.merge,
@@ -215,7 +222,8 @@ export class SheetMover {
             : setAttr(el, "sqref", next),
         ),
       );
-      change = (f) => this.formulas.placed(f, host, WHAT.formula, delta);
+      const rule = this.ruleOf(text, delta);
+      change = (f) => this.formulas.placed(f, host, WHAT.formula, rule);
     } else {
       const areas = parseSqref(text) ?? [];
       const height =
@@ -231,6 +239,22 @@ export class SheetMover {
       } else if (d.name === "cfvo")
         this.edits.formulaAttr(d, "val", edits, change);
     }
+  }
+
+  private ruleOf(sqref: string, delta: number): Rule {
+    // `moveSqref` has read the list.
+    const areas = parseSqref(sqref) ?? [];
+    const top = Math.min(...areas.map((a) => a.top));
+    const bottom = Math.max(...areas.map((a) => a.bottom));
+    let next = 2;
+    for (const a of [...areas].sort((x, y) => x.top - y.top))
+      if (a.top <= next) next = Math.max(next, a.bottom + 1);
+    return {
+      top,
+      delta,
+      concrete: top === bottom || !this.map.reaches({ top, bottom }),
+      all: top <= 2 && next > this.map.last,
+    };
   }
 
   private sparkline(

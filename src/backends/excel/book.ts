@@ -21,6 +21,7 @@ import { expandShared } from "./ooxml/move-sheet";
 import { Package } from "./ooxml/package";
 import { cellRef, parseArea } from "./ooxml/refs";
 import { RowMap } from "./ooxml/row-map";
+import { totalsBelow } from "./ooxml/totals";
 import { Workbook } from "./ooxml/workbook";
 import type { Worksheet } from "./ooxml/worksheet";
 import { blankTab, HEADER_FILL } from "./new-tab";
@@ -113,6 +114,11 @@ export class Book {
     return Math.max(1, this.doc.tables.main.length);
   }
 
+  /** Whether totals stand below the jobs; an added job pushes them down. */
+  get totals(): boolean {
+    return totalsBelow(this.mainSheet, this.lastRow, this.main.title);
+  }
+
   get changed(): boolean {
     return this.wb.changed;
   }
@@ -143,7 +149,8 @@ export class Book {
   }
 
   private moveRows(order: readonly (number | "new")[]): void {
-    new RowMover(this.wb, this.main, new RowMap(this.lastRow, order)).run();
+    const map = new RowMap(this.lastRow, order, this.totals);
+    new RowMover(this.wb, this.main, map).run();
   }
 
   async bytes(): Promise<Uint8Array> {

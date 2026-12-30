@@ -1,5 +1,5 @@
 /** Where each job's row goes, and what that does to an area (excel LLD §6.1, §6.2). */
-import type { Area } from "./refs";
+import { MAX_ROW, type Area } from "./refs";
 
 export interface Span {
   top: number;
@@ -12,15 +12,20 @@ export class RowMap {
   private readonly to: number[] = [];
   /** Whether any row moves or is added. */
   readonly moves: boolean;
+  /** How far the rows below the jobs go down: a new job must not eat the gap above totals. */
+  private readonly push: number;
 
   /**
    * `last`: the last data row now (1: no jobs). `order`: for each data position the index of the
-   * present data row that ends there (0 is row 2), or "new" for the added job.
+   * present data row that ends there (0 is row 2), or "new" for the added job. `totals`: whether
+   * a block of totals stands below the jobs, behind a blank row.
    */
   constructor(
     readonly last: number,
     readonly order: readonly (number | "new")[],
+    readonly totals = false,
   ) {
+    this.push = totals && order.includes("new") ? 1 : 0;
     order.forEach((from, i) => {
       if (from !== "new") this.to[from + 2] = i + 2;
     });
@@ -29,10 +34,11 @@ export class RowMap {
   }
 
   /** The map that moves nothing: it only finds out what could not be kept. */
-  static still(last: number): RowMap {
+  static still(last: number, totals = false): RowMap {
     return new RowMap(
       last,
       Array.from({ length: Math.max(0, last - 1) }, (_, i) => i),
+      totals,
     );
   }
 
@@ -41,7 +47,11 @@ export class RowMap {
   }
 
   mapRow(row: number): number {
-    return this.to[row] ?? row;
+    return this.to[row] ?? (row > this.last ? this.down(row) : row);
+  }
+
+  private down(row: number): number {
+    return Math.min(MAX_ROW, row + this.push);
   }
 
   /** Whether the area holds a job. */
@@ -49,9 +59,27 @@ export class RowMap {
     return s.bottom >= 2 && s.top <= this.last;
   }
 
+  /** Whether the area holds a job now or may hold one after some adds. */
+  reaches(s: Span): boolean {
+    return s.bottom >= 2 && (s.top <= this.last || !this.totals);
+  }
+
+  /**
+   * Whether later jobs would grow into a part of the area: it starts below the jobs and has
+   * several rows. Totals are pushed down instead.
+   */
+  grows(s: Span): boolean {
+    return !this.totals && s.top < s.bottom && s.top > Math.max(2, this.last);
+  }
+
+  /** Whether the area holds all jobs and rows below them: no add or sort changes it. */
+  covers(s: Span): boolean {
+    return s.top <= 2 && s.bottom > this.last;
+  }
+
   /** Whether the area reads the same whatever happens to the rows. */
   stays(s: Span): boolean {
-    return !this.touches(s) || (s.top <= 2 && s.bottom > this.last);
+    return !this.grows(s) && (!this.touches(s) || this.covers(s));
   }
 
   /**
@@ -60,20 +88,24 @@ export class RowMap {
    * ends early is taken for all jobs, which is how a filter looks after rows were typed under it.
    */
   mapList(s: Span, stretch: boolean): Span | null {
-    if (s.top <= 2 && (stretch || s.bottom >= this.last))
-      return {
-        top: s.top,
-        bottom: s.bottom > this.last || !this.moves ? s.bottom : this.newLast,
-      };
-    return this.touches(s) ? null : s;
+    if (s.top <= 2 && (stretch || s.bottom >= this.last)) {
+      if (s.bottom > this.last)
+        return { top: s.top, bottom: this.down(s.bottom) };
+      return { top: s.top, bottom: this.moves ? this.newLast : s.bottom };
+    }
+    return this.touches(s) ? null : this.mapSpan(s);
   }
 
   /**
-   * The new rows of an area; null when it covers some jobs, not one and not all: there is no
-   * right answer after a sort.
+   * The new rows of an area; null when it covers some jobs, not one and not all, or will once
+   * more jobs are added: there is no right answer after a sort.
    */
   mapSpan(s: Span): Span | null {
-    if (s.bottom < 2 || s.top > this.last) return s;
+    if (s.bottom < 2) return s;
+    if (s.top > this.last)
+      return this.grows(s)
+        ? null
+        : { top: this.down(s.top), bottom: this.down(s.bottom) };
     if (s.top === s.bottom) {
       const row = this.mapRow(s.top);
       return { top: row, bottom: row };
@@ -81,7 +113,7 @@ export class RowMap {
     if (s.top <= 2 && s.bottom >= this.last)
       return {
         top: s.top,
-        bottom: s.bottom === this.last ? this.newLast : s.bottom,
+        bottom: s.bottom === this.last ? this.newLast : this.down(s.bottom),
       };
     return null;
   }
@@ -102,8 +134,8 @@ export class RowMap {
       spans.push({ top: r, bottom: r });
     if (s.bottom > this.last)
       spans.push({
-        top: Math.max(s.top, this.last + 1),
-        bottom: s.bottom,
+        top: this.down(Math.max(s.top, this.last + 1)),
+        bottom: this.down(s.bottom),
       });
     return joinSpans(spans);
   }

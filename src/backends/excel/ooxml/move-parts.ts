@@ -85,16 +85,18 @@ export class RowMover {
         for (const el of root.descendants())
           if (/^(calculatedColumn|totalsRow)Formula$/.test(el.name))
             this.edits.formulaText(el, edits, (f) =>
-              this.formulas.placed(f, host, WHAT.formula, 0),
+              this.formulas.placed(f, host, WHAT.formula),
             );
       });
     if (!isMain) return;
-    for (const path of this.targets(sheet, "pivotTable")) {
-      const area = parseArea(
-        this.wb.pkg.xml(path).child("location")?.attr("ref") ?? "",
-      );
-      if (area && this.map.touches(area)) throw unsupported(WHAT.table);
-    }
+    for (const path of this.targets(sheet, "pivotTable"))
+      this.editPart(path, (root, edits) => {
+        const location = root.child("location");
+        if (location)
+          this.edits.areaAttr(location, "ref", edits, (a) =>
+            this.map.reaches(a) ? null : this.map.mapSpan(a),
+          );
+      });
   }
 
   private moveNames(): void {
@@ -104,7 +106,7 @@ export class RowMover {
         this.edits.formulaText(el, edits, (f) => {
           if (name === FILTER_NAME) return this.filterName(f);
           const what = name.startsWith("_xlchart") ? WHAT.chart : WHAT.formula;
-          return this.formulas.placed(f, null, what, 0);
+          return this.formulas.placed(f, null, what);
         });
       }
     });
