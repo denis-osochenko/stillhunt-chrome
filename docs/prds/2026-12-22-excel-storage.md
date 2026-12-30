@@ -1,6 +1,6 @@
 # Stillhunt: product requirements (Excel file storage)
 
-Date: 2026-12-22. Extends the [initial PRD](2026-12-16-initial.md), the [add-page PRD](2026-12-17-add-page.md), the [board PRD](2026-12-18-board.md), the [settings tidy-up PRD](2026-12-18-settings-tidy.md) and the [job sites PRD](2026-12-19-job-sites.md); where they differ, this file wins. Sections cited as "initial §n", "add-page §n", "board §n" and "job sites §n" are in those files.
+Date: 2026-12-22. Extends the [initial PRD](2026-12-16-initial.md), the [add-page PRD](2026-12-17-add-page.md), the [board PRD](2026-12-18-board.md), the [settings tidy-up PRD](2026-12-18-settings-tidy.md) the [job sites PRD](2026-12-19-job-sites.md) and the [my-details PRD](2026-12-25-my-details.md); where they differ, this file wins. Sections cited as "initial §n", "add-page §n", "board §n", "job sites §n" and "my-details §n" are in those files.
 
 ## 1. Product
 
@@ -11,7 +11,7 @@ The user chooses where the tracker lives:
 
 Why: with Google Sheets one board move costs about 5 reads, and Google allows 60 reads a minute per user, so about 12 quick moves use up the limit and later changes wait. Every change also waits for the network. A file on disk has neither problem.
 
-Both hold the same tracker: the same tabs, columns, labels, colours, order and settings (initial §5). The popup, the board, Settings and job sites work the same on both, except where this file says otherwise.
+Both hold the same tracker: the same tabs, columns, labels, colours, order and settings (initial §5). The popup, the board, Settings, My details and job sites work the same on both, except where this file says otherwise.
 
 ## 2. Users
 
@@ -29,7 +29,7 @@ Both hold the same tracker: the same tabs, columns, labels, colours, order and s
 
 **Principles.** All earlier principles hold. In addition:
 
-- **The file is the only store.** As with the sheet (board §3), the browser keeps a copy to show, nothing else. Changes to an Excel tracker are never queued.
+- **The file is the only store.** As with the sheet (board §3), the browser keeps a copy to show, and the changes that are still on their way to the file (§5).
 - **No silent data loss.** Every save reads the file first, applies the change to what it finds, and refuses on a conflict (board §7.5). A save replaces the file whole or not at all. A change that is not saved is always reported. Everything in the file that is not Stillhunt's (tabs, columns, formulas, formats, comments, charts) is kept. Using the file in Excel at the same time is outside this promise, and the user is told so (§4.2, §4.5).
 - **Say what Stillhunt cannot see.** Chrome gives Stillhunt one file and its name, not its folder. Stillhunt never claims that the file is backed up or synced, and says plainly that this is up to the user.
 - **One answer to every file problem.** Any error reading or writing makes Stillhunt read-only, says why, and offers set-up again (§7.2). Only Chrome withdrawing file access is treated apart, because it is routine and one click fixes it (§7.1).
@@ -113,7 +113,7 @@ File name     [Job tracker 2026-12          ].xlsx
 | --- | --- |
 | Password-protected | "“<name>” has a password, so Stillhunt can't read it. Remove the password in Excel, or pick another file." |
 | Not a readable `.xlsx` | "“<name>” isn't an Excel file Stillhunt can read. In Excel, save it as .xlsx and try again." |
-| Holds something Stillhunt could not keep unchanged when saving | "“<name>” contains <what>, which Stillhunt can't keep safely. Pick another file, or create a new tracker." |
+| Holds something Stillhunt could not keep unchanged when saving, or uses the name of one of its tabs for something else (the job list itself, a chart sheet) | "“<name>” contains <what>, which Stillhunt can't keep safely. Pick another file, or create a new tracker." |
 
 - **An Excel file downloaded from Google Sheets** (File > Download > Microsoft Excel) opens like any other, with its labels, colours and settings. This is the way to move a Google Sheets tracker to Excel.
 
@@ -138,7 +138,9 @@ The three notes are also in Settings (§6). There is no link to the file (§8).
 
 - **Read:** when an extension page opens, when it becomes visible again, on Refresh, after every save, and within 2 s of a change made to the file by another program while an extension page is open. Job sites show the last good copy and read the file only while Stillhunt has access.
 - **Every read tidies the file, as with Google Sheets** (initial §5.5, §6). Whenever Stillhunt reads a compatible file, one that reads with no errors, it sorts the rows, updates the colours and adds missing tabs. Opening Stillhunt, **Refresh** and every other read do exactly the same. The file is written only when something was out of place. A file that does not read cleanly is not written.
-- **Save:** changes run one at a time, in order. A change is saved at once or it fails: nothing waits to be saved later (unlike initial §4.5). A failed change behaves as "any other failure" in the earlier PRDs: the card goes back (board §7.5), the popup keeps what was typed (add-page §4.2), and the message gives the reason.
+- **Save:** changes run one at a time, in order, and each is written to the file at once. "Saved" is shown only after that. As with Google Sheets (initial §4.5), a change that cannot be written because of the file or the access to it waits in this browser and is saved when the file is back: within 2 s while an extension page is open, else when the next one opens. The user sees "Not saved yet" with the reason, and how many changes wait. A change that waited 7 days is dropped, and the user is told.
+- **A change that is refused** for what it is, for example a conflict, behaves as "any other failure" in the earlier PRDs: the card goes back (board §7.5), the popup keeps what was typed (add-page §4.2), and the message gives the reason.
+- **Deleting a detail** (my-details §6) deletes its row, as Excel does it: the rows below move up, and formulas, charts, links and tables follow. A formula that pointed at exactly this row shows `#REF!`. **Undo** puts the whole line back in its place, with the user's own columns, formats, comments and links. When the file contains something that points at the tab and that Stillhunt can't keep right, Remove is refused: "Can't remove <name>: the file contains <what>, which Stillhunt can't keep safely. Delete the row in Excel."
 - **References.** As in Google Sheets, formulas, charts and named ranges keep pointing to the same jobs when rows move. A file with references Stillhunt cannot keep right is not compatible, and is handled like any other content it can't keep (§4.4).
 - **Formulas.** Stillhunt does not calculate. A formula cell shows the result last saved in the file, with the note "Formula in the file. Updates when the file is opened in Excel or Google Sheets." The file is marked so that they recalculate it on opening.
 - **Two computers.** If both change the file before the cloud storage has synced, it may keep two copies. Stillhunt cannot see the second one and does not merge them. The Done step and Settings warn about it.
@@ -149,8 +151,8 @@ The **Tracker** section shows the storage type next to the name, for example "Jo
 
 - The line "Backup and sync are up to you. Keep the file in a folder your cloud storage syncs." and the notes of §4.5.
 - **Set up again** when there is a file problem (§7.2).
-- **Switch** starts at the storage choice (§4.1), for both types. Switching copies no data; the choice step then says "Your current tracker stays where it is. To bring its jobs along, open a copy of it as an existing tracker." with "How to move a Google Sheet to Excel" expanding to: "In Google Sheets choose File > Download > Microsoft Excel (.xlsx), save it where you want to keep it, then open it here."
-- **Account** is replaced by one button, **Disconnect**: "Stillhunt forgets this file. The file itself is not changed." It also gives back job-site access, as in job sites §9.
+- **Switch** starts at the storage choice (§4.1), for both types. Waiting changes are asked about first, as with Google Sheets. Switching copies no data; the choice step then says "Your current tracker stays where it is. To bring its jobs along, open a copy of it as an existing tracker." with "How to move a Google Sheet to Excel" expanding to: "In Google Sheets choose File > Download > Microsoft Excel (.xlsx), save it where you want to keep it, then open it here."
+- **Account** is replaced by one button, **Disconnect**: "Stillhunt forgets this file. The file itself is not changed." Waiting changes are asked about first. It also gives back job-site access, as in job sites §9.
 - Finishing a switch from Google Sheets to Excel also signs out of Google. Switching back asks for the sign-in again.
 
 An existing Google Sheets user sees no change and no suggestion to switch, apart from the new choice under **Switch**.
@@ -177,7 +179,8 @@ There is one state for all of them: the file is missing, moved, renamed, locked 
 - **Popup:** the same message and **Set up again**, no form.
 - **Job sites:** the last good copy is used, and the Tracker button shows `Tracker error` (initial §4.2) with the reason.
 - **Reasons,** in plain words: "it was moved, renamed or deleted", "another program is using it", "it can't be changed", "it isn't a readable Excel file", "it contains <what>, which Stillhunt can't keep safely".
-- **Getting out of it:** any later read that succeeds, for example **Refresh** after closing Excel, makes Stillhunt editable again.
+- **My details:** Settings shows the list as text. The popup still copies from the last good copy, without **Edit**. Both also hold without access (§7.1).
+- **Getting out of it:** any later read that succeeds, for example **Refresh** after closing Excel, makes Stillhunt editable again and saves what waits (§5). **Set up again** with the same file does so too.
 
 ### 7.3 Another computer
 
@@ -216,6 +219,7 @@ The popup header ("Adding to <file name>") shows the name as plain text for both
 | Settings, Board | "Column order and when a job needs a nudge. Saved in your file." |
 | Settings, Job sites | "Saved in your file; Chrome asks for access in each browser." |
 | Settings, Statuses | "… from the Categories tab in your file …" |
+| Settings, My details | "Kept in the My details tab of your file, so anyone who can open the file can read them." and "“GitHub” is no longer in your file." |
 | Board, refresh tooltip | "Reload from file" |
 | Board, a move that meets a conflict | "Globex changed in the file. Showing its current status." |
 | Card, duplicate tooltip | "Two rows share this company and title. Edit one of them here or in the file." |
@@ -229,7 +233,7 @@ As initial §6, add-page §7, board §13 and job sites §11, into the file. In a
 
 | When | What |
 | --- | --- |
-| Create an Excel tracker | A new `.xlsx` with the four tabs, seed, header style, filter, dropdowns and colour rules. They look and work the same in Excel and in Google Sheets. |
+| Create an Excel tracker | A new `.xlsx` with the four tabs of initial §5 and the My details tab, seed, header style, filter, dropdowns and colour rules. They look and work the same in Excel and in Google Sheets. |
 
 ## 10. Public text
 
@@ -286,7 +290,7 @@ The feature is accepted when every must-have holds.
 | # | Must-have | From |
 | --- | --- | --- |
 | M1 | Set-up starts with the storage choice. A new Excel tracker is created without a Google sign-in, in both status modes. | §4.1–§4.3 |
-| M2 | The new file is a valid `.xlsx` with the four tabs, the seed, header style, filter, dropdowns and colour rules. | §9, initial §5 |
+| M2 | The new file is a valid `.xlsx` with the four tabs of initial §5 and the My details tab, the seed, header style, filter, dropdowns and colour rules. | §9, initial §5 |
 | M3 | Closing a file dialog changes nothing and returns to the step before it. | §4.3, §4.4 |
 | M4 | An existing tracker file opens at once, with its labels, colours and settings. A file without `Company` and `Title` is previewed, and nothing is written before **Use this file**. | §4.4 |
 | M5 | A password-protected file and a file that is not a readable `.xlsx` are refused with their message and stay byte for byte the same. | §4.4 |
@@ -296,10 +300,11 @@ The feature is accepted when every must-have holds.
 | M9 | A change made to the file by another program is picked up, and is not overwritten by the next save. A change that conflicts with it is refused and reported. | §3, §5, §8.2 |
 | M10 | Several changes made quickly one after another are all saved, in order. | §3, §5 |
 | M11 | Withdrawn access: the last good copy is shown read-only with **Allow**, and one click brings editing back. In the popup, **Add to tracker** asks as part of the click; if access is refused, what was typed is kept. | §7.1 |
-| M12 | Any other file problem: read-only, the reason, and **Set up again**. A later successful read makes Stillhunt editable again. A failed save leaves the file as it was and is reported. | §7.2 |
+| M12 | Any other file problem: read-only, the reason, and **Set up again**. A later successful read makes Stillhunt editable again. A failed save leaves the file as it was and is reported; the change waits and is saved when the file is back. | §5, §7.2 |
 | M13 | The tracker is still there after a browser restart. | §7.1 |
 | M14 | No request goes to Google while an Excel tracker is used. | §1, §10 |
 | M15 | Google Sheets works as before. | §1, §6 |
+| M16 | My details works as in its PRD, in the file: values stay as typed, a detail is deleted with its row, and Undo puts the whole line back. | §5, my-details PRD |
 
 Everything else in this file is nice-to-have for acceptance, though still part of the feature. That includes the save time of §3, the exact wording of §8.2, hiding every link of §8.1, the disabled card of §4.1, switching and disconnecting (§6), another computer (§7.3) and the public text (§10).
 
