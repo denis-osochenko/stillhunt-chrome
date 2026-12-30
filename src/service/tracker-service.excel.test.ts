@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { FakeFile } from "@@/test/fakes/excel/fake-file";
 import { FakeHandles } from "@@/test/fakes/excel/handle-store";
-import { JOBS, trackerBook } from "@@/test/fakes/excel/tracker-book";
+import {
+  JOBS,
+  bookOfTables,
+  trackerBook,
+} from "@@/test/fakes/excel/tracker-book";
 import { must } from "@@/test/helpers/must";
 import { stored } from "@@/test/helpers/tracker-service";
 import { excelProvider } from "@/backends/excel/provider";
@@ -140,6 +144,29 @@ describe("a change waits while the file cannot be used", () => {
     await service.poll();
     expect(await saved()).toMatchObject({ error: LOCKED, pendingWrites: 1 });
     f.heal();
+    await service.poll();
+    expect(await saved()).toMatchObject({ stale: false, pendingWrites: 0 });
+    expect(await notes()).toBe("later");
+  });
+
+  it("is kept while the file has no Company column, and saved once it is right again", async () => {
+    const { service, f } = await waiting();
+    const good = f.bytes;
+    f.heal();
+    f.change(
+      bookOfTables({
+        main: [
+          ["Firm", "Title"],
+          ["Acme", "a"],
+        ],
+      }),
+    );
+    await service.poll();
+    expect(await saved()).toMatchObject({
+      error: { code: "FileProblem", file: { reason: "notTracker" } },
+      pendingWrites: 1,
+    });
+    f.change(good);
     await service.poll();
     expect(await saved()).toMatchObject({ stale: false, pendingWrites: 0 });
     expect(await notes()).toBe("later");

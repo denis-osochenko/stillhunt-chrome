@@ -40,14 +40,17 @@ const stampOf = ({ lastModified, size }: File): FileStamp => ({
 /** The most polls between two tries after a save that only writing can test. */
 const MAX_WAIT = 64;
 
+const canEnd = ({ file }: TrackerError): boolean =>
+  file?.reason === "locked" || file?.reason === "notWritable";
+
 export class TrackerFile {
   /** What `probe` answers while nothing happened since the last read or save. */
   private key: string | undefined;
   /**
-   * What another program blocked. A lock changes neither time nor size, so `changed` has to
-   * find out by itself when it has ended.
+   * What another program, a write protection or a full disk blocked. That changes neither time
+   * nor size, so `changed` has to find out by itself when it has ended.
    */
-  private locked: "read" | "open" | "save" | undefined;
+  private blocked: "read" | "open" | "save" | undefined;
   private wait = 0;
   private nextWait = 2;
 
@@ -73,12 +76,12 @@ export class TrackerFile {
         return this.content();
       });
       this.key = keyOf(file.stamp);
-      this.locked = undefined;
+      this.blocked = undefined;
       return { ...file, name: this.name };
     } catch (e) {
       this.key = await this.probe(mode);
       const problem = await this.problem(e, "read", mode);
-      this.locked = problem.file?.reason === "locked" ? "read" : undefined;
+      this.blocked = canEnd(problem) ? "read" : undefined;
       throw problem;
     }
   }
@@ -109,7 +112,7 @@ export class TrackerFile {
       // The key stays the one of the file that was read: it is still there, unless something else happened.
       await out?.abort().catch(() => undefined);
       const problem = await this.problem(e, "write", "readwrite");
-      if (problem.file?.reason === "locked") this.block(out ? "save" : "open");
+      if (canEnd(problem)) this.block(out ? "save" : "open");
       throw problem;
     }
     this.nextWait = 2;
@@ -131,11 +134,11 @@ export class TrackerFile {
   /** Whether the file or the access to it differs from the last read or save; true when there was none. */
   async changed(): Promise<boolean> {
     if ((await this.probe()) !== this.key) return true;
-    return this.locked !== undefined && this.released();
+    return this.blocked !== undefined && this.released();
   }
 
   private block(what: "open" | "save"): void {
-    this.locked = what;
+    this.blocked = what;
     if (what !== "save") return;
     this.wait = this.nextWait;
     this.nextWait = Math.min(this.nextWait * 2, MAX_WAIT);
@@ -144,9 +147,9 @@ export class TrackerFile {
   /** Tries the blocked step without changing the file. */
   private async released(): Promise<boolean> {
     // Only a real save shows whether one can be finished: let a read try, less and less often.
-    if (this.locked === "save") return --this.wait <= 0;
+    if (this.blocked === "save") return --this.wait <= 0;
     try {
-      if (this.locked === "read") await this.content();
+      if (this.blocked === "read") await this.content();
       else await (await this.handle.createWritable()).abort();
       return true;
     } catch {

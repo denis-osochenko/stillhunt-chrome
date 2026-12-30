@@ -78,6 +78,35 @@ describe("ExcelBackend", () => {
     expect(schema.categories.filter((c) => c.color)).toHaveLength(4);
   });
 
+  it.each<[string, (b: ExcelBackend) => Promise<unknown>]>([
+    ["a new job", (b) => b.insertRow({ company: "A", title: "b" })],
+    ["a move", (b) => b.setStatus(ref("Initech", "Analyst", 5), "Offer", [])],
+    ["a label", (b) => b.addLabels([{ label: "X", category: "Applied" }])],
+    ["a setting", (b) => b.setSetting("freshHours", "72")],
+    ["a status mode", (b) => b.setStatusMode("single")],
+    [
+      "a detail",
+      (b) => b.changeDetail({ kind: "add", name: "Site", value: "s" }),
+    ],
+  ])(
+    "%s waits while the file is no tracker, and is not written",
+    async (_, act) => {
+      const file = new CheckedFile(
+        bookOfTables({
+          main: [
+            ["Firm", "Title"],
+            ["Acme", "a"],
+          ],
+        }),
+      );
+      await expect(act(backendOn(file))).rejects.toMatchObject({
+        code: "FileProblem",
+        file: { reason: "notTracker" },
+      });
+      expect(file.saves).toBe(0);
+    },
+  );
+
   it("content that turns out not to fit while writing is named, and nothing is saved", async () => {
     const file = new CheckedFile(trackerBook());
     const backend = backendOn(file);

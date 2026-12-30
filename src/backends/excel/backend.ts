@@ -97,6 +97,13 @@ const orderIn = (doc: ops.TrackerDocument): number[] | null =>
   isTracker(doc) ? orderOf(doc) : null;
 
 /** What the worker keeps for Undo also holds the whole row, unless it is too large. */
+interface ChangeOptions {
+  /** The error for content that only this change cannot keep. */
+  refused?: (e: OoxmlError) => TrackerError;
+  /** The file need not be a tracker: the change makes it one. */
+  anyFile?: boolean;
+}
+
 function withLine(
   attempt: DetailAttempt,
   data: string | undefined,
@@ -169,11 +176,13 @@ export class ExcelBackend implements TrackerBackend {
   /** Reads, applies `op`, tidies and saves; starts again when another program was faster. */
   private async change<T>(
     op: (doc: ops.TrackerDocument) => Change<T>,
-    refused?: (e: OoxmlError) => TrackerError,
-  ): Promise<{ result: T; doc: ops.TrackerDocument; name: string }> {
+    { refused, anyFile = false }: ChangeOptions = {},
+  ): Promise<{ result: T; doc: ops.TrackerDocument }> {
     const file = await this.open();
     for (let i = 0; i < ATTEMPTS; i++) {
       const { book, stamp } = await this.read(file, "readwrite");
+      if (!anyFile && !isTracker(book.doc))
+        throw fileProblem(file.name, "notTracker");
       const { plan, after, edited, send, result } = op(this.keyed(book.doc));
       const bytes = await this.written(book, plan, after).catch(
         (e: unknown) => {
@@ -191,7 +200,6 @@ export class ExcelBackend implements TrackerBackend {
         const saved = this.keyed(book.doc, edited && place(edited));
         return {
           doc: saved,
-          name: file.name,
           result: result((ref) => {
             const at = place(ref);
             return { ...at, key: saved.keys?.get(at.rowNumber) ?? at.key };
@@ -229,11 +237,10 @@ export class ExcelBackend implements TrackerBackend {
   // ---- the operations ----
 
   async load(): Promise<LoadResult> {
-    const { doc, name } = await this.change((doc) => ({
+    const { doc } = await this.change((doc) => ({
       after: doc,
       result: () => undefined,
     }));
-    if (!isTracker(doc)) throw fileProblem(name, "notTracker");
     const { schema, rows, unknownLabels } = ops.parseDocument(doc);
     return {
       schema,
@@ -270,7 +277,7 @@ export class ExcelBackend implements TrackerBackend {
           throw e;
         }
       },
-      (e) => refusedLine(change, e),
+      { refused: (e) => refusedLine(change, e) },
     );
     return result;
   }
@@ -362,7 +369,7 @@ export class ExcelBackend implements TrackerBackend {
   }
 
   ensureSchema(): Promise<void> {
-    return this.tables((doc) => ops.ensureSchema(doc));
+    return this.tables((doc) => ops.ensureSchema(doc), { anyFile: true });
   }
 
   /** Tidying is all there is to do; the shared operation refuses a tracker without `Status`. */
@@ -388,6 +395,7 @@ export class ExcelBackend implements TrackerBackend {
   /** An operation on the header and the side tables. */
   private async tables(
     op: (doc: ops.TrackerDocument) => ops.TrackerDocument,
+    opts?: ChangeOptions,
   ): Promise<void> {
     await this.change((doc) => {
       const next = op(doc);
@@ -397,6 +405,6 @@ export class ExcelBackend implements TrackerBackend {
         after: next,
         result: () => undefined,
       };
-    });
+    }, opts);
   }
 }
