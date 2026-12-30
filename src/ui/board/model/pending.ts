@@ -1,4 +1,4 @@
-import { fold, rowKey } from "@/tracker/keys";
+import { fold, renamedKey } from "@/tracker/keys";
 import { splitStatus } from "@/tracker/status";
 import type { LocalDate, StatusMode, TrackerRow } from "@/tracker/types";
 import type { PendingWrite } from "@/service/contract/snapshot";
@@ -27,12 +27,12 @@ function setField(row: TrackerRow, header: string, value: string): void {
   const field = STANDARD[fold(header)];
   switch (field) {
     case "company":
-      row.company = value;
-      row.ref = { ...row.ref, key: rowKey(row.company, row.title) };
-      break;
     case "title":
-      row.title = value;
-      row.ref = { ...row.ref, key: rowKey(row.company, row.title) };
+      row[field] = value;
+      row.ref = {
+        ...row.ref,
+        key: renamedKey(row.ref.key, row.company, row.title),
+      };
       break;
     case "status":
       row.status = splitStatus(value);

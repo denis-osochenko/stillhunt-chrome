@@ -2,7 +2,7 @@
 import type { TrackerErrorInfo } from "@/errors";
 import type { WriteOutcome } from "@/service/contract/outcomes";
 import type { PendingWrite } from "@/service/contract/snapshot";
-import { fold, rowKey } from "@/tracker/keys";
+import { fold, renamedKey } from "@/tracker/keys";
 import type { TrackerRow } from "@/tracker/types";
 import { describeError } from "@/ui/shared/error-text";
 import type { Services } from "@/ui/shared/services";
@@ -65,7 +65,8 @@ export function createEdits(d: EditDeps) {
     const was = cellText(row, header);
     const renamed = ["company", "title"].includes(fold(header));
     const next = renamed
-      ? rowKey(
+      ? renamedKey(
+          key,
           fold(header) === "company" ? value : row.company,
           fold(header) === "title" ? value : row.title,
         )
