@@ -5,7 +5,7 @@ import { readSnapshot } from "./contract/snapshot";
 import { createHealthWriter } from "./contract/site-health";
 import { toPageSnapshot } from "./contract/page-snapshot";
 import { RPC_CALLERS, registerRpc } from "./contract/tracker-rpc";
-import type { RpcMap } from "./contract/tracker-rpc";
+import type { DetailRequest, RpcMap } from "./contract/tracker-rpc";
 import type { RpcHandlers } from "@/platform/rpc";
 import { VALIDATORS } from "./validate";
 import type { SiteGrants } from "@/platform/site-grants";
@@ -26,6 +26,7 @@ export interface WorkerDeps {
     | "disconnect"
     | "reconnect"
     | "cancelPending"
+    | "undoRemoval"
     | "ackFailed"
     | "poll"
   >;
@@ -116,7 +117,7 @@ export function startWorker({
     <N extends WriteName>(type: N) =>
     (params: Omit<Extract<Write, { type: N }>, "type">) =>
       service.write({ type, ...params } as unknown as Write);
-  /** Methods that only forward their params to `service.write`. */
+  /** Methods that only pass their params to `service.write`. */
   const WRITE_METHODS = {
     "tracker.setStatus": forward("setStatus"),
     "tracker.updateCells": forward("updateCells"),
@@ -124,6 +125,9 @@ export function startWorker({
     "tracker.setStatusMode": forward("setStatusMode"),
     "tracker.addLabels": forward("addLabels"),
     "tracker.setSetting": forward("setSetting"),
+    // Not forwarded flat: a DetailChange has its own discriminator.
+    "tracker.changeDetail": ({ change, ...from }: DetailRequest) =>
+      service.write({ type: "changeDetail", change }, from),
   } as const;
   const handlers: RpcHandlers<RpcMap> = {
     "tracker.load": () => reload(30_000, true),
@@ -169,6 +173,7 @@ export function startWorker({
       service.write({ type: "insertRow", fields }),
     ...WRITE_METHODS,
     "tracker.cancelPending": (params) => service.cancelPending(params),
+    "tracker.undoRemoval": (params) => service.undoRemoval(params),
     "tracker.ackFailed": async (params) => {
       await service.ackFailed(params);
     },

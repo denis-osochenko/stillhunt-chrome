@@ -3,7 +3,8 @@ import type { BackendConfig } from "./backend-config";
 import { clearAccess, readAccess, writeAccess, type Access } from "./access";
 import { readSnapshot, writeSnapshot } from "./contract/snapshot";
 import type { TrackerSnapshot } from "./contract/snapshot";
-import { failedStore } from "./published";
+import { failedStore } from "./queue/published";
+import { removedRows } from "./removed-rows";
 
 /** Everything the service keeps in storage, except the queue, behind one seam. The config lives in storage.sync, the rest in storage.local (the snapshot also gets a storage.session copy for pages). */
 export interface ServiceStores {
@@ -21,6 +22,7 @@ export interface ServiceStores {
     write(s: TrackerSnapshot): Promise<void>;
   };
   failed: typeof failedStore;
+  removed: typeof removedRows;
 }
 
 /** The stores over chrome.storage.local. */
@@ -30,5 +32,6 @@ export function chromeStores(): ServiceStores {
     access: { read: readAccess, write: writeAccess, clear: clearAccess },
     snapshot: { read: readSnapshot, write: writeSnapshot },
     failed: failedStore,
+    removed: removedRows,
   };
 }

@@ -36,6 +36,10 @@ export interface FakeSheet {
   formulas: Record<string, string>;
   /** Text the sheet shows by "row0:col0" (a date or number format); the FORMATTED_VALUE render uses it, else the value as text. */
   shown: Record<string, string>;
+  /** Note text by "row0:col0". */
+  notes: Record<string, string>;
+  /** What each formula of `formulas` computes to, by formula text: nothing is evaluated, so a formula written back finds its value here. */
+  results: Record<string, Cell>;
 }
 
 export interface FakeSpreadsheet {
@@ -177,7 +181,43 @@ export function newSheet(
     frozenRows: 0,
     formulas: {},
     shown: {},
+    notes: {},
+    results: {},
   };
+}
+
+const PER_CELL = ["formulas", "shown", "notes"] as const;
+
+/** Everything a sheet keeps per row, moved together: `order` maps the rows as they are to the rows as they will be (`null`: a new blank row). */
+export function reorderRows(sheet: FakeSheet, order: Array<number | null>) {
+  const pick = <T>(grid: T[][]): T[][] =>
+    order.map((from) => (from === null ? [] : (grid[from] ?? [])));
+  sheet.values = pick(sheet.values);
+  sheet.formats = pick(sheet.formats);
+  sheet.fills = pick(sheet.fills);
+  const to = new Map(order.map((from, at) => [from, at]));
+  for (const field of PER_CELL)
+    sheet[field] = Object.fromEntries(
+      Object.entries(sheet[field]).flatMap(([key, v]) => {
+        const [row, col] = key.split(":").map(Number);
+        const at = to.get(row as number);
+        return at === undefined ? [] : [[`${at}:${col}`, v]];
+      }),
+    );
+}
+
+/** The rows any per-row store of the sheet reaches, at least `min`. */
+export function usedRows(sheet: FakeSheet, min = 0): number {
+  const keyed = PER_CELL.flatMap((f) =>
+    Object.keys(sheet[f]).map((k) => Number(k.split(":")[0]) + 1),
+  );
+  return Math.max(
+    min,
+    sheet.values.length,
+    sheet.formats.length,
+    sheet.fills.length,
+    ...keyed,
+  );
 }
 
 export function headerCellOf(fmt: Json | undefined): {
@@ -220,7 +260,7 @@ function sheetByTitle(ss: FakeSpreadsheet, range: string): FakeSheet {
 export function cellFromData(v: Json): Cell {
   const uev = v.userEnteredValue as Json | undefined;
   if (uev === undefined) return null;
-  if ("formulaValue" in uev) return unsupported("formulaValue");
+  if ("formulaValue" in uev) return unsupported("formulaValue here");
   if ("stringValue" in uev) return uev.stringValue as string;
   if ("numberValue" in uev) return uev.numberValue as number;
   if ("boolValue" in uev) return uev.boolValue as boolean;
@@ -235,6 +275,54 @@ export function rgbToHex(c: Json | undefined): string | undefined {
       .padStart(2, "0");
   return `#${part("red")}${part("green")}${part("blue")}`.toUpperCase();
 }
+
+/** One cell with the fields of a whole-row read; what the cell does not have is left out, as the API does. */
+function cellData(sheet: FakeSheet, r: number, c: number): Json {
+  const key = `${r}:${c}`;
+  const v = sheet.values[r]?.[c] ?? null;
+  const formula = sheet.formulas[key];
+  const numberFormat = sheet.formats[r]?.[c];
+  const fill = sheet.fills[r]?.[c];
+  const rule = r >= 1 ? sheet.validation[c] : undefined;
+  const value =
+    formula !== undefined
+      ? { formulaValue: formula }
+      : typeof v === "number"
+        ? { numberValue: v }
+        : typeof v === "boolean"
+          ? { boolValue: v }
+          : v !== null && v !== ""
+            ? { stringValue: v }
+            : undefined;
+  return structuredClone({
+    ...(value ? { userEnteredValue: value } : {}),
+    ...(numberFormat || fill !== undefined
+      ? {
+          userEnteredFormat: {
+            ...(numberFormat ? { numberFormat } : {}),
+            ...(fill !== undefined ? { backgroundColor: hexToRgb(fill) } : {}),
+          },
+        }
+      : {}),
+    ...(sheet.notes[key] !== undefined ? { note: sheet.notes[key] } : {}),
+    ...(rule ? { dataValidation: rule } : {}),
+  });
+}
+
+/** Cells of one whole row up to the last that has anything. */
+function rowCells(sheet: FakeSheet, r: number): Json[] {
+  const cells = Array.from({ length: sheet.columnCount }, (_, c) =>
+    cellData(sheet, r, c),
+  );
+  return cells.slice(
+    0,
+    cells.findLastIndex((c) => Object.keys(c).length > 0) + 1,
+  );
+}
+
+/** The mask of a whole-row read and write; a field left out of a written cell clears it. */
+export const ROW_FIELDS =
+  "userEnteredValue,userEnteredFormat,note,textFormatRuns,dataValidation";
 
 /** `#RRGGBB` as the API returns it: channels at 0 are omitted. */
 function hexToRgb(hex: string): Json {
@@ -266,6 +354,23 @@ export function getSpreadsheet(
   if (fields === undefined)
     return unsupported("GET spreadsheet without fields");
   const ranges = query.ranges ?? [];
+  if (fields.includes("userEnteredValue")) {
+    if (fields !== `sheets(data(rowData(values(${ROW_FIELDS}))))`)
+      return unsupported(`fields ${fields}`);
+    return {
+      sheets: ranges.map((range) => {
+        const m = /^(\d+):(\d+)$/.exec(parseRange(range).a1 ?? "");
+        if (!m || m[1] !== m[2]) return unsupported(`row range ${range}`);
+        const sheet = sheetByTitle(ss, range);
+        const row = Number(m[1]) - 1;
+        if (row >= sheet.rowCount)
+          throw new ApiError(400, `Range (${range}) exceeds grid limits.`);
+        const values = rowCells(sheet, row);
+        return { data: [values.length > 0 ? { rowData: [{ values }] } : {}] };
+      }),
+    };
+  }
+  const withFrozen = fields.includes("frozenRowCount");
   const withGrid = fields.includes("gridProperties");
   const withFormats = fields.includes("conditionalFormats");
   const withValidation = fields.includes("dataValidation");
@@ -290,6 +395,9 @@ export function getSpreadsheet(
                 gridProperties: {
                   rowCount: sheet.rowCount,
                   columnCount: sheet.columnCount,
+                  ...(withFrozen && sheet.frozenRows > 0
+                    ? { frozenRowCount: sheet.frozenRows }
+                    : {}),
                 },
               }
             : {}),

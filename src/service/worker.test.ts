@@ -12,7 +12,7 @@ import {
   sendMessagesAs,
 } from "@@/test/helpers/rpc";
 import { rowKey } from "@/tracker/keys";
-import { callRpc } from "./contract/tracker-rpc";
+import { callRpc, RPC_CALLERS } from "./contract/tracker-rpc";
 import type { TrackerSnapshot } from "./contract/snapshot";
 import type { WriteOutcome } from "./contract/outcomes";
 import { TrackerService } from "./tracker-service";
@@ -45,6 +45,7 @@ function fakeService() {
     disconnect: vi.fn(async () => snap),
     reconnect: vi.fn(async () => snap),
     cancelPending: vi.fn(async () => "cancelled" as const),
+    undoRemoval: vi.fn(async () => done),
     ackFailed: vi.fn(async () => {}),
     poll: vi.fn(async () => {}),
   };
@@ -127,6 +128,7 @@ describe("startWorker", () => {
       "tracker.inspect",
       "tracker.disconnect",
       "tracker.setSetting",
+      "tracker.changeDetail",
       "tracker.setStatusMode",
       "tracker.reconnect",
       "tracker.undoStatus",
@@ -210,6 +212,42 @@ describe("startWorker", () => {
       params: { force: false },
     });
     expect(service.load).toHaveBeenLastCalledWith({ maxAgeMs: 30_000 });
+  });
+
+  it("no answer to a content script has anything of My details (M14)", async () => {
+    const MARK = "marker-value";
+    const service = fakeService();
+    const marked = {
+      ...snap,
+      loadedAt: 9,
+      details: [{ name: MARK, value: MARK }],
+      pendingDetails: [{ kind: "set", name: MARK, field: "value", text: MARK }],
+      failed: [{ id: "f", type: "detail", key: MARK, company: MARK }],
+    } as unknown as TrackerSnapshot;
+    service.load.mockResolvedValue(marked);
+    await writeSnapshot(marked);
+    startWorker({
+      service,
+      openOptions: async () => {},
+      openBoard: async () => {},
+      onOnline: () => {},
+    });
+    const open = Object.entries(RPC_CALLERS)
+      .filter(([, callers]) => callers.includes("content"))
+      .map(([rpc]) => rpc);
+    const params: Record<string, unknown> = {
+      "page.load": { force: true },
+      "site.health": { siteId: "linkedin", state: "ok" },
+      "ui.openBoard": undefined,
+      "ui.openOptions": undefined,
+    };
+    expect(open.sort()).toEqual(Object.keys(params).sort());
+    // Twice: the second forced load answers from the stored copy.
+    for (const rpc of [...open, ...open]) {
+      const res = await sendAs(CONTENT_SENDER, { rpc, params: params[rpc] });
+      expect(res).toMatchObject({ ok: true });
+      expect(JSON.stringify(res)).not.toContain(MARK);
+    }
   });
 
   describe("page.load force limit", () => {
@@ -400,6 +438,40 @@ describe("startWorker", () => {
         },
       ],
     ]);
+  });
+
+  it("tracker.changeDetail passes the change whole, under the op's own type and the page's id", async () => {
+    const service = fakeService();
+    startWorker({
+      service,
+      openOptions: async () => {},
+      openBoard: async () => {},
+      onOnline: () => {},
+    });
+    const change = {
+      kind: "set",
+      name: "GitHub",
+      field: "value",
+      text: "gh",
+    } as const;
+    const id = "123e4567-e89b-42d3-a456-426614174000";
+    const tracker = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEf";
+    expect(
+      await callRpc("tracker.changeDetail", {
+        id,
+        tracker,
+        after: id,
+        change,
+      }),
+    ).toEqual(done);
+    expect(service.write.mock.calls).toEqual([
+      [
+        { type: "changeDetail", change },
+        { id, tracker, after: id },
+      ],
+    ]);
+    expect(await callRpc("tracker.undoRemoval", { id })).toEqual(done);
+    expect(service.undoRemoval).toHaveBeenCalledWith({ id });
   });
 
   it("tracker.undoStatus runs the undoStatus op", async () => {

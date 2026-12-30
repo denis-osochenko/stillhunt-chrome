@@ -12,7 +12,7 @@ import { rowKey } from "@/tracker/keys";
 import { googleSheetsProvider } from "@/backends/google-sheets/provider";
 import { createBackendFactory } from "./backend-factory";
 import { writeBackendConfig } from "./backend-config";
-import { WriteQueue } from "./queue";
+import { WriteQueue } from "./queue/queue";
 import type { FailedWrite, TrackerSnapshot } from "./contract/snapshot";
 import { TrackerService } from "./tracker-service";
 

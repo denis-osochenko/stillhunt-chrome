@@ -1,4 +1,4 @@
-# Stillhunt: product requirements (settings tidy-up)
+# Settings tidy-up
 
 Date: 2026-12-18. Extends the [initial PRD](2026-12-16-initial.md), the [add-page PRD](2026-12-17-add-page.md) and the [board PRD](2026-12-18-board.md); where they differ, this file wins. Sections cited as "initial §n", "add-page §n" and "board §n" are in those files.
 

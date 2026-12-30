@@ -27,6 +27,8 @@
     openOptions: (onboarding, restart = false) =>
       openAppPage("settings", { onboarding, restart }),
     openBoard: () => openAppPage("board"),
+    openDetails: () => openAppPage("settings", { section: "my-details" }),
+    copy: async (text) => navigator.clipboard.writeText(text),
     openSheet: async (sheetId) => {
       await browser.tabs.create({ url: sheetUrlOf(sheetId) });
     },

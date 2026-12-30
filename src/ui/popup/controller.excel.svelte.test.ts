@@ -51,6 +51,8 @@ function setup(
     openOptions: vi.fn(async () => {}),
     openBoard: vi.fn(async () => void order.push("openBoard")),
     openSheet: vi.fn(async () => {}),
+    openDetails: vi.fn(async () => {}),
+    copy: vi.fn(async () => {}),
     close: vi.fn(),
   };
   return { ctl: createPopup(services), services, order };

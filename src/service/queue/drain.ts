@@ -4,20 +4,21 @@ import {
   toErrorInfo,
   type TrackerErrorInfo,
 } from "@/errors";
-import { runOp } from "@/backends/types";
-import { READ_ONLY_ERROR, demoteIfViewOnly, type Access } from "./access";
-import { configKey } from "./backend-config";
+import { READ_ONLY_ERROR, demoteIfViewOnly, type Access } from "../access";
+import { configKey } from "../backend-config";
 import {
   MAX_ATTEMPTS,
   MAX_ENTRY_AGE_MS,
   NOT_CONFIGURED,
   SWITCHED,
   type WriteOutcome,
-} from "./contract/outcomes";
+} from "../contract/outcomes";
+import type { Detail, DetailResult } from "@/tracker/details";
+import { refusalOf, runEntry } from "./detail-writes";
 import type { QueueEntry, WriteQueue } from "./queue";
-import type { TrackerSnapshot } from "./contract/snapshot";
-import type { ServiceStores } from "./stores";
-import type { BackendHandle, TrackerServiceDeps } from "./types";
+import type { TrackerSnapshot } from "../contract/snapshot";
+import type { ServiceStores } from "../stores";
+import type { BackendHandle, TrackerServiceDeps } from "../types";
 
 /** What `runDrain` needs from the service. */
 export interface DrainContext {
@@ -38,8 +39,12 @@ export interface DrainContext {
   /**
    * board HLD §8.4: stores the snapshot with the current `pending` and `failed`.
    * `done` (written in this drain, rows not yet reloaded) is listed first.
+   * `details`: the My details list after a detail change (my-details HLD §4).
    */
-  publishNow(done?: readonly QueueEntry[]): Promise<void>;
+  publishNow(
+    done?: readonly QueueEntry[],
+    details?: readonly Detail[],
+  ): Promise<void>;
 }
 
 /** Formatting is cosmetic; load's format-on-load retries a failure. */
@@ -51,7 +56,10 @@ export async function formatQuietly(handle: BackendHandle): Promise<void> {
   }
 }
 
-/** Ends an entry that will not be retried: `remove` (refused, switched) or `drop` (counted at the cap). */
+/**
+ * Ends an entry that will not be retried: `remove` (refused, switched) or `drop` (counted at the cap).
+ * The detail changes that build on it go on under the name its row kept, or end with it (my-details HLD §6.3).
+ */
 async function discard(
   ctx: DrainContext,
   e: QueueEntry,
@@ -59,9 +67,12 @@ async function discard(
   how: "remove" | "drop",
   done: readonly QueueEntry[],
 ): Promise<void> {
-  if (how === "drop") await ctx.queue.drop(e.id);
-  else await ctx.queue.remove(e.id);
+  // Recorded first: a worker that stops here leaves the entry, and the next one ends it again.
   await ctx.fail(e, error);
+  const { kept } = refusalOf(e.op, error);
+  // Their failure is that of `e`, which is recorded already.
+  for (const n of await ctx.queue[how === "drop" ? "drop" : "end"](e.id, kept))
+    ctx.settle(n.id, { status: "failed", error });
   await ctx.publishNow(done);
 }
 
@@ -91,7 +102,11 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
   const written: QueueEntry[] = [];
   let held = false;
   let readOnly = (await ctx.access()) === "read-only";
-  for (const e of entries) {
+  for (const { id } of entries) {
+    // As stored now: it may have ended with an entry it needs.
+    const now = await ctx.queue.load();
+    const e = now.find((x) => x.id === id);
+    if (e === undefined) continue;
     // Conflict (not NotConfigured): a tracker exists, this edit was meant for another.
     if (
       e.target !== undefined &&
@@ -113,12 +128,16 @@ export async function runDrain(ctx: DrainContext): Promise<void> {
       continue;
     }
     try {
-      const result = await runOp(handle.backend, e.op);
+      const result = await runEntry(ctx, handle.backend, e, now);
       await ctx.queue.remove(e.id);
       // Stored at once: a worker that dies from here on leaves the mark for the
       // next instance. Only the gap between the remove and this publish is open.
       written.push(e);
-      await ctx.publishNow(written).catch(console.warn); // not the write's failure
+      const details =
+        e.op.type === "changeDetail"
+          ? (result as DetailResult).details
+          : undefined;
+      await ctx.publishNow(written, details).catch(console.warn); // not the write's failure
       // HLD §6.1: new labels need colour rules; a failure here is not the write's.
       if (e.op.type === "addLabels") await formatQuietly(handle);
       ctx.settle(e.id, { status: "done", result: result ?? null });

@@ -1,3 +1,4 @@
+import { DETAILS_TITLE } from "@/tracker/details";
 import type { Cell, TrackerTables } from "@/tracker/parse";
 import {
   findTab,
@@ -10,7 +11,11 @@ import {
 export interface SheetProperties {
   sheetId: number;
   title: string;
-  gridProperties?: { rowCount?: number; columnCount?: number };
+  gridProperties?: {
+    rowCount?: number;
+    columnCount?: number;
+    frozenRowCount?: number;
+  };
 }
 
 export interface ValueRange {
@@ -70,7 +75,7 @@ export function rangeTitle(range: string): string {
 
 /**
  * values:batchGet response → tables. The main tab is always the first range;
- * `Statuses`, `Settings` and `Categories` are recognized by title and left out when absent.
+ * `Statuses`, `Settings`, `Categories` and `My details` are recognized by title and left out when absent.
  */
 export function tablesFromBatchGet(resp: BatchGetResponse): TrackerTables {
   const [main, ...rest] = resp.valueRanges ?? [];
@@ -79,6 +84,7 @@ export function tablesFromBatchGet(resp: BatchGetResponse): TrackerTables {
     const title = rangeTitle(vr.range ?? "");
     const tab = SIDE_TABS.find((t) => same(title, SIDE_TITLES[t]));
     if (tab) tables[tab] = vr.values ?? [];
+    else if (same(title, DETAILS_TITLE)) tables.details = vr.values ?? [];
   }
   return tables;
 }

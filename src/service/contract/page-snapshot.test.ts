@@ -114,6 +114,32 @@ describe("toPageSnapshot", () => {
       expect(text).not.toContain(word);
   });
 
+  it("has nothing of My details, not even in a waiting or failed change (M14)", async () => {
+    const MARK = "marker-value";
+    const full = snapshot({
+      details: [{ name: `${MARK}-name`, value: MARK }],
+      pendingDetails: [
+        { kind: "set", name: "Phone", field: "value", text: MARK },
+      ],
+      failed: [
+        {
+          id: "f",
+          type: "detail",
+          key: MARK,
+          company: MARK,
+          error: { code: "Duplicate", message: MARK },
+          at: 1,
+        },
+      ],
+    });
+    expect(JSON.stringify(toPageSnapshot(full))).not.toContain(MARK);
+    fakeBrowser.reset();
+    await writeSnapshot(full);
+    const session = await fakeBrowser.storage.session.get(null);
+    expect(session).toHaveProperty("sh:page");
+    expect(JSON.stringify(session)).not.toContain(MARK);
+  });
+
   it("omits addedOn when absent and copies the status array", () => {
     const src = snapshot({ rows: [{ ...row, addedOn: undefined }] });
     const out = toPageSnapshot(src);

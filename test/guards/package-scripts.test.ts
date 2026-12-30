@@ -44,6 +44,17 @@ describe("package metadata", () => {
   });
 });
 
+describe("live run", () => {
+  // The suite imports `@/…`; without the plugin it fails to load, even to skip.
+  it("resolves the source imports, like the other configs", () => {
+    for (const config of ["vitest.live.config.ts", "vitest.perf.config.ts"])
+      expect(
+        fs.readFileSync(path.resolve(__dirname, "..", "..", config), "utf8"),
+        config,
+      ).toMatch(/plugins: \[WxtVitest\(\)/);
+  });
+});
+
 describe("package scripts", () => {
   // A fresh clone has no .wxt/ (generated types and tsconfig), and Vitest
   // cannot transform any file without it. `npm ci && npm test` must work.

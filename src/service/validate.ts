@@ -2,6 +2,11 @@
 import { MAX_FILE_NAME_LENGTH, MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
 import { BACKEND_TYPES, type BackendType } from "@/backends/types";
+import {
+  DETAIL_NAME_MAX,
+  DETAIL_VALUE_MAX,
+  type DetailEdit,
+} from "@/tracker/details";
 import { FIELD_LIMITS, type NewRow } from "@/tracker/rows";
 import { SETTING_KEYS, type SettingKey } from "@/tracker/settings";
 import type {
@@ -14,7 +19,7 @@ import type {
 import { siteById } from "@/sites/catalog";
 import { PAGE_HEALTH_STATES, type PageHealth } from "@/sites/types";
 import { FILE_ID } from "@/platform/picker-client";
-import { FAILED_CAP } from "./published";
+import { FAILED_CAP } from "./queue/published";
 import type { RpcMap } from "./contract/tracker-rpc";
 
 const QUEUE_ID =
@@ -23,6 +28,8 @@ const QUEUE_ID =
 const CELL_MAX = Math.max(...Object.values(FIELD_LIMITS));
 /** The whole prior Status cell (a label chain), not a job field. */
 const STATUS_CELL_MAX = 5000;
+/** A cell's own limit in Sheets: a detail named by hand can be longer than the names we write. */
+const SHEET_CELL_MAX = 50_000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function bad(what: string): never {
@@ -160,6 +167,45 @@ function labelDefs(v: unknown): LabelDef[] {
   });
 }
 
+/** New detail text: one line. */
+function line(v: unknown, what: string, max: number, min = 0): string {
+  const text = str(v, what, max, min);
+  if (/[\r\n]/.test(text)) bad(what);
+  return text;
+}
+
+function detailEdit(v: unknown): DetailEdit {
+  const o = obj(v, "change");
+  const { kind } = o;
+  if (kind === "add")
+    return {
+      kind,
+      name: line(o["name"], "name", DETAIL_NAME_MAX, 1),
+      value: line(o["value"], "value", DETAIL_VALUE_MAX),
+    };
+  const name = str(o["name"], "name", SHEET_CELL_MAX, 1);
+  if (kind === "remove") return { kind, name };
+  if (kind === "set") {
+    const { field } = o;
+    if (field === "name")
+      return {
+        kind,
+        name,
+        field,
+        text: line(o["text"], "text", DETAIL_NAME_MAX, 1),
+      };
+    if (field === "value")
+      return {
+        kind,
+        name,
+        field,
+        text: line(o["text"], "text", DETAIL_VALUE_MAX),
+      };
+    return bad("field");
+  }
+  return bad("kind");
+}
+
 type Validators = { [K in keyof RpcMap]: (p: unknown) => RpcMap[K]["params"] };
 
 export const VALIDATORS: Validators = {
@@ -248,6 +294,20 @@ export const VALIDATORS: Validators = {
     const max = key === "boardColumns" ? 1000 : 100;
     return { key: key as SettingKey, value: str(o["value"], "value", max) };
   },
+  "tracker.changeDetail": (p) => {
+    const o = obj(p, "params");
+    return {
+      id: queueId(o["id"], "id"),
+      tracker: id(o["tracker"], "tracker"),
+      ...(o["after"] === undefined
+        ? {}
+        : { after: queueId(o["after"], "after") }),
+      change: detailEdit(o["change"]),
+    };
+  },
+  "tracker.undoRemoval": (p) => ({
+    id: queueId(obj(p, "params")["id"], "id"),
+  }),
   "tracker.reconnect": none,
   "tracker.inspect": (p) => {
     const o = obj(p, "params");

@@ -3,8 +3,9 @@ import { MAX_NAME_LENGTH } from "@/config";
 import { TrackerError } from "@/errors";
 import type { RpcMap } from "./contract/tracker-rpc";
 import { PAGE_HEALTH_STATES } from "@/sites/types";
+import { DETAIL_NAME_MAX, DETAIL_VALUE_MAX } from "@/tracker/details";
 import { FIELD_LIMITS } from "@/tracker/rows";
-import { FAILED_CAP } from "./published";
+import { FAILED_CAP } from "./queue/published";
 import { parseSiteHealths } from "./contract/site-health";
 import { VALIDATORS } from "./validate";
 
@@ -45,9 +46,11 @@ describe("VALIDATORS", () => {
         "ui.openBoard",
         "tracker.disconnect",
         "tracker.setSetting",
+        "tracker.changeDetail",
         "tracker.reconnect",
         "tracker.undoStatus",
         "tracker.cancelPending",
+        "tracker.undoRemoval",
         "tracker.ackFailed",
       ].sort(),
     );
@@ -427,5 +430,76 @@ describe("VALIDATORS", () => {
     rejects("site.health", { siteId: "linkedin", state: "broken" });
     rejects("site.health", { siteId: "", state: "ok" });
     rejects("site.health", { siteId: "nowhere", state: "ok" });
+  });
+});
+
+describe("tracker.changeDetail", () => {
+  const check = VALIDATORS["tracker.changeDetail"];
+  const NAME = "n".repeat(DETAIL_NAME_MAX);
+  const VALUE = "v".repeat(DETAIL_VALUE_MAX);
+  const SHEET = "s".repeat(50_000);
+  const id = "123e4567-e89b-42d3-a456-426614174000";
+  const FROM = { id, tracker: "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEf" };
+
+  it.each([
+    [{ kind: "set", name: "GitHub", field: "name", text: NAME }],
+    [{ kind: "set", name: SHEET, field: "value", text: VALUE }],
+    [{ kind: "set", name: "GitHub", field: "value", text: "" }],
+    [{ kind: "add", name: NAME, value: VALUE }],
+    [{ kind: "remove", name: SHEET }],
+  ])("accepts change %#", (change) => {
+    expect(check({ ...FROM, change })).toEqual({ ...FROM, change });
+  });
+
+  it("drops unknown keys", () => {
+    expect(
+      check({ ...FROM, y: 1, change: { kind: "remove", name: "A", row: 4 } }),
+    ).toEqual({ ...FROM, change: { kind: "remove", name: "A" } });
+  });
+
+  it.each([
+    ["no object", "x"],
+    ["an unknown kind", { kind: "move", name: "A" }],
+    ["no kind", { name: "A" }],
+    ["an unknown field", { kind: "set", name: "A", field: "row", text: "x" }],
+    ["an empty new name", { kind: "set", name: "A", field: "name", text: "" }],
+    [
+      "a long new name",
+      { kind: "set", name: "A", field: "name", text: NAME + "n" },
+    ],
+    [
+      "a long new value",
+      { kind: "set", name: "A", field: "value", text: VALUE + "v" },
+    ],
+    [
+      "a line break in a value",
+      { kind: "set", name: "A", field: "value", text: "a\nb" },
+    ],
+    ["a line break in a name", { kind: "add", name: "a\rb", value: "" }],
+    ["an add without a name", { kind: "add", name: "", value: "" }],
+    ["an add without a value", { kind: "add", name: "A" }],
+    ["a long name to add", { kind: "add", name: NAME + "n", value: "" }],
+    ["a long value to add", { kind: "add", name: "A", value: VALUE + "v" }],
+    ["no name", { kind: "remove", name: "" }],
+    ["a name no cell can hold", { kind: "remove", name: SHEET + "s" }],
+    [
+      "a restore, which only the worker makes",
+      { kind: "restore", name: "A", value: "", after: null, offset: 1, row: 1 },
+    ],
+  ])("refuses %s", (_, change) => {
+    rejects("tracker.changeDetail", { ...FROM, change });
+  });
+
+  it("refuses an id that is no queue entry's", () => {
+    const change = { kind: "remove", name: "A" };
+    rejects("tracker.changeDetail", {
+      tracker: "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEf",
+      change,
+    });
+    rejects("tracker.changeDetail", { ...FROM, id: "q1", change });
+    rejects("tracker.changeDetail", { ...FROM, after: "q1", change });
+    rejects("tracker.changeDetail", { id, change });
+    rejects("tracker.undoRemoval", { id: "q1" });
+    expect(VALIDATORS["tracker.undoRemoval"]({ id, x: 1 })).toEqual({ id });
   });
 });

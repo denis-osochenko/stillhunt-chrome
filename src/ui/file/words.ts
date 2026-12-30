@@ -11,6 +11,8 @@ export interface Words {
   boardDescription: string;
   /** Beside a site switch whose choice cannot be saved. */
   siteNotSaved: string;
+  /** Who can read what is kept under My details. */
+  detailsNote: string;
   /** Set-up: takes a file that is no tracker yet. */
   useThis: string;
   refreshTip: string;
@@ -43,6 +45,8 @@ const WORDS: Record<BackendType, Words> = {
       "Column order and when a job needs a nudge. Saved in your sheet.",
     siteNotSaved:
       "View-only spreadsheet: your choice applies to this browser only.",
+    detailsNote:
+      "Kept in the My details tab of your sheet, so anyone you share the sheet with can read them.",
     useThis: "Use this spreadsheet",
     refreshTip: "Reload from sheet",
     unreachable: "Couldn't reach your sheet.",
@@ -68,6 +72,8 @@ const WORDS: Record<BackendType, Words> = {
       "Column order and when a job needs a nudge. Saved in your file.",
     siteNotSaved:
       "Your file can't be changed now: your choice applies to this browser only.",
+    detailsNote:
+      "Kept in the My details tab of your file, so anyone who can open the file can read them.",
     useThis: "Use this file",
     refreshTip: "Reload from file",
     unreachable: "Couldn't reach your file.",

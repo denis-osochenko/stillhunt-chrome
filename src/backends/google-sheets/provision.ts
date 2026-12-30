@@ -1,3 +1,4 @@
+import { DETAILS_TITLE } from "@/tracker/details";
 import { SEED_LABELS } from "@/tracker/labels";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { SEED_SETTINGS } from "@/tracker/settings";
@@ -11,7 +12,7 @@ import {
   categoryValidationRequest,
   statusValidationRequest,
 } from "./format-requests";
-import { createSpreadsheetBody } from "./requests";
+import { createSpreadsheetBody, textColumnsRequest } from "./requests";
 
 export const DRIVE_FILES = "https://www.googleapis.com/drive/v3/files/";
 
@@ -29,9 +30,10 @@ export async function moveToFolder(
 }
 
 /**
- * spreadsheets.create with Tracker, Statuses, Categories and Settings. A
- * batchUpdate follows with the Category dropdown on Statuses and, in single
- * mode, the Status dropdown (D2); history mode gets no Status dropdown.
+ * spreadsheets.create with Tracker, Statuses, Categories, Settings and My
+ * details. A batchUpdate follows with the Category dropdown on Statuses, in
+ * single mode the Status dropdown (D2; history mode gets none), and the
+ * plain-text format of My details.
  */
 export async function createSheetsTracker(
   client: SheetsClient,
@@ -59,8 +61,11 @@ export async function createSheetsTracker(
         true,
       ),
     ]);
+  const details = findSheet(sheets, DETAILS_TITLE)?.properties;
+  if (details !== undefined)
+    batches.push([textColumnsRequest(details.sheetId, 2)]);
   // Best effort, one batch each: the spreadsheet exists now, so a failure here
-  // must neither lose its id nor drop the other dropdown. ensureFormatting adds
+  // must neither lose its id nor drop the other batches. ensureFormatting adds
   // the Status dropdown later.
   for (const requests of batches) {
     try {
@@ -69,7 +74,7 @@ export async function createSheetsTracker(
         { requests },
       );
     } catch (e) {
-      console.warn("Could not add the dropdowns to the new tracker", e);
+      console.warn("Could not finish formatting the new tracker", e);
     }
   }
   return {

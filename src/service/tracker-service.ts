@@ -10,7 +10,9 @@ import {
 import { TrackerConnection } from "./connection";
 import {
   DISCARDED,
+  NOTHING_TO_UNDO,
   NOT_CONFIGURED,
+  SWITCHED,
   STILL_QUEUED,
   type CreateParams,
   type CreateResult,
@@ -18,11 +20,18 @@ import {
   type WriteOutcome,
 } from "./contract/outcomes";
 import { runDirect, type DirectContext } from "./direct-write";
-import { runDrain, type DrainContext } from "./drain";
-import { WriteQueue, type QueueEntry } from "./queue";
-import { publishedQueue, toFailedWrite } from "./published";
+import {
+  expectedRow,
+  readdressed,
+  refusalOf,
+  type Refusal,
+} from "./queue/detail-writes";
+import { runDrain, type DrainContext } from "./queue/drain";
+import { WriteQueue, type QueueEntry } from "./queue/queue";
+import { publishedQueue, toFailedWrite } from "./queue/published";
 import { chromeStores, type ServiceStores } from "./stores";
-import type { BackendHandle, TrackerServiceDeps } from "./types";
+import type { BackendHandle, TrackerServiceDeps, WriteOrigin } from "./types";
+import { type Detail } from "@/tracker/details";
 import { emptySnapshot, type TrackerSnapshot } from "./contract/snapshot";
 import { freshSnapshot, staleSnapshot } from "./stale-snapshot";
 
@@ -50,6 +59,9 @@ export class TrackerService {
   private readonly outcomes = new Map<string, WriteOutcome>();
   /** Entry ids whose `write()` call still waits for an answer (board HLD §8.4). */
   private readonly waiters = new Set<string>();
+  /** Why entries of this instance ended unwritten: a change that needs one may still arrive. */
+  private readonly refused = new Map<string, Refusal>();
+  private arrivals: Promise<unknown> = Promise.resolve();
 
   constructor(deps: TrackerServiceDeps) {
     this.deps = deps;
@@ -152,7 +164,10 @@ export class TrackerService {
 
   /** Drains every persisted entry, including ones left by an earlier worker. */
   retry(): Promise<void> {
-    return this.serial(() => runDrain(this.drainContext()));
+    return this.serial(async () => {
+      await this.stores.removed.prune(this.deps.now());
+      await runDrain(this.drainContext());
+    });
   }
 
   /** Empties the persisted queue (D9). */
@@ -161,6 +176,7 @@ export class TrackerService {
     return this.serial(async () => {
       await this.queue.clear();
       await this.stores.failed.clear();
+      await this.stores.removed.clear();
       await this.loadNow(await this.handle()); // pendingWrites -> 0
     });
   }
@@ -177,45 +193,111 @@ export class TrackerService {
     return this.connection.reconnect();
   }
 
-  async write(op: WriteOp): Promise<WriteOutcome> {
-    const now = await this.handle();
-    if (now === null) return { status: "failed", error: NOT_CONFIGURED };
-    // add-page HLD §4.3: nothing is queued for a view-only tracker.
-    if ((await this.access()) === "read-only")
-      return { status: "failed", error: READ_ONLY_ERROR };
-    // Stamped with the tracker it was made for, so a switch cannot redirect it.
-    const target = configKey(await this.stores.config.read());
-    if (now.queued === false)
-      return this.serial(() => runDirect(this.directContext(), op, target));
-    const entry = await this.queue.push(op, target); // persisted before any attempt
+  async write(op: WriteOp, from: WriteOrigin = {}): Promise<WriteOutcome> {
+    return this.finish(await this.arrive(() => this.accept(op, from)));
+  }
+
+  /** Answers for a queued entry once its turn is over. */
+  private async finish(
+    entry: QueueEntry | WriteOutcome,
+  ): Promise<WriteOutcome> {
+    if ("status" in entry) return entry;
     this.waiters.add(entry.id);
     try {
-      return await this.serial(async () => {
-        // A disconnect may have run between the check above and the push.
-        if ((await this.handle()) === null) {
-          await this.queue.remove(entry.id);
-          return { status: "failed", error: NOT_CONFIGURED } as WriteOutcome;
-        }
-        // An earlier drain may already have run (or held back) this entry.
-        if (!this.outcomes.has(entry.id)) {
-          await this.publishNow(); // board HLD §8.4: shown before the first attempt
-          await runDrain(this.drainContext());
-        }
-        const outcome = this.outcomes.get(entry.id);
-        if (outcome) return outcome;
-        const stillThere = (await this.queue.load()).some(
-          (e) => e.id === entry.id,
-        );
-        return {
-          status: stillThere ? "queued" : "failed",
-          error: stillThere ? STILL_QUEUED : DISCARDED,
-          ...(stillThere ? { id: entry.id } : {}),
-        } as WriteOutcome;
-      });
+      return await this.serial(() => this.run(entry.id));
     } finally {
       this.outcomes.delete(entry.id);
       this.waiters.delete(entry.id);
     }
+  }
+
+  /** Takes calls in the order they came, however long each one reads. */
+  private arrive<T>(take: () => Promise<T>): Promise<T> {
+    const run = this.arrivals.then(take);
+    this.arrivals = run.catch(() => undefined);
+    return run;
+  }
+
+  /** Queues the write, or tells why not. */
+  private async accept(
+    op: WriteOp,
+    { id, tracker, after }: WriteOrigin,
+  ): Promise<QueueEntry | WriteOutcome> {
+    const failed = (error: TrackerErrorInfo): WriteOutcome => ({
+      status: "failed",
+      error,
+    });
+    if ((await this.handle()) === null) return failed(NOT_CONFIGURED);
+    // add-page HLD §4.3: nothing is queued for a view-only tracker.
+    if ((await this.access()) === "read-only") return failed(READ_ONLY_ERROR);
+    const config = await this.stores.config.read();
+    if ((await this.handle())?.queued === false)
+      return this.serial(() =>
+        runDirect(this.directContext(), op, configKey(config)),
+      );
+    if (tracker !== undefined && tracker !== config?.id)
+      return failed(SWITCHED);
+    // my-details HLD §6.3: the name it addresses was never given.
+    const refused = after === undefined ? undefined : this.refused.get(after);
+    if (refused !== undefined && refused.kept === undefined) {
+      if (id !== undefined) this.refused.set(id, refused);
+      return failed(refused.error);
+    }
+    const now = refused?.kept ? readdressed(op, refused.kept) : op;
+    // Stamped with the tracker it was made for, so a switch cannot redirect it.
+    // Persisted before any attempt.
+    return this.queue.push(now, configKey(config), { id, needs: after });
+  }
+
+  /** Runs the queue up to the entry and tells its outcome. On the chain, with the id among the waiters. */
+  private async run(id: string): Promise<WriteOutcome> {
+    // A disconnect may have run between the push and this turn.
+    if ((await this.handle()) === null) {
+      await this.queue.remove(id);
+      return { status: "failed", error: NOT_CONFIGURED };
+    }
+    // An earlier drain may already have run (or held back) this entry.
+    if (!this.outcomes.has(id)) {
+      await this.publishNow(); // board HLD §8.4: shown before the first attempt
+      await runDrain(this.drainContext());
+    }
+    const outcome = this.outcomes.get(id);
+    if (outcome) return outcome;
+    return (await this.queue.load()).some((e) => e.id === id)
+      ? { status: "queued", error: STILL_QUEUED, id }
+      : { status: "failed", error: DISCARDED };
+  }
+
+  /**
+   * my-details HLD §6.2: puts a removed detail back. It takes its place in the queue at once, so
+   * later changes stay behind it; how far the removal got shows when its turn comes.
+   */
+  async undoRemoval({ id }: { id: string }): Promise<WriteOutcome> {
+    return this.finish(
+      await this.arrive(async () => {
+        const target = configKey(await this.stores.config.read());
+        const entries = await this.queue.load();
+        const at = entries.findIndex((e) => e.id === id);
+        const found =
+          entries[at]?.tried?.removed ??
+          (await this.stores.removed.find(id, target, this.deps.now()));
+        const op = entries[at]?.op;
+        if (found === undefined && op?.type !== "changeDetail")
+          return { status: "failed", error: NOTHING_TO_UNDO };
+        const row =
+          found ??
+          expectedRow(
+            await this.stores.snapshot.read(),
+            entries.slice(0, at),
+            op,
+          );
+        return this.queue.push(
+          { type: "changeDetail", change: { kind: "restore", ...row } },
+          target,
+          { undoes: { id, found: found !== undefined } },
+        );
+      }),
+    );
   }
 
   /** board HLD §8.4: removes a waiting entry; `notFound` once it ran or was dropped. */
@@ -242,6 +324,7 @@ export class TrackerService {
     entry: QueueEntry,
     error: TrackerErrorInfo,
   ): Promise<void> {
+    this.refused.set(entry.id, refusalOf(entry.op, error));
     this.settle(entry.id, { status: "failed", error });
     if (this.waiters.has(entry.id)) return;
     const w = toFailedWrite(
@@ -253,11 +336,17 @@ export class TrackerService {
     if (w) await this.stores.failed.append(w);
   }
 
-  /** board HLD §8.4: re-stores the snapshot with the current `pending` and `failed`. Runs on the chain. */
-  private async publishNow(done: readonly QueueEntry[] = []): Promise<void> {
+  /** board HLD §8.4: re-stores the snapshot with the current `pending` and `failed`, and the new `details` after a detail change. Runs on the chain. */
+  private async publishNow(
+    done: readonly QueueEntry[] = [],
+    details?: readonly Detail[],
+  ): Promise<void> {
     const snap = await this.stores.snapshot.read();
     if (snap === null) return;
-    await this.stores.snapshot.write(await this.withQueue(snap, done, snap));
+    await this.stores.snapshot.write({
+      ...(await this.withQueue(snap, done, snap)),
+      ...(details ? { details: [...details] } : {}),
+    });
   }
 
   private directContext(): DirectContext {
@@ -288,7 +377,7 @@ export class TrackerService {
       settle: (id, outcome) => this.settle(id, outcome),
       loadNow: (handle, done) => this.loadNow(handle, done),
       fail: (entry, error) => this.fail(entry, error),
-      publishNow: (done) => this.publishNow(done),
+      publishNow: (done, details) => this.publishNow(done, details),
     };
   }
 
@@ -314,6 +403,8 @@ export class TrackerService {
 
   private settle(id: string, outcome: WriteOutcome): void {
     this.outcomes.set(id, outcome);
+    if (outcome.status === "failed" && !this.refused.has(id))
+      this.refused.set(id, { error: outcome.error });
   }
 
   private async loadNow(
@@ -331,8 +422,14 @@ export class TrackerService {
       snapshot = emptySnapshot(NOT_CONFIGURED, counts);
     } else {
       try {
-        const { schema, rows, unknownLabels, writeRefused, mainTabId } =
-          await handle.backend.load();
+        const {
+          schema,
+          rows,
+          unknownLabels,
+          details,
+          writeRefused,
+          mainTabId,
+        } = await handle.backend.load();
         // add-page HLD §4.2: a refused cosmetic write may mean view-only.
         const flipped =
           writeRefused === true &&
@@ -356,6 +453,7 @@ export class TrackerService {
           schema,
           rows,
           unknownLabels,
+          details,
           readOnly: flipped || access === "read-only",
           loadedAt: this.deps.now(),
           stale: false,

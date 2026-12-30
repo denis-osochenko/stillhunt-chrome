@@ -4,6 +4,7 @@ import {
   SEED_CATEGORIES,
 } from "@/tracker/categories";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
+import { DETAILS_TITLE, seedDetailsTable } from "@/tracker/details";
 import { localDateToSerial } from "@/tracker/dates";
 import type { Cell } from "@/tracker/parse";
 import { statusesTable } from "@/tracker/tabs";
@@ -104,6 +105,22 @@ export function writeRowsRequest(
       start: { sheetId, rowIndex: rowIndex0, columnIndex: columnIndex0 },
       rows: rows.map((r) => ({ values: r.map((c) => cellData(c, false)) })),
       fields: "userEnteredValue",
+    },
+  };
+}
+
+/** Plain-text format on the first `width` columns from row 2 down, so a value typed there by hand keeps its leading `+` or `0` (my-details HLD §5.2). */
+export function textColumnsRequest(sheetId: number, width: number): object {
+  return {
+    repeatCell: {
+      range: {
+        sheetId,
+        startRowIndex: FIRST_DATA_ROW - 1,
+        startColumnIndex: 0,
+        endColumnIndex: width,
+      },
+      cell: { userEnteredFormat: { numberFormat: { type: "TEXT" } } },
+      fields: "userEnteredFormat.numberFormat",
     },
   };
 }
@@ -217,6 +234,16 @@ export function createSpreadsheetBody(
             startRow: 0,
             startColumn: 0,
             rowData: withHeaderStyle(rowsOf(settings)),
+          },
+        ],
+      },
+      {
+        properties: { title: DETAILS_TITLE, gridProperties: FROZEN },
+        data: [
+          {
+            startRow: 0,
+            startColumn: 0,
+            rowData: withHeaderStyle(rowsOf(seedDetailsTable())),
           },
         ],
       },

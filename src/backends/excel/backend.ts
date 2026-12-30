@@ -2,6 +2,7 @@
 import { TrackerError } from "@/errors";
 import { todayLocal } from "@/tracker/dates";
 import { mapHeader } from "@/tracker/columns";
+import type { DetailResult } from "@/tracker/details";
 import type { Cell } from "@/tracker/parse";
 import { rowToCells, type NewRow } from "@/tracker/rows";
 import type { SettingKey } from "@/tracker/settings";
@@ -183,7 +184,14 @@ export class ExcelBackend implements TrackerBackend {
       schema,
       rows: withTyped(doc, withFormulas(doc, rows)),
       unknownLabels,
+      details: [],
     };
+  }
+
+  changeDetail(): Promise<DetailResult> {
+    return Promise.reject(
+      new TrackerError("BadRequest", "My details needs a Google Sheet."),
+    );
   }
 
   async insertRow(fields: NewRow): Promise<RowRef> {

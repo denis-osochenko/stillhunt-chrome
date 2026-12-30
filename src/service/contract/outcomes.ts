@@ -43,6 +43,10 @@ export const SWITCHED: TrackerErrorInfo = {
   code: "Conflict",
   message: "The tracker was changed before this edit could be saved.",
 };
+export const NOTHING_TO_UNDO: TrackerErrorInfo = {
+  code: "Conflict",
+  message: "The removal can't be undone any more.",
+};
 /** A retryable failure drops its entry after this many attempts or this age. */
 export const MAX_ATTEMPTS = 20;
 export const MAX_ENTRY_AGE_MS = 7 * 24 * 60 * 60 * 1000;

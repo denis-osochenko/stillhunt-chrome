@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import { APP_VIEWS } from "@/platform/app-page";
-import { goTo, hashOf, viewOfHash } from "./app-view";
+import { goTo, hashOf, sectionOfHash, viewOfHash } from "./app-view";
 
 afterEach(() => {
   location.hash = "";
@@ -14,6 +14,10 @@ describe("hashOf", () => {
 
   it("names the settings hash", () => {
     expect(hashOf("settings")).toBe("#settings");
+  });
+
+  it("names a section of Settings after the view", () => {
+    expect(hashOf("settings", "my-details")).toBe("#settings/my-details");
   });
 });
 
@@ -32,6 +36,31 @@ describe("viewOfHash", () => {
 
   it("falls back to settings for any unknown hash", () => {
     expect(viewOfHash("#anything")).toBe("settings");
+  });
+});
+
+describe("sectionOfHash", () => {
+  it("reads the section, in the Settings view", () => {
+    const hash = hashOf("settings", "my-details");
+    expect(sectionOfHash(hash)).toBe("my-details");
+    expect(viewOfHash(hash)).toBe("settings");
+  });
+
+  it.each([
+    "",
+    "#settings",
+    "#settings/",
+    "#settings/unknown",
+    "#settings/my-details/x",
+    "#board/my-details",
+    "#my-details",
+  ])("is null for %j", (hash) => {
+    expect(sectionOfHash(hash)).toBeNull();
+  });
+
+  it("an unknown section still addresses its view", () => {
+    expect(viewOfHash("#settings/unknown")).toBe("settings");
+    expect(viewOfHash("#board/unknown")).toBe("board");
   });
 });
 

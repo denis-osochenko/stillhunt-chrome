@@ -129,7 +129,10 @@ const baseZones = [
   // The content script sees sh:page only, never the full snapshot or the queue.
   {
     target: "./src/entrypoints/*.content.ts",
-    from: ["./src/service/contract/snapshot.ts", "./src/service/queue.ts"],
+    from: [
+      "./src/service/contract/snapshot.ts",
+      "./src/service/queue/queue.ts",
+    ],
   },
   // picker-client is for the options page; the content script must not pull it in.
   {
@@ -173,6 +176,16 @@ const productionZones = [
     from: "./src/ui/board",
     except: ["./state", "./model", "./shared"],
   },
+  // The two parts of Settings do not import each other or the page; they share the files beside it.
+  ...[
+    ["my-details", "sections"],
+    ["sections", "my-details"],
+  ].flatMap(([part, other]) =>
+    [other, "Settings.svelte"].map((from) => ({
+      target: `./src/ui/settings/${part}`,
+      from: `./src/ui/settings/${from}`,
+    })),
+  ),
 ];
 
 export default tseslint.config(

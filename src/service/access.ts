@@ -6,7 +6,7 @@
 import { PRODUCT_NAME } from "@/config";
 import { TrackerError, type TrackerErrorInfo } from "@/errors";
 import { STORAGE_KEYS, readKey, removeKey, writeKey } from "@/platform/storage";
-import type { QueueEntry, WriteQueue } from "./queue";
+import type { QueueEntry, WriteQueue } from "./queue/queue";
 import type { BackendHandle } from "./types";
 
 export type Access = "edit" | "read-only";

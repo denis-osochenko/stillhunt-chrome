@@ -9,7 +9,7 @@ import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { readAccess, writeAccess } from "./access";
 import { googleSheetsProvider } from "@/backends/google-sheets/provider";
 import { createBackendFactory } from "./backend-factory";
-import { WriteQueue } from "./queue";
+import { WriteQueue } from "./queue/queue";
 import { TrackerService } from "./tracker-service";
 
 const TARGET = "google-sheets:m1";

@@ -5,6 +5,7 @@
  */
 import { describe } from "vitest";
 import { createCtx, type ContractFactory } from "./harness";
+import { detailsGroups } from "./details";
 import { headerEditsGroups } from "./header-edits";
 import { insertRowGroups } from "./insert-row";
 import { loadGroups } from "./load";
@@ -13,7 +14,11 @@ import { setStatusGroups } from "./set-status";
 import { settingsGroups } from "./settings";
 import { updateCellsGroups } from "./update-cells";
 
-export function runBackendContract(name: string, make: ContractFactory): void {
+export function runBackendContract(
+  name: string,
+  make: ContractFactory,
+  opts: { details?: false } = {},
+): void {
   const ctx = createCtx(make);
   describe(`backend contract: ${name}`, () => {
     loadGroups(ctx);
@@ -23,5 +28,6 @@ export function runBackendContract(name: string, make: ContractFactory): void {
     headerEditsGroups(ctx);
     schemaGroups(ctx);
     settingsGroups(ctx);
+    if (opts.details !== false) detailsGroups(ctx);
   });
 }

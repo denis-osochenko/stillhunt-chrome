@@ -14,8 +14,8 @@ import {
   type OpenParams,
 } from "./contract/outcomes";
 import type { TrackerSnapshot } from "./contract/snapshot";
-import { formatQuietly } from "./drain";
-import type { WriteQueue } from "./queue";
+import { formatQuietly } from "./queue/drain";
+import type { WriteQueue } from "./queue/queue";
 import type { ServiceStores } from "./stores";
 import type { BackendFactory, BackendHandle } from "./types";
 
@@ -51,6 +51,7 @@ export class TrackerConnection {
     return c.serial(async () => {
       await c.queue.clear();
       await c.stores.failed.clear();
+      await c.stores.removed.clear();
       await c.stores.config.write(null);
       await c.stores.access.clear();
       c.backends.invalidate();
@@ -91,6 +92,7 @@ export class TrackerConnection {
       await c.stores.config.write(config);
       await c.queue.clearDropped(); // a count about the previous tracker
       await c.stores.failed.clear();
+      await c.stores.removed.clear();
       let folderMoveFailed = false;
       if (params.folderId !== undefined) {
         try {
@@ -138,6 +140,7 @@ export class TrackerConnection {
       await c.queue.clearDropped(); // a count about the previous tracker
       await c.stores.failed.clear();
       await this.keepOnly(config);
+      await c.stores.removed.clear();
       if (editable) await formatQuietly(handle);
       return c.loadNow(handle);
     });

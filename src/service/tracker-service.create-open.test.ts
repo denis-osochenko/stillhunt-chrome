@@ -9,7 +9,7 @@ import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { googleSheetsProvider } from "@/backends/google-sheets/provider";
 import { createBackendFactory } from "./backend-factory";
 import { fixedFactory } from "@@/test/helpers/fixed-factory";
-import { WriteQueue } from "./queue";
+import { WriteQueue } from "./queue/queue";
 import { TrackerService } from "./tracker-service";
 import {
   deferred,
@@ -378,7 +378,12 @@ describe("TrackerService create/open (Sheets)", () => {
       const hold = deferred();
       vi.spyOn(b, "load").mockImplementationOnce(async () => {
         await hold.promise;
-        return { schema: {} as never, rows: [], unknownLabels: [] };
+        return {
+          schema: {} as never,
+          rows: [],
+          unknownLabels: [],
+          details: [],
+        };
       });
       const loading = service.load();
       const p = service.write(insert);
@@ -398,7 +403,12 @@ describe("TrackerService create/open (Sheets)", () => {
       const hold = deferred();
       vi.spyOn(b, "load").mockImplementationOnce(async () => {
         await hold.promise;
-        return { schema: {} as never, rows: [], unknownLabels: [] };
+        return {
+          schema: {} as never,
+          rows: [],
+          unknownLabels: [],
+          details: [],
+        };
       });
       const loading = service.load();
       const p = service.write(insert);

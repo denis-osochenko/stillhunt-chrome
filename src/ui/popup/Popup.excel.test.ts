@@ -58,6 +58,8 @@ function mount(e?: TrackerError) {
     openOptions: vi.fn(async () => {}),
     openBoard: vi.fn(async () => {}),
     openSheet: vi.fn(async () => {}),
+    openDetails: vi.fn(async () => {}),
+    copy: vi.fn(async () => {}),
     close: vi.fn(),
   };
   const { unmount } = render(Popup, { props: { services } });

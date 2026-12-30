@@ -1,12 +1,6 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  within,
-} from "@testing-library/svelte";
+import { cleanup, fireEvent, screen, within } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { PRODUCT_NAME } from "@/config";
@@ -14,67 +8,14 @@ import { must } from "@@/test/helpers/must";
 import { siteNames } from "@/sites/catalog";
 import { toneFromColour } from "@/tracker/tone";
 import { wordsFor } from "@/ui/file/words";
-import Popup from "./Popup.svelte";
 import { until } from "@@/test/helpers/until";
 import { fakeSiteServices } from "@@/test/helpers/services";
 import type { PopupServices } from "./services";
+import { inMain, live, mountPopup, snap } from "@@/test/helpers/popup";
 
 afterEach(() => {
   cleanup();
 });
-
-/** Visible text only: the hidden live region repeats every outcome. */
-const inMain = () => within(document.querySelector("main") as HTMLElement);
-const live = () => screen.getByRole("status");
-
-function snap(over: Partial<TrackerSnapshot> = {}): TrackerSnapshot {
-  return {
-    backend: "google-sheets",
-    source: { name: "My tracker", id: "sheet1" },
-    schema: {
-      columns: {},
-      extraHeaders: [],
-      statusMode: "single",
-      labels: [
-        { label: "Saved", category: "" },
-        { label: "Applied", category: "" },
-      ],
-      categories: [],
-    },
-    rows: [],
-    unknownLabels: [],
-    readOnly: false,
-    loadedAt: 1,
-    stale: false,
-    pendingWrites: 0,
-    ...over,
-  };
-}
-
-function mountPopup(
-  s: TrackerSnapshot | null = snap(),
-  over: Partial<PopupServices> = {},
-) {
-  const services: PopupServices = {
-    rpc: vi.fn(async () => ({ status: "done", result: null })) as never,
-    snapshots: { read: vi.fn(async () => s), subscribe: () => () => {} },
-    sites: fakeSiteServices(),
-    files: { ask: vi.fn(async () => true) },
-    activeTab: async () => ({ id: 1, url: "https://x.test/j" }),
-    drafts: {
-      read: async () => null,
-      write: vi.fn(async () => {}),
-      drop: vi.fn(async () => {}),
-    },
-    openOptions: vi.fn(async () => {}),
-    openBoard: vi.fn(async () => {}),
-    openSheet: vi.fn(async () => {}),
-    close: vi.fn(),
-    ...over,
-  };
-  render(Popup, { props: { services } });
-  return services;
-}
 
 describe("Popup", () => {
   it("setup view", async () => {

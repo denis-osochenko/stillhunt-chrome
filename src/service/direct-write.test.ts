@@ -3,7 +3,7 @@ import { MemoryBackend } from "@/backends/memory";
 import type { WriteOp } from "@/backends/types";
 import { TrackerError } from "@/errors";
 import { runDirect } from "./direct-write";
-import type { QueueEntry } from "./queue";
+import type { QueueEntry } from "./queue/queue";
 import type { BackendHandle } from "./types";
 
 const TARGET = "excel:a";

@@ -7,7 +7,7 @@ import {
   SWITCHED,
   type WriteOutcome,
 } from "./contract/outcomes";
-import type { QueueEntry } from "./queue";
+import type { QueueEntry } from "./queue/queue";
 import type { BackendHandle } from "./types";
 
 /** What `runDirect` needs from the service. */

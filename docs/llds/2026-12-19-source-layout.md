@@ -1,4 +1,4 @@
-# Stillhunt: low-level design (source layout)
+# Source layout
 
 Date: 2026-12-19. Where a file goes and how it is named. Extends the [initial LLD](2026-12-16-initial.md); where the two differ, this file wins.
 
@@ -92,8 +92,8 @@ ui/
   app/         App.svelte  AppHeader.svelte  router.ts
   board/       the board feature
   settings/
-    Settings.svelte  AboutFooter.svelte
-    sections/  AccountSection.svelte  AppearanceSection.svelte  BoardSection.svelte  LabelsSection.svelte  PreferencesSection.svelte  StatusModeSection.svelte  StorageSection.svelte  setting-picker.svelte.ts  outcome.ts  chain-count.ts  tracker-stats.ts
+    Settings.svelte  AboutFooter.svelte  outcome.ts
+    sections/  AccountSection.svelte  AppearanceSection.svelte  BoardSection.svelte  LabelsSection.svelte  PreferencesSection.svelte  StatusModeSection.svelte  StorageSection.svelte  setting-picker.svelte.ts  chain-count.ts  tracker-stats.ts
   onboarding/  Onboarding.svelte, its controller (the step machine), google-steps.ts (sign-in, account and Picker steps), progress, the sites step state and status-examples.ts; steps/ holds one component per step
   popup/       the toolbar popup: Popup.svelte, its controller, header and added view
   job-form/    JobForm.svelte and the form logic the popup and the board's add dialog share

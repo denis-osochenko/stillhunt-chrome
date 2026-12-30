@@ -178,6 +178,35 @@ describe("options theme", () => {
       ).toBeGreaterThanOrEqual(3);
   });
 
+  it("keeps the popup's details band at AA: its texts, a button on its tint and a copied button", () => {
+    const band = readFileSync("src/ui/popup/DetailsBand.svelte", "utf8");
+    expect(band).toMatch(
+      /\.details :global\(:focus-visible\)\s*{\s*outline-color: var\(--sh-bar-text\)/,
+    );
+    const tint = must(
+      /--inset: color-mix\(in srgb, var\(--sh-bar-text\) (\d+)%, transparent\)/.exec(
+        components,
+      )?.[1],
+    );
+    for (const theme of ["light", "dark"] as const) {
+      const hex = (name: string) => themeHex(theme, name);
+      const [r, g, b] = [1, 3, 5].map((i) =>
+        parseInt(hex("sh-bar-text").slice(i, i + 2), 16),
+      );
+      const button = blend(`rgb(${r} ${g} ${b} / ${tint}%)`, hex("sh-bar"));
+      for (const [what, ink, ground] of [
+        ["text", hex("sh-bar-text"), hex("sh-bar")],
+        ["muted text", hex("sh-bar-muted"), hex("sh-bar")],
+        ["button", hex("sh-bar-text"), button],
+        ["copied button", hex("sh-ink"), hex("sh-paper")],
+      ] as const)
+        expect(
+          contrast(ink, ground),
+          `${theme} ${what}`,
+        ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it("gives .sh-notice no margin of its own, so [role=alert] margins do not leak in", () => {
     expect(/\.sh-notice\s*{([^}]*)}/.exec(components)?.[1] ?? "").toMatch(
       /margin:\s*0;/,

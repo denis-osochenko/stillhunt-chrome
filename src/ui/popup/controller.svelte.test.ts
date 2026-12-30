@@ -56,6 +56,8 @@ function setup(
     },
     openOptions: vi.fn(async () => {}),
     openBoard: vi.fn(async () => {}),
+    openDetails: vi.fn(async () => {}),
+    copy: vi.fn(async () => {}),
     openSheet: vi.fn(async () => {}),
     close: vi.fn(),
     ...over,
@@ -193,6 +195,14 @@ describe("navigation", () => {
     expect(services.openOptions).toHaveBeenNthCalledWith(1, false);
     expect(services.openOptions).toHaveBeenNthCalledWith(2, false);
     expect(services.close).toHaveBeenCalledTimes(2);
+  });
+
+  it("Edit in the details band opens its section of Settings and closes", async () => {
+    const { ctl, services } = setup();
+    await ctl.init();
+    await ctl.openDetails();
+    expect(services.openDetails).toHaveBeenCalledOnce();
+    expect(services.close).toHaveBeenCalledOnce();
   });
 
   it("Open sheet uses the connected sheet id", async () => {
