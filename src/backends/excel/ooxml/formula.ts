@@ -239,19 +239,29 @@ function rewrite(
   return out + formula.slice(from);
 }
 
+/** New rows for the two ends of a reference, each in its place. */
+export type Ends = readonly [number, number];
+
 /**
  * `fn` gives the new rows of a reference to this file, "gone" for one whose row was deleted, or
  * null to leave it as it is.
  */
 export function mapRefs(
   formula: string,
-  fn: (ref: RefToken, rows: Rows) => Rows | "gone" | null,
+  fn: (ref: RefToken, rows: Rows) => Rows | Ends | "gone" | null,
 ): string {
   return rewrite(formula, (ref) => {
     if (ref.external || ref.a.row === 0) return null;
     const rows = rowsOf(ref);
     const next = fn(ref, rows);
     if (next === "gone") return "gone";
+    if (next !== null && "length" in next) {
+      const [one, two] = next;
+      return {
+        a: { ...ref.a, row: one },
+        ...(ref.b ? { b: { ...ref.b, row: two } } : {}),
+      };
+    }
     if (next === null || (next.top === rows.top && next.bottom === rows.bottom))
       return null;
     if (ref.b === undefined) return { a: { ...ref.a, row: next.top } };

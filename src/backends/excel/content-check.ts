@@ -4,7 +4,8 @@
  */
 import type { Book } from "./book";
 import { unsupported } from "./ooxml/error";
-import { checkStrays, RowMover } from "./ooxml/move-parts";
+import { checkStrays } from "./ooxml/line/strays";
+import { RowMover } from "./ooxml/move-parts";
 import { RowMap, WHAT } from "./ooxml/row-map";
 
 /** Throws `OoxmlError` `unsupported` with what the file holds; changes nothing. */

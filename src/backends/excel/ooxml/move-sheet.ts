@@ -1,20 +1,15 @@
 /** The cells of a tab and the blocks around them, for a row map (excel LLD §6.3). */
 import { unsupported } from "./error";
 import { shiftRefs } from "./formula";
-import { followRows, LineMap, type Block } from "./line-map";
+import { followRule } from "./line/follow-rule";
+import { LineMap } from "./line-map";
 import {
   removal,
   type FormulaMover,
   type RowEdits,
   type Rule,
 } from "./move-formulas";
-import {
-  parseArea,
-  parseCell,
-  parseSqref,
-  printArea,
-  printSqref,
-} from "./refs";
+import { parseArea, parseCell, parseSqref, printArea } from "./refs";
 import { GONE, type RowPlan } from "./row-map";
 import type { Worksheet } from "./worksheet";
 import { escape, setAttr, setText, spliceEl, type Edit, type El } from "./xml";
@@ -64,18 +59,6 @@ export function expandShared(sheet: Worksheet): void {
       : writtenOut(el, f, ownFormula(from, row, col));
   });
 }
-
-const FORMULAS = new Set(["formula", "formula1", "formula2", "f"]);
-
-/** A further copy of a rule: ids are the first one's alone. */
-const secondCopy = (xml: string): string =>
-  xml
-    .replace(/\s\w+:uid\s*=\s*"[^"]*"/g, "")
-    // The link to the 2010 form of a rule.
-    .replace(/<(\w+:)?extLst>(?:(?!<\/\1?extLst>)[\s\S])*<\/\1?extLst>/g, "")
-    .replace(/(\sid\s*=\s*")\{[^"]*\}"/g, (_, attr: string) => {
-      return `${attr}{${crypto.randomUUID().toUpperCase()}}"`;
-    });
 
 export class SheetMover {
   private readonly map: RowPlan;
@@ -274,7 +257,10 @@ export class SheetMover {
     const text = el.attr("sqref") ?? inner?.text;
     if (text === undefined) return;
     if (this.map instanceof LineMap) {
-      this.followRule(el, text, this.map, { title: host, own: isMain }, edits);
+      const from = { title: host, own: isMain };
+      const xml = followRule(el, text, this.map, this.formulas, from);
+      if (xml !== el.outer)
+        edits.push({ start: el.start, end: el.end, text: xml });
       return;
     }
     let change: (f: string) => string;
@@ -310,58 +296,6 @@ export class SheetMover {
     }
   }
 
-  /** As `ruled`, for a line: the rule becomes one copy for each set of formulas its cells read. */
-  private followRule(
-    el: El,
-    sqref: string,
-    map: LineMap,
-    host: { title: string; own: boolean },
-    edits: Edit[],
-  ): void {
-    const areas = parseSqref(sqref);
-    if (areas === null) throw unsupported(map.what.unknown);
-    const all = [...el.descendants()];
-    // The 2010 form keeps its text one level down, in `xm:f`.
-    const texts = all.filter(
-      (d) => FORMULAS.has(d.name) && d.children.length === 0,
-    );
-    const values = all.filter(
-      (d) => d.name === "cfvo" && d.attr("val") !== undefined,
-    );
-    const before = [
-      ...texts.map((d) => d.text),
-      ...values.map((d) => d.attr("val") as string),
-    ];
-    const blocks = followRows(map, this.formulas, host, areas, before);
-    const inner = all.find((d) => d.name === "sqref");
-    const copy = ({ areas, formulas }: Block): string => {
-      const own: Edit[] = [];
-      const at = printSqref(areas);
-      if (at !== printSqref(map.asIs(parseSqref(sqref) ?? [])))
-        own.push(
-          inner && el.attr("sqref") === undefined
-            ? setText(inner, at)
-            : setAttr(el, "sqref", at),
-        );
-      formulas.forEach((f, i) => {
-        if (f === before[i]) return;
-        const d = texts[i];
-        own.push(
-          d ? setText(d, f) : setAttr(values[i - texts.length] as El, "val", f),
-        );
-      });
-      return spliceEl(el, own);
-    };
-    const [first, ...more] = blocks;
-    if (first === undefined) {
-      edits.push(removal(el));
-      return;
-    }
-    const xml = copy(first) + more.map((b) => secondCopy(copy(b))).join("");
-    if (xml !== el.outer)
-      edits.push({ start: el.start, end: el.end, text: xml });
-  }
-
   private ruleOf(sqref: string, delta: number): Rule {
     // `moveSqref` has read the list.
     const areas = parseSqref(sqref) ?? [];
@@ -389,9 +323,12 @@ export class SheetMover {
     if (f) {
       const next = this.formulas.absolute(f.text, host, this.map.what.chart);
       // A line that takes all its data leaves the sparkline empty.
-      if (this.map.follows && next !== f.text && next.includes("#REF!"))
+      if (this.map.follows && next !== f.text && next.includes("#REF!")) {
         own.push(removal(f));
-      else if (next !== f.text) own.push(setText(f, next));
+        // A group's dates are its axis.
+        if (el.attr("dateAxis") !== undefined)
+          own.push(setAttr(el, "dateAxis", undefined));
+      } else if (next !== f.text) own.push(setText(f, next));
     }
     let gone = false;
     const at = el.child("sqref");

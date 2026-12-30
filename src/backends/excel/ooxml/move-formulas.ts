@@ -157,10 +157,11 @@ export class FormulaMover {
       if (!main) return null;
       // A name or a table column: without `$` a row is an offset, which no line changes.
       if (this.map.follows && relative.length > 0) {
+        // End by end: the two may cross, and each keeps its own `$`.
         const [a, b = a] = ends.map((e) =>
           e.rowAbs === "" ? e.row : this.map.mapRow(e.row),
         ) as [number, number?];
-        return { top: Math.min(a, b), bottom: Math.max(a, b) };
+        return [a, b] as const;
       }
       if (relative.length === 0 || (rule?.concrete && away))
         return this.span(formula, ref, rows, host, what);
@@ -258,9 +259,9 @@ export class RowEdits {
   }
 
   /** A filter, table or sort with everything of it that names its rows. */
-  list(el: El, edits: Edit[], stretch: boolean): void {
+  list(el: El, edits: Edit[], stretch: boolean, header = true): void {
     const whole: Edit[] = [];
-    this.listArea(el, whole, stretch);
+    this.listArea(el, whole, stretch, header);
     // A list that goes takes what is inside along.
     if (whole.some((e) => e.text === "" && e.start === el.start)) {
       edits.push(...whole);
@@ -272,15 +273,20 @@ export class RowEdits {
       if (!LISTS.has(d.name)) continue;
       if (gone.some((g) => d.start >= g.start && d.end <= g.end)) continue;
       const own: Edit[] = [];
-      this.listArea(d, own, stretch);
+      this.listArea(d, own, stretch, header);
       if (own.some((e) => e.text === "" && e.start === d.start)) gone.push(d);
       edits.push(...own);
     }
   }
 
-  private listArea(el: El, edits: Edit[], stretch: boolean): void {
+  private listArea(
+    el: El,
+    edits: Edit[],
+    stretch: boolean,
+    header: boolean,
+  ): void {
     this.areaAttr(el, "ref", edits, (a) =>
-      el.name === "sortState" || el.name === "sortCondition"
+      !header || el.name === "sortState" || el.name === "sortCondition"
         ? this.map.mapSorted(a, stretch)
         : this.map.mapList(a, stretch),
     );

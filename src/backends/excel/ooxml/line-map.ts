@@ -182,6 +182,7 @@ export function followRows(
   formulas: readonly string[],
 ): Block[] {
   const top = topOf(areas);
+  const left = leftOf(areas);
   const to = (row: number): number => (host.own ? map.mapRow(row) : row);
   const cuts = breakpoints(formulas, top, map.row);
   const pieces = areas.flatMap((area, index) =>
@@ -244,11 +245,12 @@ export function followRows(
   return [...blocks.values()]
     .map((b) => {
       const areas = joined(b.at);
-      // Each copy's formulas are written for its own top cell.
-      const down = Math.min(...areas.map((a) => a.top)) - first;
+      // Each copy's formulas are written for its own top row and leftmost column.
+      const down = topOf(areas) - first;
+      const right = leftOf(areas) - left;
       return {
         areas,
-        formulas: b.formulas.map((f) => shiftRefs(f, down, 0)),
+        formulas: b.formulas.map((f) => shiftRefs(f, down, right)),
       };
     })
     .sort((a, b) => topOf(a.areas) - topOf(b.areas));
@@ -256,6 +258,9 @@ export function followRows(
 
 const topOf = (areas: readonly Area[]): number =>
   Math.min(...areas.map((a) => a.top));
+
+const leftOf = (areas: readonly Area[]): number =>
+  Math.min(...areas.map((a) => a.left));
 
 /** The pieces of each original area joined again. */
 function joined(pieces: readonly { index: number; area: Area }[]): Area[] {

@@ -8,6 +8,7 @@ import {
   type Op,
 } from "@@/test/fakes/excel/line-book";
 import {
+  COLS,
   dataRows,
   dice,
   reads,
@@ -184,6 +185,113 @@ describe("rules with relative references", () => {
   });
 });
 
+const block = (sqref: string, ...cfRules: string[]): string =>
+  `<conditionalFormatting sqref="${sqref}">${cfRules.join("")}</conditionalFormatting>`;
+const cf = (priority: number, f: string): string =>
+  `<cfRule type="expression" priority="${priority}"><formula>${f}</formula></cfRule>`;
+
+describe("rules over several areas, and several in one block", () => {
+  it.each<[string, Op, number, string, string[]]>([
+    [
+      "the leftmost area goes",
+      "delete",
+      3,
+      rule("A3 B5:B6", 1, "A3=1"),
+      ["B4:B5 1 B4=1"],
+    ],
+    [
+      "a split copy is written for its own left column",
+      "delete",
+      4,
+      rule("A2:A3 C5:C6", 1, "A2=A1"),
+      ["A2:A3 C5 1 A2=A1", "C4 2 C4=#REF!"],
+    ],
+  ])("%s", async (_, op, row, before, expected) => {
+    expect(rules(await after(op, row, before))).toEqual(expected);
+  });
+
+  it("a validation that loses its leftmost area", async () => {
+    const xml = await after(
+      "delete",
+      2,
+      `<dataValidations count="1"><dataValidation type="custom" sqref="B2 C5"><formula1>INDIRECT(A2)</formula1></dataValidation></dataValidations>`,
+    );
+    expect(xml).toContain(
+      `sqref="C4"><formula1>INDIRECT(B4)</formula1></dataValidation>`,
+    );
+  });
+
+  it.each<[Op, number, string]>([
+    ["delete", 3, "A2:A5"],
+    ["insert", 4, "A2:A7"],
+  ])(
+    "%s: only the rules whose cells stop reading alike are split",
+    async (op, row, whole) => {
+      const xml = await after(
+        op,
+        row,
+        block("A2:A6", cf(1, "A2=A1"), cf(2, "$A2=1")),
+      );
+      const got = rules(xml);
+      // The split rule's two copies are 1 and 2 now.
+      expect(got.filter((r) => r.includes("$A2=1"))).toEqual([
+        `${whole} 3 $A2=1`,
+      ]);
+      expect(got.length).toBeGreaterThan(2);
+    },
+  );
+
+  const WHOLE = [
+    `<cfRule type="colorScale" priority="2"><colorScale><cfvo type="min"/><cfvo type="max"/><color rgb="FFFFFFFF"/><color rgb="FF000000"/></colorScale></cfRule>`,
+    `<cfRule type="dataBar" priority="3"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF000000"/></dataBar></cfRule>`,
+    `<cfRule type="iconSet" priority="4"><iconSet><cfvo type="percent" val="0"/><cfvo type="percent" val="50"/></iconSet></cfRule>`,
+    `<cfRule type="top10" priority="5" rank="1"/>`,
+    `<cfRule type="aboveAverage" priority="6"/>`,
+    `<cfRule type="duplicateValues" priority="7"/>`,
+    `<cfRule type="uniqueValues" priority="8"/>`,
+  ];
+
+  it.each<[Op, string]>([
+    ["delete", "A2:A5"],
+    ["insert", "A2:A7"],
+  ])(
+    "%s: a rule that compares the whole range keeps it in one piece",
+    async (op, whole) => {
+      const xml = await after(op, 4, block("A2:A6", cf(1, "A2=A1"), ...WHOLE));
+      const holding = [
+        ...xml.matchAll(
+          /<conditionalFormatting sqref="([^"]+)">(.*?)<\/conditionalFormatting>/g,
+        ),
+      ].filter((b) => b[2]?.includes("colorScale"));
+      expect(holding.map((b) => b[1])).toEqual([whole]);
+      for (const type of WHOLE) {
+        const name = /type="(\w+)"/.exec(type)?.[1] ?? "";
+        expect(xml.match(new RegExp(`type="${name}"`, "g"))).toHaveLength(1);
+        expect(holding[0]?.[2]).toContain(`type="${name}"`);
+      }
+    },
+  );
+
+  it("the 2010 blocks likewise", async () => {
+    const xml = await after(
+      "delete",
+      3,
+      `<extLst><ext uri="u"><x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="expression" priority="1" id="{1}"><xm:f>A2=A1</xm:f></x14:cfRule><x14:cfRule type="dataBar" priority="2" id="{2}"/><xm:sqref>A2:A5</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>`,
+    );
+    expect(xml.match(/type="dataBar"/g)).toHaveLength(1);
+    expect(xml).toMatch(
+      /<x14:cfRule type="dataBar" priority="\d" id="\{2\}"\/><xm:sqref>A2:A4<\/xm:sqref>/,
+    );
+  });
+
+  it("a range whose ends cross keeps its $ where it was", async () => {
+    const got = rules(
+      await after("insert", 7, rule("A5:A9", 1, "SUM($A$7:A7)")),
+    );
+    expect(got).toEqual(["A5:A6 1 SUM($A$8:A8)", "A7:A10 2 SUM($A$8:A9)"]);
+  });
+});
+
 /** What every formula cell and ruled cell of a book reads, by the cells' rows before the change. */
 function judge(k: number, op: Op, s: Sample): Map<string, string[]> {
   const out = new Map<string, string[]>();
@@ -200,11 +308,19 @@ function judge(k: number, op: Op, s: Sample): Map<string, string[]> {
     const sh = s.shared;
     if (sh && r >= sh.top && r <= sh.bottom && !gone(r))
       put(`data C${r}`, sh.f, r - sh.top);
-    s.rules.forEach((rule, i) => {
-      if (r >= rule.top && r <= rule.bottom && !gone(r))
-        put(`rule ${i} A${r}`, rule.f, r - rule.top);
-    });
   }
+  s.blocks.forEach((b) => {
+    const first = Math.min(...b.areas.map((a) => a.col));
+    const top = Math.min(...b.areas.map((a) => a.top));
+    for (const a of b.areas)
+      for (let r = a.top; r <= a.bottom; r++)
+        if (!gone(r))
+          for (const rule of b.rules)
+            out.set(
+              `rule ${rule.id} ${COLS[a.col]}${r}`,
+              reads(rule.f, r - top, left, a.col - first),
+            );
+  });
   return out;
 }
 
@@ -235,20 +351,28 @@ function judgeAfter(
     /<conditionalFormatting sqref="([^"]+)">(.*?)<\/conditionalFormatting>/g,
   );
   for (const [, sqref = "", inner = ""] of blocks) {
-    const f = /<formula>([^<]*)/.exec(inner)?.[1] ?? "";
-    // Priorities are renumbered when a rule splits: the formula's first copy says which it was.
-    const spans = sqref.split(" ").map((a) => {
-      const [top = 0, bottom = top] = a.split(":").map((c) => +c.slice(1));
-      return { top, bottom };
+    const areas = sqref.split(" ").map((a) => {
+      const [from = "", to = from] = a.split(":");
+      return {
+        col: COLS.indexOf(from[0] as string),
+        top: +from.slice(1),
+        bottom: +to.slice(1),
+      };
     });
-    const first = Math.min(...spans.map((x) => x.top));
-    const rule = /data-rule="(\d+)"/.exec(inner)?.[1];
-    for (const { top, bottom } of spans)
-      for (let r = top; r <= bottom; r++) {
-        const before = was(r);
-        if (before !== null)
-          out.set(`rule ${rule} A${before}`, reads(f, r - first, was));
-      }
+    const top = Math.min(...areas.map((a) => a.top));
+    const first = Math.min(...areas.map((a) => a.col));
+    // Priorities are renumbered when a rule splits: the mark says which rule it was.
+    for (const [, id, f = ""] of inner.matchAll(
+      /data-rule="(\d+)"><formula>([^<]*)/g,
+    ))
+      for (const a of areas)
+        for (let r = a.top; r <= a.bottom; r++) {
+          const before = was(r);
+          if (before === null) continue;
+          const name = `rule ${id} ${COLS[a.col]}${before}`;
+          expect(out.has(name), `${name} twice`).toBe(false);
+          out.set(name, reads(f, r - top, was, a.col - first));
+        }
   }
   return out;
 }
@@ -259,12 +383,8 @@ describe("200 random books read the same cells after the change", () => {
     for (let seed = 1; seed <= 200; seed++) {
       const s = sample(seed);
       const k = 1 + dice(seed + 1000)(ROWS);
-      const marked = rulesXml(s).replace(
-        /priority="(\d+)"/g,
-        (all, p: string) => `${all} data-rule="${Number(p) - 1}"`,
-      );
       const get = await changed(op, k, {
-        data: { rows: dataRows(s), after: marked },
+        data: { rows: dataRows(s), after: rulesXml(s) },
         side: { rows: sideRows(s) },
       });
       const expected = judge(k, op, s);
