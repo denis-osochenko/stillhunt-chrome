@@ -1,6 +1,7 @@
 import type { TrackerErrorInfo } from "@/errors";
 import { STORAGE_KEYS, readKey, removeKey, writeKey } from "@/platform/storage";
-import { rowKey } from "@/tracker/keys";
+import type { DetailChange } from "@/tracker/details";
+import { fold, rowKey } from "@/tracker/keys";
 import { parseStatus } from "@/tracker/status";
 import type { QueueEntry } from "./queue";
 import type {
@@ -83,6 +84,17 @@ function toWritten(e: QueueEntry, snap: TrackerSnapshot): PendingWrite[] {
   return [written];
 }
 
+/** The queued detail changes as the pages see them: a restore's row data is for the backend only. */
+function toPendingDetails(entries: readonly QueueEntry[]): DetailChange[] {
+  return entries.flatMap(({ op }): DetailChange[] => {
+    if (op.type !== "changeDetail") return [];
+    if (op.change.kind !== "restore") return [op.change];
+    const change = { ...op.change };
+    delete change.data;
+    return [change];
+  });
+}
+
 /**
  * The queue part of a snapshot. Written entries (`done` of this call, and those
  * `prev` already lists as `written` when it is for the same tracker) stay in
@@ -95,7 +107,10 @@ export function publishedQueue(
   done: readonly QueueEntry[],
   current: string | undefined,
   prev: TrackerSnapshot | null,
-): Pick<TrackerSnapshot, "pendingWrites" | "waitingWrites" | "pending"> {
+): Pick<
+  TrackerSnapshot,
+  "pendingWrites" | "waitingWrites" | "pending" | "pendingDetails"
+> {
   const mine = (e: QueueEntry): boolean =>
     e.target === undefined || current === undefined || e.target === current;
   const sameTracker =
@@ -117,16 +132,29 @@ export function publishedQueue(
     waitingWrites: queued.filter((e) => e.attempts > 0 || e.held === true)
       .length,
     pending,
+    // Always an array, so an old list never survives a re-store.
+    pendingDetails: toPendingDetails(queued.filter(mine)),
   };
 }
 
-/** A failed write for `entry`; null for ops that are not row writes. */
+/** A failed write for `entry`; null for ops that are neither row writes nor detail changes. */
 export function toFailedWrite(
   entry: QueueEntry,
   error: TrackerErrorInfo,
   snap: TrackerSnapshot | null,
   at: number,
 ): FailedWrite | null {
+  if (entry.op.type === "changeDetail") {
+    const { name } = entry.op.change;
+    return {
+      id: entry.id,
+      type: "detail",
+      key: fold(name),
+      company: name,
+      error,
+      at,
+    };
+  }
   const p = toPendingWrite(entry, snap);
   if (p === null) return null;
   const company =
@@ -136,7 +164,7 @@ export function toFailedWrite(
   return { id: p.id, type: p.type, key: p.key, company, error, at };
 }
 
-/** A stored record with the shape the board reads; anything else is dropped. */
+/** A stored record with the shape the pages read; anything else is dropped. */
 export function isFailedWrite(v: unknown): v is FailedWrite {
   if (typeof v !== "object" || v === null) return false;
   const { id, type, key, company, error, at } = v as Record<string, unknown>;

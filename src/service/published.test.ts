@@ -6,6 +6,7 @@ import {
   FAILED_CAP,
   failedStore,
   isFailedWrite,
+  publishedQueue,
   toFailedWrite,
   toPendingWrite,
 } from "./published";
@@ -158,6 +159,72 @@ describe("toFailedWrite", () => {
       at: 7,
     });
     expect(toFailedWrite(entry(op), error, null, 7)?.company).toBe("");
+  });
+});
+
+describe("detail changes", () => {
+  const change = {
+    kind: "restore",
+    name: "GitHub",
+    value: "gh",
+    after: null,
+    offset: 1,
+    row: 1,
+    data: "[{}]",
+  } as const;
+
+  it("pendingDetails lists the current tracker's changes in order, without row data", () => {
+    const queued = [
+      { ...entry({ type: "changeDetail", change }), target: "t1" },
+      { ...entry({ type: "setStatusMode", mode: "single" }), target: "t1" },
+      {
+        ...entry({
+          type: "changeDetail",
+          change: { kind: "remove", name: "Other" },
+        }),
+        target: "t2",
+      },
+      {
+        ...entry({
+          type: "changeDetail",
+          change: { kind: "remove", name: "Email" },
+        }),
+        target: "t1",
+      },
+    ];
+    const out = publishedQueue(snap, queued, [], "t1", null);
+    const { data, ...shown } = change;
+    expect(data).toBeDefined();
+    expect(out.pendingDetails).toEqual([
+      shown,
+      { kind: "remove", name: "Email" },
+    ]);
+    expect(out.pending).toEqual([]);
+    expect(out.pendingWrites).toBe(4);
+    expect(queued[0]?.op).toHaveProperty("change.data");
+  });
+
+  it("is an empty array when nothing waits", () => {
+    expect(publishedQueue(snap, [], [], "t1", null).pendingDetails).toEqual([]);
+  });
+
+  it("a failed one is recorded by the detail's name, never its value", () => {
+    const error = { code: "Duplicate", message: "x" } as const;
+    const w = toFailedWrite(
+      entry({ type: "changeDetail", change }),
+      error,
+      snap,
+      9,
+    );
+    expect(w).toEqual({
+      id: "e1",
+      type: "detail",
+      key: "github",
+      company: "GitHub",
+      error,
+      at: 9,
+    });
+    expect(isFailedWrite(w)).toBe(true);
   });
 });
 

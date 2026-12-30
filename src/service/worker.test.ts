@@ -11,7 +11,7 @@ import {
   sendMessagesAs,
 } from "@@/test/helpers/rpc";
 import { rowKey } from "@/tracker/keys";
-import { callRpc } from "./contract/tracker-rpc";
+import { callRpc, RPC_CALLERS } from "./contract/tracker-rpc";
 import type { TrackerSnapshot } from "./contract/snapshot";
 import type { WriteOutcome } from "./contract/outcomes";
 import { TrackerService } from "./tracker-service";
@@ -109,6 +109,7 @@ describe("startWorker", () => {
       "tracker.inspect",
       "tracker.disconnect",
       "tracker.setSetting",
+      "tracker.changeDetail",
       "tracker.setStatusMode",
       "tracker.reconnect",
       "tracker.undoStatus",
@@ -182,6 +183,36 @@ describe("startWorker", () => {
       params: { force: false },
     });
     expect(service.load).toHaveBeenLastCalledWith({ maxAgeMs: 30_000 });
+  });
+
+  it("no answer to a content script has anything of My details (M14)", async () => {
+    const MARK = "marker-value";
+    const service = fakeService();
+    const marked = {
+      ...snap,
+      loadedAt: 9,
+      details: [{ name: MARK, value: MARK }],
+      pendingDetails: [{ kind: "set", name: MARK, field: "value", text: MARK }],
+      failed: [{ id: "f", type: "detail", key: MARK, company: MARK }],
+    } as unknown as TrackerSnapshot;
+    service.load.mockResolvedValue(marked);
+    await writeSnapshot(marked);
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    const open = Object.entries(RPC_CALLERS)
+      .filter(([, callers]) => callers.includes("content"))
+      .map(([rpc]) => rpc);
+    const params: Record<string, unknown> = {
+      "page.load": { force: true },
+      "site.health": { siteId: "linkedin", state: "ok" },
+      "ui.openOptions": undefined,
+    };
+    expect(open.sort()).toEqual(Object.keys(params).sort());
+    // Twice: the second forced load answers from the stored copy.
+    for (const rpc of [...open, ...open]) {
+      const res = await sendAs(CONTENT_SENDER, { rpc, params: params[rpc] });
+      expect(res).toMatchObject({ ok: true });
+      expect(JSON.stringify(res)).not.toContain(MARK);
+    }
   });
 
   describe("page.load force limit", () => {
@@ -348,6 +379,21 @@ describe("startWorker", () => {
           defs: [{ label: "Phone", category: "In progress" }],
         },
       ],
+    ]);
+  });
+
+  it("tracker.changeDetail passes the change whole, under the op's own type", async () => {
+    const service = fakeService();
+    startWorker({ service, openOptions: async () => {}, onOnline: () => {} });
+    const change = {
+      kind: "set",
+      name: "GitHub",
+      field: "value",
+      text: "gh",
+    } as const;
+    expect(await callRpc("tracker.changeDetail", change)).toEqual(done);
+    expect(service.write.mock.calls).toEqual([
+      [{ type: "changeDetail", change }],
     ]);
   });
 

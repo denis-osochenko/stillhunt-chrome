@@ -81,7 +81,7 @@ describe("createSheetsTracker seeds", () => {
 
 describe("createSheetsTracker", () => {
   it.each(["single", "history"] as const)(
-    "%s: three tabs, header row, Status mode setting",
+    "%s: five tabs, header row, Status mode setting",
     async (statusMode) => {
       const api = createFakeSheetsApi({ main: [] });
       const { client } = clientFor(api.fetch);
@@ -95,7 +95,23 @@ describe("createSheetsTracker", () => {
         "Statuses",
         "Categories",
         "Settings",
+        "My details",
       ]);
+      expect(normTable(api.tables(res.spreadsheetId).details)).toEqual([
+        ["Name", "Value"],
+        ["Full name"],
+        ["Email"],
+        ["Phone"],
+        ["LinkedIn"],
+        ["GitHub"],
+        ["Website"],
+      ]);
+      expect(api.headerStyle("My details", res.spreadsheetId)).toEqual({
+        ...api.headerStyle("Statuses", res.spreadsheetId),
+      });
+      const details = api.tab("My details", res.spreadsheetId);
+      for (const col of [0, 1])
+        expect(details.numberFormat(1, col)).toEqual({ type: "TEXT" });
       expect(api.validationAt("Statuses", 1, res.spreadsheetId)).toEqual(
         CATEGORY_RULE,
       );
@@ -144,7 +160,7 @@ describe("createSheetsTracker", () => {
   });
 });
 
-describe("createSheetsTracker dropdown batches are independent", () => {
+describe("createSheetsTracker format batches are independent", () => {
   it("a failed Category dropdown batch still writes the Status dropdown", async () => {
     const api = createFakeSheetsApi({ main: [] });
     const { client } = clientFor(api.fetch);
@@ -157,5 +173,28 @@ describe("createSheetsTracker dropdown batches are independent", () => {
     expect(warn).toHaveBeenCalled();
     expect(api.validationAt("Statuses", 1, res.spreadsheetId)).toBeNull();
     expect(api.validation(res.spreadsheetId)).toEqual(D2_RULE);
+  });
+
+  it("a failed text format of My details keeps the tracker and its tab", async () => {
+    const api = createFakeSheetsApi({ main: [] });
+    const { client } = clientFor(api.fetch);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    // History mode: the Category dropdown's batch goes first, then the text format.
+    const post = client.post.bind(client);
+    let batches = 0;
+    vi.spyOn(client, "post").mockImplementation((path, body) => {
+      if (path.endsWith(":batchUpdate") && ++batches === 2) api.failNext(400);
+      return post(path, body);
+    });
+    const res = await createSheetsTracker(client, {
+      title: "Job search",
+      statusMode: "history",
+    });
+    expect(warn).toHaveBeenCalledOnce();
+    expect(batches).toBe(2);
+    const { details } = await new SheetsBackend(client, res.spreadsheetId, {
+      formatOnLoad: false,
+    }).load();
+    expect(details).toHaveLength(6);
   });
 });

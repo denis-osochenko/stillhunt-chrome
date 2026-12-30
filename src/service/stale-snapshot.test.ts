@@ -33,4 +33,18 @@ describe("staleSnapshot", () => {
     expect(out.mainTabId).toBeUndefined();
     expect("mainTabId" in out).toBe(false);
   });
+
+  it("keeps the details of the same tracker, and only of that one", () => {
+    const details = [{ name: "GitHub", value: "gh" }];
+    const prev = { ...snap(5), details };
+    expect(staleSnapshot(handle("m"), prev, false, err, counts).details).toBe(
+      details,
+    );
+    expect(
+      staleSnapshot(handle("other"), prev, false, err, counts),
+    ).not.toHaveProperty("details");
+    expect(
+      staleSnapshot(handle("m"), snap(5), false, err, counts),
+    ).not.toHaveProperty("details");
+  });
 });

@@ -1,9 +1,14 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { SheetsBackend } from "@/backends/google-sheets/backend";
+import {
+  ROW_CELL_FIELDS,
+  ROW_FIELDS,
+} from "@/backends/google-sheets/api-types";
 import { SheetsClient } from "@/backends/google-sheets/client";
 import { createSheetsTracker } from "@/backends/google-sheets/provision";
 import { argSeparator, isOurFormula } from "@/tracker/formulas";
 import { ruleSpecs } from "@/tracker/colors";
+import { DETAILS_TITLE, parseDetails } from "@/tracker/details";
 
 // Opt-in: runs the extension's own Sheets code against the real API to check
 // what the fake API only assumes (locale separators above all). Needs a
@@ -200,6 +205,82 @@ describe.skipIf(TOKEN === "")("live Google Sheets", () => {
     expect((after.sheets ?? []).map((s) => s.properties.title)).toContain(
       "Statuses",
     );
+  });
+
+  const detailsTab = async (): Promise<number> => {
+    const meta = await client.get<{
+      sheets?: Array<{ properties: { sheetId: number; title: string } }>;
+    }>(sheetPath(), { fields: "sheets(properties(sheetId,title))" });
+    const tab = (meta.sheets ?? []).find(
+      (s) => s.properties.title === DETAILS_TITLE,
+    );
+    if (tab === undefined) throw new Error("My details tab missing");
+    return tab.properties.sheetId;
+  };
+
+  it("My details: texts that look like numbers, dates and formulas come back as typed", async () => {
+    expect((await tracker().load()).details).toEqual(parseDetails(undefined));
+    const texts = ["+48 555", "007", "=1+1", "12.5", "2026-12-25", "TRUE"];
+    for (const [i, text] of texts.entries())
+      await tracker().changeDetail({
+        kind: "add",
+        name: `Text ${i}`,
+        value: text,
+      });
+    const { details } = await tracker().load();
+    expect(details.slice(-texts.length).map((d) => d.value)).toEqual(texts);
+  });
+
+  it("My details: a removed row comes back with its formula, fill and note", async () => {
+    const sheetId = await detailsTab();
+    const extra = {
+      userEnteredValue: { formulaValue: "=1+2" },
+      userEnteredFormat: { backgroundColor: { red: 1, green: 1, blue: 0 } },
+      note: "mine",
+    };
+    // Beside Email, the second detail of a new tracker.
+    await batch([
+      {
+        updateCells: {
+          start: { sheetId, rowIndex: 2, columnIndex: 2 },
+          rows: [{ values: [extra] }],
+          fields: ROW_CELL_FIELDS,
+        },
+      },
+    ]);
+    const before = (await tracker().load()).details;
+    const { removed } = await tracker().changeDetail({
+      kind: "remove",
+      name: "Email",
+    });
+    if (removed === undefined) throw new Error("nothing to put back");
+    expect((await tracker().load()).details).toHaveLength(before.length - 1);
+    await tracker().changeDetail({ kind: "restore", ...removed });
+    expect((await tracker().load()).details).toEqual(before);
+    const grid = await client.get<{
+      sheets?: Array<{
+        data?: Array<{ rowData?: Array<{ values?: object[] }> }>;
+      }>;
+    }>(sheetPath(), {
+      ranges: `'${DETAILS_TITLE}'!3:3`,
+      fields: ROW_FIELDS,
+    });
+    expect(
+      grid.sheets?.[0]?.data?.[0]?.rowData?.[0]?.values?.[2],
+    ).toMatchObject({
+      userEnteredValue: extra.userEnteredValue,
+      userEnteredFormat: { backgroundColor: { red: 1, green: 1 } },
+      note: "mine",
+    });
+  });
+
+  it("My details: a tab with only its header stays empty", async () => {
+    for (const { name } of (await tracker().load()).details)
+      await tracker().changeDetail({ kind: "remove", name });
+    expect((await tracker().load()).details).toEqual([]);
+    await tracker().ensureSchema();
+    await tracker().ensureFormatting();
+    expect((await tracker().load()).details).toEqual([]);
   });
 });
 

@@ -5,6 +5,7 @@ import { SEED_LABELS as P } from "@/tracker/labels";
 import {
   createSpreadsheetBody,
   insertRowRequests,
+  textColumnsRequest,
   updateRowCellsRequests,
   writeRowsRequest,
 } from "./requests";
@@ -112,7 +113,7 @@ describe("updateRowCellsRequests", () => {
 });
 
 describe("createSpreadsheetBody", () => {
-  it("builds four sheets", () => {
+  it("builds five sheets", () => {
     const b = createSpreadsheetBody(
       "Jobs",
       [...P],
@@ -127,6 +128,7 @@ describe("createSpreadsheetBody", () => {
       "Statuses",
       "Categories",
       "Settings",
+      "My details",
     ]);
     expect(b.sheets[0].properties.gridProperties).toEqual({
       frozenRowCount: 1,
@@ -170,14 +172,14 @@ describe("createSpreadsheetBody", () => {
 });
 
 describe("createSpreadsheetBody Categories tab", () => {
-  it("has 4 sheets, the 3rd titled Categories: names only, default fills, no hex text", () => {
+  it("has 5 sheets, the 3rd titled Categories: names only, default fills, no hex text", () => {
     const body = createSpreadsheetBody("T", [], []) as {
       sheets: Array<{
         properties: { title: string };
         data: Array<{ rowData: Array<{ values: object[] }> }>;
       }>;
     };
-    expect(body.sheets).toHaveLength(4);
+    expect(body.sheets).toHaveLength(5);
     const cats = body.sheets[2];
     expect(cats?.properties.title).toBe("Categories");
     const rows = cats?.data[0]?.rowData ?? [];
@@ -214,6 +216,32 @@ describe("createSpreadsheetBody Categories tab", () => {
     expect(JSON.stringify(rows.slice(1).map((r) => r.values[1]))).not.toContain(
       "stringValue",
     );
+  });
+});
+
+describe("the My details tab of a new tracker", () => {
+  it("has the predefined names, no values and no format of its own", () => {
+    const body = createSpreadsheetBody("T", [], []) as Any;
+    const rows = body.sheets[4].data[0].rowData.slice(1);
+    expect(
+      rows.map((r: Any) => r.values[0].userEnteredValue.stringValue),
+    ).toEqual(["Full name", "Email", "Phone", "LinkedIn", "GitHub", "Website"]);
+    for (const r of rows) expect(r.values[1]).toEqual({});
+  });
+
+  it("textColumnsRequest formats whole columns as text from row 2 down", () => {
+    expect(textColumnsRequest(7, 2)).toEqual({
+      repeatCell: {
+        range: {
+          sheetId: 7,
+          startRowIndex: 1,
+          startColumnIndex: 0,
+          endColumnIndex: 2,
+        },
+        cell: { userEnteredFormat: { numberFormat: { type: "TEXT" } } },
+        fields: "userEnteredFormat.numberFormat",
+      },
+    });
   });
 });
 

@@ -26,6 +26,7 @@ import { WriteQueue, type QueueEntry } from "./queue";
 import { publishedQueue, toFailedWrite } from "./published";
 import { chromeStores, type ServiceStores } from "./stores";
 import type { BackendHandle, TrackerServiceDeps } from "./types";
+import type { Detail } from "@/tracker/details";
 import { emptySnapshot, type TrackerSnapshot } from "./contract/snapshot";
 import { freshSnapshot, staleSnapshot } from "./stale-snapshot";
 
@@ -218,11 +219,17 @@ export class TrackerService {
     if (w) await this.stores.failed.append(w);
   }
 
-  /** board HLD §8.4: re-stores the snapshot with the current `pending` and `failed`. Runs on the chain. */
-  private async publishNow(done: readonly QueueEntry[] = []): Promise<void> {
+  /** board HLD §8.4: re-stores the snapshot with the current `pending` and `failed`, and the new `details` after a detail change. Runs on the chain. */
+  private async publishNow(
+    done: readonly QueueEntry[] = [],
+    details?: readonly Detail[],
+  ): Promise<void> {
     const snap = await this.stores.snapshot.read();
     if (snap === null) return;
-    await this.stores.snapshot.write(await this.withQueue(snap, done, snap));
+    await this.stores.snapshot.write({
+      ...(await this.withQueue(snap, done, snap)),
+      ...(details ? { details: [...details] } : {}),
+    });
   }
 
   /** The service as `runDrain` sees it: the only way the drain reaches in. */
@@ -236,7 +243,7 @@ export class TrackerService {
       settle: (id, outcome) => this.settle(id, outcome),
       loadNow: (handle, done) => this.loadNow(handle, done),
       fail: (entry, error) => this.fail(entry, error),
-      publishNow: (done) => this.publishNow(done),
+      publishNow: (done, details) => this.publishNow(done, details),
     };
   }
 
@@ -279,8 +286,14 @@ export class TrackerService {
       snapshot = emptySnapshot(NOT_CONFIGURED, counts);
     } else {
       try {
-        const { schema, rows, unknownLabels, writeRefused, mainTabId } =
-          await handle.backend.load();
+        const {
+          schema,
+          rows,
+          unknownLabels,
+          details,
+          writeRefused,
+          mainTabId,
+        } = await handle.backend.load();
         // add-page HLD §4.2: a refused cosmetic write may mean view-only.
         const flipped =
           writeRefused === true &&
@@ -304,6 +317,7 @@ export class TrackerService {
           schema,
           rows,
           unknownLabels,
+          details,
           readOnly: flipped || access === "read-only",
           loadedAt: this.deps.now(),
           stale: false,

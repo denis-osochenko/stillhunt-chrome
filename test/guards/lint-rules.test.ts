@@ -234,7 +234,7 @@ describe("import zones", () => {
   it("the popup may not import the onboarding or settings UI", async () => {
     for (const mod of [
       "onboarding/focus",
-      "settings/sections/outcome",
+      "settings/outcome",
       "settings/Settings.svelte",
     ])
       expect(
@@ -295,7 +295,7 @@ describe("import zones", () => {
 
   it("the board UI may not import the settings, onboarding or popup UI", async () => {
     for (const mod of [
-      "settings/sections/outcome",
+      "settings/outcome",
       "settings/Settings.svelte",
       "onboarding/focus",
       "popup/services",
@@ -312,6 +312,18 @@ describe("import zones", () => {
         "import '../job-form/controller.svelte';",
       ),
     ).toBe(0);
+  });
+
+  it("the two parts of Settings import neither each other nor the page, only the files beside them", async () => {
+    for (const [part, other] of [
+      ["my-details", "sections/chain-count"],
+      ["sections", "my-details/detail-rows"],
+    ]) {
+      const file = `src/ui/settings/${part}/a.ts`;
+      expect(await zoneErrors(file, "import '../outcome';")).toBe(0);
+      expect(await zoneErrors(file, "import '../Settings.svelte';")).toBe(1);
+      expect(await zoneErrors(file, `import '../${other}';`)).toBe(1);
+    }
   });
 
   it("the popup may not import the board or the app UI", async () => {

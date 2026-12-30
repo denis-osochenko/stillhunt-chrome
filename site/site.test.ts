@@ -58,7 +58,7 @@ describe("site pages", () => {
       "The unfinished add-job form, with the company, title, link, salary and notes you typed. It stays on this device until you save or discard it.",
     );
     expect(stored).toContain(
-      "A list of changes that failed to save to the sheet, with the company name, the error and the time. It stays on this device.",
+      "A list of changes that failed to save to the sheet, with the company or detail name, the error and the time. It stays on this device.",
     );
     expect(stored).toContain(
       "Your light or dark theme choice. It syncs through your Chrome profile, and a copy stays in this device's page storage so pages paint in the right colours at once.",
@@ -174,7 +174,8 @@ describe("site pages", () => {
     );
     expect(t).toContain("Drag a card onto the exact status.");
     expect(t).toContain("Open a card to edit any field.");
-    expect(t).toContain("It never deletes a row.");
+    expect(t).toContain("It never deletes a job.");
+    expect(t).not.toContain("never deletes a row");
   });
 
   it("the hero is the headline, one sentence and the button, centred on the pond ripples", () => {
@@ -259,10 +260,41 @@ describe("site pages", () => {
     expect(text(read("index.html"))).toContain(squeeze(TERMS_NOTE));
   });
 
+  it("the homepage carries the My details line", () => {
+    expect(text(read("index.html"))).toContain(
+      "Keep what you paste often in your sheet, and copy it from the popup in one click.",
+    );
+    expect(text(read("index.html"))).toContain(
+      "Tracker Statuses Categories Settings My details",
+    );
+  });
+
+  it("the privacy policy says where My details are kept and that job sites do not get them", () => {
+    const t = text(read("privacy.html"));
+    const [stored = "", received = ""] = t
+      .slice(t.indexOf("What is stored in your browser"))
+      .split("Who receives tracker data on LinkedIn pages");
+    expect(stored).toContain(
+      "The copy of your tracker includes the details you saved under My details, such as your email or phone number.",
+    );
+    expect(received).toContain(
+      "It does not receive the details you saved under My details.",
+    );
+  });
+
   it("the homepage carries the add-a-job feature line", () => {
     expect(text(read("index.html"))).toContain(
       "Add any job page to your tracker from the toolbar: paste the company and title, and Stillhunt adds the row.",
     );
+  });
+
+  it("the README counts and names what Stillhunt does and the tabs of the sheet", () => {
+    const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+    expect(readme).toContain("It does five things:");
+    expect(readme).toContain(
+      "- Keep what you paste often in your sheet, and copy it from the popup in one click.",
+    );
+    expect(readme).toMatch(/five tabs: .*`Settings` and `My details`/);
   });
 
   it("README and the homepage carry the safety note and never mention the terms", () => {

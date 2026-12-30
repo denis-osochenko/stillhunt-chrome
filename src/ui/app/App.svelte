@@ -11,7 +11,12 @@
   import BrandBar from "@/ui/kit/BrandBar.svelte";
   import Onboarding from "@/ui/onboarding/Onboarding.svelte";
   import Settings from "@/ui/settings/Settings.svelte";
-  import { goTo, hashOf } from "@/ui/shared/app-view";
+  import {
+    goTo,
+    hashOf,
+    sectionOfHash,
+    type SettingsSection,
+  } from "@/ui/shared/app-view";
   import { setServices, type Services } from "@/ui/shared/services";
   import { titleFor, unconfigured, viewFor } from "./router";
 
@@ -59,6 +64,11 @@
   let switching = $state(false);
   let loadError = $state("");
   let hash = $state(location.hash);
+  // The section of Settings the address asks for, until Settings has shown it (my-details HLD §10).
+  let section = $state<SettingsSection | null>(sectionOfHash(location.hash));
+  // The forced set-up holds until set-up ends once.
+  // svelte-ignore state_referenced_locally
+  let forced = $state(forceOnboarding);
 
   /** One markup branch per view-table row: a new APP_VIEWS entry fails typecheck here until the markup grows a branch for it. */
   const RENDERED: Record<AppView, true> = { board: true, settings: true };
@@ -74,7 +84,7 @@
   // header, outlines and first-load error rather than the settings bar. A forced set-up never does.
   const boardFirstLoad = $derived(
     hash === hashOf("board") &&
-      !forceOnboarding &&
+      !forced &&
       snapshot === null &&
       onboarding !== true &&
       !switching,
@@ -95,7 +105,7 @@
     snapshot = s;
     // A snapshot makes an earlier failed load stale.
     loadError = "";
-    if (onboarding === null) onboarding = forceOnboarding || unconfigured(s);
+    if (onboarding === null) onboarding = forced || unconfigured(s);
     // Latch: once set-up shows, it stays until the done step's Open board, so a pushed
     // configured snapshot cannot replace the done step.
     if (unconfigured(s) && onboarding === false) onboarding = true;
@@ -112,13 +122,13 @@
       } catch (e) {
         if ((e as { code?: string } | null)?.code !== "NotConfigured") {
           loadError = describeError(e).message;
-          onboarding = forceOnboarding;
+          onboarding = forced;
           return;
         }
       }
     }
     if (first !== null) adopt(first, false);
-    onboarding = forceOnboarding || unconfigured(snapshot);
+    onboarding = forced || unconfigured(snapshot);
     if (stored !== null) {
       // Show what was stored, then ask the worker for a fresh copy.
       try {
@@ -156,16 +166,41 @@
     onboarding = true;
   }
 
-  function finished() {
+  function leaveSetup() {
+    forced = false;
     switching = false;
     onboarding = false;
     onOnboardingFinished?.();
+  }
+
+  function finished() {
+    leaveSetup();
     goTo("board");
     hash = location.hash;
   }
+
+  // Edit and Add in the popup promise the section in the page that is open, also when that page
+  // is still set-up or an unfinished Switch. Without a tracker set-up wins.
+  $effect(() => {
+    if (section === null || snapshot === null) return;
+    if (unconfigured(snapshot)) section = null;
+    else if (onboarding === true || switching) leaveSetup();
+  });
+
+  function readAddress() {
+    hash = location.hash;
+    section = sectionOfHash(hash);
+  }
+
+  /** Asking for the section again is a change of address again, and a reload does not jump. */
+  function sectionShown() {
+    section = null;
+    history.replaceState(history.state, "", hashOf("settings"));
+    hash = location.hash; // replaceState fires no hashchange
+  }
 </script>
 
-<svelte:window onhashchange={() => (hash = location.hash)} />
+<svelte:window onhashchange={readAddress} />
 
 {#if boardFirstLoad || (snapshot && view === "board" && onboarding !== null)}
   <!-- One branch, so the board keeps its state when the first load ends. -->
@@ -196,6 +231,8 @@
     {layoutChanged}
     onSwitch={() => (switching = true)}
     onDisconnected={disconnected}
+    {section}
+    onSectionShown={sectionShown}
   />
 {/if}
 
