@@ -37,6 +37,15 @@ describe("checkXlsx", () => {
     expect(checkXlsx(makeBook({ ...SPEC, ...extra }))).toEqual([]);
   });
 
+  it("finds a shared formula whose text is gone", () => {
+    const at = (attrs: string) =>
+      broken(SHEET, /<f>[^<]*<\/f>/, `<f t="shared" ${attrs}</f>`);
+    expect(checkXlsx(at(`ref="A2" si="0">B1*2`))).toEqual([]);
+    expect(checkXlsx(at(`si="0">`))).toEqual([
+      expect.stringContaining("shared formula 0 without its text"),
+    ]);
+  });
+
   it("finds a broken archive", () => {
     expect(checkXlsx(new Uint8Array(40))).toEqual([
       "Error: zip: no end record",

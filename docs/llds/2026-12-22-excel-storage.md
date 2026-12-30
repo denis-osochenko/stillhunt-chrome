@@ -545,7 +545,7 @@ The queue and the drain are those of every storage (board LLD §3, my-details LL
 - `init` also calls `tracker.load` for a watched storage, after the stored copy is on screen.
 - `View` gets `problem` (`FileProblem`). `FileNotHere` is `setup` with its line. `FileAccess` is `form`.
 - The popup picks its view and its notice from `wayOut`, and takes their texts and buttons from the entry. It asks for access before an add when the entry has `asksAccess`.
-- `createJobForm` gets two options. `prepare(): Promise<string | null>` runs in `submit` right after the draft was written and may return a failure text; the popup asks for access there. `keepDraft: true` drops the draft only after `done`; for Excel a popup that closes during Chrome's question or the save loses nothing.
+- `createJobForm` gets two options. `prepare(): Promise<string | null>` runs in `submit` right after the draft was written and may return a failure text; the popup asks for access there. `keepDraft: true` drops the draft only after `done` or `queued`; for Excel a popup that closes during Chrome's question or the save loses nothing.
 - Refused: the status is `failed` with "Stillhunt needs access to “<name>” to add this job. Click Add to tracker again and allow it."
 - **Open board** calls `ask()` when the snapshot has `FileAccess`, then opens the board whatever the answer.
 - **Set up again** calls `openAppPage("settings", { onboarding: true, restart: true })`; **Set up tracker** does not restart, so a set-up in progress in the open tab survives.

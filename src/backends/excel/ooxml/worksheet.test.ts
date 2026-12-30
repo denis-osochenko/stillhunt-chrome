@@ -121,7 +121,7 @@ describe("Worksheet", () => {
 
   it("gives the style a missing cell would have", () => {
     const w = sheet(
-      `<row r="2" s="7" customFormat="1"><c r="A2" s="2"/><c r="B2"/></row><row r="3" s="9"/>`,
+      `<row r="2" s="7" customFormat="1"><c r="A2" s="2"/><c r="B2"/></row><row r="3" s="9" customFormat="false"/>`,
       `<cols><col min="3" max="5" style="4"/></cols>`,
     );
     expect(

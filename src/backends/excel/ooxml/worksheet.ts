@@ -155,8 +155,9 @@ export class Worksheet {
     const cell = this.cell(row, col);
     if (cell !== undefined) return Number(cell.attr("s") ?? 0);
     const el = this.row(row)?.el;
-    return el?.attr("customFormat") !== undefined
-      ? Number(el.attr("s") ?? 0)
+    const custom = el?.attr("customFormat");
+    return custom === "1" || custom === "true"
+      ? Number(el?.attr("s") ?? 0)
       : this.columnStyle(col);
   }
 

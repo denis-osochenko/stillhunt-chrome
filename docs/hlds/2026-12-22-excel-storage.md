@@ -362,7 +362,7 @@ The changes are those to jobs, labels and settings, and to details: a new text, 
 - A formula elsewhere that pointed at a removed row keeps `#REF!` after Undo.
 - A formula in a detail's value is replaced by text when the value is edited in Settings. Remove and Undo bring it back.
 - **Can lose data. Editing in Excel at the same moment** can lose one side's change: between the last check and `close` there is a short gap no browser call closes. The user is told (PRD §4.2, §4.5).
-- **A page closed during a save** gets no answer. The popup keeps its draft until the save is confirmed; the next opening shows what the file has.
+- **A page closed during a save** gets no answer. The popup keeps its draft until the job is saved or waits in the queue; the next opening shows what the file has.
 - **Charts cover jobs, not positions.** A chart over all jobs grows with them. A file with a chart over some of them is refused (§4.4).
 - **Pictures and shapes** laid over a job's row stay where they are when the row moves; they belong to the tab, not to the cell.
 - **Chrome may change** when it withdraws or restores access. The states of §5.3 do not depend on whether Chrome asks.

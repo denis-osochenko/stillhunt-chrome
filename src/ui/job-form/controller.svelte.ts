@@ -238,6 +238,7 @@ export function createJobForm(deps: JobFormDeps) {
         deps.onSubmitted?.(row);
         result = { kind: "queued", text: queuedText(out.error) };
         reset();
+        if (keepDraft) await dropDraft(); // the queue has the job now
       } else if (out.error.code === "Duplicate") {
         result = { kind: "duplicate", text: duplicateText() };
         keep = true;

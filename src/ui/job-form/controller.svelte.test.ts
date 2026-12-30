@@ -387,8 +387,9 @@ describe("submit", () => {
     expect(services.draft.drop).toHaveBeenCalled();
   });
 
-  it("queued because of the file says what is wrong with it", async () => {
-    const { ctl } = await ready({
+  it("queued because of the file says what is wrong with it, and is no draft any more", async () => {
+    const { ctl, services } = await ready({
+      keepDraft: () => true,
       rpc: vi.fn(async () => ({
         status: "queued",
         error: {
@@ -403,6 +404,7 @@ describe("submit", () => {
       kind: "queued",
       text: "Saved here. Can't use “Jobs.xlsx”: another program is using it. The job will be added when the file can be used again.",
     });
+    expect(services.draft.drop).toHaveBeenCalled();
   });
 
   it("failed Duplicate shows the duplicate line and keeps the form", async () => {

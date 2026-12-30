@@ -213,6 +213,11 @@ function checkSheet(root: Node, where: string, st: Styles): string[] {
     if (s !== undefined && !(Number(s) < st.xfs))
       out.push(`${where}: style ${s} of ${n.attrs.r ?? n.name}`);
   };
+  const shared = walk(root, "f").filter((f) => f.attrs.t === "shared");
+  const masters = new Set(shared.filter((f) => f.text).map((f) => f.attrs.si));
+  for (const { attrs } of shared)
+    if (!masters.has(attrs.si))
+      out.push(`${where}: shared formula ${attrs.si} without its text`);
   let lastRow = 0;
   for (const row of kidsOf(kid(root, "sheetData"), "row")) {
     const r = row.attrs.r === undefined ? lastRow + 1 : Number(row.attrs.r);

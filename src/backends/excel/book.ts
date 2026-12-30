@@ -190,6 +190,9 @@ export class Book {
     style: number,
     value: CellValue,
   ): void {
+    // The text of a formula that was filled down can be in this cell only.
+    if (sheet.cell(row, col)?.child("f")?.attr("t") === "shared")
+      expandShared(sheet);
     sheet.setCell(
       row,
       col,
@@ -230,8 +233,6 @@ export class Book {
     const sheet = this.mainSheet;
     for (const e of edits) {
       const [row, col] = [e.rowIndex + 1, e.columnIndex + 1];
-      if (sheet.cell(row, col)?.child("f")?.attr("t") === "shared")
-        expandShared(sheet);
       const old = text(this.doc.tables.main[row - 1]?.[col - 1]);
       this.dropLink(this.main.path, row, col, old);
       const style = sheet.styleAt(row, col);
@@ -384,8 +385,6 @@ export class Book {
     const { path } = this.details as TabRef;
     const sheet = this.wb.sheet(path);
     const [row, col] = [rowIndex + 1, column + 1];
-    if (sheet.cell(row, col)?.child("f")?.attr("t") === "shared")
-      expandShared(sheet);
     const old = text(this.doc.tables.details?.[rowIndex]?.[column]);
     this.dropLink(path, row, col, old);
     this.setCell(sheet, row, col, sheet.styleAt(row, col), value);

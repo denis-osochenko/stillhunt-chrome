@@ -193,14 +193,14 @@ export class Workbook {
       );
       return;
     }
-    const next = this.root.children.find((c) => !BEFORE_CALC.has(c.name));
+    const last = this.root.children.findLast((c) => BEFORE_CALC.has(c.name));
     const xml = `<${this.root.prefix}calcPr fullCalcOnLoad="1"/>`;
     this.pkg.setText(
       this.path,
       splice(this.root.src, [
-        next === undefined
+        last === undefined
           ? appendTo(this.root, xml)
-          : { start: next.start, end: next.start, text: xml },
+          : { start: last.end, end: last.end, text: xml },
       ]),
     );
   }

@@ -84,6 +84,21 @@ describe("Workbook", () => {
     expect(checkXlsx(await wb.pkg.bytes(NOW))).toEqual([]);
   });
 
+  it("puts calcPr behind the tabs, whatever another program wrote before them", async () => {
+    const parts = [...unzip(makeBook(FORMULA))].map(([name, data]) => ({
+      name,
+      data: data
+        .toString("utf8")
+        .replace(/<calcPr[^>]*>/, "")
+        .replace("<sheets>", '<x:own xmlns:x="urn:x"/><sheets>'),
+    }));
+    const wb = await open(makeZip(parts));
+    wb.sheet(SHEET).setCell(2, 1, cellXml("", "A2", 0, 1));
+    wb.commit();
+    const names = wb.root.children.map((c) => c.name);
+    expect(names.indexOf("calcPr")).toBeGreaterThan(names.indexOf("sheets"));
+  });
+
   it("makes calcPr and the styles part when the file has none", async () => {
     const parts = [...unzip(makeBook(FORMULA))]
       .filter(([name]) => name !== "xl/styles.xml")

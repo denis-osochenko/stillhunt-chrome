@@ -42,6 +42,8 @@ async function detailsTab(file: FakeFile) {
     book,
     sheet,
     cell: (row: number, col: number) => sheet.cell(row, col)?.outer,
+    formula: (row: number, col: number) =>
+      sheet.cell(row, col)?.child("f")?.text,
     style: (row: number, col: number) => sheet.styleAt(row, col),
     format: (row: number, col: number) =>
       book.wb.styles.numberFormat(sheet.styleAt(row, col)),
@@ -221,6 +223,31 @@ describe("ExcelBackend: My details", () => {
     const tab = await detailsTab(file);
     expect([tab.style(2, 1), tab.style(2, 2)]).toEqual([0, 0]);
     expect(tab.cell(2, 2)).toContain("<f>");
+  });
+
+  it("a new detail over the first cell of a filled-down formula leaves the others theirs", async () => {
+    const down = (row: number) => ({
+      f:
+        row === 3
+          ? `<f t="shared" ref="B3:B5" si="0">IF(D3="","",D3)</f>`
+          : `<f t="shared" si="0"/>`,
+      v: "",
+    });
+    const file = fileWith({
+      name: "My details",
+      rows: [
+        ["Name", "Value"],
+        ["Email", "a@b.example"],
+        [null, down(3)],
+        [null, down(4)],
+        [null, down(5)],
+      ],
+    });
+    await backendOn(file).changeDetail({ kind: "add", name: "B", value: "b" });
+    const tab = await detailsTab(file);
+    expect(tab.cell(3, 2)).not.toContain("<f");
+    expect(tab.formula(4, 2)).toBe('IF(D4="","",D4)');
+    expect(tab.formula(5, 2)).toBe('IF(D5="","",D5)');
   });
 
   it("drops a link to the old value, and keeps any other", async () => {
