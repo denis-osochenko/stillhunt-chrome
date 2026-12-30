@@ -23,7 +23,7 @@ import {
 import { PublishedCopy } from "./published-copy";
 import { runDrain, type DrainContext } from "./queue/drain";
 import { WriteQueue, type QueueEntry } from "./queue/queue";
-import { toFailedWrite } from "./queue/published";
+import { keptName, toFailedWrite } from "./queue/published";
 import { chromeStores, type ServiceStores } from "./stores";
 import type { BackendHandle, TrackerServiceDeps, WriteOrigin } from "./types";
 import type { TrackerSnapshot } from "./contract/snapshot";
@@ -250,7 +250,7 @@ export class TrackerService {
     if (tracker !== undefined && tracker !== config?.id)
       return failed(SWITCHED);
     // my-details HLD §6.3: the name it addresses was never given.
-    const refused = after === undefined ? undefined : this.refused.get(after);
+    const refused = await this.refusalFor(after);
     if (refused !== undefined && refused.kept === undefined) {
       if (id !== undefined) this.refused.set(id, refused);
       return failed(refused.error);
@@ -259,6 +259,17 @@ export class TrackerService {
     // Stamped with the tracker it was made for, so a switch cannot redirect it.
     // Persisted before any attempt.
     return this.queue.push(now, configKey(config), { id, needs: after });
+  }
+
+  /** Why the change `after` ended unwritten; what an earlier worker refused is on record until the page has shown it. */
+  private async refusalFor(
+    after: string | undefined,
+  ): Promise<Refusal | undefined> {
+    if (after === undefined) return undefined;
+    const known = this.refused.get(after);
+    if (known !== undefined) return known;
+    const f = (await this.stores.failed.read()).find((w) => w.id === after);
+    return f && { error: f.error, kept: keptName(f) };
   }
 
   /** Runs the queue up to the entry and tells its outcome. On the chain, with the id among the waiters. */

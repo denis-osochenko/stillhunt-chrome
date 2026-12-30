@@ -42,6 +42,7 @@ async function open() {
   return {
     ...t,
     b,
+    snap,
     /** Lets Google answer everything and the page see it. */
     async end() {
       for (let i = 0; i < 40; i++) await settled();
@@ -88,6 +89,61 @@ it("text typed for a refused new detail never reaches the row somebody else adde
   t.edit(t.row("Site").id, "value", t.row("Site").value);
   await t.end();
   expect(t.b.doc.tables.details).toEqual(theirs);
+});
+
+describe("a change made in the moment a waiting name is refused", () => {
+  /** Row Site waits for its name, which somebody else's row has got meanwhile; its refusal is on the way to the page. */
+  async function refusing(kind: "rename" | "add") {
+    const t = await open();
+    fail(t.b, false);
+    const id = kind === "add" ? t.add() : t.row("Phone").id;
+    t.edit(id, "name", "Site");
+    for (let i = 0; i < 10; i++) await settled();
+    t.push({ ...t.snap, ...must(await stored()) });
+    const theirs = [...START, ["Site", "theirs"]];
+    t.b.doc = { ...t.b.doc, tables: { ...t.b.doc.tables, details: theirs } };
+    // The next save writes, then reads the tracker for a while.
+    const load = t.b.load.bind(t.b);
+    let go = () => {};
+    vi.spyOn(t.b, "load").mockImplementationOnce(async () => {
+      await new Promise<void>((done) => (go = done));
+      return load();
+    });
+    t.edit(t.row("Email").id, "value", "new");
+    for (let i = 0; i < 10; i++) await settled();
+    t.push({ ...t.snap, ...must(await stored()) });
+    return { ...t, id, go: () => go() };
+  }
+  const values = (t: { b: MemoryBackend }, name: string) =>
+    must(t.b.doc.tables.details)
+      .filter((r) => r[0] === name)
+      .map((r) => r[1]);
+
+  it.each(["rename", "add"] as const)(
+    "a value after a refused %s spares the other row",
+    async (kind) => {
+      const t = await refusing(kind);
+      t.edit(t.id, "value", "mine");
+      t.go();
+      await t.end();
+      expect(values(t, "Site")).toEqual(["theirs"]);
+      expect(values(t, "Phone")).toEqual([kind === "add" ? "+48" : "mine"]);
+      expect(t.list()).toEqual(t.sheet());
+    },
+  );
+
+  it.each(["rename", "add"] as const)(
+    "a Remove after a refused %s spares the other row",
+    async (kind) => {
+      const t = await refusing(kind);
+      t.ctl.remove(t.id);
+      t.go();
+      await t.end();
+      expect(values(t, "Site")).toEqual(["theirs"]);
+      expect(values(t, "Phone")).toEqual(kind === "add" ? ["+48"] : []);
+      expect(t.list()).toEqual(t.sheet());
+    },
+  );
 });
 
 /** Numbers below `n`, the same for the same seed. */

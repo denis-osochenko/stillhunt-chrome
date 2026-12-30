@@ -260,7 +260,7 @@ export function adopt(rows: readonly Row[], list: readonly Detail[], nextId: () 
 | Remove | A saved row leaves the list, a new row is dropped without a send and focus goes to Add a detail. For a saved row: status "GitHub removed." with Undo, focus on Undo. |
 | Undo | `tracker.undoRemoval` with the id of the removal. Then focus in the row's Name and status "GitHub put back." |
 
-- **Sending** (`sender.ts`). A change goes to the worker when the field is left, for the name the row has once everything sent before is written (`nameToBe`). The sender adds `after`, the unanswered change that gives this name, and takes the answers in the order of the changes. The controller remembers the texts on their way, so a field left twice is sent once, and a refused text is sent again the next time the field is left.
+- **Sending** (`sender.ts`). A change goes to the worker when the field is left, for the name the row has once everything sent before is written (`nameToBe`). The sender adds `after`, the change that gives this name, until its answer is `done` or `failed`: one that waits can be refused before the page hears of it. The worker looks `after` up among its own refusals and, after a restart, in `sh:failed`. The sender takes the answers in the order of the changes. The controller remembers the texts on their way, so a field left twice is sent once, and a refused text is sent again the next time the field is left.
 - **A change that built on a refused one** is taken for the name in `row.saved` when its answer comes, because the worker wrote it under that name. The value of a refused `add` stays in the row and goes with the next `add`.
 - **The page goes away** (`pagehide`): the section takes the focus from its field, which saves it.
 - **A lost answer** (`lost`) is taken as if the change were made, with its message in the status line, and the page asks for `tracker.load`. The list that comes back decides. Undo stays.
@@ -270,7 +270,7 @@ export function adopt(rows: readonly Row[], list: readonly Detail[], nextId: () 
 - **Used by another row** means the name another row has in the sheet or on its way there, not text that is still being typed.
 - **Snapshots** that arrive before the last answer are kept, and the last one is adopted then.
 - **Unsaved text whose row went** from the sheet: the status line says that the detail is no longer there.
-- **A refused rename that waited** was adopted under its new name. The row is dropped before the sheet's list is adopted (`FailedWrite.gave`), so its typed text cannot be saved into another row of that name.
+- **A refused name that waited** was adopted, and another row of the sheet may have it. Before the sheet's list is adopted, `withoutName` gives a renamed row its old name back, with the text that is being typed, and drops the row of a refused new detail or Undo (`FailedWrite.gave`).
 - **Undo** goes away at the next change of any row, not when a snapshot arrives. After a failed Undo it stays, so it can be tried again.
 - **Enter and blur.** Enter during an IME composition (`event.isComposing`) is not a save. A blur after Enter finds the text unchanged.
 - **Blur without leaving.** When the window loses focus, `document.activeElement` is still the field. Changed text is saved, but a new row does not disappear and "Give this detail a name." does not show.

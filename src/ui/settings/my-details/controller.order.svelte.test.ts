@@ -64,6 +64,49 @@ describe("a refusal", () => {
     expect(t.list()).toEqual([["Mobile", "theirs"]]);
     expect(t.ctl.status).toContain("“GitHub” is no longer in your sheet.");
   });
+
+  it("of a waiting rename gives the row its name back and keeps what is being typed", async () => {
+    const t = make();
+    t.worker.answers.push(offline());
+    const { id } = t.row("GitHub");
+    t.edit(id, "name", "Mobile");
+    await settled();
+    t.ctl.type(id, "value", "half a val");
+    t.push(
+      detailsSnap(
+        [
+          { name: "GitHub", value: "" },
+          { name: "Mobile", value: "theirs" },
+        ],
+        {
+          failed: [
+            {
+              id: "f",
+              type: "detail",
+              key: "github",
+              company: "GitHub",
+              gave: "Mobile",
+              error: { code: "Duplicate", message: "taken" },
+              at: 1,
+            },
+          ],
+        },
+      ),
+    );
+    expect(t.list()).toEqual([
+      ["GitHub", "half a val"],
+      ["Mobile", "theirs"],
+    ]);
+    expect(t.row("GitHub").id).toBe(id);
+    t.ctl.leave(id, "value", "field");
+    await settled();
+    expect(t.worker.changes.at(-1)).toEqual({
+      kind: "set",
+      name: "GitHub",
+      field: "value",
+      text: "half a val",
+    });
+  });
 });
 
 describe("changes made while an earlier one is not answered", () => {

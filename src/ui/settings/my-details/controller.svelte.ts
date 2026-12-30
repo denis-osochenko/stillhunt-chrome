@@ -21,7 +21,14 @@ import type { Services } from "@/ui/shared/services";
 import { shownDetails } from "@/ui/shared/shown-details";
 import { wordsFor } from "@/ui/storage/words";
 import { accepted, refusal, type Answer } from "./answers";
-import { adopt, isEmptyNew, newRow, type Field, type Row } from "./detail-rows";
+import {
+  adopt,
+  isEmptyNew,
+  newRow,
+  withoutName,
+  type Field,
+  type Row,
+} from "./detail-rows";
 import {
   failedLaterText,
   putBackText,
@@ -146,10 +153,8 @@ export function createDetailsController(o: {
     for (const f of failed.toReversed()) {
       announced.add(f.id);
       line.refuse(failedLaterText(f.company, f.error));
-      // A row under a name it never got: another row of the sheet may have it.
-      rows = rows.filter(
-        (r) => f.gave === undefined || fold(r.saved?.name) !== fold(f.gave),
-      );
+      sender.forget(f.id);
+      if (f.gave !== undefined) rows = withoutName(rows, f.gave, f.company);
     }
     adoptList(shownDetails(s));
     if (failed.length === 0) return;
