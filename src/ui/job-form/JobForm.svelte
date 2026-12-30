@@ -15,14 +15,16 @@
     duplicateHint,
     onDone,
     onOpenSheet,
+    openLabel,
   }: {
     ctl: JobFormController;
     /** What to do about a job that is already there: it depends on the place and the storage. */
     duplicateHint: string;
     /** Called after a row was written or queued. */
     onDone?: (outcome: WriteOutcome, ref: RowRef | null) => void;
-    /** Shows "Open sheet" in the duplicate notice. */
+    /** Opens the tracker from the duplicate notice; the button reads `openLabel`. */
     onOpenSheet?: () => void;
+    openLabel?: string;
   } = $props();
   let company = $state<HTMLInputElement>();
   let notes = $state<HTMLTextAreaElement>();
@@ -132,7 +134,7 @@
           <p class="dup-hint">{duplicateHint}</p>
           {#if onOpenSheet}
             <button type="button" class="link" onclick={() => onOpenSheet()}>
-              Open sheet
+              {openLabel}
             </button>
           {/if}
         </div>

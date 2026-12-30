@@ -1,7 +1,7 @@
 <!-- board HLD §7 Panel: the band over the card's fields: column, sheet link, close, Company, Title and Link. -->
 <script lang="ts">
   import type { TrackerRow } from "@/tracker/types";
-  import type { Words } from "@/ui/file/words";
+  import type { Words } from "@/ui/storage/words";
   import type { EditResult } from "../state/edits";
   import PanelField from "./PanelField.svelte";
   import type { CheckResult } from "./field-edit.svelte";
@@ -46,7 +46,7 @@
   <div class="top">
     <span class="col">{column}</span>
     {#if url !== null}
-      <a href={url} target="_blank" rel="noreferrer">Open row in sheet ↗</a>
+      <a href={url} target="_blank" rel="noreferrer">{words.openRow}</a>
     {/if}
     <button
       type="button"

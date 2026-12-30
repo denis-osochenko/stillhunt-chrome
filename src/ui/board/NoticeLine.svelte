@@ -3,6 +3,7 @@
   import { getServices } from "@/ui/shared/services";
   import { describeError } from "@/ui/shared/error-text";
   import { goTo } from "@/ui/shared/app-view";
+  import { storageOf } from "@/ui/storage";
   import type { BoardController } from "./state/controller.svelte";
 
   let { ctl, onsetup }: { ctl: BoardController; onsetup?: () => void } =
@@ -22,12 +23,11 @@
   // The sign-in problem belongs to the Sign in notice only.
   const problem = $derived(notice?.kind === "signIn" ? failed : "");
 
-  /** getToken(true) must be the click's first call to keep its user activation. */
+  /** The storage's sign-in must be the click's first call to keep its user activation. */
   async function signIn() {
     failed = "";
     try {
-      await auth.getToken(true);
-      await rpc("auth.changed", { signedIn: true });
+      await storageOf(ctl.snapshot?.backend).signIn({ auth, rpc });
     } catch (e) {
       if ((e as { code?: string } | null)?.code !== "SignInCancelled")
         failed = describeError(e).message;

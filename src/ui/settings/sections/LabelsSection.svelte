@@ -4,7 +4,7 @@
   import { findLabel, validateLabel } from "@/tracker/labels";
   import { toneFromColour } from "@/tracker/tone";
   import type { LabelDef } from "@/tracker/types";
-  import { wordsFor } from "@/ui/file/words";
+  import { wordsFor } from "@/ui/storage/words";
   import { canWrite } from "@/ui/shared/can-write";
   import { describeError } from "@/ui/shared/error-text";
   import Section from "@/ui/kit/Section.svelte";

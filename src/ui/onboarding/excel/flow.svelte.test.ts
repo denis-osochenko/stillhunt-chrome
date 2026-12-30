@@ -2,7 +2,7 @@ import { PRODUCT_NAME } from "@/config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fileProblem, noAccess } from "@/backends/excel/problem";
 import { TrackerError } from "@/errors";
-import type { FileServices } from "@/ui/file/services";
+import type { FileServices } from "@/ui/storage/excel/services";
 import { fakeFileServices, fakeServices } from "@@/test/helpers/services";
 import { settingsSnap } from "@@/test/helpers/settings";
 import { createOnboarding } from "../controller.svelte";

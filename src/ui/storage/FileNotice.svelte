@@ -1,8 +1,9 @@
-<!-- What is wrong with the tracker's file and the one button that helps (excel PRD §7). -->
+<!-- What keeps the tracker shut and the one button that helps (excel PRD §7). -->
 <script lang="ts">
+  import { wayOut } from "@/errors";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import type { FileAccess } from "./access.svelte";
-  import { fileNotice } from "./problem-text";
+  import { storageOf } from "./index";
 
   type Props = {
     snapshot: TrackerSnapshot;
@@ -12,10 +13,15 @@
     onSetUpAgain: () => void;
   };
   let { snapshot, access, onAllowed, onSetUpAgain }: Props = $props();
-  const notice = $derived(fileNotice(snapshot, access.asking));
+  const way = $derived(wayOut(snapshot.error));
+  const notice = $derived(
+    way === "allow" || way === "setUpAgain"
+      ? storageOf(snapshot.backend).out[way](snapshot, access.asking)
+      : null,
+  );
 
   async function act() {
-    if (notice?.kind === "fileProblem") return onSetUpAgain();
+    if (way === "setUpAgain") return onSetUpAgain();
     const id = snapshot.source?.id;
     if (id !== undefined && (await access.ask(id))) onAllowed();
   }
@@ -24,7 +30,7 @@
 {#if notice}
   <div class="sh-notice" role="alert">
     <p>{notice.text}</p>
-    <button type="button" onclick={act}>{notice.action}</button>
+    <button type="button" onclick={act}>{notice.button}</button>
   </div>
 {/if}
 

@@ -3,13 +3,13 @@
   import { trackingSummary } from "./tracker-stats";
   import Notice from "@/ui/kit/Notice.svelte";
   import Section from "@/ui/kit/Section.svelte";
-  import { isShut } from "@/errors";
-  import { wordsFor } from "@/ui/file/words";
+  import { isShut, wayOut } from "@/errors";
+  import { storageOf } from "@/ui/storage";
+  import { settingsPartsOf } from "@/ui/storage/settings";
   import { canWrite } from "@/ui/shared/can-write";
   import { describeError } from "@/ui/shared/error-text";
   import { getServices } from "@/ui/shared/services";
-  import ExcelTracker from "../tracker/ExcelTracker.svelte";
-  import TrackerName from "../tracker/TrackerName.svelte";
+  import TrackerName from "./TrackerName.svelte";
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
 
   type Props = {
@@ -29,10 +29,12 @@
   }: Props = $props();
   const { rpc, auth } = getServices();
 
-  const authExpired = $derived(
-    snapshot.error?.code === "AuthExpired" &&
-      snapshot.backend === "google-sheets",
+  const storage = $derived(storageOf(snapshot.backend));
+  const parts = $derived(settingsPartsOf(snapshot.backend));
+  const signInOut = $derived(
+    wayOut(snapshot.error) === "signIn" ? storage.out.signIn(snapshot) : null,
   );
+  const authExpired = $derived(signInOut !== null);
 
   const waiting = $derived(snapshot.waitingWrites ?? 0);
 
@@ -67,11 +69,7 @@
           ? describeError(snapshot.error).message
           : ""),
   );
-  const statusText = $derived(
-    authExpired
-      ? "Signed out of Google. Sign in to sync with your tracker."
-      : "",
-  );
+  const statusText = $derived(authExpired ? storage.words.signedOut : "");
 
   async function refresh() {
     if (refreshing) return;
@@ -86,14 +84,13 @@
     }
   }
 
-  /** Sign in again; getToken(true) must be the click's first call to keep its user activation. */
+  /** Sign in again; the storage's sign-in must be the click's first call to keep its user activation. */
   async function signIn() {
     if (busy) return;
     busy = true;
     problem = "";
     try {
-      await auth.getToken(true);
-      await rpc("auth.changed", { signedIn: true });
+      await storage.signIn({ auth, rpc });
     } catch (e) {
       if ((e as { code?: string } | null)?.code !== "SignInCancelled")
         problem = describeError(e).message;
@@ -135,7 +132,7 @@
 
 <Section
   title="Tracker"
-  description={wordsFor(snapshot.backend).trackerDescription}
+  description={storage.words.trackerDescription}
   id="section-storage"
 >
   {#snippet aside()}
@@ -178,7 +175,7 @@
         {/if}
       </div>
     </div>
-    {#if snapshot.backend === "excel"}<ExcelTracker />{/if}
+    {#if parts.trackerBlock}<parts.trackerBlock />{/if}
     {#if waiting > 0}
       <p class="muted">
         {waiting}
@@ -218,7 +215,7 @@
     <div class="actions">
       {#if authExpired}
         <button class="primary" disabled={busy} onclick={signIn}>
-          Sign in
+          {signInOut?.button}
         </button>
       {:else}
         <button disabled={refreshing} onclick={refresh}>Refresh</button>

@@ -165,6 +165,22 @@ const productionZones = [
     from: "./src/service",
     except: ["./contract"],
   },
+  // The popup and the board bundle no part of a storage that only Settings shows (extension points LLD §3).
+  {
+    target: ["./src/ui/popup", "./src/ui/board"],
+    from: "./src/ui/storage/settings.ts",
+  },
+  // A storage's entry serves every screen, so it imports none of them.
+  {
+    target: "./src/ui/storage",
+    from: [
+      "./src/ui/app",
+      "./src/ui/board",
+      "./src/ui/onboarding",
+      "./src/ui/popup",
+      "./src/ui/settings",
+    ],
+  },
   // Parts of the board do not import each other or the board root; they share state/, model/ and shared/. state/ imports no part. Add one name to the parts list per new board part.
   ...["columns", "panel", "toolbar"].map((part) => ({
     target: `./src/ui/board/${part}`,

@@ -1,7 +1,7 @@
 <!-- Create a new Excel tracker or open one (excel PRD §4.2). -->
 <script lang="ts">
   import { PRODUCT_NAME } from "@/config";
-  import { notHereText } from "@/ui/file/problem-text";
+  import { notHereText } from "@/ui/storage/excel/problem-text";
   import ChoiceCard from "@/ui/kit/ChoiceCard.svelte";
   import { focusOnMount } from "../focus";
   import type { Onboarding } from "../controller.svelte";

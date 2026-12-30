@@ -57,16 +57,21 @@ Date: 2026-12-22. What to know before changing the code of this feature. Extends
 | `src/platform/file-handles.ts` | `FileHandles`, `browserFileHandles()` |
 | `src/platform/file-picker.ts` | `canOpenFiles`, `pickNewFile`, `pickExistingFile`, `askAccess` |
 | `src/file-system-access.d.ts` | Types TypeScript's DOM library lacks: the pickers, `queryPermission`, `requestPermission` |
-| `src/ui/file/words.ts` | `wordsFor(backend)` (§9.4) |
-| `src/ui/file/problem-text.ts` | `fileNotice(snapshot, asking)`, `refusalText(name, file, message)`, `notHereText(name)`, `accessNeededText(name)` |
-| `src/ui/file/services.ts` | `FileServices`, `browserFileServices()` |
-| `src/ui/file/access.svelte.ts` | `createFileAccess(files)` → `{ asking, ask(fileId) }` |
-| `src/ui/file/watch.ts` | `watchFile(...)` (§11.1) |
-| `src/ui/file/FileNotice.svelte`, `FileNotes.svelte` | The notice of Settings and popup; the three notes of PRD §4.5 |
+| `src/ui/storage/types.ts`, `index.ts` | `StorageUi`, `StorageSettingsUi`, `Words`; `STORAGES`, `storageOf(type)` (extension points LLD §3) |
+| `src/ui/storage/settings.ts` | `SETTINGS_PARTS`, `settingsPartsOf(type)`: the parts only Settings shows |
+| `src/ui/storage/words.ts`, `shared-words.ts`, `copy-note.ts` | `wordsFor(type)` (§9.4); the pieces of texts both entries use |
+| `src/ui/storage/excel/entry.ts`, `words.ts` | The Excel entry and its texts |
+| `src/ui/storage/google-sheets/entry.ts`, `words.ts`, `link.ts`, `AccountSection.svelte` | The Google Sheets entry, its texts, `sheetUrlOf(id)`, its Account section |
+| `src/ui/storage/excel/problem-text.ts` | `allowText(snapshot, asking)`, `problemText(snapshot)`, `refusalText(name, file, message)`, `notHereText(name)` |
+| `src/ui/storage/excel/services.ts` | `FileServices`, `browserFileServices()` |
+| `src/ui/storage/access.svelte.ts` | `createFileAccess(files)` → `{ asking, ask(fileId) }` |
+| `src/ui/storage/watch.ts` | `watchFile(...)` (§11.1) |
+| `src/ui/storage/FileNotice.svelte`, `excel/FileNotes.svelte` | The notice of Settings for the ways out `allow` and `setUpAgain`; the three notes of PRD §4.5 |
 | `src/ui/onboarding/excel/flow.svelte.ts` | Storage choice and Excel steps: pick, access, inspect, create, open |
 | `src/ui/onboarding/excel/file-name.ts` | `suggestedFileName(name)` |
 | `src/ui/onboarding/excel/StorageStep.svelte`, `ExcelChooseStep.svelte`, `NewFileStep.svelte`, `FileRefusedStep.svelte` | The steps; the last one shows both "needs to change this file" and the refusals |
-| `src/ui/settings/tracker/TrackerName.svelte`, `ExcelTracker.svelte`, `DisconnectSection.svelte` | Name with storage type; the Excel lines of the Tracker section; the section that replaces Account |
+| `src/ui/settings/sections/TrackerName.svelte` | The tracker's name, link and storage type |
+| `src/ui/storage/excel/ExcelTracker.svelte`, `DisconnectSection.svelte` | The Excel lines of the Tracker section; its section in place of Account |
 | `src/ui/kit/StatusModePicker.svelte` | The status mode radio group with its examples as a prop, used by both "New tracker" steps |
 | `src/ui/kit/ChoiceCard.svelte` | One of the two big buttons of a choice: the storage step and both "Create or open" steps |
 | `src/ui/shared/clock.ts` | `clock(ms)`, the `HH:MM` of notices |
@@ -84,7 +89,7 @@ Date: 2026-12-22. What to know before changing the code of this feature. Extends
 | `src/service/contract/{tracker-rpc,outcomes,page-services,page-snapshot}.ts` | §3.3 |
 | `src/entrypoints/background.ts`, `options/App.svelte`, `popup/App.svelte` | The Excel provider, `keepOnly` at start, `ui.openBoard`; `files` in the page services |
 | `src/content/{page,start-site}.ts` | §12 |
-| `src/ui/shared/{can-write,error-text,services,site-state}.ts` | `canWrite` is false for file errors; the three codes pass their message through; `Services.files`; words of the "applies to this browser only" line |
+| `src/ui/shared/{can-write,error-text,services,site-state,sheet-url}.ts` | `canWrite` is false for file errors; the three codes pass their message through; `Services.files`; words of the "applies to this browser only" line; the links come from the storage's entry |
 | `src/ui/onboarding/*` | Steps `storage`, `excelChoose`, `excelNew`, `excelAccess`, `excelRefused`; no `checkSession` at start; progress and headings |
 | `src/ui/app/{App.svelte,router.ts}` | `unconfigured` is true for `FileNotHere`; set-up gets its start step and the current tracker; the file watch |
 | `src/ui/settings/{Settings.svelte,sections/*}` | §11.5 |
@@ -195,7 +200,7 @@ The side tabs are those of `SIDE_TITLES` (`ops/tabs.ts`), shared with Google She
 `validate.ts`: a random UUID passes the existing `FILE_ID` pattern. The `name` of an Excel `tracker.open` may have `MAX_FILE_NAME_LENGTH` = 255 characters (in `src/config.ts`), the longest file name; for Google Sheets it is `MAX_NAME_LENGTH` = 200. `ui.openBoard` returns nothing, so opening it to `content` shows a web page nothing. It stays behind the fail-closed gate: only `ui.openOptions` is outside.
 
 ```ts
-// src/ui/file/services.ts
+// src/ui/storage/excel/services.ts
 export interface FileServices {
   /** Both pickers exist (PRD §4.1). */
   supported(): boolean;
@@ -432,14 +437,14 @@ export interface TrackerErrorInfo {
 | `unsupported` | "it contains <what>, which Stillhunt can't keep safely" | "“<name>” contains <what>, which Stillhunt can't keep safely. Pick another file, or create a new tracker." |
 | `notTracker` | "it has no Company and Title columns" | Not reached: the file is previewed |
 
-- `message` of a `FileProblem` is "Can't use “<name>”: <reason>." `fileNotice` adds "Showing the copy from HH:MM." when there is a copy.
+- `message` of a `FileProblem` is "Can't use “<name>”: <reason>." `problemText` adds "Showing the copy from HH:MM." when there is a copy.
 - `FileAccess`: "Allow access to “<name>” to see the latest copy and make changes." with **Allow**, and while Chrome asks: "If Chrome offers “Allow on every visit”, choose it and Chrome won't ask again."
 - `FileNotHere`: "Your tracker is the Excel file “<name>”. Open it on this computer."
 - The product name comes from `PRODUCT_NAME`; `test/guards/product-name.test.ts` refuses it anywhere else in `src/`.
 
 ### 9.4 Words per storage type
 
-`wordsFor(backend)` returns one object per type with the same keys, so a missing text is a type error. The keys cover PRD §8.1 (hints of rows 6 and 7), §8.2 and the texts outside those tables that speak about the tracker: "Couldn't reach your file.", "Use this file", "Formula in the file. Updates when the file is opened in Excel or Google Sheets.", and the site line for a choice that is not saved. The Google Sheets object holds today's texts unchanged.
+Each storage UI entry has a `words` object with the keys of `Words` (`ui/storage/types.ts`), so a missing text is a type error; `wordsFor(type)` returns it. The keys cover PRD §8.1 (hints of rows 6 and 7), §8.2 and the texts outside those tables that speak about the tracker: "Couldn't reach your file.", "Use this file", "Formula in the file. Updates when the file is opened in Excel or Google Sheets.", the site line for a choice that is not saved, the link labels ("Open file", "Open sheet"), the popup's lines over a view-only tracker and a lapsed sign-in, and the popup's status after access was refused.
 
 ## 10. Service
 
@@ -472,7 +477,7 @@ The queue and the drain are those of every storage (board LLD §3, my-details LL
 
 ### 11.1 Watch
 
-`watchFile({ rpc, backend, doc, every: 1000 })`, started by `App.svelte` and the popup, stopped on destroy. While `backend()` is `excel`: `tracker.poll` every second, never two at once, errors ignored; `tracker.load` when the page becomes visible. The board's own 30 s rule on becoming visible stays for Google Sheets.
+`watchFile({ rpc, backend, doc, every: 1000 })`, started by `App.svelte` and the popup, stopped on destroy. While the entry of `backend()` is `watched` (Excel): `tracker.poll` every second, never two at once, errors ignored; `tracker.load` when the page becomes visible. The board's own 30 s rule on becoming visible holds for a storage that is not watched.
 
 ### 11.2 Access
 
@@ -480,8 +485,9 @@ The queue and the drain are those of every storage (board LLD §3, my-details LL
 
 ### 11.3 Popup and add form
 
-- `init` also calls `tracker.load` for an Excel tracker, after the stored copy is on screen.
+- `init` also calls `tracker.load` for a watched storage, after the stored copy is on screen.
 - `View` gets `problem` (`FileProblem`). `FileNotHere` is `setup` with its line. `FileAccess` is `form`.
+- The popup picks its view and its notice from `wayOut`, and takes their texts and buttons from the entry. It asks for access before an add when the entry has `asksAccess`.
 - `createJobForm` gets two options. `prepare(): Promise<string | null>` runs in `submit` right after the draft was written and may return a failure text; the popup asks for access there. `keepDraft: true` drops the draft only after `done`; for Excel a popup that closes during Chrome's question or the save loses nothing.
 - Refused: the status is `failed` with "Stillhunt needs access to “<name>” to add this job. Click Add to tracker again and allow it."
 - **Open board** calls `ask()` when the snapshot has `FileAccess`, then opens the board whatever the answer.
@@ -489,15 +495,15 @@ The queue and the drain are those of every storage (board LLD §3, my-details LL
 
 ### 11.4 Board
 
-- `noticeOf` gets the kinds `fileAccess` (**Allow**) and `fileProblem` (**Set up again**), before `readFailed`.
+- `noticeOf` takes text and button from the entry: `signIn`, `fileAccess` (way out `allow`) and `fileProblem` (`setUpAgain`), then `readFailed` for any other error, with the entry's `wait` text.
 - The controller exposes `writable = canWrite(snapshot)`. `BoardActions`, `Card`, `CardMenu`, `CardPanel` and `canSetUpdated` use it instead of `snapshot.readOnly`.
 - After a failed write with a file error the controller does not call `reload()`: that read could clear the notice before anyone saw it (§10.1 has published the state).
-- `sheetUrl` is null for Excel, so `Board`, `CardMenu` and `CardPanel` hide their links; the header shows the name as text.
+- `ui/shared/sheet-url.ts` asks the entry's `link`, and answers null while the sign-in has lapsed. `sheetUrl` is null for Excel, so `Board`, `CardMenu` and `CardPanel` hide their links; the header shows the name as text.
 
 ### 11.5 Settings
 
-- `Settings.svelte` shows `FileNotice` above the sections, and `DisconnectSection` instead of `AccountSection` for Excel.
-- `StorageSection` keeps the Sheets parts; name and type come from `TrackerName`, the Excel lines from `ExcelTracker`. **Reconnect**, the sign-in line and the queue question are for Sheets only.
+- `Settings.svelte` shows `FileNotice` above the sections, and last the `accountSection` of the storage's settings parts: `DisconnectSection` for Excel, `AccountSection` for Google Sheets.
+- `StorageSection` is shared: name and type come from `TrackerName`, and `trackerBlock` of the settings parts (`ExcelTracker` for Excel) follows. The sign-in line and **Sign in** follow the way out `signIn`, **Reconnect** a view-only tracker.
 - `TrackerName` shows the type for both storages ("· Excel file", "· Google Sheets"); `ExcelTracker` holds the hint of PRD §8.1 row 3, the backup line of PRD §6 and `FileNotes`.
 - **Disconnect** is `tracker.disconnect`; the worker's handler gives back the job sites as for Sheets. No `signOut`.
 
@@ -563,7 +569,7 @@ The private file system's handles store in IndexedDB, open in the worker, surviv
 | `tracker-service.excel.test.ts` | §10.1 table; ten quick changes in order (M10); a page's load reads, a job site's uses the copy; poll only on change; a change that waits: locked file, withdrawn access, restart, 7 days, the same file picked again; the id kept and new (§10.3); a failed open keeps the tracker |
 | `service/site-access.test.ts`, `validate.test.ts`, `backend-config.test.ts`, `connection.test.ts` | §10.4; new params and wrong ones; round trip of the Excel config; `keepOnly` at each end |
 | `platform/file-handles.test.ts`, `file-picker.test.ts`, `app-page.test.ts` | Store calls against a small in-memory IndexedDB fake; late lookup of the pickers, closed dialog, options passed; `restart` |
-| `ui/file/*.test.ts` | Every text of §9.3 and §9.4 word for word; `asking` after 300 ms; watch starts, stops, never overlaps |
+| `ui/storage/**/*.test.ts` | Every text of §9.3 and §9.4 word for word; `asking` after 300 ms; watch starts, stops, never overlaps |
 | `ui/onboarding/excel/*.test.ts`, `controller*.test.ts`, `Onboarding*.test.ts` | Both storage paths; no `getToken` before Google Sheets is chosen; closed dialogs; refused access; each refusal; switch texts; sign-out only when leaving Sheets; no pickers; start at Create or open |
 | `ui/popup`, `ui/job-form`, `ui/board`, `ui/settings`, `ui/app` tests | One case per cell of the state table of HLD §5.3; the ten rows of PRD §8.1 for both types; draft kept on refusal and on closing; failed save keeps its notice |
 | `content/page.test.ts` | Three codes: label, hover text, click |

@@ -2,7 +2,7 @@ import { render } from "@testing-library/svelte";
 import type { Component } from "svelte";
 import { vi } from "vitest";
 import { SERVICES_KEY, type Services } from "@/ui/shared/services";
-import type { FileServices } from "@/ui/file/services";
+import type { FileServices } from "@/ui/storage/excel/services";
 import type { SiteServices } from "@/ui/shared/site-access";
 
 export const ABOUT = {

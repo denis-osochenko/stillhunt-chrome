@@ -113,6 +113,7 @@
         onDone={(o, r) => void done(o, r)}
         duplicateHint={ctl.words.duplicateOnBoard}
         onOpenSheet={url === null ? undefined : openSheet}
+        openLabel={ctl.words.openTracker}
       />
     {/if}
   {/if}
