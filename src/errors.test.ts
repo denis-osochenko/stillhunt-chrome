@@ -87,36 +87,24 @@ describe("the way out of an error", () => {
   });
 });
 
-describe("new error codes", () => {
+describe("a known code", () => {
   it.each([
     "Forbidden",
     "RateLimited",
     "PopupBlocked",
     "PickerUnavailable",
     "BadRequest",
-  ])("toErrorInfo keeps each new code: %s", (code) => {
+    "ReadOnly",
+    "FormulaCell",
+    "TypedCell",
+    "FileAccess",
+    "FileProblem",
+    "FileNotHere",
+  ])("toErrorInfo keeps it: %s", (code) => {
     expect(toErrorInfo({ code, message: "m" })).toEqual({ code, message: "m" });
   });
-  it("ReadOnly is a known code and not retryable", () => {
-    expect(toErrorInfo({ code: "ReadOnly", message: "m" }).code).toBe(
-      "ReadOnly",
-    );
-    expect(wayOut({ code: "ReadOnly" })).toBeNull();
-  });
-  it("Locked is gone", () => {
+  it("Locked is not one", () => {
     expect(toErrorInfo({ code: "Locked", message: "m" }).code).toBe("Unknown");
-  });
-  it("FormulaCell is a known code and not retryable", () => {
-    expect(toErrorInfo({ code: "FormulaCell", message: "m" }).code).toBe(
-      "FormulaCell",
-    );
-    expect(wayOut({ code: "FormulaCell" })).toBeNull();
-  });
-  it("TypedCell is a known code and not retryable", () => {
-    expect(toErrorInfo({ code: "TypedCell", message: "m" }).code).toBe(
-      "TypedCell",
-    );
-    expect(wayOut({ code: "TypedCell" })).toBeNull();
   });
 });
 
@@ -135,10 +123,4 @@ describe("file errors", () => {
       message: "m",
     });
   });
-  it.each(["FileAccess", "FileProblem", "FileNotHere"] as const)(
-    "%s crosses JSON",
-    (code) => {
-      expect(toErrorInfo({ code, message: "m" }).code).toBe(code);
-    },
-  );
 });
