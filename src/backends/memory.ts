@@ -87,9 +87,14 @@ export class MemoryBackend implements TrackerBackend {
     };
   }
 
-  async insertRow(fields: NewRow): Promise<RowRef> {
+  async insertRow(fields: NewRow, newUnder?: string): Promise<RowRef> {
     this.check();
-    const { doc, ref } = ops.insertRow(this.doc, fields, this.today());
+    const { doc, ref } = ops.insertRow(
+      this.doc,
+      fields,
+      this.today(),
+      newUnder,
+    );
     this.doc = ops.sortDocument(doc).doc;
     return this.finalRef(ref);
   }
@@ -98,6 +103,7 @@ export class MemoryBackend implements TrackerBackend {
     ref: RowRef,
     label: string,
     expected: string[],
+    newUnder?: string,
   ): Promise<StatusResult> {
     this.check();
     const { doc, result } = ops.setStatus(
@@ -106,6 +112,7 @@ export class MemoryBackend implements TrackerBackend {
       label,
       expected,
       this.today(),
+      newUnder,
     );
     if (!result.transition.changed) {
       this.doc = doc;
@@ -144,6 +151,7 @@ export class MemoryBackend implements TrackerBackend {
     undo: UndoRecord,
     updatedOn: LocalDate | "",
     expected: string[],
+    added?: LabelDef,
   ): Promise<RowRef> {
     this.check();
     const { doc, ref: row } = rowOps.undoStatus(
@@ -152,6 +160,7 @@ export class MemoryBackend implements TrackerBackend {
       undo,
       updatedOn,
       expected,
+      added,
     );
     this.doc = ops.sortDocument(doc).doc;
     return this.finalRef(row);

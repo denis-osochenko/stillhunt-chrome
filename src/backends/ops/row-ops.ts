@@ -8,7 +8,8 @@ import { toLocalDate } from "@/tracker/dates";
 import { jobKey, rowKey } from "@/tracker/keys";
 import type { Cell } from "@/tracker/parse";
 import { dropLastLabel, sameChain } from "@/tracker/status";
-import type { LocalDate, RowRef, UndoRecord } from "@/tracker/types";
+import type { LabelDef, LocalDate, RowRef, UndoRecord } from "@/tracker/types";
+import { withoutAdded } from "./status-ops";
 import {
   applyEdits,
   DATE_COLUMNS,
@@ -130,7 +131,14 @@ export function undoStatus(
   undo: UndoRecord,
   updatedOn: LocalDate | "",
   expected: string[],
-): { doc: TrackerDocument; edits: CellEdit[]; ref: RowRef } {
+  added?: LabelDef,
+): {
+  doc: TrackerDocument;
+  edits: CellEdit[];
+  ref: RowRef;
+  /** The row of `added` was taken out of Statuses; `edits` lists the job's cells only. */
+  emptied: boolean;
+} {
   const { schema, rows } = parseDocument(doc);
   const statusCol = schema.columns.Status;
   if (statusCol === undefined)
@@ -164,5 +172,8 @@ export function undoStatus(
       value: updatedOn,
       isDate: true,
     });
-  return { doc: applyEdits(doc, edits), edits, ref: row.ref };
+  const back = applyEdits(doc, edits);
+  // any-status HLD §3.3: whether the status is still needed shows once the job is back.
+  const next = added ? withoutAdded(back, added) : back;
+  return { doc: next, edits, ref: row.ref, emptied: next !== back };
 }

@@ -348,4 +348,47 @@ describe("undoStatus", () => {
     expect(e.code).toBe("Conflict");
     expect(e.current).toEqual({ Status: "Applied" });
   });
+
+  it.each<[string, string[][], boolean]>([
+    ["takes back the status the move added", [["Phone screen", ""]], true],
+    [
+      "leaves a status that is no longer the last",
+      [
+        ["Phone screen", ""],
+        ["Call", ""],
+      ],
+      false,
+    ],
+  ])("%s (any-status HLD §3.3)", (_, rows, emptied) => {
+    const d = makeDoc();
+    d.tables.statuses = [["Label", "Category"], ...rows];
+    (d.tables.main[1] as string[])[2] = "Phone screen";
+    const r = undoStatus(
+      d,
+      ACME,
+      { kind: "restore", previousCell: "Applied" },
+      "",
+      ["Phone screen"],
+      { label: "Phone screen", category: "" },
+    );
+    expect(r.emptied).toBe(emptied);
+    expect(r.doc.tables.statuses[1]).toEqual(
+      emptied ? ["", ""] : ["Phone screen", ""],
+    );
+    // Only main-tab cells are listed as edits.
+    expect(r.edits).toHaveLength(2);
+  });
+
+  it("leaves the list alone when the move added nothing", () => {
+    const d = makeDoc();
+    const r = undoStatus(
+      d,
+      ACME,
+      { kind: "restore", previousCell: "Saved" },
+      "",
+      ["Applied"],
+    );
+    expect(r.emptied).toBe(false);
+    expect(r.doc.tables.statuses).toEqual(d.tables.statuses);
+  });
 });
