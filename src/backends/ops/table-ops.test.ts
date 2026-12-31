@@ -180,6 +180,100 @@ describe("insertRow", () => {
   });
 });
 
+describe("a new status with a job (any-status HLD §3.1)", () => {
+  const added = { label: "Phone screen", category: "In progress" };
+
+  it("insertRow stores the cleaned spelling in the job and in the list", () => {
+    const out = insertRow(
+      makeDoc(),
+      { company: "New", title: "Row", status: " Phone   screen " },
+      TODAY,
+      "in progress",
+    );
+    expect(out.added).toEqual(added);
+    expect(out.fields.status).toBe("Phone screen");
+    expect(out.doc.tables.main[1]?.[2]).toBe("Phone screen");
+    expect(out.doc.tables.statuses.at(-1)).toEqual([
+      "Phone screen",
+      "In progress",
+    ]);
+  });
+
+  it.each([undefined, "", "  "])(
+    "insertRow adds nothing for the status %j",
+    (status) => {
+      const fields = { company: "New", title: "Row" };
+      const out = insertRow(
+        makeDoc(),
+        status === undefined ? fields : { ...fields, status },
+        TODAY,
+        "Offer",
+      );
+      expect(out.added).toBeUndefined();
+      expect(out.doc.tables.statuses).toEqual(makeDoc().tables.statuses);
+    },
+  );
+
+  it("insertRow adds nothing when the tracker cannot hold the status", () => {
+    const d = makeDoc();
+    d.tables.main = [["Company", "Title"]];
+    const out = insertRow(
+      d,
+      { company: "New", title: "Row", status: "Phone screen" },
+      TODAY,
+      "Offer",
+    );
+    expect(out.added).toBeUndefined();
+    expect(out.doc.tables.statuses).toEqual(d.tables.statuses);
+  });
+
+  it("insertRow refuses a name with a separator", () => {
+    expect(
+      codeOf(() =>
+        insertRow(
+          makeDoc(),
+          { company: "New", title: "Row", status: "A, B" },
+          TODAY,
+          "Offer",
+        ),
+      ),
+    ).toBe("SchemaInvalid");
+  });
+
+  it("setStatus reports the added row and does not mutate its input", () => {
+    const input = deepFreeze(makeDoc());
+    const out = setStatus(
+      input,
+      globex,
+      "Phone  screen",
+      ["Saved"],
+      TODAY,
+      "In progress",
+    );
+    expect(out.result.added).toEqual(added);
+    expect(out.result.transition.newCell).toBe("Phone screen");
+    expect(input).toEqual(makeDoc());
+  });
+
+  it("setStatus takes the seed spelling when the Statuses tab is blank", () => {
+    const d = makeDoc();
+    d.tables.statuses = [];
+    const out = setStatus(d, globex, "applied", ["Saved"], TODAY, "Offer");
+    expect(out.result.transition.newCell).toBe("Applied");
+    expect(out.result).not.toHaveProperty("added");
+    expect(out.doc.tables.statuses).toEqual([]);
+  });
+
+  it("setStatus adds nothing when the job already has the status", () => {
+    const d = makeDoc();
+    d.tables.statuses = [["Label", "Category"]];
+    const out = setStatus(d, globex, " saved ", ["Saved"], TODAY, "Saved");
+    expect(out.result.transition.changed).toBe(false);
+    expect(out.result).not.toHaveProperty("added");
+    expect(out.doc.tables.statuses).toEqual(d.tables.statuses);
+  });
+});
+
 describe("setStatus", () => {
   it("fails with SchemaInvalid without a Status column", () => {
     const d = makeDoc();

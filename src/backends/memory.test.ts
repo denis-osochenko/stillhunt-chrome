@@ -3,6 +3,8 @@ import { SEED_CATEGORIES, categoriesTable } from "@/tracker/categories";
 import { rowKey } from "@/tracker/keys";
 import { SEED_LABELS } from "@/tracker/labels";
 import { settingsTable, statusesTable } from "@/tracker/tabs";
+import type { ContractFactory } from "@@/test/contracts/backend/harness";
+import { runNewStatusContract } from "@@/test/contracts/backend/new-status";
 import { runBackendContract } from "@@/test/contracts/backend/suite";
 import { TrackerError } from "@/errors";
 import { MemoryBackend } from "./memory";
@@ -27,7 +29,7 @@ function twoRows(): TrackerDocument {
   };
 }
 
-runBackendContract("memory", async (seed) => {
+const make: ContractFactory = async (seed) => {
   const backend = new MemoryBackend(
     {
       tables: {
@@ -57,7 +59,10 @@ runBackendContract("memory", async (seed) => {
       user: backend.doc.rules.filter((r) => !r.ours).map((r) => String(r.spec)),
     }),
   };
-});
+};
+
+runBackendContract("memory", make);
+runNewStatusContract("memory", make);
 
 describe("MemoryBackend", () => {
   it("failNext makes the next call of any method throw once", async () => {
