@@ -2,6 +2,7 @@ import { categoriesNamesTable, SEED_CATEGORIES } from "@/tracker/categories";
 import { SEED_LABELS } from "@/tracker/labels";
 import type { Cell } from "@/tracker/parse";
 import { statusesTable } from "@/tracker/tabs";
+import type { LabelDef } from "@/tracker/types";
 import * as ops from "../ops/table-ops";
 import { tableDiff } from "../ops/table-diff";
 import { SIDE_TITLES, type SideTab } from "../ops/tabs";
@@ -12,7 +13,7 @@ import {
   headerStyleRequests,
   statusValidationRequest,
 } from "./format-requests";
-import { writeRowsRequest } from "./requests";
+import { appendRowsRequest, writeRowsRequest } from "./requests";
 import type { State } from "./sheet-state";
 
 /** Requests for side-tab work, plus what it added; `State` is never mutated (see `withAdded`). */
@@ -91,6 +92,28 @@ export function sideTabRequests(
     }
     res.requests.push(categoryValidationRequest(sheet.sheetId));
   }
+  return res;
+}
+
+/**
+ * Adds the rows of `defs`. They are appended, not written to the rows after those that were read, so
+ * that what another person adds meanwhile stays (any-status HLD §3.2). An empty tab gets all of
+ * `after` that way. A missing tab, or one with nothing but spaces, is written from row 1.
+ */
+export function addStatusRequests(
+  state: State,
+  after: Cell[][],
+  defs: readonly LabelDef[],
+): SideResult {
+  const sheet = state.tabs.statuses;
+  const { statuses } = state.doc.tables;
+  const empty = statuses.length === 0;
+  if (sheet === undefined || (!empty && ops.isBlankTable(statuses)))
+    return sideTabRequests(state, "statuses", after);
+  const rows = empty ? after : defs.map((d) => [d.label, d.category]);
+  const res = none();
+  if (rows.length > 0)
+    res.requests.push(appendRowsRequest(sheet.sheetId, rows));
   return res;
 }
 

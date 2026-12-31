@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeSheetsApi } from "@@/test/fakes/sheets/api";
 import { must } from "@@/test/helpers/must";
-import { categoriesNamesTable, normalizeHex } from "@/tracker/categories";
+import { categoriesNamesTable } from "@/tracker/categories";
 import { formattingVersion, ruleSpecs } from "@/tracker/colors";
 import { isOurFormula } from "@/tracker/formulas";
 import { rowKey } from "@/tracker/keys";
@@ -15,6 +15,7 @@ import {
   rejection,
   seedTables,
   setup,
+  sheetsContract,
   STATUS_COL,
 } from "@@/test/helpers/sheets-backend";
 import { DRIVE_FILES, moveToFolder, SheetsBackend } from "./backend";
@@ -24,50 +25,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-runBackendContract("google-sheets", async (seed) => {
-  const api = createFakeSheetsApi(seed.tables, {
-    ...(seed.userRules ? { userRules: seed.userRules } : {}),
-    ...(seed.ourRules ? { ourRules: seed.ourRules } : {}),
-  });
-  // Colours live in the fills: paint them from the seed's colour text.
-  seed.tables.categories?.forEach((row, i) => {
-    const hex = i > 0 ? normalizeHex(String(row[1] ?? "")) : null;
-    if (hex !== null) api.setFill("Categories", i, 1, hex);
-  });
-  for (const key of seed.formulas ?? []) {
-    const [r, c] = key.split(":").map(Number);
-    api.setFormula(r as number, c as number, "=A1&B1");
-  }
-  const { client } = clientFor(api.fetch);
-  // Formatting on load is tested below; sorting on load is part of the contract.
-  const backend = new SheetsBackend(client, api.spreadsheetId, {
-    today: () => seed.today,
-    formatOnLoad: false,
-    sortOnLoad: true,
-  });
-  return {
-    backend,
-    // Colour text is never stored: show each fill as the hex a text backend would hold.
-    read: async () => {
-      const t = api.tables();
-      if (t.categories === undefined) return t;
-      const fills = api.fills("Categories", 1);
-      return {
-        ...t,
-        categories: t.categories.map((row, i) =>
-          i === 0 ? row : [row[0] ?? "", fills[i - 1] ?? "", row[2] ?? ""],
-        ),
-      };
-    },
-    readRules: async () => {
-      const formulas = api.rules().map((r) => r.formula);
-      return {
-        ours: formulas.filter(isOurFormula).length,
-        user: formulas.filter((f) => !isOurFormula(f)),
-      };
-    },
-  };
-});
+runBackendContract("google-sheets", sheetsContract);
 
 describe("moveToFolder", () => {
   it("moveToFolder PATCHes the Drive file with addParents/removeParents", async () => {

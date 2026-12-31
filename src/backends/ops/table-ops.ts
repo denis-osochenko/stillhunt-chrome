@@ -354,16 +354,14 @@ export function setSetting(
   return next;
 }
 
-export function addLabels(
+/** Those of `defs` that the list does not have yet, trimmed, each once; a blank list counts as the seed. */
+export function unlistedLabels(
   doc: TrackerDocument,
-  defs: LabelDef[],
-): TrackerDocument {
-  for (const d of defs) requireLabel(d.label);
-  const next = structuredClone(doc);
-  if (isBlankTable(next.tables.statuses))
-    next.tables.statuses = statusesTable(SEED_LABELS);
-  const statuses = next.tables.statuses;
-  const known: LabelDef[] = statuses
+  defs: readonly LabelDef[],
+): LabelDef[] {
+  const { statuses } = doc.tables;
+  const table = isBlankTable(statuses) ? statusesTable(SEED_LABELS) : statuses;
+  const known: LabelDef[] = table
     .slice(1)
     .map((r) => ({ label: text(r[0]), category: "" }));
   const fresh: LabelDef[] = [];
@@ -373,7 +371,21 @@ export function addLabels(
     known.push({ label, category: d.category });
     fresh.push({ label, category: d.category });
   }
-  next.tables.statuses = appendStatuses(statuses, fresh);
+  return fresh;
+}
+
+export function addLabels(
+  doc: TrackerDocument,
+  defs: LabelDef[],
+): TrackerDocument {
+  for (const d of defs) requireLabel(d.label);
+  const next = structuredClone(doc);
+  if (isBlankTable(next.tables.statuses))
+    next.tables.statuses = statusesTable(SEED_LABELS);
+  next.tables.statuses = appendStatuses(
+    next.tables.statuses,
+    unlistedLabels(doc, defs),
+  );
   return next;
 }
 
