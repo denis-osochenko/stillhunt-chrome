@@ -6,7 +6,12 @@
   const toast = $derived(ctl.toast);
 </script>
 
-<div class="toasts" role="status" aria-live="polite">
+<!-- Out of the way during a drag: it lies over the lowest drop zones, and would take the drop (any-status PRD §4.3). -->
+<div
+  class={["toasts", { away: ctl.drag !== null }]}
+  role="status"
+  aria-live="polite"
+>
   {#if toast}
     <div class="toast">
       <span>{toast.text}</span>
@@ -34,6 +39,10 @@
     bottom: var(--sh-space-5);
     transform: translateX(-50%);
     z-index: var(--sh-z-top);
+  }
+  .away {
+    opacity: 0;
+    pointer-events: none;
   }
   .toast {
     display: flex;
