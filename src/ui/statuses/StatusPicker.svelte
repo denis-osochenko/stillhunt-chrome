@@ -10,12 +10,15 @@
     id,
     label,
     query,
+    describedby,
     onpick,
     onopenchange,
   }: {
     id: string;
     label: string;
     query: Omit<StatusQuery, "text">;
+    /** The id of a text that explains the field. */
+    describedby?: string | undefined;
     onpick: (label: string, category?: string) => void;
     onopenchange?: (open: boolean) => void;
   } = $props();
@@ -73,7 +76,14 @@
 
 <label id="{id}-label" for={id} {@attach keepFocus}>{label}</label>
 {#if open}
-  <StatusCombobox {id} {query} floating {onpick} onclose={close} />
+  <StatusCombobox
+    {id}
+    {query}
+    {describedby}
+    floating
+    {onpick}
+    onclose={close}
+  />
 {:else}
   <button
     bind:this={button}
@@ -84,6 +94,7 @@
     aria-haspopup="listbox"
     aria-expanded="false"
     aria-labelledby="{id}-label {id}-value"
+    aria-describedby={describedby}
     onclick={show}
     {@attach buttonKeys}
   >

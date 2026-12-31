@@ -14,12 +14,14 @@
   let {
     id,
     query,
+    describedby,
     floating,
     onpick,
     onclose,
   }: {
     id: string;
     query: Omit<StatusQuery, "text">;
+    describedby?: string | undefined;
     floating: boolean;
     onpick: (label: string, category?: string) => void;
     onclose: (why: CloseReason) => void;
@@ -131,6 +133,7 @@
     aria-expanded="true"
     aria-controls="{id}-list"
     aria-autocomplete="list"
+    aria-describedby={describedby}
     aria-activedescendant={combo.active < 0
       ? undefined
       : optionId(combo.active)}

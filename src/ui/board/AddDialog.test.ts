@@ -10,11 +10,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { row, snap } from "@@/test/helpers/board";
 import { renderSection } from "@@/test/helpers/services";
+import {
+  addStatus,
+  openStatus,
+  statusOption,
+  statusShown,
+} from "@@/test/helpers/picker";
 import { until } from "@@/test/helpers/until";
+import { must } from "@@/test/helpers/must";
 import { STORAGE_KEYS } from "@/platform/storage";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { rowKey } from "@/tracker/keys";
 import type { TrackerRow } from "@/tracker/types";
+import { wordsFor } from "@/ui/storage/words";
+import AddDialog from "./AddDialog.svelte";
 import Board from "./Board.svelte";
 
 const addRow = (company: string, n: number) => row(company, ["Applied"], n);
@@ -100,9 +109,9 @@ describe("AddDialog", () => {
     expect(dialog.hasAttribute("open")).toBe(true);
     const link = await within(dialog).findByLabelText("Link");
     expect((link as HTMLInputElement).value).toBe("");
-    expect(
-      (within(dialog).getByLabelText("Status") as HTMLSelectElement).value,
-    ).toBe("Saved");
+    expect(within(dialog).getByLabelText("Status").textContent?.trim()).toBe(
+      "Saved",
+    );
     expect(within(dialog).getByText("Add a job to My jobs")).toBeTruthy();
   });
 
@@ -267,5 +276,114 @@ describe("AddDialog", () => {
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true);
+  });
+});
+
+describe("AddDialog, a new status", () => {
+  const add = async (dialog: HTMLElement) => {
+    const company = await within(dialog).findByLabelText("Company");
+    await fireEvent.input(company, { target: { value: "Newco" } });
+  };
+  const submit = (dialog: HTMLElement) =>
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Add to tracker" }),
+    );
+
+  it("is sent with the job, and not before the button", async () => {
+    const rpc = mountAdd([addRow("Acme", 2)]);
+    const { dialog } = await openDialog();
+    await add(dialog);
+    await addStatus("Phone screen", "Add Phone screen under In progress");
+    expect(statusShown()).toBe("Phone screen");
+    expect(rpc.mock.calls.map((c) => c[0])).not.toContain("tracker.insertRow");
+    await submit(dialog);
+    await waitFor(() =>
+      expect(rpc).toHaveBeenCalledWith(
+        "tracker.insertRow",
+        expect.objectContaining({
+          status: "Phone screen",
+          newUnder: "In progress",
+        }),
+      ),
+    );
+  });
+
+  it("offers one that waits because of another job, and sends its category", async () => {
+    const rpc = mountAdd([addRow("Acme", 2)], undefined, {
+      pending: [
+        {
+          id: "q1",
+          type: "setStatus",
+          key: rowKey("Acme", ""),
+          label: "Phone screen",
+          newUnder: "",
+          attempts: 1,
+        },
+      ],
+    });
+    const { dialog } = await openDialog();
+    await add(dialog);
+    await openStatus();
+    await fireEvent.click(statusOption("Phone screen"));
+    expect(within(dialog).queryByText(/^New status\./)).toBeNull();
+    await submit(dialog);
+    await waitFor(() =>
+      expect(rpc).toHaveBeenCalledWith(
+        "tracker.insertRow",
+        expect.objectContaining({ status: "Phone screen", newUnder: "" }),
+      ),
+    );
+  });
+
+  // A move that is still on its way to the queue is in no snapshot yet.
+  it("offers what the board knows beyond its snapshot", async () => {
+    const snapshot = addSnap([]);
+    const schema = must(snapshot.schema ?? undefined);
+    const ctl = {
+      snapshot,
+      rows: [],
+      schema: {
+        ...schema,
+        labels: [
+          ...schema.labels,
+          { label: "Phone screen", category: "Offer" },
+        ],
+      },
+      words: wordsFor("google-sheets"),
+      added: async () => {},
+    };
+    const rpc = vi.fn(async () => ({ status: "done", result: null }));
+    renderSection(
+      AddDialog as never,
+      { ctl, open: true, onclose: () => {} },
+      { rpc: rpc as never },
+    );
+    const dialog = await screen.findByRole("dialog", { hidden: true });
+    await add(dialog);
+    await openStatus();
+    await fireEvent.click(statusOption("Phone screen"));
+    await submit(dialog);
+    await waitFor(() =>
+      expect(rpc).toHaveBeenCalledWith(
+        "tracker.insertRow",
+        expect.objectContaining({ newUnder: "Offer" }),
+      ),
+    );
+  });
+
+  it("Esc closes only the list, and a second Esc the dialog", async () => {
+    mountAdd([addRow("Acme", 2)]);
+    const { dialog } = await openDialog();
+    await add(dialog);
+    const box = await openStatus();
+    // Claimed, so that the dialog's own `cancel` does not follow.
+    expect(await fireEvent.keyDown(box, { key: "Escape" })).toBe(false);
+    expect(dialog.hasAttribute("open")).toBe(true);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(document.activeElement?.id).toBe("pf-status");
+    await fireEvent.keyDown(must(document.activeElement ?? undefined), {
+      key: "Escape",
+    });
+    await waitFor(() => expect(dialog.hasAttribute("open")).toBe(false));
   });
 });

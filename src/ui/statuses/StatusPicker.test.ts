@@ -36,6 +36,21 @@ const box = () => screen.queryByRole<HTMLInputElement>("combobox");
 const openBox = () => must(box() ?? undefined);
 
 describe("StatusPicker", () => {
+  it("carries the host's description, closed and open", async () => {
+    render(StatusPicker, {
+      props: {
+        id: "st",
+        label: "Status",
+        query: { schema, extras: [], current: "Offer", none: true },
+        describedby: "note",
+        onpick: vi.fn(),
+      },
+    });
+    expect(button().getAttribute("aria-describedby")).toBe("note");
+    await fireEvent.click(button());
+    expect(openBox().getAttribute("aria-describedby")).toBe("note");
+  });
+
   it("is closed at first: a button named by the label and the status, in its tone", () => {
     setup();
     const closed = screen.getByRole("button", { name: "Status Offer" });
