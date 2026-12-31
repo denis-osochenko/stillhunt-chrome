@@ -342,8 +342,11 @@ describe("card menu layer and fly-out", () => {
 });
 
 describe("card menu: the box in the fly-out", () => {
-  async function open(name = "Globex") {
-    const t = mountPanel(tabSnap(columnRows()));
+  async function open(
+    name = "Globex",
+    handlers: Parameters<typeof mountPanel>[1] = {},
+  ) {
+    const t = mountPanel(tabSnap(columnRows()), handlers);
     const opened = await openMenu(name);
     await fireEvent.click(other(opened.menu));
     await flyout(opened.menu);
@@ -361,7 +364,10 @@ describe("card menu: the box in the fly-out", () => {
   });
 
   it("a new status picked in the menu is a move with its category; the menu closes", async () => {
-    const { t, more, menu } = await open();
+    // Still being saved: the card stands where the board puts it at once.
+    const { t, more, menu } = await open("Globex", {
+      "tracker.setStatus": () => new Promise(() => {}),
+    });
     await type(menu, "Phone screen");
     // The DOM's own call: the focus is read before the move redraws the card in its new column.
     box(menu).dispatchEvent(
@@ -370,6 +376,11 @@ describe("card menu: the box in the fly-out", () => {
     expect(document.activeElement).toBe(more);
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     await waitFor(() => expect(t.calls("tracker.setStatus")).toHaveLength(1));
+    // The move redraws the card in another column, and the focus follows it there.
+    expect(more.isConnected).toBe(false);
+    expect(document.activeElement).toBe(
+      within(card("Globex")).getByRole("button", { name: "Card menu" }),
+    );
     expect(t.calls("tracker.setStatus")[0]).toMatchObject({
       label: "Phone screen",
       newUnder: "In progress",

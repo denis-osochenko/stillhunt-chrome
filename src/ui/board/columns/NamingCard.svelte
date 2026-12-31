@@ -1,12 +1,12 @@
 <!-- any-status HLD §3.6, PRD §4.3: the dropped card, with a text box for the new status in place of its pill. -->
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount } from "svelte";
   import { toneStyle } from "@/ui/kit/tone-style";
   import { checkName } from "@/ui/statuses/options";
   import { LABEL_MAX } from "@/tracker/labels";
   import { toneFromColour } from "@/tracker/tone";
   import type { BoardController } from "../state/controller.svelte";
-  import { cardEl } from "../shared/card-el";
+  import { focusCard } from "../shared/card-el";
   import { claimEscape } from "../shared/escape";
   import type { Card, Column } from "../model";
 
@@ -40,19 +40,6 @@
     return () => el.removeEventListener("mousedown", press);
   }
 
-  /** PRD §7: the focus goes to the card, wherever it stands once the board is redrawn. */
-  async function focusCard(key: string) {
-    await tick();
-    // The last column folds up again, and its strip stands for the card.
-    const last = ctl.board.columns.at(-1);
-    const folded =
-      !ctl.view.lastExpanded && last?.cards.some((c) => c.key === key);
-    const target = folded
-      ? document.querySelector<HTMLElement>(".strip")
-      : cardEl(key)?.querySelector<HTMLElement>("button.body");
-    target?.focus();
-  }
-
   function onkeydown(e: KeyboardEvent) {
     // A key of an input method belongs to the word being composed: not cancelled, and nothing around the box acts on it.
     if (e.isComposing) return e.stopPropagation();
@@ -65,7 +52,7 @@
       e.preventDefault();
       if (!ctl.confirmNaming(true)) return;
     } else return;
-    void focusCard(key);
+    void focusCard(ctl, key, ".body");
   }
 
   function onblur() {

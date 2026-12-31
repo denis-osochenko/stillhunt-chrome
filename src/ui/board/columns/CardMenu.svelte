@@ -2,6 +2,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { rowUrl } from "@/ui/shared/sheet-url";
+  import { focusCard } from "../shared/card-el";
   import { claimEscape } from "../shared/escape";
   import { isHttp } from "../shared/http-link";
   import StatusPill from "@/ui/kit/StatusPill.svelte";
@@ -83,8 +84,10 @@
   }
 
   function moveTo(label: string, category?: string) {
+    const { key } = card;
     onclose();
-    void ctl.move(card.key, label, category);
+    void ctl.move(key, label, category);
+    void focusCard(ctl, key, ".more");
   }
 
   function items(): HTMLElement[] {

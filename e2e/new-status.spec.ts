@@ -179,6 +179,19 @@ test("a new status from the card menu", async ({ files, onboarding }) => {
   await expectSaved(files, "Initech", "Tech interview, Team lunch", [
     { label: "Team lunch", category: "In progress" },
   ]);
+
+  // Into another column, by keyboard: the focus goes there with the card.
+  await expect(board.menuButton("Initech")).toBeFocused();
+  await board.tab.keyboard.press("Enter");
+  await board.menuItem("Other status…").press("Enter");
+  await expect(status.box).toBeFocused();
+  await board.tab.keyboard.type("Offer");
+  await board.tab.keyboard.press("Enter");
+  await expect(board.cardIn("Offer", "Initech")).toBeVisible();
+  await expect
+    .poll(() => job(files, "Initech"))
+    .toMatchObject({ Status: "Tech interview, Team lunch, Offer" });
+  await expect(board.menuButton("Initech")).toBeFocused();
 });
 
 test("the add dialog adds a job together with its new status", async ({
