@@ -4,8 +4,8 @@
  * forces this fake (and its tests) to grow.
  *
  * Modelled behaviour: batchUpdate is atomic; writes outside the grid fail with
- * 400 like the real API; values:batchGet trims trailing blank cells and rows
- * and omits `values` for an empty tab; unknown ranges fail with 400; false
+ * 400 like the real API; values:batchGet trims trailing empty cells and rows
+ * (a space is a value) and omits `values` for an empty tab; unknown ranges fail with 400; false
  * booleans are omitted from returned data validation rules. Data validation is
  * kept per column (rows 2 and below), which is all the backend writes.
  * Custom formulas are parsed in the spreadsheet locale, like the real API: a
@@ -485,7 +485,7 @@ export function valuesGet(
           ? (sheet.shown[`${r}:${c0}`] ?? formattedText(c))
           : (c ?? ""),
     );
-    while (out.length > 0 && text(out[out.length - 1]) === "") out.pop();
+    while (out.length > 0 && String(out.at(-1) ?? "") === "") out.pop();
     return out;
   });
   while (values.length > 0 && (values[values.length - 1] ?? []).length === 0)
@@ -515,7 +515,7 @@ export function batchGet(
       const sheet = sheetByTitle(ss, range);
       const values = sheet.values.map((row) => {
         const out = row.map((c) => c ?? "");
-        while (out.length > 0 && text(out[out.length - 1]) === "") out.pop();
+        while (out.length > 0 && String(out.at(-1) ?? "") === "") out.pop();
         return out;
       });
       while (
