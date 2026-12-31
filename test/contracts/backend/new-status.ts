@@ -237,6 +237,7 @@ function undoGroups({ setup }: ContractCtx): void {
     it("puts the job back and takes the status out", async () => {
       const h = await setup();
       const before = await stored(h);
+      const main = mainWithDates(await h.read());
       const res = await move(h, NEW, "Closed");
       const back = await h.backend.undoStatus(
         res.ref,
@@ -247,7 +248,7 @@ function undoGroups({ setup }: ContractCtx): void {
       );
       expect(back).toEqual(globex);
       expect((await stored(h)).statuses).toEqual(before.statuses);
-      expect(mainWithDates(await h.read())).toEqual(before.main);
+      expect(mainWithDates(await h.read())).toEqual(main);
     });
 
     it("leaves no gap when the status is added again", async () => {

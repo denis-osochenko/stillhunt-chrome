@@ -87,6 +87,14 @@ function sidesOf({ tables }: ops.TrackerDocument): NonNullable<Plan["sides"]> {
   return sides;
 }
 
+/** any-status HLD §3.1, §3.3: Statuses is in the job's save only when a status was added or emptied. */
+function statusesOf(
+  { tables }: ops.TrackerDocument,
+  changed: boolean,
+): Pick<Plan, "sides"> {
+  return changed ? { sides: { statuses: tables.statuses } } : {};
+}
+
 function isTracker(doc: ops.TrackerDocument): boolean {
   const { columns } = mapHeader(doc.tables.main[0] ?? []);
   return columns.Company !== undefined && columns.Title !== undefined;
@@ -282,17 +290,21 @@ export class ExcelBackend implements TrackerBackend {
     return result;
   }
 
-  async insertRow(fields: NewRow): Promise<RowRef> {
+  async insertRow(fields: NewRow, newUnder?: string): Promise<RowRef> {
     const { result } = await this.change((doc) => {
       const {
         doc: after,
         ref,
         fields: filled,
-      } = ops.insertRow(doc, fields, this.today());
+        added,
+      } = ops.insertRow(doc, fields, this.today(), newUnder);
       const { schema } = ops.parseDocument(doc);
       const width = (doc.tables.main[0] ?? []).length;
       return {
-        plan: { newRow: rowToCells(filled, schema.columns, width) },
+        plan: {
+          newRow: rowToCells(filled, schema.columns, width),
+          ...statusesOf(after, added !== undefined),
+        },
         after,
         result: (place) => place(ref),
       };
@@ -304,15 +316,16 @@ export class ExcelBackend implements TrackerBackend {
     ref: RowRef,
     label: string,
     expected: string[],
+    newUnder?: string,
   ): Promise<StatusResult> {
     const { result } = await this.change((doc) => {
       const {
         doc: after,
         result: r,
         edits,
-      } = ops.setStatus(doc, ref, label, expected, this.today());
+      } = ops.setStatus(doc, ref, label, expected, this.today(), newUnder);
       return {
-        plan: { edits },
+        plan: { edits, ...statusesOf(after, r.added !== undefined) },
         after,
         edited: r.ref,
         result: (place): StatusResult => ({ ...r, ref: place(r.ref) }),
@@ -351,15 +364,17 @@ export class ExcelBackend implements TrackerBackend {
     undo: UndoRecord,
     updatedOn: LocalDate | "",
     expected: string[],
+    added?: LabelDef,
   ): Promise<RowRef> {
     const { result } = await this.change((doc) => {
       const {
         doc: after,
         edits,
         ref: row,
-      } = rowOps.undoStatus(doc, ref, undo, updatedOn, expected);
+        emptied,
+      } = rowOps.undoStatus(doc, ref, undo, updatedOn, expected, added);
       return {
-        plan: { edits },
+        plan: { edits, ...statusesOf(after, emptied) },
         after,
         edited: row,
         result: (place) => place(row),

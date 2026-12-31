@@ -1,6 +1,9 @@
 import { PRODUCT_NAME } from "@/config";
 import { describe, expect, it, vi } from "vitest";
+import type { ContractFactory } from "@@/test/contracts/backend/harness";
+import { runNewStatusContract } from "@@/test/contracts/backend/new-status";
 import { runBackendContract } from "@@/test/contracts/backend/suite";
+import { CheckedFile } from "@@/test/fakes/excel/checked-file";
 import { FakeFile } from "@@/test/fakes/excel/fake-file";
 import {
   bookOfTables,
@@ -8,7 +11,6 @@ import {
   JOBS,
   trackerBook,
 } from "@@/test/fakes/excel/tracker-book";
-import { checkXlsx } from "@@/test/helpers/check-xlsx";
 import { must } from "@@/test/helpers/must";
 import { TrackerError } from "@/errors";
 import { rowKey } from "@/tracker/keys";
@@ -29,15 +31,7 @@ const ref = (company: string, title: string, rowNumber: number) => ({
   rowNumber,
 });
 
-/** Every save is checked by the independent reader. */
-class CheckedFile extends FakeFile {
-  override change(bytes: Uint8Array | null): void {
-    super.change(bytes);
-    if (bytes) expect(checkXlsx(bytes)).toEqual([]);
-  }
-}
-
-runBackendContract("excel", async (seed) => {
+const harness: ContractFactory = async (seed) => {
   const file = new CheckedFile(
     bookOfTables(seed.tables, {
       rules: [...(seed.userRules ?? []), ...(seed.ourRules ?? [])],
@@ -58,7 +52,10 @@ runBackendContract("excel", async (seed) => {
       return { ours: rules.length - user.length, user };
     },
   };
-});
+};
+
+runBackendContract("excel", harness);
+runNewStatusContract("excel", harness);
 
 describe("ExcelBackend", () => {
   it("one save holds the change, the sort and the tidying; the next read writes nothing", async () => {
