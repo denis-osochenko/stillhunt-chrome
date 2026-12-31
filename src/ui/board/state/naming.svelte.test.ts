@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 import { controllerRow, controllerSnap, GLOBEX } from "@@/test/helpers/board";
 import { must } from "@@/test/helpers/must";
