@@ -18,7 +18,6 @@
     options,
     disabled = false,
     describedby,
-    tinted = false,
     onchange,
   }: {
     id: string;
@@ -27,8 +26,6 @@
     options: readonly Option[];
     disabled?: boolean;
     describedby?: string;
-    /** Paint the closed field in the chosen option's tone (fill, ink and ring), not only its dot. */
-    tinted?: boolean;
     onchange: (value: string) => void;
   } = $props();
 
@@ -46,9 +43,10 @@
     if (e.key === "Escape" && isOpen(e.currentTarget)) e.stopPropagation();
   }
 
-  const chosen = $derived(options.find((o) => o.value === value));
   // The empty choice (None, No category) has no dot; any other shows one, neutral without a tone.
-  const dotted = $derived(value !== "" && chosen !== undefined);
+  const dotted = $derived(
+    value !== "" && options.some((o) => o.value === value),
+  );
   // Ungrouped options first, then one heading per group in order of first appearance.
   const loose = $derived(options.filter((o) => o.group === undefined));
   const groups = $derived(
@@ -64,10 +62,7 @@
 </script>
 
 {#if label !== undefined}<label for={id}>{label}</label>{/if}
-<span
-  class={["sel sh-tone-set", { tinted }]}
-  style={tinted && dotted ? toneStyle(chosen?.tone ?? null) : undefined}
->
+<span class="sel sh-tone-set">
   <!-- onchange, not bind:value: Svelte's select binding finds the choice with
        `option:checked`, which happy-dom (the unit-test DOM) does not match. -->
   <select
@@ -162,24 +157,6 @@
     outline: none;
     border-color: var(--sh-focus);
     box-shadow: var(--sh-focus-ring);
-  }
-  .tinted select.dotted {
-    background: var(--sel-bg);
-    color: var(--sel-ink);
-    font-weight: var(--sh-weight-semibold);
-    border-color: transparent;
-    box-shadow: inset 0 0 0 1.5px var(--sel-dot);
-  }
-  .tinted select.dotted:open {
-    box-shadow: inset 0 0 0 2px var(--sel-dot);
-  }
-  .tinted select.dotted:focus-visible {
-    box-shadow:
-      inset 0 0 0 2px var(--sel-dot),
-      var(--sh-focus-ring);
-  }
-  .tinted select.dotted > button {
-    color: inherit;
   }
   .txt {
     flex: 0 1 auto;
