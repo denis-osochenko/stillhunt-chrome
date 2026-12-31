@@ -149,12 +149,13 @@ The changes are: **a move** to a new status (panel, card menu or drag, which sha
 
 **Known limitations**
 
-- **Can lose data (the typed name only).** A name that is being typed on a dropped card is lost when the page closes or is left with the browser's Back, when the user leaves the box while the name has a comma or a semicolon in it, or when the tracker can no longer be changed at that moment (access was withdrawn, the file is open elsewhere, the job is gone). The job is unchanged.
+- **Can lose data (the typed name only).** A name that is being typed on a dropped card is lost when the page closes or is left with the browser's Back, when the user leaves the box while the name has a comma or a semicolon in it, or when the tracker can no longer be changed at that moment (access was withdrawn, the file is open elsewhere, the job or the category is gone). The job is unchanged.
 - **Can overwrite data, as for every change in Google Sheets** (initial HLD §11). Between the read and the save there are some milliseconds. A row that somebody inserts in the sheet in that moment shifts the rows, and the change reaches the wrong one. For Undo this includes the emptied row of `Statuses`. Adding a status is not affected (§3.2).
 - When one page undoes a move and another page gives a job the same status in the same instant, before it hears of the Undo, that job keeps the status but the list has lost it. The job shows under "In progress", and the status can be added again from the picker.
 - When the job already has the status and it is only being added to the list, other jobs are offered it once it is saved, not while it waits.
 - A form that is open, or a draft, with a status that somebody removes from the list meanwhile: the open form adds the job with that status and it shows under "In progress"; the draft comes back with "No status".
 - After a lost answer there is no Undo for that move, and the message speaks of a change in the sheet, although the change was the user's own.
+- When a move was saved but its answer was lost, and the tracker cannot be reached since, Undo takes the waiting change away and the card goes back. The sheet has the move all the same, so the card returns to the new status, without a message, when the tracker is read again.
 - When a move had to wait and is saved in the few seconds before the user presses Undo, the job goes back but the status stays in the list. The board was never told that this move added it.
 - When Google carries a request out only after it timed out, and the retry succeeded before that, the status can be in the list twice. The first row counts, and the board shows it once. **Can overwrite data:** such a late request still names the job's row as it was when it was sent, so if rows moved in between, it reaches the wrong one, as for every change in Google Sheets.
 - In Google Sheets a job with a new status has the "In progress" colour for about a second, until the colour rules follow.

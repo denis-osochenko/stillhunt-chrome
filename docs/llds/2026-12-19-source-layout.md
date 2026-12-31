@@ -64,7 +64,7 @@ src/
   backends/
     types.ts  memory.ts
     ops/            table-ops  row-ops  status-ops (statuses a change adds or takes back)  settings-ops  formula-cells
-    google-sheets/  client, api-types, requests, format-requests, mapping, move-rows, sheet-state, side-tabs, formatting, sorting, inspect, provision, ensure-schema (missing tabs and columns before a write), access, backend, provider
+    google-sheets/  client, api-types, requests, format-requests, mapping, move-rows, sheet-state, side-tabs, formatting, sorting, inspect, provision, ensure-schema (adds missing tabs and columns on connecting), access, backend, provider
   service/
     contract/       tracker-rpc  snapshot  page-snapshot  page-services  outcomes  site-health  sites  drafts
     (root)          tracker-service  connection  stores  stale-snapshot  drain  queue  published  access  validate  worker  backend-factory  backend-config  storage-init  draft-cleanup  types
