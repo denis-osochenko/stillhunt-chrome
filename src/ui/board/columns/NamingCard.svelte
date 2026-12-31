@@ -68,10 +68,13 @@
     void focusCard(key);
   }
 
-  function onblur(e: FocusEvent) {
-    // Also fired when another window takes the focus, and when the redraw removes the box.
-    if (document.activeElement === e.currentTarget) return;
-    if (ctl.naming?.key === card.key) ctl.confirmNaming(false);
+  function onblur() {
+    // Also fired when another window takes the focus, and while the box is being removed: with the
+    // whole board, as on the browser's Back, nothing is saved. Only afterwards can that be told.
+    queueMicrotask(() => {
+      if (!box?.isConnected || document.activeElement === box) return;
+      if (ctl.naming?.key === card.key) ctl.confirmNaming(false);
+    });
   }
 </script>
 

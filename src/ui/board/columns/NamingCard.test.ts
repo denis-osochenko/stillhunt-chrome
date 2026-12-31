@@ -6,6 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/svelte";
+import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import {
@@ -213,6 +214,17 @@ describe("the card being named", () => {
     await type("Phone screen");
     await fireEvent.blur(theBox());
     expect(theBox().value).toBe("Phone screen");
+    expect(t.sent()).toEqual([]);
+  });
+
+  it("is not saved when the board goes away with the box, as on the browser's Back", async () => {
+    const t = open();
+    await drop("Acme", "In progress");
+    await type("Phone scr");
+    // Chrome blurs a focused element while it is being removed.
+    theBox().blur();
+    cleanup();
+    await tick();
     expect(t.sent()).toEqual([]);
   });
 

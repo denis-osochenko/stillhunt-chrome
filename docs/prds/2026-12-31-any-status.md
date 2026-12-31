@@ -99,6 +99,7 @@ Picking a status in the panel is a move (board §7.5). The list is wider than th
 | Presses Enter with a name | The job moves to the new status (§5). |
 | Clicks elsewhere with a name typed | The same as Enter. |
 | Presses Esc, or leaves with no name or with a name that is not allowed (§3.4) | The card goes back to where it was. |
+| Leaves the board with the browser's Back, or closes the page | The card goes back to where it was. |
 | Types the name of an existing status | The line under the box reads "You already have this one, under Closed. Enter uses it." Enter moves the job to that status, in that status's own column. |
 | Closes or reloads the page | The card is back where it was. |
 
