@@ -63,8 +63,8 @@ src/
   sites/            types.ts, registry.ts, catalog.ts, and one folder per site (linkedin/)
   backends/
     types.ts  memory.ts
-    ops/            table-ops  row-ops  settings-ops  formula-cells
-    google-sheets/  client, api-types, requests, format-requests, mapping, move-rows, sheet-state, side-tabs, formatting, sorting, inspect, provision, access, backend, provider
+    ops/            table-ops  row-ops  status-ops (statuses a change adds or takes back)  settings-ops  formula-cells
+    google-sheets/  client, api-types, requests, format-requests, mapping, move-rows, sheet-state, side-tabs, formatting, sorting, inspect, provision, ensure-schema (missing tabs and columns before a write), access, backend, provider
   service/
     contract/       tracker-rpc  snapshot  page-snapshot  page-services  outcomes  site-health  sites  drafts
     (root)          tracker-service  connection  stores  stale-snapshot  drain  queue  published  access  validate  worker  backend-factory  backend-config  storage-init  draft-cleanup  types
@@ -77,9 +77,9 @@ src/
 ```text
 ui/board/
   Board.svelte  AddDialog.svelte  NoticeLine.svelte  Toasts.svelte  board-draft.ts  edge-scroll.ts
-  state/     controller.svelte.ts  overlay.svelte.ts  edits.ts  cells.ts  view-state.ts  midnight.ts  notice.ts  toast-queue.svelte.ts
+  state/     controller.svelte.ts  overlay.svelte.ts  edits.ts  moves.ts  naming.svelte.ts  cells.ts  view-state.ts  midnight.ts  notice.ts  toast-queue.svelte.ts
   model/     pure board rules: cards, columns, dates, menu, pending, search, statuses, types, index (buildBoard)
-  columns/   Column.svelte  CollapsedColumn.svelte  DropZones.svelte  Card.svelte  CardMenu.svelte  drag.ts  card-text.ts
+  columns/   Column.svelte  CollapsedColumn.svelte  DropZones.svelte  Card.svelte  CardMenu.svelte  NamingCard.svelte  drag.ts  card-text.ts
   panel/     CardPanel.svelte  PanelBand.svelte  PanelField.svelte  PanelHistory.svelte  UpdatedOn.svelte  field-edit.svelte.ts  panel-size.svelte.ts  panel-motion.ts  focus-return.ts  panel-text.ts  cell-rules.ts  focus-trap.ts
   toolbar/   BoardActions.svelte  DateFilter.svelte  StatusFilter.svelte  count-text.ts
   shared/    escape.ts  motion.ts  card-el.ts  http-link.ts
@@ -95,8 +95,9 @@ ui/
     Settings.svelte  AboutFooter.svelte  outcome.ts
     sections/  AppearanceSection.svelte  BoardSection.svelte  LabelsSection.svelte  PreferencesSection.svelte  StatusModeSection.svelte  StorageSection.svelte  TrackerName.svelte  setting-picker.svelte.ts  chain-count.ts  tracker-stats.ts
   onboarding/  Onboarding.svelte, its controller (the step machine and the storage choice), progress, headings and the sites step state; steps/ holds the steps both storages share
-  popup/       the toolbar popup: Popup.svelte, its controller, header and added view
+  popup/       the toolbar popup: Popup.svelte, its controller, header and added view, and list-room.svelte.ts (its height while a status list is open)
   job-form/    JobForm.svelte and the form logic the popup and the board's add dialog share
+  statuses/    finding, adding and picking a status, for the board, the job form and the popup: StatusPicker, StatusCombobox, combobox.svelte.ts, options.ts, shown-schema.ts
   storage/     the storage UIs: types, index, settings, setup, what the pages and set-up share (FileNotice, access, watch, words, focus, status-examples) and one folder per storage (google-sheets/, excel/) with its set-up flow and steps
   kit/         shared components: BrandBar, IconButton, Mark, Notice, Ripples, Section, StatusPill, StatusSelect, and tone-style.ts
   styles/      tokens, fonts, base and component stylesheets, with their tests

@@ -64,7 +64,7 @@ Adding a job is the same with `insertRow`.
 | It is not, the category is gone | The job and a row with an empty category, which counts as "In progress" |
 | The job is not as expected, or gone | Nothing |
 
-- The page sends `newUnder` only when the tracker's own list, as last read, lacks the status. That includes a new status which is still waiting because of another job. So each waiting change can add the status itself, and the first one that succeeds does (M9). It also sends the category of a listed status that a waiting Undo may take out (§3.3), so the job never ends with a status that is in no list.
+- The page sends `newUnder` only when the tracker's own list, as last read, lacks the status. That includes a new status which is still waiting because of another job. So each waiting change can add the status itself, and the first one that succeeds does (M9). It also sends the category of a listed status that a waiting Undo may take out (§3.3), so the job does not end with a status that is in no list. One case is left, see the limitations in §5.
 - A category that the user picked for a new status is always sent; the backend ignores it when the list has the status by then.
 - When the job already has the status and only the list lacks it, adding it is the change of Settings' **Add label** (`addLabels`): the job stays as it is.
 - For a status that was in the list and was removed in the sheet meanwhile, nothing is sent, so an ordinary move never brings a removed status back.
@@ -129,7 +129,7 @@ A drop on **+ New status** sends nothing. The board notes which card is being na
 
 ## 4. The job form and its draft
 
-The form keeps the new status and its category as two fields until **Add to tracker**. The draft stores both; a draft without the category is valid and means a status from the list. If the status has joined the tracker's list by the time the draft is read, the category is dropped. A status that is used in the sheet but not listed stays in the draft as it is.
+The form keeps the new status and its category as two fields until **Add to tracker**. The draft stores both; a draft without the category is valid and means a status from the list. The category stays with a new status until the tracker's own list has that status; being used in the sheet is not enough. A status without a category that is used in the sheet but not listed stays as it is. One that is neither listed nor used any more becomes "No status".
 
 While the picker's list is open the popup asks for its full 600px, so the list has room below the field; without that room the list opens on the side that has more.
 
@@ -139,7 +139,7 @@ The changes are: **a move** to a new status (panel, card menu or drag, which sha
 
 | Case | What the user sees | What happens to the data |
 | --- | --- | --- |
-| **The save succeeds, its answer is lost, it is retried** | Move: "Wrike changed in the sheet. Showing its current status.", with the card in its new column and no Undo. Added job: "A change to Stark couldn't be saved: This job is already in the tracker." Undo: the same message as a move, with the card back in its old place. The message misleads, the board is right. | Everything was saved once, the job and the status together. The retry finds the job changed, or already there, and writes nothing. |
+| **The save succeeds, its answer is lost, it is retried** | Move: first the usual message, then "Wrike changed in the sheet. Showing its current status.", with the card in its new column. That message has no Undo. Added job: "A change to Stark couldn't be saved: This job is already in the tracker." Undo: the same message as a move, with the card back in its old place. The message misleads, the board is right. | Everything was saved once, the job and the status together. The retry finds the job changed, or already there, and writes nothing. |
 | **Google is down, slow or signed out, or the file is locked** | The card stays in its new column with "Waiting to save". The new status is offered for other jobs. | One entry waits with both parts, also across a restart. Undo removes it, and nothing is written. After 20 tries or 7 days it is dropped, both parts, and the user is told. |
 | **The change is refused** (conflict, job gone, view-only, invalid name) | The card goes back, with the reason. In the form the text stays. The new status is no longer offered, unless another waiting change has it. A refused Undo leaves the card where the move put it, with the reason. | Neither part is written. A refused Undo leaves the status in the list too. |
 | **Two changes overlap, or one starts before the other ended** | Both outcomes, in the order made | Two jobs with the same new status: the first one saved adds it, the second finds it. If the first is refused, the second adds it. A second move of the same job is checked against the first; if the first is refused, so is the second, and neither status is added. Undo while another job waits for the same status: changes run in order, so the status is there for that job or is added again with it. |
@@ -153,9 +153,10 @@ The changes are: **a move** to a new status (panel, card menu or drag, which sha
 - **Can overwrite data, as for every change in Google Sheets** (initial HLD §11). Between the read and the save there are some milliseconds. A row that somebody inserts in the sheet in that moment shifts the rows, and the change reaches the wrong one. For Undo this includes the emptied row of `Statuses`. Adding a status is not affected (§3.2).
 - When one page undoes a move and another page gives a job the same status in the same instant, before it hears of the Undo, that job keeps the status but the list has lost it. The job shows under "In progress", and the status can be added again from the picker.
 - When the job already has the status and it is only being added to the list, other jobs are offered it once it is saved, not while it waits.
+- A form that is open, or a draft, with a status that somebody removes from the list meanwhile: the open form adds the job with that status and it shows under "In progress"; the draft comes back with "No status".
 - After a lost answer there is no Undo for that move, and the message speaks of a change in the sheet, although the change was the user's own.
 - When a move had to wait and is saved in the few seconds before the user presses Undo, the job goes back but the status stays in the list. The board was never told that this move added it.
-- When Google carries a request out only after it timed out, and the retry succeeded before that, the status can be in the list twice. The first row counts, and the board shows it once.
+- When Google carries a request out only after it timed out, and the retry succeeded before that, the status can be in the list twice. The first row counts, and the board shows it once. **Can overwrite data:** such a late request still names the job's row as it was when it was sent, so if rows moved in between, it reaches the wrong one, as for every change in Google Sheets.
 - In Google Sheets a job with a new status has the "In progress" colour for about a second, until the colour rules follow.
 
 ## 6. Risks

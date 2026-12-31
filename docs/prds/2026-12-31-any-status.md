@@ -59,7 +59,7 @@ One picker sets the status in the popup form, the board's add dialog, the card p
 
 ### 3.4 Names
 
-- The name is trimmed and extra spaces inside it become one. The user's capitals are kept.
+- The name is trimmed and extra spaces inside it become one. The user's capitals are kept. Control characters that come along with pasted text are left out: nobody can see them, and an Excel file cannot hold them.
 - Up to 100 characters; the field does not accept more.
 - A name cannot contain a comma, a semicolon or a line break, because the sheet uses them between statuses. While the text has one, the list shows only "A status can't contain a comma or semicolon: the sheet uses them between statuses." and Enter does nothing.
 - The name is stored as text: one that starts with `=` or looks like a number or a date comes back unchanged.
@@ -74,7 +74,7 @@ Picking a status in the panel is a move (board §7.5). The list is wider than th
 
 - **Move to · most used** is as in board §7.2.
 - **Other status… ▸**, in place of **All statuses ▸**, opens the picker in a fly-out, with the text box at its top.
-- The cursor is in the text box as soon as the fly-out is opened with a click, Enter or the right arrow key. Opening it by hovering does not move the cursor.
+- The cursor is in the text box as soon as the fly-out is opened with a click, Enter or the right arrow key. Opening it by hovering does not move the cursor, and the fly-out stays open while the pointer crosses other items for a moment on its way to it.
 
 ### 4.3 Dragging a card
 
