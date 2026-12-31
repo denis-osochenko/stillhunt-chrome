@@ -1,7 +1,10 @@
 /** board HLD §7, §8.1–8.2, §8.4: the board's state, its writes and its freshness. The components only render it. */
 import { isShut, type TrackerErrorInfo } from "@/errors";
 import type { WriteOutcome } from "@/service/contract/outcomes";
-import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import type {
+  PendingWrite,
+  TrackerSnapshot,
+} from "@/service/contract/snapshot";
 import { todayLocal } from "@/tracker/dates";
 import type { TrackerRow } from "@/tracker/types";
 import { createFileAccess } from "@/ui/storage/access.svelte";
@@ -75,6 +78,11 @@ export function createBoard(
       overlay.writes,
     ),
   );
+  /** The queue's changes, then those on their way to it. */
+  const waiting = (): PendingWrite[] =>
+    snapshot === null
+      ? []
+      : [...(overlay.effective(snapshot).pending ?? []), ...overlay.writes];
   /** The snapshot the board is built from: waiting changes place their cards by the shown schema. */
   const source = () =>
     snapshot === null ? null : { ...overlay.effective(snapshot), schema };
@@ -161,7 +169,8 @@ export function createBoard(
     for (const f of [...fresh].reverse()) {
       shown.add(f.id);
       toast(
-        f.error.code === "Conflict" && f.type === "setStatus"
+        f.error.code === "Conflict" &&
+          (f.type === "setStatus" || f.type === "undoStatus")
           ? words.movedConflict(f.company)
           : failedSaveText(f.company, f.error),
       );
@@ -206,7 +215,8 @@ export function createBoard(
     toasts,
     keyNow: edits.keyNow,
     words: () => words,
-    snapshot: () => snapshot,
+    snapshot: () =>
+      snapshot === null ? null : { ...snapshot, pending: waiting() },
     schema: () => schema,
   });
   const naming = createNaming({
@@ -247,6 +257,10 @@ export function createBoard(
     /** Every row with the waiting writes applied (duplicate checks). */
     get rows(): TrackerRow[] {
       return overlay.rows();
+    },
+    /** Every change that is not saved yet, in order. */
+    get waiting(): PendingWrite[] {
+      return waiting();
     },
     get drag() {
       return drag;

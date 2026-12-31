@@ -78,14 +78,30 @@ export function unlisted(
     .map((label) => ({ label, category: "" }));
 }
 
-/** any-status HLD §3.1: what goes with a change to `label`. `chosen`: the category of a picked "add" row. */
+/** Whether a waiting Undo may take this status out of the tracker's list before the next change is made. */
+const leaving = (label: string, pending: readonly PendingWrite[]): boolean =>
+  pending.some(
+    (p) =>
+      p.type === "undoStatus" &&
+      p.removes !== undefined &&
+      fold(p.removes) === fold(label),
+  );
+
+/**
+ * any-status HLD §3.1: what goes with a change to `label`. `chosen`: the category of a picked "add" row.
+ * `s.pending` has to hold the changes on their way to the queue too, where the host has any.
+ */
 export function newUnderFor(
-  s: Pick<TrackerSnapshot, "schema"> | null,
+  s: Pick<TrackerSnapshot, "schema" | "pending"> | null,
   shown: TrackerSchema | null,
   label: string,
   chosen?: string,
 ): string | undefined {
   if (chosen !== undefined) return chosen;
-  if (findLabel(label, s?.schema?.labels ?? [])) return undefined;
+  if (
+    findLabel(label, s?.schema?.labels ?? []) &&
+    !leaving(label, s?.pending ?? [])
+  )
+    return undefined;
   return findLabel(label, shown?.labels ?? [])?.category;
 }

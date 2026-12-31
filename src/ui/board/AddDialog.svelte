@@ -25,9 +25,11 @@
   let sent: NewRow | null = null;
   const form = createJobForm({
     rpc,
-    // The duplicate check sees the waiting writes too (board HLD §8.1).
+    // The duplicate check and the statuses see the waiting writes too (board HLD §8.1).
     snapshot: () =>
-      ctl.snapshot === null ? null : { ...ctl.snapshot, rows: ctl.rows },
+      ctl.snapshot === null
+        ? null
+        : { ...ctl.snapshot, rows: ctl.rows, pending: ctl.waiting },
     // The board's, which also has the changes still on their way to the queue.
     shown: () => ctl.schema,
     draft: boardDraft,

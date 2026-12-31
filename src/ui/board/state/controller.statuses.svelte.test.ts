@@ -185,6 +185,42 @@ describe("the statuses the board shows", () => {
     h.answer(done());
     await undoing;
   });
+
+  it("a move to a status that an Undo in flight may take out carries its category", async () => {
+    const before = held();
+    const t = setup({
+      handlers: {
+        "tracker.setStatus": (p: { label: string }) =>
+          p.label === PHONE.label
+            ? done({ ...transition(PHONE.label, "Applied"), added: PHONE })
+            : before.handler(),
+        "tracker.undoStatus": () => new Promise(() => {}),
+      } as never,
+    });
+    await t.ctl.init();
+    const listed = controllerSnap(
+      [
+        controllerRow("Acme", ["Saved"], 2),
+        controllerRow("Globex", [PHONE.label], 3),
+        controllerRow("Third", ["Saved"], 4),
+      ],
+      {},
+    );
+    const schema = must(listed.schema);
+    listed.schema = { ...schema, labels: [...schema.labels, PHONE] };
+    t.state.server = listed;
+    await t.ctl.move(GLOBEX, PHONE.label, UNDER);
+    // Not answered yet, and it may still be refused: only then is Phone screen the last status.
+    void t.ctl.move(rowKey("Third", ""), "Trial day", "Applied");
+    void t.ctl.undo();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(has(t.ctl)).toBe(true);
+    void t.ctl.move(ACME, PHONE.label);
+    expect(t.calls("tracker.setStatus").at(-1)).toMatchObject({
+      label: PHONE.label,
+      newUnder: UNDER,
+    });
+  });
 });
 
 describe("naming a dropped card", () => {

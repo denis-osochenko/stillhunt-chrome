@@ -62,6 +62,7 @@ interface Options {
   draft?: Draft | null;
   out?: unknown;
   shown?: () => TrackerSchema | null;
+  prepare?: () => Promise<string | null>;
 }
 
 async function setup(o: Options = {}) {
@@ -78,6 +79,7 @@ async function setup(o: Options = {}) {
     draft,
     prefill: { link: "", status: "" },
     ...(o.shown ? { shown: o.shown } : {}),
+    ...(o.prepare ? { prepare: o.prepare } : {}),
   });
   await ctl.init();
   return { ctl, rpc, draft, state };
@@ -250,6 +252,25 @@ describe("a new status", () => {
   });
 });
 
+describe("a pick while the add is under way", () => {
+  it("does not change what is sent", async () => {
+    let allow: (v: null) => void = () => {};
+    const t = await setup({
+      prepare: () => new Promise<null>((resolve) => (allow = resolve)),
+    });
+    t.ctl.setField("company", "Acme");
+    t.ctl.pickStatus("Phone screen", "Applied");
+    const adding = t.ctl.submit();
+    t.ctl.pickStatus("Offer");
+    allow(null);
+    await adding;
+    expect((t.rpc.mock.calls.at(-1) as unknown[])[1]).toMatchObject({
+      status: "Phone screen",
+      newUnder: "Applied",
+    });
+  });
+});
+
 describe("the draft of a new status", () => {
   it("stores the category, and no key without one", async () => {
     const t = await setup();
@@ -273,16 +294,26 @@ describe("the draft of a new status", () => {
     },
   );
 
-  it.each([
-    ["in the list by now", listed("Phone screen", "Offer")],
-    ["waiting by now", snap({ pending: [waiting] })],
-  ])("drops the category of a status that is %s", async (_name, s) => {
+  it("drops the category of a status that is in the list by now", async () => {
     const t = await setup({
-      state: { snap: s },
+      state: { snap: listed("Phone screen", "Offer") },
       draft: draftOf({ status: "phone  screen", newUnder: "Applied" }),
     });
     expect(t.ctl.form.status).toBe("Phone screen");
     expect(t.ctl.newUnder).toBeUndefined();
+  });
+
+  it("keeps the category of one that only waits: that change may still be refused", async () => {
+    const state = $state({ snap: snap({ pending: [waiting] }) });
+    const t = await setup({
+      state,
+      draft: draftOf({ status: "phone  screen", newUnder: "Offer" }),
+    });
+    expect(t.ctl.form.status).toBe("Phone screen");
+    expect(t.ctl.newStatusNote).toBe("");
+    state.snap = snap();
+    expect(t.ctl.newStatusNote).toBe(NOTE);
+    expect((await sent(t)).newUnder).toBe("Applied");
   });
 
   it("empties a status that is not listed and has no category", async () => {

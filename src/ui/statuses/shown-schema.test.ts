@@ -257,6 +257,24 @@ describe("newUnderFor", () => {
     expect(newUnderFor(s, shown, " offer ")).toBeUndefined();
   });
 
+  it("gives the category of a listed status that a waiting or in-flight Undo may take out", () => {
+    const offer = SEED_LABELS.find((l) => l.label === "Offer")?.category;
+    const undo: PendingWrite = {
+      id: "u",
+      type: "undoStatus",
+      key: ACME,
+      previous: ["Applied"],
+      updatedOn: "",
+      removes: "offer",
+      attempts: 0,
+    };
+    expect(offer).toBeDefined();
+    expect(newUnderFor({ ...s, pending: [undo] }, shown, "Offer")).toBe(offer);
+    expect(newUnderFor({ ...s, pending: [undo] }, shown, "Saved")).toBe(
+      undefined,
+    );
+  });
+
   it("gives nothing for a status that no list has", () => {
     expect(newUnderFor(s, shown, "Trial day")).toBeUndefined();
     expect(newUnderFor(s, shown, "")).toBeUndefined();

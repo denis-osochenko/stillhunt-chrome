@@ -203,11 +203,13 @@ export function createJobForm(deps: JobFormDeps) {
     if (d) {
       form.company = d.company;
       form.title = d.title;
-      // A status that the tracker has by now, listed or only used, needs no category any more.
+      // A status that the tracker has by now, listed or only used, needs no category any more;
+      // one that only waits keeps that change's, as in `pickStatus`.
       const found =
         listed(d.status) ?? findLabel(d.status, unlisted(snap(), shown));
-      newUnder = found || d.status === "" ? undefined : d.newUnder;
-      form.status = found?.label ?? (newUnder === undefined ? "" : d.status);
+      const under = d.status === "" ? undefined : d.newUnder;
+      newUnder = found ? newUnderFor(snap(), shown, found.label) : under;
+      form.status = found?.label ?? (under === undefined ? "" : d.status);
       form.salary = d.salary;
       form.notes = d.notes;
       notesOpen = d.notes !== "";
@@ -251,6 +253,7 @@ export function createJobForm(deps: JobFormDeps) {
       const v = form[k].trim();
       if (v !== "") row[k] = v;
     }
+    const chosen = newUnder; // with the row: the field can change while the add is prepared
     const keepDraft = deps.keepDraft?.() ?? false;
     if (keepDraft) writeDraft();
     if (timer !== undefined) clearTimeout(timer);
@@ -271,7 +274,7 @@ export function createJobForm(deps: JobFormDeps) {
       }
       // Dropped first: a popup closed during the add must not bring it back.
       if (!keepDraft) await dropDraft();
-      const under = newUnderFor(snap(), shown, row.status ?? "", newUnder);
+      const under = newUnderFor(snap(), shown, row.status ?? "", chosen);
       const out = await rpc(
         "tracker.insertRow",
         under === undefined ? row : { ...row, newUnder: under },
