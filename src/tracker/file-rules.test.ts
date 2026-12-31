@@ -99,6 +99,8 @@ describe("fileRuleFormulas", () => {
   it("leaves out labels no cell can end with", () => {
     expect(fileRuleFormulas(spec(["a,b", "c;d", "e\nf"]), "D")).toEqual([]);
     expect(fileRuleFormulas(spec(["y".repeat(201)]), "D")).toEqual([]);
+    // Such a name can come from the sheet, and no formula in a file can hold it.
+    expect(fileRuleFormulas(spec(["Phone\u0002 chat"]), "D")).toEqual([]);
     const long = "z".repeat(200);
     expect(colours(fileRuleFormulas(spec([long]), "D"), `a, ${long}`)).toBe(
       true,

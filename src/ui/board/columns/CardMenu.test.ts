@@ -460,6 +460,7 @@ describe("card menu: the box in the fly-out", () => {
     await fireEvent.pointerEnter(
       within(menu).getByRole("menuitem", { name: /Rejected/ }),
     );
+    await new Promise((resolve) => setTimeout(resolve, 400));
     expect(queryFlyout(menu)).not.toBeNull();
     expect(document.activeElement).toBe(box(menu));
   });

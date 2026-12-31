@@ -19,9 +19,12 @@ import {
 import { until } from "@@/test/helpers/until";
 import { must } from "@@/test/helpers/must";
 import { STORAGE_KEYS } from "@/platform/storage";
-import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import type {
+  PendingWrite,
+  TrackerSnapshot,
+} from "@/service/contract/snapshot";
 import { rowKey } from "@/tracker/keys";
-import type { TrackerRow } from "@/tracker/types";
+import type { LabelDef, TrackerRow } from "@/tracker/types";
 import { wordsFor } from "@/ui/storage/words";
 import AddDialog from "./AddDialog.svelte";
 import Board from "./Board.svelte";
@@ -335,8 +338,11 @@ describe("AddDialog, a new status", () => {
     );
   });
 
-  // A move that is still on its way to the queue is in no snapshot yet.
-  it("offers what the board knows beyond its snapshot", async () => {
+  /** Adds a job with `status` to a board that knows more than its snapshot. */
+  const addOver = async (
+    status: string,
+    extra: { labels?: LabelDef[]; waiting?: PendingWrite[] },
+  ) => {
     const snapshot = addSnap([]);
     const schema = must(snapshot.schema ?? undefined);
     const ctl = {
@@ -344,11 +350,9 @@ describe("AddDialog, a new status", () => {
       rows: [],
       schema: {
         ...schema,
-        labels: [
-          ...schema.labels,
-          { label: "Phone screen", category: "Offer" },
-        ],
+        labels: [...schema.labels, ...(extra.labels ?? [])],
       },
+      waiting: extra.waiting ?? [],
       words: wordsFor("google-sheets"),
       added: async () => {},
     };
@@ -361,12 +365,42 @@ describe("AddDialog, a new status", () => {
     const dialog = await screen.findByRole("dialog", { hidden: true });
     await add(dialog);
     await openStatus();
-    await fireEvent.click(statusOption("Phone screen"));
+    await fireEvent.click(statusOption(status));
     await submit(dialog);
+    return rpc;
+  };
+
+  // A change that is still on its way to the queue is in no snapshot yet.
+  it("offers what the board knows beyond its snapshot", async () => {
+    const rpc = await addOver("Phone screen", {
+      labels: [{ label: "Phone screen", category: "Offer" }],
+    });
     await waitFor(() =>
       expect(rpc).toHaveBeenCalledWith(
         "tracker.insertRow",
         expect.objectContaining({ newUnder: "Offer" }),
+      ),
+    );
+  });
+
+  it("sends the category of a status that an Undo on its way may take out", async () => {
+    const rpc = await addOver("Withdrawn", {
+      waiting: [
+        {
+          id: "u1",
+          type: "undoStatus",
+          key: rowKey("Acme", ""),
+          previous: ["Applied"],
+          updatedOn: "",
+          removes: "Withdrawn",
+          attempts: 0,
+        },
+      ],
+    });
+    await waitFor(() =>
+      expect(rpc).toHaveBeenCalledWith(
+        "tracker.insertRow",
+        expect.objectContaining({ status: "Withdrawn", newUnder: "Closed" }),
       ),
     );
   });
