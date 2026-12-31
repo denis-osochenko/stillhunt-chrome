@@ -138,6 +138,10 @@ describe.each(writes)("$name with a new status", ({ run }) => {
     expect(batches(api)).toHaveLength(1);
     expect(statuses(api)).toEqual([...SEEDED, [NEW, "In progress"]]);
     expect(api.validationAt("Statuses", 1)).toEqual(CATEGORY_RULE);
+    // The next write knows the tab: it does not try to add it again, which Google would refuse.
+    await backend.addLabels([{ label: "Trial day", category: "Offer" }]);
+    expect(batches(api)).toHaveLength(2);
+    expect(statuses(api).at(-1)).toEqual(["Trial day", "Offer"]);
   });
 
   it("fills a blank Statuses tab with the seed list and the status", async () => {
