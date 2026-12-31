@@ -46,7 +46,7 @@ One picker sets the status in the popup form, the board's add dialog, the card p
 ### 3.2 Type
 
 - Typing filters the list to the statuses that contain the text, ignoring case, accents, spaces and punctuation: `tech-int` finds "Tech interview". Symbols such as `+`, `#` and emoji count, so `C++` does not find every status with a "c". The matching part is marked.
-- When statuses match, the first one is highlighted, or the one whose name is exactly the text.
+- When statuses match, the first one is highlighted, or the one whose name is exactly the text. "No status" is highlighted only for a text that it starts with, so typing "sta" and Enter does not empty the field.
 - **Offer to add.** Unless the text is the name of a status in the `Statuses` tab (ignoring case and extra spaces, initial §5.2), the list ends with one row per category, in the same order. Each row shows the new status in that category's colour, and the category's name. The heading is "Add “Phone screen” as a new status under", or "Or add “interview” as a new status under" when other statuses match.
 - When nothing matches, the "In progress" row is highlighted. A tracker without that category highlights the first one.
 - A tracker with no categories shows a single row, "Add “Phone screen”", and the status is added without a category.
@@ -79,7 +79,7 @@ Picking a status in the panel is a move (board §7.5). The list is wider than th
 ### 4.3 Dragging a card
 
 - While a card is dragged, every category column shows one more zone at its bottom, **+ New status**, under the zones for its statuses. It is lower than they are and has no pill, so it does not compete with them. The message of an earlier move is hidden during a drag, because it would cover this zone.
-- Dropping a card there puts the card at the top of that column with a text box in place of its status pill, in the column's colour, and the cursor in it. The column gives the category, so the user only types the name.
+- Dropping a card there puts the card at the top of that column with a text box in place of its status pill, in the column's colour, the cursor in it and the placeholder "Name the status". The column gives the category, so the user only types the name.
 
 ```
 ┌ IN PROGRESS 4 ────────────┐
@@ -99,7 +99,7 @@ Picking a status in the panel is a move (board §7.5). The list is wider than th
 | Presses Enter with a name | The job moves to the new status (§5). |
 | Clicks elsewhere with a name typed | The same as Enter. |
 | Presses Esc, or leaves with no name or with a name that is not allowed (§3.4) | The card goes back to where it was. |
-| Types the name of an existing status | The line under the box reads "You already have this one, under Closed. Enter uses it." Enter moves the job to that status, in that status's own column. |
+| Types the name of an existing status | The line under the box reads "You already have this one, under Closed. Enter uses it." Enter moves the job to that status, in that status's own column. Without a category the line reads "You already have this one. Enter uses it." |
 | Closes or reloads the page, or leaves the board with the browser's Back | The card is back where it was. |
 
 - The rules for names (§3.4) are the same; the message about commas is shown under the text box.
