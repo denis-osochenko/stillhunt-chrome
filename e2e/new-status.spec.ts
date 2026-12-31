@@ -2,6 +2,7 @@
 import { JOBS, trackerBook } from "../test/fakes/excel/tracker-book";
 import { SEED_LABELS } from "../src/tracker/labels";
 import { job, NAME, openTracker } from "./excel-tracker";
+import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { BoardPage } from "./pages/board.page";
 import type { ExcelFiles } from "./pages/excel-file";
@@ -202,6 +203,80 @@ test("a new status from the card menu", async ({ files, onboarding }) => {
   await expect(board.tab.getByText(/^Moved Initech to W+,/)).toBeVisible();
   await board.tab.setViewportSize({ width: 800, height: 700 });
   await expect(board.undoButton).toBeInViewport({ ratio: 1 });
+});
+
+test("the focus stays with a card when the saved copy sorts it into another place", async ({
+  files,
+  onboarding,
+}) => {
+  const board = await openBoard(files, onboarding);
+  const { keyboard } = board.tab;
+  const status = board.otherStatus;
+  /** The companies in the column, top first. */
+  const applied = () =>
+    board.column("Applied").locator("[data-key] .co").allTextContents();
+  const openPicker = async (company: string) => {
+    await board.menuButton(company).focus();
+    await keyboard.press("Enter");
+    await board.menuItem("Other status…").press("Enter");
+    await expect(status.box).toBeFocused();
+    await keyboard.type("Referred");
+  };
+
+  await openPicker("Acme");
+  await status.addRow("Referred", "Applied").click();
+  await expectSaved(files, "Acme", "Applied, Referred", [
+    { label: "Referred", category: "Applied" },
+  ]);
+
+  // A moved card is shown on top at once. Jobs of the same day keep the sheet's order, so it is saved below Acme.
+  await openPicker("Hooli");
+  await keyboard.press("Enter");
+  await expect
+    .poll(() => job(files, "Hooli"))
+    .toMatchObject({ Status: "Applied, Referred" });
+  await expect.poll(applied).toEqual(["Acme", "Hooli"]);
+  await expect(board.menuButton("Hooli")).toBeFocused();
+
+  // The same for a card that was named: its body has the focus.
+  await board.dropOnNewStatus("Initech", "Applied");
+  await expect(board.nameBox("Applied")).toBeFocused();
+  await keyboard.type("Referred");
+  await keyboard.press("Enter");
+  await expect.poll(applied).toEqual(["Acme", "Hooli", "Initech"]);
+  await expect(board.cardBody("Initech")).toBeFocused();
+});
+
+test("a long status stays inside its card, its drop zone and the card menu", async ({
+  files,
+  onboarding,
+}) => {
+  const board = await openBoard(files, onboarding);
+  const status = board.otherStatus;
+  await board.menuButton("Initech").click();
+  await board.menuItem("Other status…").click();
+  await status.box.fill("W".repeat(100));
+  await board.tab.keyboard.press("Enter");
+  await expect(board.cardIn("In progress", "Initech")).toContainText("WWW");
+
+  /** The widest thing in `el` ends no further right than `el` itself. */
+  const inside = (el: Locator) =>
+    el.evaluate((e) => {
+      const { right } = e.getBoundingClientRect();
+      const all = [...e.querySelectorAll("*")];
+      return all.every((c) => c.getBoundingClientRect().right <= right + 1);
+    });
+  expect(await inside(board.cardIn("In progress", "Initech"))).toBe(true);
+
+  await board.menuButton("Acme").click();
+  await expect(board.menuItem("W".repeat(100))).toBeVisible();
+  await expect(board.menuItem("W".repeat(100))).toBeInViewport({ ratio: 1 });
+  expect(await inside(board.menuItem("W".repeat(100)))).toBe(true);
+  await board.tab.keyboard.press("Escape");
+
+  await board.dragCardOver("Globex", "In progress");
+  expect(await inside(board.column("In progress"))).toBe(true);
+  await board.endDrag();
 });
 
 test("the add dialog adds a job together with its new status", async ({

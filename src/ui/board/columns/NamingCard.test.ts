@@ -46,12 +46,16 @@ function moved(
 }
 
 /** The board over `s`; `push` sends a new snapshot, as the worker does. */
-function open(s: TrackerSnapshot = tabSnap(columnRows())) {
+function open(
+  s: TrackerSnapshot = tabSnap(columnRows()),
+  refusal?: { status: "failed"; error: unknown },
+) {
   let current = s;
   let push: (next: TrackerSnapshot) => void = () => {};
   const rpc = vi.fn(async (method: string, params: unknown) => {
     if (method === "tracker.load" || method === "tracker.refresh")
       return current;
+    if (method === "tracker.setStatus" && refusal) return refusal;
     if (method === "tracker.setStatus")
       current = moved(current, params as Parameters<typeof moved>[1]);
     return done();
@@ -191,6 +195,24 @@ describe("the card being named", () => {
     await fireEvent.blur(input);
     expect(t.sent()).toHaveLength(1);
     expect(document.activeElement).toBe(mainButton("Acme"));
+  });
+
+  it("a refused move takes the focus back with the card", async () => {
+    open(undefined, {
+      status: "failed",
+      error: { code: "NotFound", message: "The row is gone." },
+    });
+    await screen.findByText("Acme");
+    const from = must(card("Acme").closest("section")).getAttribute(
+      "aria-label",
+    );
+    await drop("Acme", "In progress");
+    await type("Phone screen");
+    await press("Enter");
+    await waitFor(() => expect(companies(must(from))).toContain("Acme"));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(mainButton("Acme")),
+    );
   });
 
   it("an Enter that is still held does not press the card", async () => {
