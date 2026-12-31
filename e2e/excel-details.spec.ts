@@ -116,15 +116,19 @@ const comments = async (files: ExcelFiles) =>
 /** Chrome ends the worker, as it does after a while without work; the next message starts a new one. */
 async function restartWorker(context: BrowserContext, page: Page) {
   const cdp = await context.newCDPSession(page);
-  const worker = async () =>
-    (await cdp.send("Target.getTargets")).targetInfos.find(
-      (t) => t.type === "service_worker",
-    )?.targetId;
-  const old = await worker();
-  expect(old).toBeDefined();
+  let stopping = false;
+  const stopped = new Promise<void>((resolve) => {
+    cdp.on("ServiceWorker.workerVersionUpdated", ({ versions }) => {
+      for (const { runningStatus } of versions) {
+        if (runningStatus === "stopping") stopping = true;
+        if (runningStatus === "stopped" && stopping) resolve();
+      }
+    });
+  });
   await cdp.send("ServiceWorker.enable");
   await cdp.send("ServiceWorker.stopAllWorkers");
-  await expect.poll(worker).not.toBe(old);
+  // Not the target id: a worker started again at once keeps it.
+  await stopped;
   await cdp.detach();
 }
 
@@ -305,6 +309,10 @@ test("a job added and a detail changed while the file is locked are saved after 
   });
 
   await test.step("they still wait after the worker restarted", async () => {
+    // A page that needs the worker at once: Chrome then starts the new one under the old one's target id.
+    await tab.evaluate(
+      `void setInterval(() => chrome.runtime.sendMessage({ type: "wake" }).catch(() => {}), 1)`,
+    );
     await restartWorker(context, tab);
     await tab.reload();
     await expect(waiting(2)).toBeVisible();
