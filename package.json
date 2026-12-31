@@ -45,7 +45,7 @@
     "@fontsource/atkinson-hyperlegible-next": "^5.3.1",
     "@playwright/test": "^1.66.1",
     "@sveltejs/ts-content-mapper": "0.2.2",
-    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
     "@testing-library/svelte": "5.4.2",
     "@types/chrome": "^0.3.10",
     "@typescript/native": "npm:typescript@^7.1.2",
