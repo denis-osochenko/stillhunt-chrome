@@ -107,7 +107,7 @@
         {#each shownDetails(snapshot) as d (d.name)}
           <tr>
             <td>{d.name}</td>
-            <td class:unset={d.value === ""}>{d.value || NOT_SET}</td>
+            <td class={{ unset: d.value === "" }}>{d.value || NOT_SET}</td>
           </tr>
         {/each}
       </tbody>

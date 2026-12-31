@@ -10,7 +10,7 @@
   let { ctl, flow }: { ctl: SetupView; flow: ExcelFlow } = $props();
 </script>
 
-<h2 tabindex="-1" use:focusOnMount>{ctl.heading}</h2>
+<h2 tabindex="-1" {@attach focusOnMount}>{ctl.heading}</h2>
 {#if flow.notHere !== null}
   <p role="status">{notHereText(flow.notHere)}</p>
 {:else if ctl.switchingFrom}

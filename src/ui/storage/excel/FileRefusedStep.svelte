@@ -8,7 +8,7 @@
   let { ctl, flow }: { ctl: SetupView; flow: ExcelFlow } = $props();
 </script>
 
-<h2 tabindex="-1" use:focusOnMount>{ctl.heading}</h2>
+<h2 tabindex="-1" {@attach focusOnMount}>{ctl.heading}</h2>
 {#if ctl.step === "excelAccess"}
   <p role="alert">
     {PRODUCT_NAME} needs to change this file to keep your tracker.
@@ -27,7 +27,7 @@
     </button>
   {/if}
   <button
-    class:primary={ctl.step === "excelRefused"}
+    class={{ primary: ctl.step === "excelRefused" }}
     disabled={ctl.picking}
     onclick={flow.pickExisting}
   >

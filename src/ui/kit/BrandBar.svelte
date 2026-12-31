@@ -20,7 +20,7 @@
   } = $props();
 </script>
 
-<header class="bar {size}" class:narrow>
+<header class={["bar", size, { narrow }]}>
   <div class="row">
     <div class="mark-wrap">
       <Ripples />

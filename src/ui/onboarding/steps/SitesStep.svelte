@@ -7,7 +7,7 @@
   let { ctl }: { ctl: Onboarding } = $props();
 </script>
 
-<h2 tabindex="-1" use:focusOnMount>{ctl.heading}</h2>
+<h2 tabindex="-1" {@attach focusOnMount}>{ctl.heading}</h2>
 <p>
   {PRODUCT_NAME} can mark jobs you've already dealt with right on the job site. This
   is optional: the tracker, the popup and the board work without it.

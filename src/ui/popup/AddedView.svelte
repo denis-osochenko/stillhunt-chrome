@@ -46,8 +46,7 @@
   <footer class="pp-footer">
     <button
       type="button"
-      class:primary={!ctl.hasSheet}
-      class:alone={!ctl.hasSheet}
+      class={{ primary: !ctl.hasSheet, alone: !ctl.hasSheet }}
       onclick={() => ctl.addAnother()}
     >
       Add another

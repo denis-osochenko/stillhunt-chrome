@@ -62,6 +62,11 @@ describe("package scripts", () => {
     expect(pkg.scripts.postinstall).toBe("wxt prepare");
   });
 
+  // A Svelte update that deprecates syntax we use shows up as a failed check, not as unread output.
+  it("fails the type check on Svelte warnings", () => {
+    expect(pkg.scripts.typecheck).toContain("--fail-on-warnings");
+  });
+
   // The one-off tracker conversion is done; none of it stays in the repo.
   it("has no migration tooling", () => {
     expect(

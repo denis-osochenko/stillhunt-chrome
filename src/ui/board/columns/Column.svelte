@@ -36,9 +36,8 @@
 >
   <header>
     <span
-      class="sq"
+      class={["sq", { empty: column.color === null }]}
       style:background={column.color ?? undefined}
-      class:empty={column.color === null}
       aria-hidden="true"
     ></span>
     <h2>{column.name}</h2>
@@ -60,7 +59,7 @@
     <DropZones {column} ondrop={drop} {toneOf} />
   {/if}
   <!-- Stays mounted (hidden) during a drag: a source card leaving the DOM can cancel the drag (board HLD §7). -->
-  <div class="list" class:away={dragging}>
+  <div class={["list", { away: dragging }]}>
     {#each column.cards as card (card.id)}
       <Card {card} {ctl} />
     {:else}

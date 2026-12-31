@@ -5,7 +5,7 @@
   let { ctl }: { ctl: Onboarding } = $props();
 </script>
 
-<h2 tabindex="-1" use:focusOnMount>{ctl.heading}</h2>
+<h2 tabindex="-1" {@attach focusOnMount}>{ctl.heading}</h2>
 <p class="muted">
   Some changes have not been saved to your current tracker yet. Switching now
   drops them.

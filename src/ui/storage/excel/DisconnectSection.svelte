@@ -51,7 +51,7 @@
         </button>
         <button
           disabled={busy}
-          use:focusOnMount
+          {@attach focusOnMount}
           onclick={() => (confirming = false)}
         >
           Keep them

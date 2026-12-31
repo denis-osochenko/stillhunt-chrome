@@ -16,7 +16,7 @@
   const recommended = $derived(supported.indexOf(true));
 </script>
 
-<h2 tabindex="-1" use:focusOnMount>{ctl.heading}</h2>
+<h2 tabindex="-1" {@attach focusOnMount}>{ctl.heading}</h2>
 <p class="lead">
   Either way it's yours: a normal spreadsheet you can open, edit and keep.
 </p>

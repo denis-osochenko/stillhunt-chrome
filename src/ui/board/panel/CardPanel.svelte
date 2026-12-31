@@ -155,8 +155,7 @@
 {#if key !== null}
   <div
     bind:this={root}
-    class="panel {size.mode}"
-    class:away
+    class={["panel", size.mode, { away }]}
     inert={away}
     style={widthStyle}
     role="dialog"

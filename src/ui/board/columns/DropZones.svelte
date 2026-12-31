@@ -18,8 +18,7 @@
 <div class="zones">
   {#each column.labels as label (label)}
     <button
-      class="zone"
-      class:hot={hot === label}
+      class={["zone", { hot: hot === label }]}
       aria-label={label}
       ondragover={(e) => {
         allowDrop(e);

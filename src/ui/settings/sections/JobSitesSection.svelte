@@ -92,8 +92,10 @@
 >
   <SiteList variant="switch" noteOpen={true} on={granted} {busy} {onToggle}>
     {#snippet extra(site)}
-      {@const view = viewOf(site)}
-      {@const setting = resolveSiteSetting(snapshot.schema, site.setting)}
+      {const view = $derived(viewOf(site))}
+      {const setting = $derived(
+        resolveSiteSetting(snapshot.schema, site.setting),
+      )}
       {#if view.line === "notAllowed"}
         <p class="line">
           On in your tracker, not allowed in this browser.

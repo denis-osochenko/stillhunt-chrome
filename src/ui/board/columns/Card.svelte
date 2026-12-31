@@ -41,12 +41,16 @@
   draggable={draggable ? "true" : undefined}
   ondragstart={dragstart}
   ondragend={dragend}
-  class="card"
-  class:sel={ctl.selected === card.key}
-  class:saving={card.pending === "saving"}
-  class:dragging={ctl.drag?.key === card.key}
-  class:flash={ctl.highlight === card.key}
-  class:open={menu}
+  class={[
+    "card",
+    {
+      sel: ctl.selected === card.key,
+      saving: card.pending === "saving",
+      dragging: ctl.drag?.key === card.key,
+      flash: ctl.highlight === card.key,
+      open: menu,
+    },
+  ]}
   data-key={card.key}
 >
   <button class="body" onclick={() => (ctl.selected = card.key)}>

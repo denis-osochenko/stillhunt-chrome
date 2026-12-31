@@ -12,7 +12,7 @@
   const ready = $derived(flow.nameOk && !ctl.picking);
 </script>
 
-<h2 tabindex="-1" use:focusOnMount>{ctl.heading}</h2>
+<h2 tabindex="-1" {@attach focusOnMount}>{ctl.heading}</h2>
 <form
   onsubmit={(e) => {
     e.preventDefault();
