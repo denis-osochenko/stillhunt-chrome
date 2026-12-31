@@ -185,6 +185,45 @@ test("an open card panel does not cover the card that is being named", async ({
   await expect(board.panel).toContainText("Verbal yes");
 });
 
+test("the press that ends a naming reaches a card where the panel comes back", async ({
+  files,
+  onboarding,
+}) => {
+  const board = await openBoard(files, onboarding);
+  const { keyboard } = board.tab;
+  // A card in a column that the panel lies over.
+  await board.menuButton("Initech").click();
+  await board.menuItem("Other status…").click();
+  await board.otherStatus.box.fill("Offer");
+  await keyboard.press("Enter");
+  await expect(board.cardIn("Offer", "Initech")).toBeVisible();
+
+  await test.step("a click opens that card, and the name is saved", async () => {
+    await board.cardBody("Globex").click();
+    await board.dropOnNewStatus("Globex", "Applied");
+    await keyboard.type("Referred");
+    await board.cardBody("Initech").click({ delay: 150 }); // as long as a hand takes
+    await expect(board.panel).toContainText("Tech interview");
+    await expect(board.panel).toBeInViewport({ ratio: 0.9 });
+    await expectSaved(files, "Globex", "Saved, Referred", [
+      { label: "Referred", category: "Applied" },
+    ]);
+  });
+
+  await test.step("a drag starts", async () => {
+    await board.dropOnNewStatus("Globex", "Applied");
+    await expect(board.nameBox("Applied")).toBeFocused();
+    await board.cardBody("Initech").hover();
+    await board.tab.mouse.down();
+    await board.tab.waitForTimeout(150);
+    await board.tab.mouse.move(400, 300, { steps: 8 });
+    await expect(board.tab.locator("button.zone").first()).toBeVisible();
+    await expect(board.panel).not.toBeInViewport();
+    await board.endDrag();
+    await expect(board.panel).toBeInViewport({ ratio: 0.9 });
+  });
+});
+
 test("a new status from the card menu", async ({ files, onboarding }) => {
   const board = await openBoard(files, onboarding);
   await board.menuButton("Initech").click();

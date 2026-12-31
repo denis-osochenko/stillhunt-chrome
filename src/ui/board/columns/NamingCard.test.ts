@@ -308,6 +308,22 @@ describe("the card being named", () => {
     await waitFor(() => expect(panel.classList.contains("away")).toBe(false));
   });
 
+  it("the panel comes back only after the press that ended the naming", async () => {
+    open();
+    await screen.findByText("Acme");
+    await fireEvent.click(mainButton("Globex"));
+    const panel = await screen.findByRole("dialog", { name: "Job details" });
+    await drop("Acme", "In progress");
+    await fireEvent.pointerDown(mainButton("Globex"));
+    mainButton("Globex").focus(); // what the press does
+    await waitFor(() => expect(box()).toBeNull());
+    expect(panel.classList.contains("away")).toBe(true);
+    expect(panel.inert).toBe(true);
+    await fireEvent.pointerUp(mainButton("Globex"));
+    await waitFor(() => expect(panel.classList.contains("away")).toBe(false));
+    expect(panel.inert).toBe(false);
+  });
+
   it("Esc leaves the open panel and the search text alone", async () => {
     open();
     const around = await surrounded();
