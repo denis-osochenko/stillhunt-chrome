@@ -268,6 +268,140 @@ describe("updateCells of a value", () => {
   });
 });
 
+describe("appendCells", () => {
+  /** An appendCells request; each row is given as the strings and numbers to write. */
+  const append = (
+    rows: Array<Array<string | number>>,
+    sheetId: number = DETAILS,
+    fields = "userEnteredValue",
+  ) => ({
+    appendCells: {
+      sheetId,
+      rows: rows.map((values) => ({
+        values: values.map((v) => ({
+          userEnteredValue:
+            typeof v === "string" ? { stringValue: v } : { numberValue: v },
+        })),
+      })),
+      fields,
+    },
+  });
+
+  it("lands a row directly below the last row that has a value", async () => {
+    const api = make([H, ["A", "1"], ["B", "2"]]);
+    expect(
+      await update(
+        api,
+        append([
+          ["C", 3],
+          ["D", 4],
+        ]),
+      ),
+    ).toEqual({
+      status: 200,
+    });
+    expect(api.tables().details).toEqual([
+      H,
+      ["A", "1"],
+      ["B", "2"],
+      ["C", 3],
+      ["D", 4],
+    ]);
+  });
+
+  it("starts at row 0 on a tab without any value", async () => {
+    const api = make([]);
+    expect(await update(api, append([["A"]]))).toEqual({ status: 200 });
+    expect(api.tables().details).toEqual([["A"]]);
+  });
+
+  it("a blank row at the end does not count, also one emptied just before", async () => {
+    const api = make([H]);
+    await update(api, append([["A"], ["B"]]));
+    expect(api.tables().details).toEqual([H, ["A"], ["B"]]);
+    await update(api, {
+      updateCells: {
+        start: { sheetId: DETAILS, rowIndex: 2, columnIndex: 0 },
+        rows: [{ values: [{}, {}] }],
+        fields: ROW_FIELDS,
+      },
+    });
+    expect(api.tables().details?.[2]).toEqual([null, null]);
+    await update(api, append([["C"]]));
+    expect(api.tables().details).toEqual([H, ["A"], ["C", null]]);
+  });
+
+  it("a row of empty strings does not count, and a grid with room keeps its size", async () => {
+    const api = make([H, ["", ""]]);
+    api.tab(TITLE).setGrid(10, 26);
+    await update(api, append([["A"]]));
+    expect(api.tables().details?.[1]?.[0]).toBe("A");
+    expect(api.tab(TITLE).rowCount()).toBe(10);
+  });
+
+  it("a later request that fails takes the appended row and the grown grid back", async () => {
+    const api = make([H]);
+    api.tab(TITLE).setGrid(1, 26);
+    const res = await update(api, append([["A"]]), append([["B"]], 999));
+    expect(res.status).toBe(400);
+    expect(api.tables().details).toEqual([H]);
+    expect(api.tab(TITLE).rowCount()).toBe(1);
+  });
+
+  it("grows a full grid instead of failing", async () => {
+    const api = make([H, ["A", "1"]]);
+    api.tab(TITLE).setGrid(2, 26);
+    expect(await update(api, append([["B"]]))).toEqual({ status: 200 });
+    expect(api.tab(TITLE).rowCount()).toBe(3);
+    expect(api.tables().details?.[2]).toEqual(["B"]);
+  });
+
+  it("answers 400 when a row has more values than columns", async () => {
+    const api = make([H]);
+    api.tab(TITLE).setGrid(1000, 2);
+    const res = await update(api, append([["A", "B", "C"]]));
+    expect(res.status).toBe(400);
+    expect(res.message).toBe("Range (My details!C2) exceeds grid limits.");
+    expect(api.tables().details).toEqual([H]);
+  });
+
+  it("answers 400 for an unknown sheetId", async () => {
+    const res = await update(make([H]), append([["A"]], 999));
+    expect(res.status).toBe(400);
+    expect(res.message).toBe("No grid with id: 999");
+  });
+
+  it("refuses fields other than userEnteredValue", async () => {
+    await expect(
+      update(make([H]), append([["A"]], DETAILS, "userEnteredFormat")),
+    ).rejects.toThrow("unsupported");
+  });
+
+  it("stores a stringValue as text and drops the formula and shown text of the cell", async () => {
+    const api = make([H]);
+    const tab = api.tab(TITLE);
+    tab.setFormula(1, 0, "=2+2");
+    tab.setShown(1, 0, "4");
+    expect(await update(api, append([["=1+1"]]))).toEqual({ status: 200 });
+    expect(api.tables().details?.[1]).toEqual(["=1+1"]);
+    expect(tab.formula(1, 0)).toBeUndefined();
+    const { body } = await get(
+      api,
+      `/values/${encodeURIComponent(`'${TITLE}'`)}`,
+      { valueRenderOption: "FORMATTED_VALUE" },
+    );
+    expect(body.values).toEqual([H, ["=1+1"]]);
+  });
+
+  it("two appends in one batchUpdate land on two rows, in order", async () => {
+    const api = make([H]);
+    expect(await update(api, append([["A"]]), append([["B"]]))).toEqual({
+      status: 200,
+    });
+    expect(api.tables().details).toEqual([H, ["A"], ["B"]]);
+  });
+});
+
 describe("repeatCell of a number format", () => {
   it("covers the columns from the start row down", async () => {
     const api = make([H, ["A", "1"]]);
