@@ -203,8 +203,9 @@ export function createJobForm(deps: JobFormDeps) {
     if (d) {
       form.company = d.company;
       form.title = d.title;
-      // A status that has joined the list needs no category any more.
-      const found = listed(d.status);
+      // A status that the tracker has by now, listed or only used, needs no category any more.
+      const found =
+        listed(d.status) ?? findLabel(d.status, unlisted(snap(), shown));
       newUnder = found || d.status === "" ? undefined : d.newUnder;
       form.status = found?.label ?? (newUnder === undefined ? "" : d.status);
       form.salary = d.salary;

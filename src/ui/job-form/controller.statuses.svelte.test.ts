@@ -290,6 +290,15 @@ describe("the draft of a new status", () => {
     expect(t.ctl.form.status).toBe("");
   });
 
+  it("keeps a status that the sheet uses but does not list", async () => {
+    const t = await setup({
+      state: { snap: { ...snap(), unknownLabels: ["Ghosted"] } },
+      draft: draftOf({ status: "ghosted" }),
+    });
+    expect(t.ctl.form.status).toBe("Ghosted");
+    expect(t.ctl.newStatusNote).toBe("");
+  });
+
   it("forgets the last one when there is no draft the next time", async () => {
     const t = await setup();
     t.ctl.pickStatus("Phone screen", "Applied");
