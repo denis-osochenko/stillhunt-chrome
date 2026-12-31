@@ -115,5 +115,5 @@ test/
   fixtures/   saved page HTML, one folder per site (linkedin/default.html, ...)
   helpers/    shared test setup, one file per feature
   live/       opt-in tests against the real API
-site/         site.test.ts and site-demo.test.ts, beside the pages they check
+site/         site.test.ts, site-demo.test.ts and google-tag.test.ts, beside the pages they check
 ```
