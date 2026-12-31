@@ -6,10 +6,12 @@ import { todayLocal } from "@/tracker/dates";
 import type { TrackerRow } from "@/tracker/types";
 import { createFileAccess } from "@/ui/storage/access.svelte";
 import { storageOf } from "@/ui/storage";
+import { shownSchema, unlisted } from "@/ui/statuses/shown-schema";
 import { canWrite } from "@/ui/shared/can-write";
 import type { Services } from "@/ui/shared/services";
 import { createEdits, failedSaveText } from "./edits";
 import { createMoves } from "./moves";
+import { createNaming } from "./naming.svelte";
 import { buildBoard, cardPlace, type Board, type BoardView } from "../model";
 import { msToNextMidnight } from "./midnight";
 import { createSiteNudge } from "@/ui/shared/site-nudge.svelte";
@@ -66,12 +68,23 @@ export function createBoard(
 
   const overlay = createOverlay(() => snapshot, today);
 
+  /** The statuses that exist, waiting changes included (any-status HLD §3.4). */
+  const schema = $derived(
+    shownSchema(
+      snapshot === null ? null : overlay.effective(snapshot),
+      overlay.writes,
+    ),
+  );
+  /** The snapshot the board is built from: waiting changes place their cards by the shown schema. */
+  const source = () =>
+    snapshot === null ? null : { ...overlay.effective(snapshot), schema };
+
   const board = $derived.by<Board>(() => {
     void tick;
-    const s = snapshot;
+    const s = source();
     return s === null
       ? EMPTY
-      : buildBoard(overlay.effective(s), view, today(), overlay.writes);
+      : buildBoard(s, view, today(), overlay.writes, naming.at);
   });
   const words = $derived(storageOf(snapshot?.backend).words);
   const access = createFileAccess(services.files);
@@ -111,6 +124,7 @@ export function createBoard(
     snapshot = s;
     overlay.dropSettled();
     overlay.prune(s);
+    naming.prune();
     tick++;
     ackFailed();
   }
@@ -192,6 +206,15 @@ export function createBoard(
     toasts,
     keyNow: edits.keyNow,
     words: () => words,
+    snapshot: () => snapshot,
+    schema: () => schema,
+  });
+  const naming = createNaming({
+    snapshot: () => snapshot,
+    schema: () => schema,
+    rowOf,
+    keyNow: edits.keyNow,
+    move: moves.move,
   });
 
   return {
@@ -216,14 +239,10 @@ export function createBoard(
     /** The open card's column and pending mark, found even when the search or a filter hides it (board HLD §7). */
     get selectedInfo() {
       void tick;
-      return snapshot === null || selected === null
+      const s = source();
+      return s === null || selected === null
         ? null
-        : cardPlace(
-            overlay.effective(snapshot),
-            selected,
-            today(),
-            overlay.writes,
-          );
+        : cardPlace(s, selected, today(), overlay.writes);
     },
     /** Every row with the waiting writes applied (duplicate checks). */
     get rows(): TrackerRow[] {
@@ -254,6 +273,14 @@ export function createBoard(
     },
     get snapshot() {
       return snapshot;
+    },
+    /** The tracker's schema with the statuses of waiting changes: read statuses here, not from the snapshot. */
+    get schema() {
+      return schema;
+    },
+    /** Statuses the sheet uses but `schema` lacks. */
+    get unlisted() {
+      return unlisted(snapshot, schema);
     },
     /** Whether the board may change the tracker: cards move, fields are edited, jobs are added. */
     get writable() {
@@ -303,8 +330,19 @@ export function createBoard(
         void writeViewState(view).catch(() => {});
     },
     dismiss: toasts.dismiss,
-    move: moves.move,
+    /** `category`: of a picked "add" row (any-status HLD §3.1). */
+    move: (key: string, label: string, category?: string) =>
+      moves.move(key, label, category),
     undo: moves.undo,
+    /** The dropped card being named, with the typed text (any-status HLD §3.6). */
+    get naming() {
+      return naming.current;
+    },
+    startNaming: naming.start,
+    nameText: naming.type,
+    /** False: the name is not allowed and `strict` keeps the box open; otherwise naming has ended. */
+    confirmNaming: naming.confirm,
+    cancelNaming: naming.cancel,
     keyNow: edits.keyNow,
     edit: edits.edit,
     useMine: edits.useMine,

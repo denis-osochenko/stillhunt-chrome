@@ -73,12 +73,15 @@ function passesDate(
  * then each row goes to its column and the filters (search AND date AND status) run on
  * the overlaid rows. The columns follow the board order, with No status first
  * when it holds any row. `total` counts before filtering, `visible` after.
+ * The first row with `naming.key` goes to the top of the `naming.column` category
+ * whatever the filters are, and counts there only (any-status HLD §3.6).
  */
 export function buildBoard(
   s: TrackerSnapshot,
   v: BoardView,
   today: LocalDate,
   extra: PendingWrite[] = [],
+  naming: { key: string; column: string } | null = null,
 ): Board {
   const schema = s.schema;
   if (schema === null) return { columns: [], visible: 0, total: 0 };
@@ -119,10 +122,17 @@ export function buildBoard(
     seen.set(job, (seen.get(job) ?? 0) + 1);
   }
 
+  const target = naming === null ? undefined : byId.get(naming.column);
+  const named =
+    target === undefined
+      ? undefined
+      : rows.find((r) => r.ref.key === naming?.key);
+
   let total = 0;
   let visible = 0;
   for (const row of rows) {
-    const column = byId.get(columnOf(row, schema, order)) ?? none;
+    const dropped = row === named ? target : undefined;
+    const column = dropped ?? byId.get(columnOf(row, schema, order)) ?? none;
     const card = toCard(row, schema, column, staleDays, today);
     card.pending = marks.get(row.ref.key) ?? null;
     if ((seen.get(jobKey(row.ref.key)) ?? 0) > 1) {
@@ -131,7 +141,11 @@ export function buildBoard(
     }
     column.total++;
     total++;
-    if (
+    if (dropped !== undefined) {
+      card.naming = true;
+      column.cards.unshift(card);
+      visible++;
+    } else if (
       matches(textOf(row), v.query) &&
       passesDate(v, row, card, range) &&
       passesStatus(v.statuses, card.label)
