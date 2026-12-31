@@ -12,7 +12,7 @@
   <span class="lbl">Status history</span>
   <ol>
     {#each labels as label, i (i)}
-      <li class:cur={i === labels.length - 1}>
+      <li class={{ cur: i === labels.length - 1 }}>
         <span
           class="sh-dot"
           style={toneStyle(

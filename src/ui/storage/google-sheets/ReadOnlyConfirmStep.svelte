@@ -8,7 +8,7 @@
   let { ctl, flow }: { ctl: SetupView; flow: GoogleFlow } = $props();
 </script>
 
-<h2 tabindex="-1" use:focusOnMount>{ctl.heading}</h2>
+<h2 tabindex="-1" {@attach focusOnMount}>{ctl.heading}</h2>
 <p class="muted">
   “{flow.readOnly?.file.name ?? ""}” is view-only. {PRODUCT_NAME} can read it to show
   statuses on {siteNames()}, but can't add jobs, change settings, colour or sort

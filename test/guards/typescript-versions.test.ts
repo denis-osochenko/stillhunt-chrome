@@ -29,7 +29,7 @@ describe("two TypeScript versions side by side", () => {
     expect(scripts.typecheck?.split(" && ")).toEqual([
       "wxt prepare",
       "node node_modules/@typescript/native/bin/tsc --noEmit",
-      "svelte-check --tsgo --tsconfig ./tsconfig.svelte.json --threshold warning",
+      "svelte-check --tsgo --tsconfig ./tsconfig.svelte.json --threshold warning --fail-on-warnings",
     ]);
     for (const [name, script] of Object.entries(scripts))
       expect(script, name).not.toMatch(/(^|&& |npx )tsc\b/);

@@ -65,8 +65,7 @@
 
 {#if label !== undefined}<label for={id}>{label}</label>{/if}
 <span
-  class="sel sh-tone-set"
-  class:tinted
+  class={["sel sh-tone-set", { tinted }]}
   style={tinted && dotted ? toneStyle(chosen?.tone ?? null) : undefined}
 >
   <!-- onchange, not bind:value: Svelte's select binding finds the choice with
@@ -76,7 +75,7 @@
     {value}
     {disabled}
     aria-describedby={describedby}
-    class:dotted
+    class={{ dotted }}
     {onkeydown}
     onchange={(e) => onchange(e.currentTarget.value)}
   >

@@ -75,8 +75,8 @@
   const showValue = $derived(readonly || formula || typed);
 </script>
 
-<div class="f" class:band class:area>
-  <label for={uid} class:sr-only={band}>
+<div class={["f", { band, area }]}>
+  <label for={uid} class={{ "sr-only": band }}>
     {label}{#if note !== ""}<span class="note"> · {note}</span>{/if}
   </label>
   {#if area}
@@ -95,7 +95,7 @@
     {/if}
   {:else}
     <!-- The Link line: the text fades out at the right edge, Open ↗ sits after it (PRD §7.3). -->
-    <div class="row" class:fade={link}>
+    <div class={["row", { fade: link }]}>
       {#if showValue}
         <div class="plain" id={uid}>{value}</div>
       {:else}

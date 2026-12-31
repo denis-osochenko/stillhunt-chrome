@@ -22,7 +22,7 @@
   );
 </script>
 
-<h2 tabindex="-1" use:focusOnMount>{ctl.heading}</h2>
+<h2 tabindex="-1" {@attach focusOnMount}>{ctl.heading}</h2>
 {#if p}
   <p class="muted">
     It doesn't look like a tracker yet. {PRODUCT_NAME} will add to the tab “{p.tab}”{additions

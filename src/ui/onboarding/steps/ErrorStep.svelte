@@ -5,7 +5,7 @@
   let { ctl }: { ctl: Onboarding } = $props();
 </script>
 
-<h2 tabindex="-1" use:focusOnMount>{ctl.heading}</h2>
+<h2 tabindex="-1" {@attach focusOnMount}>{ctl.heading}</h2>
 <p role="alert">{ctl.error?.copy.message}</p>
 {#if ctl.error?.copy.detail}
   <details class="muted">

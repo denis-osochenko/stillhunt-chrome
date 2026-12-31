@@ -71,8 +71,7 @@
 
 <button
   bind:this={button}
-  class="bar-inset chip"
-  class:on={selected.length > 0}
+  class={["bar-inset chip", { on: selected.length > 0 }]}
   aria-haspopup="dialog"
   aria-expanded={open}
   onclick={toggle}

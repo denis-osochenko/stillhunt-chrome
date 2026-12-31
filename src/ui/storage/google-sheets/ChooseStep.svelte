@@ -8,7 +8,7 @@
   let { ctl, flow }: { ctl: SetupView; flow: GoogleFlow } = $props();
 </script>
 
-<h2 tabindex="-1" use:focusOnMount>{ctl.heading}</h2>
+<h2 tabindex="-1" {@attach focusOnMount}>{ctl.heading}</h2>
 <div class="choices">
   <ChoiceCard
     id="choice-new"

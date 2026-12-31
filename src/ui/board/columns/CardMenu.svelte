@@ -265,7 +265,7 @@
         <div role="group" aria-label={g.category}>
           <div class="h" aria-hidden="true">{g.category}</div>
           {#each g.labels as label (label)}
-            {@const current = fold(label) === fold(card.label)}
+            {const current = $derived(fold(label) === fold(card.label))}
             <button class="it" role="menuitem" onclick={() => moveTo(label)}>
               <StatusPill {label} tone={tone(label)} />
               {#if current}<span class="c">current</span>{/if}

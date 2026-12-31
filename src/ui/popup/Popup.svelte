@@ -64,7 +64,7 @@
 
   {#if ctl.view === "form"}
     {#if ctl.nudge}
-      {@const n = ctl.nudge}
+      {const n = $derived(ctl.nudge)}
       <div class="nudge sh-notice" role="status">
         <span>{n.name} is on in your tracker. Allow it in this browser?</span>
         <button type="button" onclick={() => void ctl.allowSite(n.siteId)}>

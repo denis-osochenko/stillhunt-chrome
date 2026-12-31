@@ -91,8 +91,7 @@
         >
           {#each names as name, i (name)}
             <li
-              class="orow"
-              class:dragging={dragFrom === i}
+              class={["orow", { dragging: dragFrom === i }]}
               draggable={!busy}
               ondragstart={(e) => onDragStart(i, e)}
               ondragover={onDragOver}

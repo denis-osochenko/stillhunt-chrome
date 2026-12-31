@@ -38,13 +38,16 @@
     {#if band.kind === "list"}
       <ul>
         {#each band.details as detail (detail.name)}
-          {@const mine = outcome?.name === detail.name ? outcome : null}
+          {const mine = $derived(
+            outcome?.name === detail.name ? outcome : null,
+          )}
           <li>
             <button
               type="button"
-              class="bar-inset"
-              class:copied={mine?.ok === true}
-              class:failed={mine?.ok === false}
+              class={[
+                "bar-inset",
+                { copied: mine?.ok === true, failed: mine?.ok === false },
+              ]}
               aria-label="Copy {detail.name}"
               title={detail.value}
               onclick={() => oncopy(detail)}

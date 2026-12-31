@@ -11,7 +11,7 @@
   ];
 </script>
 
-<h2 tabindex="-1" use:focusOnMount>{ctl.heading}</h2>
+<h2 tabindex="-1" {@attach focusOnMount}>{ctl.heading}</h2>
 <p class="lead">
   Your job tracker is a Google Sheet in your own Drive. Nothing is stored
   anywhere else.

@@ -8,7 +8,8 @@
 
 <div class="progress">
   <div class="segments" aria-hidden="true">
-    {#each segments as n (n)}<span class="segment" class:reached={n <= current}
+    {#each segments as n (n)}<span
+        class={["segment", { reached: n <= current }]}
       ></span>{/each}
   </div>
   <p class="caption">

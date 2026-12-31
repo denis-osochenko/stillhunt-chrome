@@ -107,8 +107,7 @@
 
 <button
   bind:this={button}
-  class="bar-inset chip"
-  class:on={date.kind !== "any"}
+  class={["bar-inset chip", { on: date.kind !== "any" }]}
   aria-haspopup="dialog"
   aria-expanded={open}
   onclick={toggle}
@@ -129,14 +128,14 @@
   >
     <div class="seg" role="group" aria-label="Which date">
       <button
-        class:sel={chosen === "added"}
+        class={{ sel: chosen === "added" }}
         aria-pressed={chosen === "added"}
         onclick={() => field("added")}
       >
         Added on
       </button>
       <button
-        class:sel={chosen === "updated"}
+        class={{ sel: chosen === "updated" }}
         aria-pressed={chosen === "updated"}
         onclick={() => field("updated")}
       >
@@ -145,18 +144,16 @@
     </div>
     <div class="opts" role="group" aria-label="Range">
       <button
-        class="opt"
-        class:sel={date.kind === "any"}
+        class={["opt", { sel: date.kind === "any" }]}
         aria-pressed={date.kind === "any"}
         onclick={() => set({ kind: "any" })}
       >
         Any date
       </button>
       {#each PRESET_ITEMS as p (p.id)}
-        {@const r = rangeOf(p.id, today)}
+        {const r = $derived(rangeOf(p.id, today))}
         <button
-          class="opt"
-          class:sel={preset === p.id}
+          class={["opt", { sel: preset === p.id }]}
           aria-pressed={preset === p.id}
           onclick={() => pick(p.id)}
         >
@@ -166,8 +163,7 @@
         </button>
       {/each}
       <button
-        class="opt"
-        class:sel={preset === "custom"}
+        class={["opt", { sel: preset === "custom" }]}
         aria-pressed={preset === "custom"}
         onclick={() => pick("custom")}
       >
@@ -189,8 +185,7 @@
     {#if chosen === "updated"}
       <div class="group">No change for</div>
       <button
-        class="opt"
-        class:sel={date.kind === "stale"}
+        class={["opt", { sel: date.kind === "stale" }]}
         aria-pressed={date.kind === "stale"}
         onclick={() => set({ kind: "stale" })}
       >

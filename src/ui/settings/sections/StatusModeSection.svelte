@@ -84,7 +84,7 @@
   {#if writable}
     <fieldset>
       <legend class="sr-only">Status history</legend>
-      <label class="choice" class:selected={selected === "history"}>
+      <label class={["choice", { selected: selected === "history" }]}>
         <input
           type="radio"
           name="status-mode"
@@ -100,7 +100,7 @@
           </span>
         </span>
       </label>
-      <label class="choice" class:selected={selected === "single"}>
+      <label class={["choice", { selected: selected === "single" }]}>
         <input
           type="radio"
           name="status-mode"

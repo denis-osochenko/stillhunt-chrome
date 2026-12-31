@@ -11,7 +11,7 @@
   const parts = $derived(setupPartsOf(backend));
 </script>
 
-<h2 tabindex="-1" use:focusOnMount>{ctl.heading}</h2>
+<h2 tabindex="-1" {@attach focusOnMount}>{ctl.heading}</h2>
 {#if ctl.loadProblem}
   <Notice title={ctl.loadProblem} role="alert">
     <p>
