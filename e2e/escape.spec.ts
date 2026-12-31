@@ -94,43 +94,34 @@ test("Esc in the Updated on field does not close the panel", async ({
   await expect(panel(page)).toBeVisible();
 });
 
-test("Esc with the add dialog's Status picker open closes only the picker", async ({
+test("Esc with the add dialog's status list open closes only the list", async ({
   board,
 }) => {
   const page = board.tab;
-  await page.getByRole("button", { name: "Add job" }).click();
-  const add = page.locator("dialog.add-dialog");
-  await expect(add).toBeVisible();
-  const status = add.locator("#pf-status");
-  await status.focus();
-  await status.click();
-  await expect
-    .poll(() => status.evaluate((s) => s.matches(":open")))
-    .toBe(true);
+  await board.addJobButton.click();
+  await expect(board.addDialog).toBeVisible();
+  const status = board.addDialogStatus;
+  await status.open();
+  await expect(status.box).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect
-    .poll(() => status.evaluate((s) => s.matches(":open")))
-    .toBe(false);
-  await expect(add).toBeVisible();
+  await expect(status.list).toBeHidden();
+  await expect(status.button).toBeFocused();
+  await expect(board.addDialog).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(add).toBeHidden();
+  await expect(board.addDialog).toBeHidden();
 });
 
-test("Esc with the panel's Status picker open closes only the picker", async ({
+test("Esc with the panel's status list open closes only the list", async ({
   board,
 }) => {
   const page = board.tab;
   await openPanel(page);
-  const status = page.locator("#panel-status");
-  await status.focus();
-  await status.click();
-  await expect
-    .poll(() => status.evaluate((s) => s.matches(":open")))
-    .toBe(true);
+  const status = board.panelStatus;
+  await status.open();
+  await expect(status.box).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect
-    .poll(() => status.evaluate((s) => s.matches(":open")))
-    .toBe(false);
+  await expect(status.list).toBeHidden();
+  await expect(status.button).toBeFocused();
   await expect(panel(page)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(panel(page)).toBeHidden();

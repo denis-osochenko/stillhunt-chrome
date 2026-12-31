@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { ExtensionPage } from "./extension-page";
+import { StatusPicker } from "./status-picker";
 
 /** The toolbar popup: add the current job to the tracker. Opened as a tab, not by a toolbar click. */
 export class PopupPage extends ExtensionPage {
@@ -23,7 +24,29 @@ export class PopupPage extends ExtensionPage {
     return this.page.getByLabel("Link");
   }
   get status(): Locator {
-    return this.page.getByLabel("Status");
+    return this.page.locator("#pf-status");
+  }
+  get statusPicker(): StatusPicker {
+    return new StatusPicker(this.page.locator("main"));
+  }
+  /** The line under the field about a status that is not in the list yet. */
+  get newStatusNote(): Locator {
+    return this.page.locator("#pf-new-status");
+  }
+  get clearFormButton(): Locator {
+    return this.page.getByRole("button", { name: "Clear", exact: true });
+  }
+  /** One press and release in the middle of a control, as a user's click: nothing is waited for or retried. */
+  async clickOnce(control: Locator): Promise<void> {
+    const box = await control.boundingBox();
+    if (!box) throw new Error("the control is not shown");
+    await this.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  }
+  /** The height of the popup's content. */
+  async height(): Promise<number> {
+    return this.page
+      .locator("main")
+      .evaluate((m) => m.getBoundingClientRect().height);
   }
   get salary(): Locator {
     return this.page.getByLabel("Salary");
@@ -200,21 +223,20 @@ export class PopupPage extends ExtensionPage {
     await this.page.setViewportSize({ width: 360, height });
   }
   /**
-   * Opens the status list and reports whether any part of it lies over the status field:
-   * the topmost element at points across the field must belong to the field, not the list.
+   * Whether any part of the open status list lies over the status field: the topmost element at
+   * points across the field must be the field itself.
    */
   async statusListCoversField(): Promise<boolean> {
-    await this.status.click();
-    await this.page.locator("option:checked").waitFor();
-    return this.status.evaluate((select) => {
-      const r = select.getBoundingClientRect();
+    await this.statusPicker.list.waitFor();
+    return this.status.evaluate((field) => {
+      const r = field.getBoundingClientRect();
       for (const fx of [0.1, 0.5, 0.9])
         for (const fy of [0.1, 0.5, 0.9]) {
           const top = document.elementFromPoint(
             r.left + r.width * fx,
             r.top + r.height * fy,
           );
-          if (top?.closest("option, optgroup, legend")) return true;
+          if (top !== field) return true;
         }
       return false;
     });
