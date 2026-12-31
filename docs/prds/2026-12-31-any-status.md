@@ -38,7 +38,7 @@ One picker sets the status in the popup form, the board's add dialog, the card p
 ### 3.1 Open
 
 - Closed, the field shows the current status in its category's colour.
-- When it opens, the field becomes a text box with the cursor in it and the placeholder "Find or type a new status". The list opens under it.
+- When it opens, the field becomes a text box with the cursor in it and the placeholder "Find or add a status". The list opens under it.
 - With nothing typed, the list shows every status, grouped by category in board column order (board §9.1). The current status is marked and highlighted, so Enter changes nothing.
 - A status that is used in the sheet but missing from the `Statuses` tab is listed too, under "In progress" (initial §5.4 fallback).
 - The empty choice, "No status", is offered in the popup form and the add dialog, and in the panel only for a job without a status.
@@ -78,7 +78,7 @@ Picking a status in the panel is a move (board §7.5). The list is wider than th
 
 ### 4.3 Dragging a card
 
-- While a card is dragged, every category column shows one more zone at its bottom, **+ New status**, under the zones for its statuses. It is lower than they are and has no pill, so it does not compete with them.
+- While a card is dragged, every category column shows one more zone at its bottom, **+ New status**, under the zones for its statuses. It is lower than they are and has no pill, so it does not compete with them. The message of an earlier move is hidden during a drag, because it would cover this zone.
 - Dropping a card there puts the card at the top of that column with a text box in place of its status pill, in the column's colour, and the cursor in it. The column gives the category, so the user only types the name.
 
 ```

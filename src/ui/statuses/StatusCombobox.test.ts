@@ -73,7 +73,7 @@ describe("StatusCombobox", () => {
     expect(box.getAttribute("aria-autocomplete")).toBe("list");
     expect(box.getAttribute("autocomplete")).toBe("off");
     expect(box.getAttribute("maxlength")).toBe("100");
-    expect(box.placeholder).toBe("Find or type a new status");
+    expect(box.placeholder).toBe("Find or add a status");
     expect(box.getAttribute("aria-controls")).toBe(
       screen.getByRole("listbox").id,
     );

@@ -140,7 +140,7 @@
     autocomplete="off"
     spellcheck="false"
     maxlength={LABEL_MAX}
-    placeholder="Find or type a new status"
+    placeholder="Find or add a status"
     value={combo.text}
     oninput={(e) => combo.type(e.currentTarget.value)}
     {@attach boxEvents}
@@ -233,6 +233,8 @@
     font-weight: var(--sh-weight-semibold);
   }
   .box::placeholder {
+    /* The popup's field is 132px wide inside: the whole text has to fit. */
+    font-size: var(--sh-text-sm);
     font-weight: var(--sh-weight-regular);
   }
   .box:focus-visible {
