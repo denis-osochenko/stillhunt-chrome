@@ -185,9 +185,10 @@ function firstRow(rows: readonly StatusRow[], typed: string): number {
   if (rows[0]?.kind === "none" && rows[0].hit?.[0] === 0) return 0;
   const status = rows.findIndex((r) => r.kind === "status");
   if (status >= 0) return status;
-  return rows.findIndex(
+  const usual = rows.findIndex(
     (r) => r.kind === "add" && fold(r.category) === fold(IN_PROGRESS),
   );
+  return usual >= 0 ? usual : rows.findIndex((r) => r.kind === "add");
 }
 
 export function listStatuses(q: StatusQuery): StatusList {

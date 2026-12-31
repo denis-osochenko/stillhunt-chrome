@@ -401,6 +401,20 @@ describe("listStatuses", () => {
     expect(result.start).toBe(0);
   });
 
+  it("does not start on No status either when there is no In progress category", () => {
+    const schema = {
+      labels: [],
+      categories: SEED_CATEGORIES.filter((c) => c.name !== "In progress"),
+      settings: { ...SEED_SETTINGS },
+    };
+    const result = listStatuses(query({ schema, none: true, text: "status" }));
+    expect(result.rows[0]?.kind).toBe("none");
+    expect(result.rows[result.start]).toMatchObject({
+      kind: "add",
+      category: "Saved",
+    });
+  });
+
   it("starts on the first add row when there is no In progress category", () => {
     const schema = {
       labels: [...SEED_LABELS],
