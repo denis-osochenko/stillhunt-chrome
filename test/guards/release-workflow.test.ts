@@ -297,7 +297,7 @@ describe("release workflow: bump-pr", () => {
     expect(set.run).toBe('.github/scripts/bump-version.sh "$VERSION"');
     const cpr = stepOf(bump, "peter-evans/create-pull-request@");
     expect(cpr.uses).toBe(
-      "peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03",
+      "peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77",
     );
     const w = cpr.with ?? {};
     expect(w["sign-commits"]).toBe(true);
