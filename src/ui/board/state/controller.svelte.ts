@@ -3,20 +3,13 @@ import { isShut, type TrackerErrorInfo } from "@/errors";
 import type { WriteOutcome } from "@/service/contract/outcomes";
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { todayLocal } from "@/tracker/dates";
-import { currentLabel, formatChain, splitStatus } from "@/tracker/status";
-import type {
-  LocalDate,
-  RowRef,
-  TrackerRow,
-  UndoRecord,
-} from "@/tracker/types";
+import type { TrackerRow } from "@/tracker/types";
 import { createFileAccess } from "@/ui/storage/access.svelte";
 import { storageOf } from "@/ui/storage";
 import { canWrite } from "@/ui/shared/can-write";
-import { describeError } from "@/ui/shared/error-text";
 import type { Services } from "@/ui/shared/services";
-import { createEdits, failedSaveText, send } from "./edits";
-import { fold } from "@/tracker/keys";
+import { createEdits, failedSaveText } from "./edits";
+import { createMoves } from "./moves";
 import { buildBoard, cardPlace, type Board, type BoardView } from "../model";
 import { msToNextMidnight } from "./midnight";
 import { createSiteNudge } from "@/ui/shared/site-nudge.svelte";
@@ -35,22 +28,6 @@ export type { Toast } from "./toast-queue.svelte";
 const HIGHLIGHT_MS = 2000;
 const HIDDEN_MS = 30_000;
 const EMPTY: Board = { columns: [], visible: 0, total: 0 };
-
-/** What Undo needs about the last move (board HLD §8.2). */
-interface LastMove {
-  toast: number;
-  company: string;
-  key: string;
-  ref: RowRef;
-  /** The queue entry id of a move that is still waiting; undefined once saved. */
-  id?: string;
-  undo: UndoRecord;
-  before: string[];
-  after: string[];
-  updatedOn: LocalDate | "";
-}
-
-type Moved = { newCell: string; undo: UndoRecord };
 
 export function createBoard(
   services: Services,
@@ -77,7 +54,6 @@ export function createBoard(
   let loadError = $state.raw<unknown>(null);
   let destroyed = false;
 
-  let last: LastMove | null = null;
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- plain bookkeeping
   const shown = new Set<string>(); // failed-write ids already toasted
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- plain bookkeeping
@@ -98,10 +74,6 @@ export function createBoard(
       : buildBoard(overlay.effective(s), view, today(), overlay.writes);
   });
   const words = $derived(storageOf(snapshot?.backend).words);
-  const reason = (company: string, e: TrackerErrorInfo): string =>
-    e.code === "Conflict"
-      ? words.movedConflict(company)
-      : describeError(e).message;
   const access = createFileAccess(services.files);
   const siteNudge = createSiteNudge(services.sites, () => snapshot);
   const notice = $derived(noticeOf(snapshot, siteNudge.value, access.asking));
@@ -183,92 +155,6 @@ export function createBoard(
     rpc("tracker.ackFailed", { ids: fresh.map((f) => f.id) }).catch(() => {});
   }
 
-  async function move(key: string, label: string): Promise<void> {
-    const row = rowOf(key);
-    if (row === undefined) return;
-    const now = currentLabel(row.status);
-    if (now !== undefined && fold(now) === fold(label)) return; // PRD §7.1
-    const before = [...row.status];
-    const entry = overlay.track({
-      id: overlay.nextId(),
-      type: "setStatus",
-      key,
-      label,
-      attempts: 0,
-    });
-    const after = rowOf(key)?.status ?? [label];
-    const outcome = await send(() =>
-      rpc("tracker.setStatus", { ref: row.ref, label, expected: before }),
-    );
-    if (outcome.status === "failed") {
-      overlay.untrack(entry);
-      toast(reason(row.company, outcome.error));
-      await reloadAfter(outcome.error);
-      return;
-    }
-    const t =
-      outcome.status === "done"
-        ? (outcome.result as { transition?: Moved } | undefined)?.transition
-        : undefined;
-    const toastId = toast(`Moved ${row.company} to ${label}`, true);
-    last = {
-      toast: toastId,
-      company: row.company,
-      key,
-      ref: row.ref,
-      ...(outcome.status === "queued" ? { id: outcome.id } : {}),
-      undo: t?.undo ?? { kind: "restore", previousCell: formatChain(before) },
-      before,
-      after: t ? splitStatus(t.newCell) : after,
-      updatedOn: row.updatedOn ?? "",
-    };
-    entry.settled = true;
-    await reload();
-  }
-
-  async function undo(): Promise<void> {
-    const u = last;
-    if (u === null) return;
-    last = null;
-    if (!toasts.list.some((t) => t.id === u.toast)) return; // its message timed out
-    toasts.dismiss(u.toast);
-    if (u.id !== undefined) {
-      const answer = await rpc("tracker.cancelPending", { id: u.id }).catch(
-        () => "notFound" as const,
-      );
-      if (answer === "cancelled") {
-        overlay.cancel(u.id);
-        await reload();
-        return;
-      }
-    }
-    const key = edits.keyNow(u.key);
-    const entry = overlay.track({
-      id: overlay.nextId(),
-      type: "undoStatus",
-      key,
-      previous: u.before,
-      updatedOn: u.updatedOn,
-      attempts: 0,
-    });
-    const outcome = await send(() =>
-      rpc("tracker.undoStatus", {
-        ref: rowOf(key)?.ref ?? u.ref,
-        undo: u.undo,
-        updatedOn: u.updatedOn,
-        expected: u.after,
-      }),
-    );
-    if (outcome.status === "failed") {
-      overlay.untrack(entry);
-      toast(reason(u.company, outcome.error));
-      await reloadAfter(outcome.error);
-      return;
-    }
-    entry.settled = true;
-    await reload();
-  }
-
   function onVisibility() {
     if (document.visibilityState === "hidden") {
       hiddenAt = clock.now();
@@ -293,6 +179,19 @@ export function createBoard(
     selected: () => selected,
     select: (key) => (selected = key),
     toast: (text) => void toast(text),
+  });
+  const moves = createMoves({
+    rpc,
+    rowOf,
+    nextId: overlay.nextId,
+    track: overlay.track,
+    untrack: overlay.untrack,
+    cancel: overlay.cancel,
+    reload,
+    reloadAfter,
+    toasts,
+    keyNow: edits.keyNow,
+    words: () => words,
   });
 
   return {
@@ -404,8 +303,8 @@ export function createBoard(
         void writeViewState(view).catch(() => {});
     },
     dismiss: toasts.dismiss,
-    move,
-    undo,
+    move: moves.move,
+    undo: moves.undo,
     keyNow: edits.keyNow,
     edit: edits.edit,
     useMine: edits.useMine,
