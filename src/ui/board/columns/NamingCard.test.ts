@@ -298,6 +298,16 @@ describe("the card being named", () => {
     };
   }
 
+  it("the panel stays aside while a card is named, and comes back after", async () => {
+    open();
+    const around = await surrounded();
+    around.stop();
+    const panel = must(panelDialog());
+    expect(panel.classList.contains("away")).toBe(true);
+    await press("Escape");
+    await waitFor(() => expect(panel.classList.contains("away")).toBe(false));
+  });
+
   it("Esc leaves the open panel and the search text alone", async () => {
     open();
     const around = await surrounded();

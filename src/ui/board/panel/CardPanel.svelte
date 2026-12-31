@@ -145,8 +145,10 @@
     const r = await edit("Updated on", s)(date, row.updatedOn ?? "");
     if ("conflict" in r && s === session) failure = ctl.words.conflictNote;
   }
-  /** A drag is on: the overlay or full panel steps aside so the board shows; docked covers nothing and stays (PRD §7.3). */
-  const away = $derived(ctl.drag !== null && size.mode !== "docked");
+  /** A drag is on, or the dropped card is being named: the overlay or full panel steps aside so the board shows; docked covers nothing and stays (PRD §7.3). */
+  const away = $derived(
+    (ctl.drag !== null || ctl.naming !== null) && size.mode !== "docked",
+  );
   const widthStyle = $derived(
     size.mode === "full" ? undefined : `width: ${size.width}px`,
   );

@@ -166,6 +166,25 @@ test("a card dropped on New status is named on the card; Esc and Back write noth
   });
 });
 
+test("an open card panel does not cover the card that is being named", async ({
+  files,
+  onboarding,
+}) => {
+  const board = await openBoard(files, onboarding);
+  await board.cardBody("Globex").click();
+  await expect(board.panel).toBeVisible();
+  await board.dropOnNewStatus("Globex", "Offer");
+  // A click arrives only where nothing lies over the box.
+  await board.nameBox("Offer").click();
+  await board.tab.keyboard.type("Verbal yes");
+  await board.tab.keyboard.press("Enter");
+  await expectSaved(files, "Globex", "Saved, Verbal yes", [
+    { label: "Verbal yes", category: "Offer" },
+  ]);
+  await expect(board.panel).toBeInViewport({ ratio: 0.9 });
+  await expect(board.panel).toContainText("Verbal yes");
+});
+
 test("a new status from the card menu", async ({ files, onboarding }) => {
   const board = await openBoard(files, onboarding);
   await board.menuButton("Initech").click();

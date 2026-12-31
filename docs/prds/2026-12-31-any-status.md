@@ -94,6 +94,7 @@ Picking a status in the panel is a move (board §7.5). The list is wider than th
 ```
 
 - Nothing is written until the name is confirmed.
+- An open card panel that lies over the board stays aside until the naming ends, as it does during the drag.
 
 | The user | What happens |
 | --- | --- |
