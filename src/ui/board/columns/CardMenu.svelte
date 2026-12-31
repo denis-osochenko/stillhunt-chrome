@@ -112,9 +112,18 @@
     });
   }
 
-  /** The pointer or the focus reached another main-menu item: the fly-out goes, unless the cursor is in its box. */
+  /** The focus reached another main-menu item: the fly-out goes, unless the cursor is in its box. */
   function hideSub() {
+    staySub();
     if (document.activeElement !== box()) sub = false;
+  }
+
+  let hiding: ReturnType<typeof setTimeout> | undefined;
+  const staySub = () => clearTimeout(hiding);
+  /** The pointer reached one: not at once, as the way to the box leads over the items above. */
+  function leaveSub() {
+    staySub();
+    hiding = setTimeout(hideSub, 300);
   }
 
   function closeSub() {
@@ -139,6 +148,7 @@
     };
     node.addEventListener("mousedown", press);
     node.addEventListener("dragstart", drag);
+    node.addEventListener("pointerenter", staySub);
     // Typing changes the height of the list.
     const resized = new ResizeObserver(() => placeSub());
     resized.observe(node);
@@ -146,6 +156,7 @@
       resized.disconnect();
       node.removeEventListener("mousedown", press);
       node.removeEventListener("dragstart", drag);
+      node.removeEventListener("pointerenter", staySub);
     };
   }
 
@@ -200,6 +211,7 @@
     window.addEventListener("scroll", scrolled, true);
     window.addEventListener("resize", away);
     return () => {
+      staySub();
       window.removeEventListener("pointerdown", outside, true);
       window.removeEventListener("scroll", scrolled, true);
       window.removeEventListener("resize", away);
@@ -224,7 +236,7 @@
       <button
         class="it"
         role="menuitem"
-        onpointerenter={hideSub}
+        onpointerenter={leaveSub}
         onfocus={hideSub}
         onclick={() => moveTo(u.label)}
       >
@@ -240,7 +252,10 @@
       data-sub=""
       aria-haspopup="dialog"
       aria-expanded={sub}
-      onpointerenter={() => !sub && openSub(false)}
+      onpointerenter={() => {
+        staySub();
+        if (!sub) openSub(false);
+      }}
       onclick={() => openSub(true)}
     >
       Other status… <span class="c" aria-hidden="true">▸</span>
@@ -250,7 +265,7 @@
   <button
     class="it"
     role="menuitem"
-    onpointerenter={hideSub}
+    onpointerenter={leaveSub}
     onfocus={hideSub}
     onclick={() => {
       ctl.selected = card.key;
@@ -266,7 +281,7 @@
       href={link}
       target="_blank"
       rel="noreferrer"
-      onpointerenter={hideSub}
+      onpointerenter={leaveSub}
       onfocus={hideSub}
       onclick={() => onclose()}
     >
@@ -280,7 +295,7 @@
       href={sheet}
       target="_blank"
       rel="noreferrer"
-      onpointerenter={hideSub}
+      onpointerenter={leaveSub}
       onfocus={hideSub}
       onclick={() => onclose()}
     >

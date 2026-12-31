@@ -193,6 +193,23 @@ describe("the card being named", () => {
     expect(document.activeElement).toBe(mainButton("Acme"));
   });
 
+  it("an Enter that is still held does not press the card", async () => {
+    open();
+    await drop("Acme", "In progress");
+    await type("Phone screen");
+    await press("Enter");
+    await waitFor(() =>
+      expect(document.activeElement).toBe(mainButton("Acme")),
+    );
+    const key = (repeat: boolean) =>
+      fireEvent.keyDown(mainButton("Acme"), { key: "Enter", repeat });
+    expect(await key(true)).toBe(false);
+    expect(await key(true)).toBe(false);
+    await fireEvent.keyUp(mainButton("Acme"), { key: "Enter" });
+    expect(await key(false)).toBe(true);
+    expect(await key(true)).toBe(true);
+  });
+
   it("a click elsewhere does the same and leaves the focus there", async () => {
     const t = open();
     await drop("Acme", "In progress");

@@ -38,6 +38,8 @@
     left: 50%;
     bottom: var(--sh-space-5);
     transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100vw - 2 * var(--sh-space-5));
     z-index: var(--sh-z-top);
   }
   .away {
@@ -59,7 +61,13 @@
     background: var(--sh-heading);
     color: var(--sh-night);
   }
+  /* A long name without spaces must not push Undo out of the window. */
+  .toast > span:first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
   .acts {
+    flex: none;
     display: flex;
     align-items: center;
     gap: var(--sh-space-5);

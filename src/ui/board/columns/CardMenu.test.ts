@@ -311,7 +311,22 @@ describe("card menu layer and fly-out", () => {
     await flyout(menu);
     expect(document.activeElement).not.toBe(box(menu));
     await fireEvent.pointerEnter(details(menu));
-    expect(queryFlyout(menu)).toBeNull();
+    // Not at once: the pointer may only be on its way.
+    expect(queryFlyout(menu)).not.toBeNull();
+    await waitFor(() => expect(queryFlyout(menu)).toBeNull());
+  });
+
+  it("stays when the pointer crosses other items on its way to the box", async () => {
+    mount(tabSnap(columnRows()));
+    const { menu } = await openMenu("Globex");
+    await fireEvent.pointerEnter(other(menu));
+    const sub = await flyout(menu);
+    await fireEvent.pointerEnter(
+      within(menu).getByRole("menuitem", { name: /Rejected/ }),
+    );
+    await fireEvent.pointerEnter(sub);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(queryFlyout(menu)).toBe(sub);
   });
 
   it("Esc closes the fly-out first, then the menu", async () => {

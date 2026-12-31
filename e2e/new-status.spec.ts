@@ -192,6 +192,16 @@ test("a new status from the card menu", async ({ files, onboarding }) => {
     .poll(() => job(files, "Initech"))
     .toMatchObject({ Status: "Tech interview, Team lunch, Offer" });
   await expect(board.menuButton("Initech")).toBeFocused();
+
+  // The longest name there can be, without a space to wrap at: the message keeps its Undo in sight, also in a small window.
+  await board.tab.keyboard.press("Enter");
+  await board.menuItem("Other status…").press("Enter");
+  await status.box.fill("W".repeat(100));
+  await board.tab.keyboard.press("Enter");
+  await expect(board.cardIn("In progress", "Initech")).toBeVisible();
+  await expect(board.tab.getByText(/^Moved Initech to W+,/)).toBeVisible();
+  await board.tab.setViewportSize({ width: 800, height: 700 });
+  await expect(board.undoButton).toBeInViewport({ ratio: 1 });
 });
 
 test("the add dialog adds a job together with its new status", async ({
@@ -203,7 +213,8 @@ test("the add dialog adds a job together with its new status", async ({
   await board.addDialog.getByLabel("Company").fill("Stark");
   const status = board.addDialogStatus;
   await status.open();
-  await status.box.fill("Cold outreach");
+  // Pasted text can bring along a character nobody sees, and an Excel file cannot hold it.
+  await status.box.fill("Cold\u0002 outreach");
   await status.addRow("Cold outreach", "Saved").click();
   await board.addDialog.getByRole("button", { name: "Add to tracker" }).click();
   await expect(board.cardIn("Saved", "Stark")).toContainText("Cold outreach");

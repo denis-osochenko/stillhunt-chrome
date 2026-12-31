@@ -71,7 +71,17 @@ function setup(
   const sent = (m: string) =>
     rpc.mock.calls.filter((c) => c[0] === m).map((c) => c[1]);
   const texts = () => toasts.list.map((t) => t.text);
-  return { ...moves, rpc, sent, texts, tracked, toasts, reload, reloadAfter };
+  return {
+    ...moves,
+    rpc,
+    sent,
+    texts,
+    tracked,
+    toasts,
+    reload,
+    reloadAfter,
+    shown,
+  };
 }
 
 const added = (label = "Phone screen", def = PHONE) =>
@@ -219,6 +229,15 @@ describe("adding the status a job already has", () => {
       },
     ]);
     expect(t.reload).toHaveBeenCalledOnce();
+  });
+
+  it("names the category of the list, which somebody else may have filled meanwhile", async () => {
+    const t = setup({ "tracker.addLabels": () => done() }, job);
+    t.reload.mockImplementation(async () => void t.shown.labels.push(PHONE));
+    await t.move(GLOBEX, "Phone screen", "Applied");
+    expect(t.texts()).toEqual([
+      "Added Phone screen to your statuses, under In progress",
+    ]);
   });
 
   it("without categories the message names none", async () => {

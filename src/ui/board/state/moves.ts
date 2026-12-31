@@ -70,17 +70,28 @@ export function createMoves(d: MoveDeps) {
     const outcome = await send(() =>
       d.rpc("tracker.addLabels", { defs: [def] }),
     );
-    const under = categoryName(def);
+    if (outcome.status === "done") {
+      await d.reload();
+      // Somebody else may have listed it first, under another category: the list counts.
+      const listed = findLabel(def.label, d.schema()?.labels ?? []) ?? def;
+      const under = categoryName(listed);
+      d.toasts.push(
+        `Added ${listed.label} to your statuses${under === undefined ? "" : `, under ${under}`}`,
+        false,
+      );
+      return;
+    }
+    const why = describeError(outcome.error).message;
+    if (outcome.status === "failed") {
+      d.toasts.push(why, false);
+      await d.reloadAfter(outcome.error);
+      return;
+    }
     d.toasts.push(
-      outcome.status === "done"
-        ? `Added ${def.label} to your statuses${under === undefined ? "" : `, under ${under}`}`
-        : outcome.status === "failed"
-          ? describeError(outcome.error).message
-          : `Not saved yet (${describeError(outcome.error).message}). It will be saved when the tracker is reachable again.`,
+      `Not saved yet (${why}). It will be saved when the tracker is reachable again.`,
       false,
     );
-    if (outcome.status === "failed") await d.reloadAfter(outcome.error);
-    else await d.reload();
+    await d.reload();
   }
 
   /**
