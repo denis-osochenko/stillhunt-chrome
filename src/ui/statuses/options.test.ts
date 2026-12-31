@@ -73,7 +73,7 @@ describe("listStatuses", () => {
       statusRowsOf(result.rows).find((row) => row.label === "Offer")?.current,
     ).toBe(true);
     expect(result.rows[result.start]?.label).toBe("Offer");
-    expect(result.matches).toBe(16);
+    expect(statusRowsOf(result.rows)).toHaveLength(16);
     expect(result.heading).toBeNull();
     expect(result.refusal).toBeNull();
   });
@@ -103,12 +103,12 @@ describe("listStatuses", () => {
       label: "Tech interview",
       hit: [0, 8],
     });
-    expect(result.matches).toBe(1);
+    expect(statusRowsOf(result.rows)).toHaveLength(1);
   });
 
   it("counts every match and offers one add row per category for a new name", () => {
     const result = listStatuses(query({ text: "interview" }));
-    expect(result.matches).toBe(2);
+    expect(statusRowsOf(result.rows)).toHaveLength(2);
     expect(result.heading).toBe("Or add “interview” as a new status under");
     expect(addRowsOf(result.rows).map((row) => row.category)).toEqual([
       "Saved",
@@ -121,7 +121,7 @@ describe("listStatuses", () => {
 
   it("starts on the In progress add row when nothing matches", () => {
     const result = listStatuses(query({ text: "Phone screen" }));
-    expect(result.matches).toBe(0);
+    expect(statusRowsOf(result.rows)).toHaveLength(0);
     expect(addRowsOf(result.rows)).toHaveLength(5);
     expect(result.heading).toBe("Add “Phone screen” as a new status under");
     expect(result.rows[result.start]).toMatchObject({
@@ -203,7 +203,7 @@ describe("listStatuses", () => {
         current: "referred",
       }),
     );
-    expect(result.matches).toBe(17);
+    expect(statusRowsOf(result.rows)).toHaveLength(17);
     expect(result.rows[result.start]).toMatchObject({
       label: "Referred",
       current: true,
@@ -264,7 +264,26 @@ describe("listStatuses", () => {
   it("finds the none row when it is typed", () => {
     const result = listStatuses(query({ none: true, text: "no st" }));
     expect(result.rows[0]).toMatchObject({ kind: "none", hit: [0, 5] });
-    expect(result.matches).toBe(1);
+    expect(statusRowsOf(result.rows)).toHaveLength(1);
+  });
+
+  it.each([
+    ["s", "Saved"],
+    ["no", "No status"],
+    ["no st", "No status"],
+  ])("starts %j on %j", (text, label) => {
+    const result = listStatuses(query({ none: true, text }));
+    expect(result.rows[0]?.kind).toBe("none");
+    expect(result.rows[result.start]?.label).toBe(label);
+  });
+
+  it("starts on the In progress add row when only the middle of No status matches", () => {
+    const result = listStatuses(query({ none: true, text: "sta" }));
+    expect(result.rows[0]?.kind).toBe("none");
+    expect(result.rows[result.start]).toMatchObject({
+      kind: "add",
+      category: "In progress",
+    });
   });
 
   it("never lists the none row when it is not offered", () => {
@@ -347,7 +366,6 @@ describe("listStatuses", () => {
         start: -1,
         heading: null,
         refusal: REFUSAL,
-        matches: 0,
       });
     },
   );
@@ -355,7 +373,7 @@ describe("listStatuses", () => {
   it.each(["   ", "\u200B"])("counts %j as no text", (text) => {
     const result = listStatuses(query({ text, none: true, current: "Offer" }));
     expect(result.rows).toHaveLength(17);
-    expect(result.matches).toBe(17);
+    expect(statusRowsOf(result.rows)).toHaveLength(17);
     expect(result.heading).toBeNull();
     expect(statusRowsOf(result.rows).every((row) => row.hit === null)).toBe(
       true,

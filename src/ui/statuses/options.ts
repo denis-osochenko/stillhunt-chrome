@@ -46,8 +46,6 @@ export interface StatusList {
   /** The line above the "add" rows. */
   heading: string | null;
   refusal: string | null;
-  /** How many rows are not "add" rows. */
-  matches: number;
 }
 
 export interface StatusQuery {
@@ -177,22 +175,33 @@ function addRows({ schema }: StatusQuery, label: string): AddRow[] {
   }));
 }
 
+/** PRD §3.2: the row highlighted for a typed text; -1 for the first one. */
+function firstRow(rows: readonly StatusRow[], typed: string): number {
+  const exact = rows.findLastIndex(
+    (r) => r.kind !== "add" && fold(r.label) === typed, // a status goes before "No status"
+  );
+  if (exact >= 0) return exact;
+  // "No status" is an answer to "no", not to "sta": Enter must not empty the field by surprise.
+  if (rows[0]?.kind === "none" && rows[0].hit?.[0] === 0) return 0;
+  const status = rows.findIndex((r) => r.kind === "status");
+  if (status >= 0) return status;
+  return rows.findIndex(
+    (r) => r.kind === "add" && fold(r.category) === fold(IN_PROGRESS),
+  );
+}
+
 export function listStatuses(q: StatusQuery): StatusList {
   if (SEPARATORS.test(q.text))
-    return { rows: [], start: -1, heading: null, refusal: REFUSAL, matches: 0 };
+    return { rows: [], start: -1, heading: null, refusal: REFUSAL };
   const name = cleanLabel(q.text);
   const typed = fold(name);
   const found = matchRows(q);
   const adds =
     typed === "" || findLabel(name, q.schema.labels) ? [] : addRows(q, name);
 
-  const wanted =
-    typed === ""
-      ? found.findIndex((r) => r.current)
-      : found.length > 0
-        ? found.findLastIndex((r) => fold(r.label) === typed) // a status goes before "No status"
-        : adds.findIndex((r) => fold(r.category) === fold(IN_PROGRESS));
   const rows = [...found, ...adds];
+  const wanted =
+    typed === "" ? found.findIndex((r) => r.current) : firstRow(rows, typed);
   return {
     rows,
     start: rows.length === 0 ? -1 : Math.max(wanted, 0),
@@ -201,7 +210,6 @@ export function listStatuses(q: StatusQuery): StatusList {
         ? null
         : `${found.length === 0 ? "Add" : "Or add"} “${name}” as a new status under`,
     refusal: null,
-    matches: found.length,
   };
 }
 
