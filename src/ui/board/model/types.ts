@@ -52,6 +52,8 @@ export interface Card {
   link: string; // the row's Link cell with waiting writes applied, "" = none
   /** saving: the first attempt is running (no attempt counted, not held); waiting: it failed retryably, was held, or waits behind a failed write. */
   pending: "saving" | "waiting" | null;
+  /** Dropped on + New status: shown with a text box for the name (any-status HLD §3.6). */
+  naming: boolean;
 }
 
 export interface Column {

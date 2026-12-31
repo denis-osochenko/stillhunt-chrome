@@ -55,5 +55,6 @@ export function toCard(
     link: (row.link ?? "").trim(),
     hasNotes: (row.notes ?? "").trim() !== "",
     pending: null,
+    naming: false,
   };
 }
