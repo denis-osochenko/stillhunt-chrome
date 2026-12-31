@@ -51,9 +51,12 @@ export function cleanLabel(label: string): string {
   return label.trim().replace(/\s+/g, " ");
 }
 
+/** The sheet uses these between the statuses of a job's history, so a status holds none of them. */
+export const SEPARATORS = /[,;\n\r]/;
+
 export function validateLabel(label: string): string | null {
   if (fold(label) === "") return "Label cannot be empty.";
-  if (/[,;\n\r]/.test(label))
+  if (SEPARATORS.test(label))
     return "Label cannot contain a comma, semicolon or line break.";
   return null;
 }
