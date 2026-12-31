@@ -8,8 +8,9 @@ import { DETAILS_TITLE, seedDetailsTable } from "@/tracker/details";
 import { localDateToSerial } from "@/tracker/dates";
 import type { Cell } from "@/tracker/parse";
 import { statusesTable } from "@/tracker/tabs";
-import type { LabelDef } from "@/tracker/types";
+import type { LabelDef, LocalDate } from "@/tracker/types";
 import { STATUSES_TITLE } from "../ops/tabs";
+import type { CellEdit } from "../ops/table-ops";
 
 const DATE_FORMAT = { type: "DATE", pattern: "yyyy-mm-dd" } as const;
 /** First data row (1-based) of every tab; row 1 is the header. */
@@ -20,6 +21,22 @@ const HEADER_FILL = "#F1F3F4";
 const FROZEN = { frozenRowCount: 1 };
 
 type Json = Record<string, unknown>;
+
+const isLocalDate = (v: unknown): v is LocalDate =>
+  typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+/** LocalDate strings become serial numbers; anything else is written as is. */
+export const toSheetDate = (v: Cell): Cell =>
+  isLocalDate(v) ? localDateToSerial(v) : v;
+
+/** The edits as request writes; LocalDate values on date cells become serials. */
+export const sheetWrites = (
+  edits: CellEdit[],
+): Array<{ col: number; value: Cell; date?: boolean }> =>
+  edits.map((e) =>
+    e.isDate
+      ? { col: e.columnIndex, value: toSheetDate(e.value), date: true }
+      : { col: e.columnIndex, value: e.value },
+  );
 
 function cellData(value: Cell, date: boolean): Json {
   if (value === null || value === "") return {};
@@ -103,6 +120,17 @@ export function writeRowsRequest(
   return {
     updateCells: {
       start: { sheetId, rowIndex: rowIndex0, columnIndex: columnIndex0 },
+      rows: rows.map((r) => ({ values: r.map((c) => cellData(c, false)) })),
+      fields: "userEnteredValue",
+    },
+  };
+}
+
+/** Plain values in new rows after the last row that has data; Google finds it, and grows the tab, when it carries the request out (any-status HLD §3.2). */
+export function appendRowsRequest(sheetId: number, rows: Cell[][]): object {
+  return {
+    appendCells: {
+      sheetId,
       rows: rows.map((r) => ({ values: r.map((c) => cellData(c, false)) })),
       fields: "userEnteredValue",
     },

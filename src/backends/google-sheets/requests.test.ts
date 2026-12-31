@@ -3,6 +3,7 @@ import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { localDateToSerial } from "@/tracker/dates";
 import { SEED_LABELS as P } from "@/tracker/labels";
 import {
+  appendRowsRequest,
   createSpreadsheetBody,
   insertRowRequests,
   textColumnsRequest,
@@ -240,6 +241,34 @@ describe("the My details tab of a new tracker", () => {
         },
         cell: { userEnteredFormat: { numberFormat: { type: "TEXT" } } },
         fields: "userEnteredFormat.numberFormat",
+      },
+    });
+  });
+});
+
+describe("appendRowsRequest", () => {
+  // any-status HLD §3.2: Google finds the end of the tab when it carries the request out.
+  it("appends values only, with text that looks like a formula or a number kept as text", () => {
+    expect(
+      appendRowsRequest(7, [
+        ["=1+1", "007"],
+        ["2026-01-05", ""],
+      ]),
+    ).toEqual({
+      appendCells: {
+        sheetId: 7,
+        rows: [
+          {
+            values: [
+              { userEnteredValue: { stringValue: "=1+1" } },
+              { userEnteredValue: { stringValue: "007" } },
+            ],
+          },
+          {
+            values: [{ userEnteredValue: { stringValue: "2026-01-05" } }, {}],
+          },
+        ],
+        fields: "userEnteredValue",
       },
     });
   });
