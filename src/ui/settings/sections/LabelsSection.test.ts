@@ -83,6 +83,18 @@ describe("LabelsSection", () => {
     await until(() => expect(name.value).toBe(""));
   });
 
+  it("adds the name without what nobody can see in it", async () => {
+    const rpc = vi.fn(async () => done);
+    renderSection(LabelsSection, { snapshot: settingsSnap(), rpc });
+    await fireEvent.input(screen.getByLabelText(/New label/), {
+      target: { value: " Phone\u0002  chat " },
+    });
+    await clickButton(/Add label/);
+    expect(rpc).toHaveBeenCalledWith("tracker.addLabels", {
+      defs: [expect.objectContaining({ label: "Phone chat" })],
+    });
+  });
+
   it("the Category select shows the tone dot of the chosen category", async () => {
     renderSection(LabelsSection, { snapshot: settingsSnap(), rpc: vi.fn() });
     const select = screen.getByLabelText("Category") as HTMLSelectElement;

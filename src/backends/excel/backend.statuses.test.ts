@@ -7,12 +7,14 @@ import {
   trackerBook,
   type TrackerOptions,
 } from "@@/test/fakes/excel/tracker-book";
+import { checkXlsx } from "@@/test/helpers/check-xlsx";
 import { must } from "@@/test/helpers/must";
 import { rowKey } from "@/tracker/keys";
 import { SEED_LABELS } from "@/tracker/labels";
 import { statusesTable } from "@/tracker/tabs";
 import { ExcelBackend } from "./backend";
 import { Book } from "./book";
+import { encodeEscapes } from "./ooxml/strings";
 import { TrackerFile } from "./tracker-file";
 
 const NEW = "Phone screen";
@@ -99,6 +101,19 @@ describe("ExcelBackend with a new status", () => {
       expect.stringMatching(
         /",rejected,withdrawn,[^"]*,position closed,phone screen,"/,
       ),
+    );
+  });
+
+  it("keeps a file valid whose list has a status with a character XML cannot hold", async () => {
+    const odd = "Phone\u0002 call";
+    const { file, backend } = open({
+      statuses: { rows: [...SEEDED, [encodeEscapes(odd), "Closed"]] },
+    });
+    await move(backend, odd);
+    expect(checkXlsx(must(file.bytes))).toEqual([]);
+    expect((await statusRows(file)).at(-1)).toEqual([odd, "Closed"]);
+    expect((await backend.load()).rows.map((r) => r.status.at(-1))).toContain(
+      odd,
     );
   });
 

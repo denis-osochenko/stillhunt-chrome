@@ -46,9 +46,14 @@ export function categoryOf(
 /** The longest status the extension writes. */
 export const LABEL_MAX = 100;
 
-/** A typed status as it is stored: trimmed, and runs of spaces become one. */
+/** Characters nobody can see or type, except spaces: text copied from a PDF can hold them, and XML cannot. */
+const UNSEEN = /[^\P{Cc}\s]|\p{Cs}|[\uFFFE\uFFFF]/gu;
+
+export const hasUnseen = (label: string): boolean => label.search(UNSEEN) >= 0;
+
+/** A typed status as it is stored: trimmed, runs of spaces become one, unseen characters are left out. */
 export function cleanLabel(label: string): string {
-  return label.trim().replace(/\s+/g, " ");
+  return label.replace(UNSEEN, "").trim().replace(/\s+/g, " ");
 }
 
 /** The sheet uses these between the statuses of a job's history, so a status holds none of them. */

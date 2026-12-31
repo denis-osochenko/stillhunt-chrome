@@ -80,6 +80,21 @@ function saveGroups({ setup, expectRefused }: ContractCtx): void {
       expect(await statuses(h)).toEqual([...SEEDED, [NEW, "Closed"]]);
     });
 
+    it("writes an added job's status as the list spells it", async () => {
+      const h = await setup();
+      await h.backend.insertRow({ ...NEW_ROW, status: " oFFer " }, "Closed");
+      expect(await job(h, NEW_ROW.company)).toEqual(["Offer"]);
+      expect(await statuses(h)).toEqual(SEEDED);
+    });
+
+    it("leaves out characters nobody can see, in the job and in the list", async () => {
+      const h = await setup();
+      const res = await move(h, "Phone \u0002scr\u0000een", "Closed");
+      expect(res.added).toEqual({ label: NEW, category: "Closed" });
+      expect(await job(h, "Globex")).toEqual([NEW]);
+      expect(await statuses(h)).toEqual([...SEEDED, [NEW, "Closed"]]);
+    });
+
     it("insertRow saves the job and the status together", async () => {
       const h = await setup();
       const r = await h.backend.insertRow(

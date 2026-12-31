@@ -26,9 +26,14 @@ export function unescape(s: string): string {
   );
 }
 
-/** Text for an element's content or an attribute in double quotes. */
+/** Characters XML cannot hold in any form; half of a pair counts. Cells keep them with `encodeEscapes`. */
+export const NOT_XML =
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/** Text for an element's content or an attribute in double quotes. One such character would make the whole file unreadable, so it is left out. */
 export function escape(s: string): string {
   return s
+    .replace(NOT_XML, "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")

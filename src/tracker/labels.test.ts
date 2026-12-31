@@ -54,4 +54,15 @@ describe("labels", () => {
   it("cleanLabel trims and makes runs of spaces one, and keeps the capitals", () => {
     expect(cleanLabel("  Phone \t  SCREEN ")).toBe("Phone SCREEN");
   });
+
+  it("cleanLabel leaves out characters nobody can see or type, as copied from a PDF", () => {
+    expect(cleanLabel("Phone inter\u0002view")).toBe("Phone interview");
+    expect(cleanLabel("Pair \u0000 \u001b\u0085coding\ufffe")).toBe(
+      "Pair coding",
+    );
+    expect(cleanLabel("Half \ud83d")).toBe("Half");
+    expect(cleanLabel("\u0002")).toBe("");
+    // Joined emoji and half-spaces stay whole.
+    expect(cleanLabel("👩‍💻 می‌خواهم")).toBe("👩‍💻 می‌خواهم");
+  });
 });
