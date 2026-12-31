@@ -62,6 +62,7 @@ One picker sets the status in the popup form, the board's add dialog, the card p
 - The name is trimmed and extra spaces inside it become one. The user's capitals are kept. Control characters that come along with pasted text are left out: nobody can see them, and an Excel file cannot hold them.
 - Up to 100 characters; the field does not accept more.
 - A name cannot contain a comma, a semicolon or a line break, because the sheet uses them between statuses. While the text has one, the list shows only "A status can't contain a comma or semicolon: the sheet uses them between statuses." and Enter does nothing.
+- A name that is longer than its card, zone or menu is cut off there with "…"; the card panel shows more of it.
 - The name is stored as text: one that starts with `=` or looks like a number or a date comes back unchanged.
 
 ## 4. Where it is used
@@ -139,7 +140,7 @@ Statuses can also be added ahead of time with **Add label** and from "Labels fou
 - Screen readers get the field's name "Status", the highlighted row, its category, and how many statuses match.
 - A row to add a status is named in full: "Add Phone screen under In progress".
 - The message about names that are not allowed is announced.
-- After a pick or Esc, focus returns to the field, or to the card's menu button. After naming a dropped card, focus goes to that card.
+- After a pick or Esc, focus returns to the field, or to the card's menu button. After naming a dropped card, focus goes to that card. It stays with the card when the saved copy sorts it into another place, and when the change is refused and the card goes back.
 - Dragging is not needed to add a status: the card menu and the panel do the same.
 - Enter that confirms a word in an input method (for example Japanese) does not pick a row.
 - All colour pairs meet 4.5:1 in both themes; the category is always written, not told by colour alone.
