@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type {
-  CategoryDef,
-  LabelDef,
-  TrackerRow,
-  TrackerSchema,
-} from "@/tracker/types";
-import { allStatuses, mostUsed } from "./menu";
+import type { LabelDef, TrackerRow } from "@/tracker/types";
+import { mostUsed } from "./menu";
 
 const row = (status: string[], n = 0): TrackerRow => ({
   ref: { key: `k${n}`, rowNumber: n + 2 },
@@ -16,23 +11,6 @@ const row = (status: string[], n = 0): TrackerRow => ({
 });
 
 const label = (l: string, category = ""): LabelDef => ({ label: l, category });
-
-const category = (name: string): CategoryDef => ({
-  name,
-  color: null,
-  meaning: "",
-});
-
-const schema = (
-  labels: LabelDef[],
-  categories: CategoryDef[],
-): TrackerSchema => ({
-  columns: {},
-  extraHeaders: [],
-  statusMode: "single",
-  labels,
-  categories,
-});
 
 describe("mostUsed", () => {
   it("counts rows by their current label and returns the labels' spelling", () => {
@@ -107,70 +85,6 @@ describe("mostUsed", () => {
     expect(mostUsed(rows, labels, "", 2).map((e) => e.label)).toEqual([
       "A",
       "B",
-    ]);
-  });
-});
-
-describe("allStatuses", () => {
-  const cats = [category("In progress"), category("Applied")];
-  const labels = [
-    label("Interview", "In progress"),
-    label("Applied", "Applied"),
-    label("Offer", "in  PROGRESS"),
-    label("Rejected", "Nope"),
-    label("Saved"),
-  ];
-  const s = schema(labels, cats);
-
-  it("groups in board order, labels in Statuses order, category in its schema spelling", () => {
-    expect(allStatuses(s, ["Applied", "IN  progress"])).toEqual([
-      { category: "Applied", labels: ["Applied"] },
-      {
-        category: "In progress",
-        labels: ["Interview", "Offer", "Rejected", "Saved"],
-      },
-    ]);
-  });
-
-  it("labels with an empty or unknown category join In progress", () => {
-    const groups = allStatuses(s, ["Applied", "In progress"]);
-    expect(groups.find((g) => g.category === "In progress")?.labels).toEqual([
-      "Interview",
-      "Offer",
-      "Rejected",
-      "Saved",
-    ]);
-    expect(groups.some((g) => g.category === "No category")).toBe(false);
-  });
-
-  it("No category remains when the sheet has no In progress category", () => {
-    const noFallback = schema(labels, [category("Applied")]);
-    expect(allStatuses(noFallback, ["Applied"])).toEqual([
-      { category: "Applied", labels: ["Applied"] },
-      {
-        category: "No category",
-        labels: ["Interview", "Offer", "Rejected", "Saved"],
-      },
-    ]);
-  });
-
-  it("drops empty groups and groups for names that are not categories", () => {
-    expect(
-      allStatuses(s, ["Saved", "Applied", "Ghost", "In progress"]),
-    ).toEqual([
-      { category: "Applied", labels: ["Applied"] },
-      {
-        category: "In progress",
-        labels: ["Interview", "Offer", "Rejected", "Saved"],
-      },
-    ]);
-  });
-
-  it("leaves out labels whose valid category is not in the order", () => {
-    // boardOrder lists every category, so this cannot happen in the app; labels
-    // that fall back to In progress leave too while it is not in the order.
-    expect(allStatuses(s, ["Applied"])).toEqual([
-      { category: "Applied", labels: ["Applied"] },
     ]);
   });
 });

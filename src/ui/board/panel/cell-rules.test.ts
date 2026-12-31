@@ -11,7 +11,6 @@ import {
   isTyped,
   makesDuplicate,
   pickedDate,
-  statusOptions,
 } from "./cell-rules";
 
 const schema = (over: Partial<TrackerSchema> = {}): TrackerSchema => ({
@@ -77,48 +76,6 @@ describe("pickedDate", () => {
     expect(pickedDate("2026-12-18", today)).toBe("2026-12-18");
     for (const v of ["", "x", "2026-12-19", "2026-02-30", "0202-01-01"])
       expect(pickedDate(v, today)).toBeNull();
-  });
-});
-
-describe("statusOptions", () => {
-  it("lists every label of the schema in order, each in its category group", () => {
-    const opts = statusOptions(snap(), "Applied");
-    expect(opts.map((o) => o.value)).toEqual(SEED_LABELS.map((l) => l.label));
-    expect(opts.map((o) => o.label)).toEqual(SEED_LABELS.map((l) => l.label));
-    expect(opts.map((o) => ("group" in o ? o.group : undefined))).toEqual(
-      SEED_LABELS.map((l) => l.category),
-    );
-  });
-
-  it("gives a tone only when the label's category has a sheet colour", () => {
-    const opts = statusOptions(snap(), "Applied");
-    expect(opts.find((o) => o.value === "Saved")?.tone).not.toBeNull();
-    expect(opts.find((o) => o.value === "Applied")?.tone).toBeNull();
-  });
-
-  it("appends a current label the schema does not list, under In progress", () => {
-    const opts = statusOptions(snap(), "Ghosted");
-    expect(opts).toHaveLength(SEED_LABELS.length + 1);
-    expect(opts.at(-1)).toMatchObject({
-      value: "Ghosted",
-      label: "Ghosted",
-      group: "In progress",
-    });
-  });
-
-  it("does not append a current label that differs only in case or spacing", () => {
-    expect(statusOptions(snap(), "applied")).toHaveLength(SEED_LABELS.length);
-    expect(statusOptions(snap(), "  Applied ")).toHaveLength(
-      SEED_LABELS.length,
-    );
-  });
-
-  it("puts No status first when the current status is empty", () => {
-    const opts = statusOptions(snap(), "");
-    expect(opts[0]).toEqual({ value: "", label: "No status", tone: null });
-    expect(opts.slice(1).map((o) => o.value)).toEqual(
-      SEED_LABELS.map((l) => l.label),
-    );
   });
 });
 

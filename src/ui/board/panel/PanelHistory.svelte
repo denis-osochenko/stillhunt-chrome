@@ -1,10 +1,10 @@
 <!-- board HLD §7 Panel: the labels of the Status cell in order, each with its category dot; the last is current (PRD §7.3). -->
 <script lang="ts">
-  import type { TrackerSnapshot } from "@/service/contract/snapshot";
+  import type { TrackerSchema } from "@/tracker/types";
   import { toneStyle } from "@/ui/kit/tone-style";
   import { labelTone } from "../model";
 
-  let { labels, snapshot }: { labels: string[]; snapshot: TrackerSnapshot } =
+  let { labels, schema }: { labels: string[]; schema: TrackerSchema | null } =
     $props();
 </script>
 
@@ -15,9 +15,7 @@
       <li class={{ cur: i === labels.length - 1 }}>
         <span
           class="sh-dot"
-          style={toneStyle(
-            snapshot.schema ? labelTone(snapshot.schema, label) : null,
-          )}
+          style={toneStyle(schema ? labelTone(schema, label) : null)}
           aria-hidden="true"
         ></span>
         <span>{label}</span>

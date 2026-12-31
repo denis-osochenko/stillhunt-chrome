@@ -1,19 +1,14 @@
-<!-- board HLD §7, PRD §7.2: the ⋮ menu of a card: most used labels, All statuses fly-out, Open items. Fixed layer: the card and the column list clip anything inside them. -->
+<!-- board HLD §7, PRD §7.2: the ⋮ menu of a card: most used labels, Other status fly-out (any-status HLD §3.5), Open items. Fixed layer: the card and the column list clip anything inside them. -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import { fold } from "@/tracker/keys";
   import { rowUrl } from "@/ui/shared/sheet-url";
   import { claimEscape } from "../shared/escape";
   import { isHttp } from "../shared/http-link";
   import StatusPill from "@/ui/kit/StatusPill.svelte";
+  import StatusCombobox from "@/ui/statuses/StatusCombobox.svelte";
+  import type { CloseReason } from "@/ui/statuses/combobox.svelte";
   import type { BoardController } from "../state/controller.svelte";
-  import {
-    allStatuses,
-    boardOrder,
-    labelTone,
-    mostUsed,
-    type Card,
-  } from "../model";
+  import { labelTone, mostUsed, type Card } from "../model";
 
   interface Props {
     card: Card;
@@ -23,6 +18,7 @@
   }
   let { card, ctl, onclose }: Props = $props();
 
+  const uid = $props.id();
   const GAP = 8;
   let root: HTMLElement | undefined;
   let subEl: HTMLElement | undefined = $state();
@@ -31,20 +27,22 @@
   let subPos = $state({ left: 0, top: 0 });
 
   const snap = $derived(ctl.snapshot);
-  const schema = $derived(snap?.schema ?? null);
+  const schema = $derived(ctl.schema);
   const editable = $derived(ctl.writable);
   const used = $derived(
     editable && schema !== null && snap !== null
       ? mostUsed(snap.rows, schema.labels, card.label)
       : [],
   );
-  const groups = $derived(
-    editable && schema !== null
-      ? allStatuses(
+  const query = $derived(
+    schema === null
+      ? null
+      : {
           schema,
-          boardOrder(schema).map((c) => c.name),
-        )
-      : [],
+          extras: ctl.unlisted,
+          current: card.label,
+          none: false, // the board never empties a Status cell (board PRD §7.1)
+        },
   );
   const link = $derived(isHttp(card.link) ? card.link : null);
   const sheet = $derived(snap ? rowUrl(snap, card.ref.rowNumber) : null);
@@ -84,16 +82,15 @@
     subPos = { left: Math.max(GAP, left), top };
   }
 
-  function moveTo(label: string) {
+  function moveTo(label: string, category?: string) {
     onclose();
-    void ctl.move(card.key, label);
+    void ctl.move(card.key, label, category);
   }
 
   function items(): HTMLElement[] {
-    const scope = sub ? subEl : root;
     return [
-      ...(scope?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
-    ].filter((el) => sub || !el.closest(".sub"));
+      ...(root?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
+    ];
   }
 
   function focusAt(i: number) {
@@ -101,17 +98,20 @@
     list[(i + list.length) % list.length]?.focus();
   }
 
+  const box = () => subEl?.querySelector("input");
+
+  /** `focus`: opened by click or key, so the cursor goes into the box; hovering leaves it. */
   function openSub(focus: boolean) {
     sub = true;
     queueMicrotask(() => {
       placeSub();
-      if (focus) focusAt(0);
+      if (focus) box()?.focus();
     });
   }
 
-  /** The pointer moved to another main-menu item: the fly-out goes (focus stays where it is). */
+  /** The pointer or the focus reached another main-menu item: the fly-out goes, unless the cursor is in its box. */
   function hideSub() {
-    sub = false;
+    if (document.activeElement !== box()) sub = false;
   }
 
   function closeSub() {
@@ -119,7 +119,36 @@
     root?.querySelector<HTMLElement>("[data-sub]")?.focus();
   }
 
+  // After a pick the menu is closed already; after `away` the item that takes the focus closes the fly-out.
+  function onbox(why: CloseReason) {
+    if (why === "escape") closeSub();
+  }
+
+  function flyout(node: HTMLElement): () => void {
+    // A press beside the box would move the focus to the menu and take the cursor out.
+    const press = (e: Event) => {
+      if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
+    };
+    // The card is draggable: a drag in here, to select text, must not take it along.
+    const drag = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    node.addEventListener("mousedown", press);
+    node.addEventListener("dragstart", drag);
+    // Typing changes the height of the list.
+    const resized = new ResizeObserver(() => placeSub());
+    resized.observe(node);
+    return () => {
+      resized.disconnect();
+      node.removeEventListener("mousedown", press);
+      node.removeEventListener("dragstart", drag);
+    };
+  }
+
   function onkeydown(e: KeyboardEvent) {
+    // Keys of the box are its own; Tab leaves the menu from there too.
+    if (e.target instanceof HTMLInputElement && e.key !== "Tab") return;
     const list = items();
     const at = list.indexOf(document.activeElement as HTMLElement);
     const key = e.key;
@@ -139,7 +168,7 @@
     } else if (key === "End") {
       e.preventDefault();
       focusAt(-1);
-    } else if (key === "ArrowRight" && !sub && at >= 0) {
+    } else if (key === "ArrowRight" && at >= 0) {
       if (list[at]?.dataset.sub !== undefined) {
         e.preventDefault();
         openSub(true);
@@ -193,6 +222,7 @@
         class="it"
         role="menuitem"
         onpointerenter={hideSub}
+        onfocus={hideSub}
         onclick={() => moveTo(u.label)}
       >
         <StatusPill label={u.label} tone={tone(u.label)} />
@@ -205,12 +235,12 @@
       class="it"
       role="menuitem"
       data-sub=""
-      aria-haspopup="menu"
+      aria-haspopup="dialog"
       aria-expanded={sub}
       onpointerenter={() => !sub && openSub(false)}
       onclick={() => openSub(true)}
     >
-      All statuses <span class="c" aria-hidden="true">▸</span>
+      Other status… <span class="c" aria-hidden="true">▸</span>
     </button>
     <div class="sep" role="separator"></div>
   {/if}
@@ -218,6 +248,7 @@
     class="it"
     role="menuitem"
     onpointerenter={hideSub}
+    onfocus={hideSub}
     onclick={() => {
       ctl.selected = card.key;
       onclose();
@@ -233,6 +264,7 @@
       target="_blank"
       rel="noreferrer"
       onpointerenter={hideSub}
+      onfocus={hideSub}
       onclick={() => onclose()}
     >
       Open link ↗
@@ -246,33 +278,30 @@
       target="_blank"
       rel="noreferrer"
       onpointerenter={hideSub}
+      onfocus={hideSub}
       onclick={() => onclose()}
     >
       {ctl.words.openRow}
     </a>
   {/if}
-  {#if sub}
+  {#if sub && query !== null}
     <div
       bind:this={subEl}
       class="menu sub"
-      role="menu"
-      aria-label="All statuses"
+      role="dialog"
+      aria-label="Other status"
       style:position="fixed"
       style:left="{subPos.left}px"
       style:top="{subPos.top}px"
+      {@attach flyout}
     >
-      {#each groups as g (g.category)}
-        <div role="group" aria-label={g.category}>
-          <div class="h" aria-hidden="true">{g.category}</div>
-          {#each g.labels as label (label)}
-            {const current = $derived(fold(label) === fold(card.label))}
-            <button class="it" role="menuitem" onclick={() => moveTo(label)}>
-              <StatusPill {label} tone={tone(label)} />
-              {#if current}<span class="c">current</span>{/if}
-            </button>
-          {/each}
-        </div>
-      {/each}
+      <StatusCombobox
+        id="{uid}-status"
+        {query}
+        floating={false}
+        onpick={moveTo}
+        onclose={onbox}
+      />
     </div>
   {/if}
 </div>
@@ -321,6 +350,13 @@
     margin-left: auto;
     font-size: var(--sh-text-xs);
     color: var(--sh-muted);
+  }
+  .sub {
+    box-sizing: border-box;
+    width: 300px; /* style-ok: the fly-out, wide enough for a status and its category */
+    max-height: calc(
+      100vh - 16px
+    ); /* style-ok: the window less the gap kept on both sides */
   }
   .sep {
     height: 1px;

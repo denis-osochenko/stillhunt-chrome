@@ -11,6 +11,7 @@ import {
   snap,
 } from "@@/test/helpers/board";
 import { reduceMotion } from "@@/test/helpers/motion";
+import { rowKey } from "@/tracker/keys";
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -140,5 +141,29 @@ describe("status filter", () => {
     expect(within(dlg).getByRole("checkbox", { name: "Odd" })).toBeTruthy();
     expect(within(dlg).getByRole("checkbox", { name: "Ghosted" })).toBeTruthy();
     expect(within(dlg).getAllByText("Other")).toHaveLength(2);
+  });
+
+  it("lists a waiting new status under its category, once", async () => {
+    mount(
+      snap(boardRows(), {
+        unknownLabels: ["Countersigned"],
+        pending: [
+          {
+            id: "p1",
+            type: "setStatus",
+            key: rowKey("Acme", ""),
+            label: "Countersigned",
+            newUnder: "Offer",
+            attempts: 0,
+          },
+        ],
+      }),
+    );
+    const dlg = await open();
+    const offer = within(dlg).getByRole("group", { name: "Offer" });
+    expect(
+      within(offer).getByRole("checkbox", { name: "Countersigned" }),
+    ).toBeTruthy();
+    expect(within(dlg).queryByRole("group", { name: "Other" })).toBeNull();
   });
 });
