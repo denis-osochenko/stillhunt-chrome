@@ -256,16 +256,27 @@ describe("options theme", () => {
       ).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("bundles exactly the three latin woff2 files of the page font", () => {
-    const files = [...fonts.matchAll(/files\/([a-z0-9-]+\.[a-z0-9]+)"/g)].map(
-      (m) => m[1],
-    );
-    expect(files.sort()).toEqual(
-      [400, 600, 700].map(
-        (w) => `atkinson-hyperlegible-next-latin-${w}-normal.woff2`,
+  it("bundles the latin and latin-ext woff2 files of the page font, each for the characters its package names", () => {
+    const faces = (sheet: string) =>
+      [...sheet.matchAll(/@font-face\s*{([^}]*)}/g)].map(([, body = ""]) => ({
+        file: /files\/([a-z0-9-]+\.woff2)/.exec(body)?.[1],
+        weight: /font-weight: (\d+);/.exec(body)?.[1],
+        range: /unicode-range:([^;]*);/.exec(body)?.[1]?.match(/U\+[\dA-F-]+/g),
+      }));
+    const ofPackage = (name: string) =>
+      faces(
+        readFileSync(
+          `node_modules/@fontsource/atkinson-hyperlegible-next/${name}.css`,
+          "utf8",
+        ),
+      );
+    // The later face wins where the ranges overlap (the space): latin comes last, so latin-ext loads only for its own letters.
+    expect(faces(fonts)).toEqual(
+      ["latin-ext", "latin"].flatMap((subset) =>
+        [400, 600, 700].flatMap((w) => ofPackage(`${subset}-${w}`)),
       ),
     );
-    expect(fonts.match(/font-display: block;/g)).toHaveLength(3);
+    expect(fonts.match(/font-display: block;/g)).toHaveLength(6);
     expect(tokens).toContain('"Atkinson Hyperlegible Next"');
   });
 
