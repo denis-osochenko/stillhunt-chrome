@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { ExtensionPage } from "./extension-page";
 import { OptionsPage } from "./options.page";
+import { StatusPicker } from "./status-picker";
 
 /** The board view of the app page (`options.html#board`): columns, cards, the card menu and the header. */
 export class BoardPage extends ExtensionPage {
@@ -158,6 +159,42 @@ export class BoardPage extends ExtensionPage {
     return this.page.getByRole("button", { name: "Add job" });
   }
 
+  // The status field (any-status HLD §3.5) and naming a dropped card (§3.6)
+
+  /** The card panel. */
+  get panel(): Locator {
+    return this.page.getByRole("dialog", { name: "Job details" });
+  }
+  get panelStatus(): StatusPicker {
+    return new StatusPicker(this.panel);
+  }
+  /** The add dialog. */
+  get addDialog(): Locator {
+    return this.page.locator("dialog.add-dialog");
+  }
+  get addDialogStatus(): StatusPicker {
+    return new StatusPicker(this.addDialog);
+  }
+  /** The fly-out of the card menu's "Other status…"; its box is open from the start. */
+  get otherStatus(): StatusPicker {
+    return new StatusPicker(
+      this.page.getByRole("dialog", { name: "Other status" }),
+    );
+  }
+  /** The text box on a dropped card. */
+  nameBox(column: string): Locator {
+    return this.page.getByRole("textbox", {
+      name: `New status under ${column}`,
+    });
+  }
+  /** The message of the last move. */
+  message(text: string): Locator {
+    return this.page.getByText(text, { exact: true });
+  }
+  get undoButton(): Locator {
+    return this.page.getByRole("button", { name: "Undo" });
+  }
+
   // Columns
 
   /** Where a column's first card sits: the header's offset from the column top, and the card's from the header bottom. */
@@ -286,6 +323,20 @@ export class BoardPage extends ExtensionPage {
     await this.page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
       steps: 8,
     });
+  }
+  /** Drags a card onto a column's "+ New status" and lets go. */
+  async dropOnNewStatus(company: string, column: string): Promise<void> {
+    await this.dragCardOver(company, column);
+    const zone = await this.column(column)
+      .getByRole("button", { name: "+ New status" })
+      .boundingBox();
+    if (!zone) throw new Error("the column shows no zone for a new status");
+    await this.page.mouse.move(
+      zone.x + zone.width / 2,
+      zone.y + zone.height / 2,
+      { steps: 4 },
+    );
+    await this.page.mouse.up();
   }
   /** Ends a drag over nothing that takes a drop, so the card stays where it is. */
   async endDrag(): Promise<void> {

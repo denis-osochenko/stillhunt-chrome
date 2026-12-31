@@ -1,0 +1,204 @@
+/** A new status from each place that sets one, checked in an Excel file (any-status PRD M1–M8). */
+import { JOBS, trackerBook } from "../test/fakes/excel/tracker-book";
+import { SEED_LABELS } from "../src/tracker/labels";
+import { job, NAME, openTracker } from "./excel-tracker";
+import { expect, test } from "./fixtures";
+import { BoardPage } from "./pages/board.page";
+import type { ExcelFiles } from "./pages/excel-file";
+import type { OnboardingPage } from "./pages/onboarding.page";
+
+/** The `Statuses` tab of `trackerBook()`. */
+const LISTED = SEED_LABELS.map(({ label, category }) => ({ label, category }));
+
+/** A history-mode Excel tracker with `JOBS`, on its board. */
+async function openBoard(
+  files: ExcelFiles,
+  onboarding: OnboardingPage,
+): Promise<BoardPage> {
+  await openTracker(files, onboarding, trackerBook());
+  const board = new BoardPage(onboarding.tab, "");
+  for (const [company] of JOBS) await expect(board.card(company)).toBeVisible();
+  return board;
+}
+
+/** The job's cell and the whole `Statuses` tab, and a file that is still a good one. */
+async function expectSaved(
+  files: ExcelFiles,
+  company: string,
+  status: string,
+  added: { label: string; category: string }[],
+): Promise<void> {
+  // One save holds both, so once the cell is there the list is too.
+  await expect
+    .poll(() => job(files, company))
+    .toMatchObject({ Status: status });
+  expect(await files.statuses(NAME)).toEqual([...LISTED, ...added]);
+  expect(await files.problems(NAME)).toEqual([]);
+}
+
+/** For a change that must not happen: there is nothing to wait for, so the save gets time to arrive. */
+async function expectUntouched(
+  files: ExcelFiles,
+  board: BoardPage,
+  before: { bytes: Buffer },
+): Promise<void> {
+  await board.tab.waitForTimeout(1500);
+  expect((await files.read(NAME)).bytes.equals(before.bytes)).toBe(true);
+}
+
+test("a new status by keyboard alone, from the card panel, and Undo", async ({
+  files,
+  onboarding,
+}) => {
+  const board = await openBoard(files, onboarding);
+  const { keyboard } = board.tab;
+  const status = board.panelStatus;
+
+  await test.step("open the job, then its status field", async () => {
+    await board.tabTo(board.cardBody("Acme"));
+    await keyboard.press("Enter");
+    await expect(board.panel).toBeVisible();
+    await board.tabTo(status.button);
+    await keyboard.press("Enter");
+    await expect(status.box).toBeFocused();
+  });
+
+  await test.step("type the name and pick a category with the arrows", async () => {
+    await keyboard.type("Phone screen");
+    const inProgress = status.addRow("Phone screen", "In progress");
+    await expect(inProgress).toHaveAttribute("aria-selected", "true");
+    await keyboard.press("ArrowUp");
+    await expect(status.addRow("Phone screen", "Applied")).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await keyboard.press("ArrowDown");
+    await expect(inProgress).toHaveAttribute("aria-selected", "true");
+    await keyboard.press("Enter");
+    await expect(status.button).toBeFocused();
+    await expect(status.button).toContainText("Phone screen");
+  });
+
+  await test.step("the card has moved, and the file has the job and the status", async () => {
+    await expect(board.cardIn("In progress", "Acme")).toContainText(
+      "Phone screen",
+    );
+    await expect(
+      board.message(
+        "Moved Acme to Phone screen, a new status under In progress",
+      ),
+    ).toBeVisible();
+    await expectSaved(files, "Acme", "Applied, Phone screen", [
+      { label: "Phone screen", category: "In progress" },
+    ]);
+  });
+
+  await test.step("Undo takes back the move and the status", async () => {
+    // Tab stays inside the panel: close it to reach the message.
+    await keyboard.press("Escape");
+    await expect(board.panel).toBeHidden();
+    await board.tabTo(board.undoButton);
+    await keyboard.press("Enter");
+    await expect(board.cardIn("Applied", "Acme")).toBeVisible();
+    await expectSaved(files, "Acme", "Applied", []);
+  });
+});
+
+test("a card dropped on New status is named on the card; Esc and Back write nothing", async ({
+  files,
+  onboarding,
+}) => {
+  const board = await openBoard(files, onboarding);
+  const page = board.tab;
+
+  await test.step("drop, type and Enter", async () => {
+    await board.dropOnNewStatus("Hooli", "In progress");
+    const box = board.nameBox("In progress");
+    await expect(box).toBeFocused();
+    // The end of the drag and the redraw must not take the focus away again.
+    await page.waitForTimeout(300);
+    await expect(box).toBeFocused();
+    await page.keyboard.type("Pair coding");
+    await page.keyboard.press("Enter");
+    await expect(box).toBeHidden();
+    await expect(board.cardIn("In progress", "Hooli")).toContainText(
+      "Pair coding",
+    );
+    await expect(board.cardBody("Hooli")).toBeFocused();
+    await expectSaved(files, "Hooli", "Applied, Pair coding", [
+      { label: "Pair coding", category: "In progress" },
+    ]);
+  });
+
+  await test.step("Esc puts the card back", async () => {
+    const before = await files.read(NAME);
+    await board.dropOnNewStatus("Globex", "Offer");
+    await expect(board.nameBox("Offer")).toBeFocused();
+    await page.keyboard.type("Verbal yes");
+    await page.keyboard.press("Escape");
+    await expect(board.nameBox("Offer")).toBeHidden();
+    await expect(board.cardIn("Saved", "Globex")).toBeVisible();
+    await expectUntouched(files, board, before);
+  });
+
+  await test.step("so does leaving with the browser's Back", async () => {
+    // Settings and the board again, so that Back stays in the extension.
+    await board.settingsButton.click();
+    await board.settings.backToBoard.click();
+    await board.dropOnNewStatus("Globex", "Offer");
+    await expect(board.nameBox("Offer")).toBeFocused();
+    await page.keyboard.type("Verbal yes");
+    const before = await files.read(NAME);
+    await page.goBack();
+    await expect(page).toHaveURL(/#settings$/);
+    await expect(board.nameBox("Offer")).toBeHidden();
+    await expectUntouched(files, board, before);
+    await board.settings.backToBoard.click();
+    await expect(board.cardIn("Saved", "Globex")).toBeVisible();
+    await expect(board.nameBox("Offer")).toBeHidden();
+  });
+});
+
+test("a new status from the card menu", async ({ files, onboarding }) => {
+  const board = await openBoard(files, onboarding);
+  await board.menuButton("Initech").click();
+  await board.menuItem("Other status…").click();
+  const status = board.otherStatus;
+  await expect(status.box).toBeFocused();
+  await status.box.fill("Team lunch");
+  await status.addRow("Team lunch", "In progress").click();
+  await expect(board.cardIn("In progress", "Initech")).toContainText(
+    "Team lunch",
+  );
+  await expectSaved(files, "Initech", "Tech interview, Team lunch", [
+    { label: "Team lunch", category: "In progress" },
+  ]);
+});
+
+test("the popup adds a job together with its new status", async ({
+  files,
+  onboarding,
+  popup,
+}) => {
+  await openBoard(files, onboarding);
+  await popup.tab.bringToFront();
+  await popup.open();
+  await popup.company.fill("Stark");
+  const before = await files.read(NAME);
+  const status = popup.statusPicker;
+  await status.open();
+  await status.box.fill("Cold outreach");
+  await status.addRow("Cold outreach", "Saved").click();
+  await expect(popup.status).toContainText("Cold outreach");
+  await expect(popup.newStatusNote).toHaveText(
+    "New status. It joins your list under Saved when you add the job.",
+  );
+  // Picking it wrote nothing: it waits for the job.
+  expect((await files.read(NAME)).bytes.equals(before.bytes)).toBe(true);
+
+  await popup.addButton.click();
+  await expect(popup.addAnotherButton).toBeVisible();
+  await expectSaved(files, "Stark", "Cold outreach", [
+    { label: "Cold outreach", category: "Saved" },
+  ]);
+});

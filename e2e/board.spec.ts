@@ -225,10 +225,13 @@ test("the board bar, columns, menus and cards keep their layout", async ({
   await test.step("drop zones fill the column's height and share one left edge", async () => {
     await board.dragCardOver("Acme", "Applied");
     const zones = await board.dropZones("Applied");
-    expect(zones.lefts.length).toBe(2);
+    // One per status of the column, then "+ New status".
+    expect(zones.lefts.length).toBe(3);
     expect(new Set(zones.lefts).size).toBe(1);
-    // Taller than their 44 px minimum: nothing caps them below the column.
-    expect(Math.min(...zones.heights)).toBeGreaterThan(88);
+    // The statuses' zones are taller than their 44 px minimum: nothing caps them below the column.
+    expect(Math.min(...zones.heights.slice(0, -1))).toBeGreaterThan(88);
+    // The last one keeps its own lower height (any-status PRD §4.3).
+    expect(zones.heights.at(-1)).toBe(52);
     await board.endDrag();
   });
 

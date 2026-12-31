@@ -1,6 +1,8 @@
 import { expect, test } from "./fixtures";
 import { E2E_SHEET_ID, E2E_SHEET_NAME } from "./pages/extension-worker";
 import type { TrackerSnapshot } from "../src/service/contract/snapshot";
+import { SEED_CATEGORIES } from "../src/tracker/categories";
+import { SEED_LABELS } from "../src/tracker/labels";
 
 /** A configured tracker with one row, for the seeded-popup tests. */
 const SEED: TrackerSnapshot = {
@@ -107,9 +109,103 @@ test("in a popup sized to its content, the open status list never covers the fie
     },
   });
   await popup.open();
-  await popup.status.selectOption("Tech interview");
+  await popup.statusPicker.open();
+  await popup.statusPicker.option("Tech interview").click();
+  await expect(popup.status).toContainText("Tech interview");
+  await popup.fitToContent();
+  await popup.statusPicker.open();
+  expect(await popup.statusListCoversField()).toBe(false);
+  // Chrome then lets the popup grow with its content (any-status HLD §4).
   await popup.fitToContent();
   expect(await popup.statusListCoversField()).toBe(false);
+});
+
+test("in a popup with the My details band, a new status is picked from the list, and one click leaves the open list", async ({
+  appTabs,
+  popup,
+  worker,
+}) => {
+  const labels = [
+    ...SEED_LABELS,
+    ...[
+      "Phone screen",
+      "Pair coding",
+      "System design",
+      "Onsite",
+      "Reference call",
+    ].map((label) => ({ label, category: "In progress" })),
+  ];
+  expect(labels).toHaveLength(21);
+  const schema = SEED.schema;
+  if (schema === null) throw new Error("the seed has a schema");
+  await worker.seedTracker({
+    ...SEED,
+    schema: { ...schema, labels, categories: [...SEED_CATEGORIES] },
+    details: [
+      { name: "Full name", value: "Ann Lee" },
+      { name: "Email", value: "ann@example.test" },
+    ],
+  });
+  await popup.fitToChrome();
+  await popup.open();
+  await expect(popup.copyButtons).toHaveCount(2);
+  const picker = popup.statusPicker;
+  const closedHeight = await popup.height();
+
+  // A short list, which leaves the footer free; the open list makes the popup taller.
+  const openShortList = async () => {
+    await picker.open();
+    await picker.box.fill("Offer declined");
+    await expect(picker.options).toHaveCount(1);
+  };
+
+  await test.step("one click on Clear", async () => {
+    await popup.company.fill("Globex");
+    const clear = async () => {
+      const box = await popup.clearFormButton.boundingBox();
+      if (!box) throw new Error("Clear is not shown");
+      return box;
+    };
+    const closed = await clear();
+    await openShortList();
+    // The button moves when the popup gives its height back, far enough to leave the pointer behind.
+    // So the height must wait for the click.
+    expect((await clear()).y - closed.y).toBeGreaterThan(closed.height / 2);
+    await popup.clickOnce(popup.clearFormButton);
+    await expect(popup.company).toHaveValue("");
+    await expect(picker.list).toBeHidden();
+    await expect.poll(() => popup.height()).toBe(closedHeight);
+  });
+
+  await test.step("every row of a long list can be reached, inside the page", async () => {
+    await picker.open();
+    await picker.box.fill("Re");
+    await expect(picker.addRow("Re", "Closed")).toBeAttached();
+    const list = await picker.listExtent();
+    expect(list.scrolls).toBe(true);
+    expect(list.left).toBeGreaterThanOrEqual(0);
+    expect(list.top).toBeGreaterThanOrEqual(0);
+    expect(list.right).toBeLessThanOrEqual(360);
+    expect(list.bottom).toBeLessThanOrEqual(600);
+    const last = picker.options.last();
+    await expect(last).toHaveAccessibleName("Add Re under Closed");
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await last.click();
+    await expect(picker.list).toBeHidden();
+    await expect(popup.status).toContainText("Re");
+    await expect(popup.newStatusNote).toHaveText(
+      "New status. It joins your list under Closed when you add the job.",
+    );
+  });
+
+  await test.step("one click on Open board", async () => {
+    await openShortList();
+    await popup.closedBy(() => popup.clickOnce(popup.openBoardButton));
+    await expect
+      .poll(() => appTabs.only().tab.url())
+      .toContain("options.html#board");
+  });
 });
 
 test("an unreachable tracker queues the row instead of adding it", async ({

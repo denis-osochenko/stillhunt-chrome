@@ -19,6 +19,12 @@ interface TestWorker {
   __resume?: () => void;
 }
 
+type Node = ReturnType<typeof parseStrict>;
+const findAll = (n: Node, name: string): Node[] => [
+  ...(n.name.replace(/^.*:/, "") === name ? [n] : []),
+  ...n.kids.flatMap((k) => findAll(k, name)),
+];
+
 const decode = (s: string): string =>
   s
     .replaceAll("&lt;", "<")
@@ -242,33 +248,35 @@ export class ExcelFiles {
     return checkXlsx((await this.read(name)).bytes);
   }
 
+  /** The rows of the `Statuses` tab, without rows that were emptied. */
+  async statuses(name: string): Promise<{ label: string; category: string }[]> {
+    return statusesOf((await this.read(name)).bytes);
+  }
+
   /** The rows of the first tab as records by header; dates stay serial numbers. */
   async jobs(name: string): Promise<Record<string, string>[]> {
     return jobsOf((await this.read(name)).bytes);
   }
 }
 
-/** The first tab of a workbook, read without the extension's own code. */
-export function jobsOf(bytes: Uint8Array): Record<string, string>[] {
-  const files = unzip(bytes);
+/** The rows of one part of a workbook as records by header, read without the extension's own code. */
+function recordsOf(
+  files: Map<string, Buffer>,
+  sheet: (part: (path: string) => Node, all: typeof findAll) => string,
+): Record<string, string>[] {
   const part = (path: string) =>
     parseStrict((files.get(path) ?? Buffer.from("<none/>")).toString("utf8"));
-  type Node = ReturnType<typeof parseStrict>;
-  const all = (n: Node, name: string): Node[] => [
-    ...(n.name.replace(/^.*:/, "") === name ? [n] : []),
-    ...n.kids.flatMap((k) => all(k, name)),
-  ];
   const text = (n: Node) =>
     decode(
-      all(n, "t")
+      findAll(n, "t")
         .map((t) => t.text)
         .join(""),
     );
-  const shared = all(part("xl/sharedStrings.xml"), "si").map(text);
-  const rows = all(part("xl/worksheets/sheet1.xml"), "row").map((r) => {
+  const shared = findAll(part("xl/sharedStrings.xml"), "si").map(text);
+  const rows = findAll(part(sheet(part, findAll)), "row").map((r) => {
     const cells: Record<string, string> = {};
-    for (const c of all(r, "c")) {
-      const v = all(c, "v")[0]?.text ?? "";
+    for (const c of findAll(r, "c")) {
+      const v = findAll(c, "v")[0]?.text ?? "";
       const at = (c.attrs["r"] ?? "").replace(/\d+/g, "");
       cells[at] =
         c.attrs["t"] === "s"
@@ -280,11 +288,34 @@ export function jobsOf(bytes: Uint8Array): Record<string, string>[] {
     return cells;
   });
   const [head = {}, ...body] = rows;
-  return body
-    .map((r) =>
-      Object.fromEntries(
-        Object.entries(head).map(([at, name]) => [name, r[at] ?? ""]),
-      ),
-    )
-    .filter((r) => r["Company"] !== "");
+  return body.map((r) =>
+    Object.fromEntries(
+      Object.entries(head).map(([at, name]) => [name, r[at] ?? ""]),
+    ),
+  );
+}
+
+/** The first tab of a workbook. */
+export function jobsOf(bytes: Uint8Array): Record<string, string>[] {
+  return recordsOf(unzip(bytes), () => "xl/worksheets/sheet1.xml").filter(
+    (r) => r["Company"] !== "",
+  );
+}
+
+/** The `Statuses` tab, found by its name and the workbook's relationships. */
+export function statusesOf(
+  bytes: Uint8Array,
+): { label: string; category: string }[] {
+  return recordsOf(unzip(bytes), (part, all) => {
+    const id = all(part("xl/workbook.xml"), "sheet").find(
+      (s) => s.attrs["name"] === "Statuses",
+    )?.attrs["r:id"];
+    const target = all(part("xl/_rels/workbook.xml.rels"), "Relationship").find(
+      (r) => r.attrs["Id"] === id,
+    )?.attrs["Target"];
+    if (target === undefined) throw new Error("no Statuses tab");
+    return target.startsWith("/") ? target.slice(1) : `xl/${target}`;
+  })
+    .map((r) => ({ label: r["Label"] ?? "", category: r["Category"] ?? "" }))
+    .filter((r) => r.label !== "" || r.category !== "");
 }

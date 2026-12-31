@@ -8,12 +8,11 @@ import {
 } from "../test/fakes/excel/tracker-book";
 import { makeBook } from "../test/fakes/excel/make-book";
 import { unzip } from "../test/helpers/check-xlsx";
+import { job, NAME, openTracker } from "./excel-tracker";
 import { expect, launch, test, workerOf } from "./fixtures";
 import { BoardPage } from "./pages/board.page";
 import type { ExcelFiles } from "./pages/excel-file";
-import type { OnboardingPage } from "./pages/onboarding.page";
 
-const NAME = "Jobs.xlsx";
 const today = () => {
   const d = new Date();
   return String(
@@ -21,26 +20,8 @@ const today = () => {
   );
 };
 
-/** Set-up with a file that is already there. */
-async function openTracker(
-  files: ExcelFiles,
-  onboarding: OnboardingPage,
-  bytes: Uint8Array,
-  name = NAME,
-): Promise<void> {
-  await files.write(name, bytes);
-  await onboarding.tab.bringToFront(); // a page behind another draws once a second
-  await onboarding.open();
-  await onboarding.storage("Excel file").click();
-  await files.answer(onboarding.tab, { file: name });
-  await onboarding.button("Open an existing tracker").click();
-  await onboarding.finish();
-}
-
 const companies = async (files: ExcelFiles) =>
   (await files.jobs(NAME)).map((j) => j["Company"]);
-const job = async (files: ExcelFiles, company: string) =>
-  (await files.jobs(NAME)).find((j) => j["Company"] === company) ?? {};
 
 async function edit(page: Page, label: string, text: string): Promise<void> {
   const field = page
@@ -211,18 +192,12 @@ test("adding, moving and editing are saved at once, beside what is the user's ow
   await page.bringToFront();
   await test.step("a move keeps the history and dates the row", async () => {
     await board.menuButton("Acme").click();
-    await board.menuItem("Rejected").or(board.menuItem("All")).first().click();
-    const target = page
-      .getByRole("menu", { name: "All statuses" })
-      .getByRole("menuitem", { name: "Offer", exact: true });
-    if (await target.isVisible()) await target.click();
-    await expect(page.getByText(/^Moved Acme to/)).toBeVisible();
+    await board.menuItem("Other status…").click();
+    await board.otherStatus.option("Offer").click();
+    await expect(board.message("Moved Acme to Offer")).toBeVisible();
     await expect
       .poll(() => job(files, "Acme"))
-      .toMatchObject({
-        Status: expect.stringMatching(/^Applied, (Offer|Rejected)$/),
-        "Updated on": today(),
-      });
+      .toMatchObject({ Status: "Applied, Offer", "Updated on": today() });
   });
 
   await test.step("an edit in the panel", async () => {
