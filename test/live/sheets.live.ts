@@ -129,7 +129,7 @@ describe.skipIf(TOKEN === "")("live Google Sheets", () => {
     // Closed sorts below Saved.
     expect(loaded.rows).toHaveLength(3);
     expect(loaded.rows[2]?.company).toBe("Alpha");
-    expect(loaded.rows[2]?.status).toEqual(["Saved", "Rejected"]);
+    expect(loaded.rows[2]?.status).toEqual(["Rejected"]);
   });
 
   for (const locale of LOCALES) {
@@ -183,6 +183,69 @@ describe.skipIf(TOKEN === "")("live Google Sheets", () => {
     const labels = loaded.schema.labels.map((l) => l.label);
     for (const label of NON_ASCII_LABELS) expect(labels).toContain(label);
     expect(loaded.unknownLabels).toEqual([]);
+  });
+
+  /** The rows of the Statuses tab as Google returns them. */
+  const statusRows = async (): Promise<string[][]> => {
+    const res = await client.get<{ values?: string[][] }>(
+      `${sheetPath()}/values/Statuses`,
+      { valueRenderOption: "FORMATTED_VALUE" },
+    );
+    return res.values ?? [];
+  };
+
+  it("appends a new status right below the list, and Undo takes it back", async () => {
+    const before = await statusRows();
+    const beta = (await tracker().load()).rows.find(
+      (r) => r.company === "Beta",
+    );
+    if (beta === undefined) throw new Error("Beta row missing");
+    const moved = await tracker().setStatus(
+      beta.ref,
+      "Live check",
+      ["Saved"],
+      "In progress",
+    );
+    expect(moved.added).toEqual({
+      label: "Live check",
+      category: "In progress",
+    });
+    expect(await statusRows()).toEqual([
+      ...before,
+      ["Live check", "In progress"],
+    ]);
+    if (moved.added === undefined) throw new Error("No status was added");
+    await tracker().undoStatus(
+      moved.ref,
+      moved.transition.undo,
+      beta.updatedOn ?? "",
+      ["Live check"],
+      moved.added,
+    );
+    expect(await statusRows()).toEqual(before);
+    const back = (await tracker().load()).rows.find(
+      (r) => r.company === "Beta",
+    );
+    expect(back?.status).toEqual(["Saved"]);
+  });
+
+  it("keeps both statuses that two people add at the same time", async () => {
+    const before = await statusRows();
+    const other = new SheetsBackend(client, spreadsheetId, {
+      formatOnLoad: false,
+    });
+    await Promise.all([
+      tracker().addLabels([{ label: "From one", category: "Closed" }]),
+      other.addLabels([{ label: "From two", category: "Closed" }]),
+    ]);
+    const after = await statusRows();
+    expect(after.slice(0, before.length)).toEqual(before);
+    expect(
+      after
+        .slice(before.length)
+        .map((r) => r[0])
+        .sort(),
+    ).toEqual(["From one", "From two"]);
   });
 
   it("recovers after a side tab is deleted and re-created", async () => {
