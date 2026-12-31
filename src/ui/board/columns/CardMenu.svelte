@@ -297,6 +297,7 @@
     >
       <StatusCombobox
         id="{uid}-status"
+        label="Status"
         {query}
         floating={false}
         onpick={moveTo}

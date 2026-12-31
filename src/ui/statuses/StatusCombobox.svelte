@@ -14,6 +14,7 @@
   let {
     id,
     query,
+    label,
     describedby,
     floating,
     onpick,
@@ -21,6 +22,8 @@
   }: {
     id: string;
     query: Omit<StatusQuery, "text">;
+    /** The box's name where the host has no `<label>` for it. */
+    label?: string;
     describedby?: string | undefined;
     floating: boolean;
     onpick: (label: string, category?: string) => void;
@@ -133,6 +136,7 @@
     aria-expanded="true"
     aria-controls="{id}-list"
     aria-autocomplete="list"
+    aria-label={label}
     aria-describedby={describedby}
     aria-activedescendant={combo.active < 0
       ? undefined

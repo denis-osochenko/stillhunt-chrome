@@ -353,6 +353,13 @@ describe("card menu: the box in the fly-out", () => {
   const type = (menu: HTMLElement, value: string) =>
     fireEvent.input(box(menu), { target: { value } });
 
+  it("the box has the field's name, as in the panel", async () => {
+    const { menu } = await open();
+    expect(within(menu).getByRole("combobox", { name: "Status" })).toBe(
+      box(menu),
+    );
+  });
+
   it("a new status picked in the menu is a move with its category; the menu closes", async () => {
     const { t, more, menu } = await open();
     await type(menu, "Phone screen");
