@@ -45,7 +45,7 @@ One picker sets the status in the popup form, the board's add dialog, the card p
 
 ### 3.2 Type
 
-- Typing filters the list to the statuses that contain the text, ignoring case, spaces and punctuation: `tech-int` finds "Tech interview". The matching part is marked.
+- Typing filters the list to the statuses that contain the text, ignoring case, accents, spaces and punctuation: `tech-int` finds "Tech interview". Symbols such as `+`, `#` and emoji count, so `C++` does not find every status with a "c". The matching part is marked.
 - When statuses match, the first one is highlighted, or the one whose name is exactly the text.
 - **Offer to add.** Unless the text is the name of a status in the `Statuses` tab (ignoring case and extra spaces, initial §5.2), the list ends with one row per category, in the same order. Each row shows the new status in that category's colour, and the category's name. The heading is "Add “Phone screen” as a new status under", or "Or add “interview” as a new status under" when other statuses match.
 - When nothing matches, the "In progress" row is highlighted. A tracker without that category highlights the first one.
