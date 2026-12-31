@@ -321,6 +321,16 @@ describe("the draft of a new status", () => {
     expect(t.ctl.form.status).toBe("");
   });
 
+  it("keeps the category of a new status that the sheet uses already", async () => {
+    const t = await setup({
+      state: { snap: { ...snap(), unknownLabels: ["Referred"] } },
+      draft: draftOf({ status: "Referred", newUnder: "Applied" }),
+    });
+    expect(t.ctl.form.status).toBe("Referred");
+    expect(t.ctl.newStatusNote).toBe(NOTE);
+    expect((await sent(t)).newUnder).toBe("Applied");
+  });
+
   it("keeps a status that the sheet uses but does not list", async () => {
     const t = await setup({
       state: { snap: { ...snap(), unknownLabels: ["Ghosted"] } },

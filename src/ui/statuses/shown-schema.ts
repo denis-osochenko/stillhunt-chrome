@@ -98,10 +98,7 @@ export function newUnderFor(
   chosen?: string,
 ): string | undefined {
   if (chosen !== undefined) return chosen;
-  if (
-    findLabel(label, s?.schema?.labels ?? []) &&
-    !leaving(label, s?.pending ?? [])
-  )
-    return undefined;
-  return findLabel(label, shown?.labels ?? [])?.category;
+  const own = findLabel(label, s?.schema?.labels ?? []);
+  if (own && !leaving(label, s?.pending ?? [])) return undefined;
+  return (findLabel(label, shown?.labels ?? []) ?? own)?.category;
 }

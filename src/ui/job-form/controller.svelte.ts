@@ -196,6 +196,19 @@ export function createJobForm(deps: JobFormDeps) {
 
   const dropDraft = () => draft.drop().catch(() => {});
 
+  /** any-status HLD §4: a new status keeps its category until the tracker's list has it. */
+  function restoreStatus({ status, newUnder: under }: Draft) {
+    const found = listed(status);
+    if (found) {
+      form.status = found.label;
+      newUnder = newUnderFor(snap(), shown, found.label);
+    } else if (status !== "" && under !== undefined) {
+      form.status = status;
+      newUnder = under;
+    } else
+      form.status = findLabel(status, unlisted(snap(), shown))?.label ?? "";
+  }
+
   /** Fills the form from the stored draft, else from the prefill. */
   async function init(): Promise<void> {
     const d = await draft.read().catch(() => null);
@@ -203,13 +216,7 @@ export function createJobForm(deps: JobFormDeps) {
     if (d) {
       form.company = d.company;
       form.title = d.title;
-      // A status that the tracker has by now, listed or only used, needs no category any more;
-      // one that only waits keeps that change's, as in `pickStatus`.
-      const found =
-        listed(d.status) ?? findLabel(d.status, unlisted(snap(), shown));
-      const under = d.status === "" ? undefined : d.newUnder;
-      newUnder = found ? newUnderFor(snap(), shown, found.label) : under;
-      form.status = found?.label ?? (under === undefined ? "" : d.status);
+      restoreStatus(d);
       form.salary = d.salary;
       form.notes = d.notes;
       notesOpen = d.notes !== "";

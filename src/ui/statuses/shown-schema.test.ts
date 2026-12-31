@@ -273,6 +273,11 @@ describe("newUnderFor", () => {
     expect(newUnderFor({ ...s, pending: [undo] }, shown, "Saved")).toBe(
       undefined,
     );
+    // Picked in a form before the Undo, and not offered any more.
+    const without = schema(SEED_LABELS.filter((l) => l.label !== "Offer"));
+    expect(newUnderFor({ ...s, pending: [undo] }, without, "Offer")).toBe(
+      offer,
+    );
   });
 
   it("gives nothing for a status that no list has", () => {
