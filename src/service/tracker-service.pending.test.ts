@@ -5,6 +5,7 @@ import { SheetsClient } from "@/backends/google-sheets/client";
 import { createFakeSheetsApi } from "@@/test/fakes/sheets/api";
 import { fixedFactory } from "@@/test/helpers/fixed-factory";
 import { must } from "@@/test/helpers/must";
+import { storedFailed } from "@@/test/helpers/tracker-service";
 import { STANDARD_COLUMNS } from "@/tracker/columns";
 import { MemoryBackend } from "@/backends/memory";
 import type { TrackerBackend } from "@/backends/types";
@@ -13,7 +14,7 @@ import { googleSheetsProvider } from "@/backends/google-sheets/provider";
 import { createBackendFactory } from "./backend-factory";
 import { writeBackendConfig } from "./backend-config";
 import { WriteQueue } from "./queue/queue";
-import type { FailedWrite, TrackerSnapshot } from "./contract/snapshot";
+import type { TrackerSnapshot } from "./contract/snapshot";
 import { TrackerService } from "./tracker-service";
 
 const stored = async (): Promise<TrackerSnapshot> =>
@@ -21,9 +22,6 @@ const stored = async (): Promise<TrackerSnapshot> =>
     (await fakeBrowser.storage.local.get("sh:snapshot"))["sh:snapshot"] as
       TrackerSnapshot | undefined,
   );
-const storedFailed = async (): Promise<FailedWrite[]> =>
-  ((await fakeBrowser.storage.local.get("sh:failed"))["sh:failed"] ??
-    []) as FailedWrite[];
 
 async function seeded(): Promise<MemoryBackend> {
   const b = new MemoryBackend(undefined, { today: () => "2026-11-19" });
