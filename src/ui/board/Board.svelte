@@ -78,7 +78,8 @@
         {/each}
       {/if}
       {#each ctl.board.columns as column (column.id)}
-        {#if column.last && !ctl.view.lastExpanded && ctl.drag === null}
+        <!-- A card being named stands first; its column stays open (any-status HLD §3.6). -->
+        {#if column.last && !ctl.view.lastExpanded && ctl.drag === null && !column.cards[0]?.naming}
           <CollapsedColumn
             {column}
             dragging={ctl.drag !== null}

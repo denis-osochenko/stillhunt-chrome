@@ -1,4 +1,4 @@
-<!-- board HLD §7, PRD §7.1: a column's drop zones during a drag, one per label in Statuses order. -->
+<!-- board HLD §7, PRD §7.1: a column's drop zones during a drag, one per label in Statuses order, then one to name a new status (any-status HLD §3.6). -->
 <script lang="ts">
   import StatusPill from "@/ui/kit/StatusPill.svelte";
   import type { Tone } from "@/tracker/tone";
@@ -8,11 +8,13 @@
   interface Props {
     column: Column;
     ondrop(label: string): void;
+    onnew(): void;
     toneOf?(label: string): Tone | null;
   }
-  let { column, ondrop, toneOf }: Props = $props();
+  let { column, ondrop, onnew, toneOf }: Props = $props();
 
   let hot = $state<string | null>(null);
+  let hotNew = $state(false);
 </script>
 
 <div class="zones">
@@ -37,6 +39,23 @@
       <StatusPill {label} tone={toneOf?.(label) ?? null} />
     </button>
   {/each}
+  <button
+    class={["zone", "new", { hot: hotNew }]}
+    aria-label="+ New status"
+    ondragover={(e) => {
+      allowDrop(e);
+      hotNew = true;
+    }}
+    ondragleave={() => (hotNew = false)}
+    ondrop={(e) => {
+      e.preventDefault();
+      hotNew = false;
+      onnew();
+    }}
+    onclick={onnew}
+  >
+    + New status
+  </button>
 </div>
 
 <style>
@@ -61,6 +80,13 @@
     background: color-mix(in srgb, var(--sh-surface) 40%, transparent);
     color: var(--sh-label);
     font-weight: var(--sh-weight-semibold);
+  }
+  /* Lower than the zones of the statuses, so it does not compete with them. */
+  .zone.new {
+    flex: none;
+    height: 52px;
+    background: transparent;
+    font-size: var(--sh-text-sm);
   }
   .zone:not(.hot):hover:not(:disabled) {
     background: var(--sh-hover);

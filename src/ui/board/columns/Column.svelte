@@ -1,8 +1,9 @@
-<!-- board HLD §7, PRD §5.3: a column with its header, scrolling list and, while dragging, its drop zones. -->
+<!-- board HLD §7, PRD §5.3: a column with its header, scrolling list and, while dragging, its drop zones. A dropped card waiting for a new status is named in the list (any-status HLD §3.6). -->
 <script lang="ts">
   import Card from "./Card.svelte";
   import type { BoardController } from "../state/controller.svelte";
   import DropZones from "./DropZones.svelte";
+  import NamingCard from "./NamingCard.svelte";
   import { labelTone, type Column } from "../model";
   import { DRAG_MOTION_MS, growX, MOTION_MS, motionMs } from "../shared/motion";
 
@@ -16,7 +17,7 @@
   const collapsible = $derived(column.last && ctl.view.lastExpanded);
 
   function toneOf(label: string) {
-    const schema = ctl.snapshot?.schema;
+    const schema = ctl.schema;
     return schema ? labelTone(schema, label) : null;
   }
 
@@ -24,6 +25,12 @@
     const d = ctl.drag;
     ctl.drag = null;
     if (d !== null) void ctl.move(d.key, label);
+  }
+
+  function dropNew() {
+    const d = ctl.drag;
+    ctl.drag = null;
+    if (d !== null) ctl.startNaming(d.key, column.name);
   }
 </script>
 
@@ -56,12 +63,17 @@
     {/if}
   </header>
   {#if dragging}
-    <DropZones {column} ondrop={drop} {toneOf} />
+    <DropZones {column} ondrop={drop} onnew={dropNew} {toneOf} />
   {/if}
   <!-- Stays mounted (hidden) during a drag: a source card leaving the DOM can cancel the drag (board HLD §7). -->
   <div class={["list", { away: dragging }]}>
-    {#each column.cards as card (card.id)}
-      <Card {card} {ctl} />
+    <!-- The named card is kept by its job alone: a new snapshot must not recreate its text box. -->
+    {#each column.cards as card (card.naming ? `\n${card.key}` : card.id)}
+      {#if card.naming}
+        <NamingCard {card} {column} {ctl} />
+      {:else}
+        <Card {card} {ctl} />
+      {/if}
     {:else}
       <p class="none">{filtered ? "No matches" : "No jobs"}</p>
     {/each}
