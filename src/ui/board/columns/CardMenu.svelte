@@ -329,6 +329,7 @@
   .menu {
     z-index: var(--sh-z-raised);
     min-width: 240px;
+    max-width: 360px; /* style-ok: a long status is cut off, not the menu made wider than the window */
     max-height: 440px;
     overflow: auto;
     padding: var(--sh-space-2);

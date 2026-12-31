@@ -158,7 +158,10 @@ describe("LabelsSection", () => {
     renderSection(LabelsSection, { snapshot, rpc: vi.fn() });
     const pill = (name: string) =>
       must(
-        screen.getAllByText(name).find((e) => e.classList.contains("sh-pill")),
+        screen
+          .getAllByText(name)
+          .map((e) => e.closest<HTMLElement>(".sh-pill"))
+          .find((e) => e !== null),
       );
     const tone = must(toneFromColour("#B6D7A8"));
     for (const mode of ["light", "dark"] as const)
