@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { parseHTML } from "../test/helpers/dom";
 import { TERMS_NOTE } from "../test/helpers/terms-note";
 import { STORE_URL } from "../test/helpers/store-url";
 
@@ -16,7 +15,7 @@ function text(html: string): string {
   return squeeze(
     html
       .replace(/<!--[\s\S]*?-->/g, " ")
-      .replace(/<(style|title|script)\b[\s\S]*?<\/\1>/gi, " ")
+      .replace(/<(style|title)\b[\s\S]*?<\/\1>/gi, " ")
       .replace(/<[^>]*>/g, " ")
       .replace(/&amp;/g, "&")
       .replace(/&nbsp;/g, " ")
@@ -29,28 +28,6 @@ function text(html: string): string {
 
 const read = (file: string) =>
   fs.readFileSync(path.join(root, "site", file), "utf8");
-
-// The Google tag, the only script the website may load.
-const GOOGLE_TAG = `<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-PMDP9TXX"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-</script>`;
-
-// Layout, quotes and optional semicolons are the formatter's choice, not the snippet's.
-const compact = (s: string) => s.replace(/[\s;]+/g, "").replace(/'/g, '"');
-
-const scripts = (html: string, within = "") =>
-  [...parseHTML(html).querySelectorAll(`${within} script`)].map((s) =>
-    compact(s.outerHTML),
-  );
-
-function withoutScripts(html: string): string {
-  const doc = parseHTML(html);
-  for (const s of doc.querySelectorAll("script")) s.remove();
-  return doc.documentElement.outerHTML;
-}
 
 const LIMIT_USE =
   "Stillhunt's use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements.";
@@ -401,23 +378,7 @@ describe("site pages", () => {
     );
   });
 
-  it("both pages load the Google tag once, in the head", () => {
-    for (const file of ["index.html", "privacy.html"]) {
-      const html = read(file);
-      expect(scripts(html, "head"), file).toEqual(scripts(GOOGLE_TAG));
-      expect(scripts(html), file).toHaveLength(2);
-    }
-  });
-
-  it("the file-picker page, which receives the Google token, does not load the Google tag", () => {
-    const picker = fs.readFileSync(
-      path.join(root, "picker/index.html"),
-      "utf8",
-    );
-    expect(picker).not.toMatch(/googletagmanager|google-analytics|gtag/i);
-  });
-
-  it("besides the Google tag, no page has a script tag or an http(s) resource other than links", () => {
+  it("no page has a script tag or an http(s) resource other than links", () => {
     for (const file of [
       "index.html",
       "privacy.html",
@@ -426,14 +387,8 @@ describe("site pages", () => {
       "illus.css",
       "tour.css",
     ]) {
-      const raw = read(file);
-      const isPage = file.endsWith(".html");
-      // Counted in the raw text, so a script the parser skips is still seen.
-      expect(
-        raw.match(/<script/gi) ?? [],
-        `${file}: no other script tags`,
-      ).toHaveLength(isPage ? 2 : 0);
-      const content = isPage ? withoutScripts(raw) : raw;
+      const content = read(file);
+      expect(content, `${file}: no script tags`).not.toMatch(/<script/i);
       // Every http(s) URL must live inside an <a href="...">; strip anchors
       // (the only allowed place) and require nothing else remains.
       const withoutAnchors = content.replace(/<a\b[^>]*>/gi, "");

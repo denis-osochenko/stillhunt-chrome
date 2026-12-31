@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
+import { googleTag } from "./google-tag";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 
@@ -9,6 +10,7 @@ export default defineConfig({
   root,
   // Relative asset paths: the site is served from a sub-path (/stillhunt-chrome/).
   base: "./",
+  plugins: [googleTag()],
   build: {
     outDir: "dist",
     emptyOutDir: true,
