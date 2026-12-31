@@ -387,6 +387,14 @@ describe("card menu: the box in the fly-out", () => {
     });
   });
 
+  it("the list goes when the tracker becomes view-only", async () => {
+    const { t, menu } = await open();
+    const viewOnly = { ...tabSnap(columnRows()), readOnly: true };
+    t.set(viewOnly);
+    await fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(queryFlyout(menu)).toBeNull());
+  });
+
   it("an existing status picked by click is a move without a category", async () => {
     const { t, menu } = await open();
     await fireEvent.click(

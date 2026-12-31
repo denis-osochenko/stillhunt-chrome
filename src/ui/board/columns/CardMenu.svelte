@@ -287,7 +287,7 @@
       {ctl.words.openRow}
     </a>
   {/if}
-  {#if sub && query !== null}
+  {#if sub && editable && query !== null}
     <div
       bind:this={subEl}
       class="menu sub"
