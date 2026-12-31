@@ -35,6 +35,23 @@ export class StatusPicker {
     await this.list.waitFor();
   }
 
+  /** The width the box's placeholder needs, and the width it has. */
+  async placeholderWidth(): Promise<{ needs: number; has: number }> {
+    return this.box.evaluate((el) => {
+      const box = el as HTMLInputElement;
+      const font = getComputedStyle(box, "::placeholder");
+      const pen = document.createElement("canvas").getContext("2d");
+      if (pen === null) throw new Error("no canvas");
+      pen.font = `${font.fontWeight} ${font.fontSize} ${font.fontFamily}`;
+      const { paddingLeft, paddingRight } = getComputedStyle(box);
+      return {
+        needs: pen.measureText(box.placeholder).width,
+        has:
+          box.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight),
+      };
+    });
+  }
+
   /** Where the list is drawn, its border and scroll bar included, and whether it has to scroll. */
   async listExtent(): Promise<{
     left: number;

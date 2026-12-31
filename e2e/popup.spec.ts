@@ -115,6 +115,8 @@ test("in a popup sized to its content, the open status list never covers the fie
   await popup.fitToContent();
   await popup.statusPicker.open();
   expect(await popup.statusListCoversField()).toBe(false);
+  const hint = await popup.statusPicker.placeholderWidth();
+  expect(hint.needs).toBeLessThanOrEqual(hint.has);
   // Chrome then lets the popup grow with its content (any-status HLD §4).
   await popup.fitToContent();
   expect(await popup.statusListCoversField()).toBe(false);

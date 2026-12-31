@@ -132,11 +132,17 @@ test("a card dropped on New status is named on the card; Esc and Back write noth
 
   await test.step("Esc puts the card back", async () => {
     const before = await files.read(NAME);
-    await board.dropOnNewStatus("Globex", "Offer");
-    await expect(board.nameBox("Offer")).toBeFocused();
+    // The message of the last move lies over this column's zone, and must not take the drop.
+    await expect(
+      board.message(
+        "Moved Hooli to Pair coding, a new status under In progress",
+      ),
+    ).toBeVisible();
+    await board.dropOnNewStatus("Globex", "In progress");
+    await expect(board.nameBox("In progress")).toBeFocused();
     await page.keyboard.type("Verbal yes");
     await page.keyboard.press("Escape");
-    await expect(board.nameBox("Offer")).toBeHidden();
+    await expect(board.nameBox("In progress")).toBeHidden();
     await expect(board.cardIn("Saved", "Globex")).toBeVisible();
     await expectUntouched(files, board, before);
   });
@@ -172,6 +178,24 @@ test("a new status from the card menu", async ({ files, onboarding }) => {
   );
   await expectSaved(files, "Initech", "Tech interview, Team lunch", [
     { label: "Team lunch", category: "In progress" },
+  ]);
+});
+
+test("the add dialog adds a job together with its new status", async ({
+  files,
+  onboarding,
+}) => {
+  const board = await openBoard(files, onboarding);
+  await board.addJobButton.click();
+  await board.addDialog.getByLabel("Company").fill("Stark");
+  const status = board.addDialogStatus;
+  await status.open();
+  await status.box.fill("Cold outreach");
+  await status.addRow("Cold outreach", "Saved").click();
+  await board.addDialog.getByRole("button", { name: "Add to tracker" }).click();
+  await expect(board.cardIn("Saved", "Stark")).toContainText("Cold outreach");
+  await expectSaved(files, "Stark", "Cold outreach", [
+    { label: "Cold outreach", category: "Saved" },
   ]);
 });
 
