@@ -26,8 +26,8 @@ export function createCombobox(deps: ComboboxDeps) {
 
   /** The highlight came from the pointer, so the list must not scroll under it. */
   let pointed = false;
-  /** Set once closed: the box losing the focus afterwards says nothing more. */
-  let closed = false;
+  /** Why it closed: the box losing the focus afterwards says nothing more. */
+  let closed: CloseReason | null = null;
   let leaving: ReturnType<typeof setTimeout> | undefined;
 
   function highlight(index: number, byPointer = false): void {
@@ -37,15 +37,16 @@ export function createCombobox(deps: ComboboxDeps) {
   }
 
   function close(why: CloseReason): void {
-    if (closed) return;
-    closed = true;
+    if (closed !== null) return;
+    closed = why;
     deps.onclose(why);
   }
 
   function pick(index: number): void {
     const row: StatusRow | undefined = list.rows[index];
-    if (closed || !row) return;
-    closed = true;
+    // A host may keep the list in sight after `away`: then its rows still work.
+    if ((closed !== null && closed !== "away") || !row) return;
+    closed = "pick";
     if (row.kind === "add") deps.onpick(row.label, row.category);
     else deps.onpick(row.kind === "none" ? "" : row.label);
     deps.onclose("pick");
@@ -106,14 +107,14 @@ export function createCombobox(deps: ComboboxDeps) {
     keydown,
     focused(): void {
       clearTimeout(leaving);
-      closed = false;
+      closed = null;
     },
     away(): void {
       close("away");
     },
     destroy(): void {
       clearTimeout(leaving);
-      closed = true;
+      closed = "pick";
     },
   };
 }

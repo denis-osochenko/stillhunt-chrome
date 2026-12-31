@@ -3,7 +3,7 @@
   import { onDestroy, tick, untrack } from "svelte";
   import { currentLabel } from "@/tracker/status";
   import { rowUrl } from "@/ui/shared/sheet-url";
-  import StatusSelect from "@/ui/kit/StatusSelect.svelte";
+  import StatusPicker from "@/ui/statuses/StatusPicker.svelte";
   import type { BoardController } from "../state/controller.svelte";
   import PanelBand from "./PanelBand.svelte";
   import PanelField from "./PanelField.svelte";
@@ -12,12 +12,7 @@
   import PanelHistory from "./PanelHistory.svelte";
   import UpdatedOn from "./UpdatedOn.svelte";
   import { LIMITS, NO_LONGER, footerText } from "./panel-text";
-  import {
-    isFormula,
-    isTyped,
-    makesDuplicate,
-    statusOptions,
-  } from "./cell-rules";
+  import { isFormula, isTyped, makesDuplicate } from "./cell-rules";
   import { claimEscape, escapeClaimed } from "../shared/escape";
   import { pressCloses, trapTab } from "./focus-trap";
   import { cardEl } from "../shared/card-el";
@@ -42,8 +37,16 @@
   const current = $derived(
     row === undefined ? "" : (currentLabel(row.status) ?? ""),
   );
-  const statusList = $derived(
-    snapshot === null ? [] : statusOptions(snapshot, current),
+  /** What the status picker lists; "No status" only for a job without one, as none can be emptied. */
+  const statusQuery = $derived(
+    ctl.schema === null
+      ? null
+      : {
+          schema: ctl.schema,
+          extras: ctl.unlisted,
+          current,
+          none: current === "",
+        },
   );
   const footer = $derived(
     footerText(failure, saving > 0, ctl.selectedInfo?.pending ?? null),
@@ -185,18 +188,17 @@
         <div class="body">
           <div class="pair">
             <div class="status">
-              {#if readOnly}
+              {#if readOnly || statusQuery === null}
                 <span class="lbl">Status</span>
                 <div class="plain">{current}</div>
               {:else}
-                <StatusSelect
+                <StatusPicker
                   id="panel-status"
                   label="Status"
-                  tinted
-                  value={current}
-                  options={statusList}
-                  onchange={(v) => {
-                    if (v !== "") void ctl.move(row.ref.key, v);
+                  query={statusQuery}
+                  onpick={(label, category) => {
+                    if (label !== "")
+                      void ctl.move(row.ref.key, label, category);
                   }}
                 />
               {/if}
@@ -237,8 +239,8 @@
               useMine={mine(header, s)}
             />
           {/each}
-          {#if history && snapshot}
-            <PanelHistory labels={row.status} {snapshot} />
+          {#if history}
+            <PanelHistory labels={row.status} schema={ctl.schema} />
           {/if}
           <UpdatedOn {row} {snapshot} onpick={setUpdated} />
         </div>
