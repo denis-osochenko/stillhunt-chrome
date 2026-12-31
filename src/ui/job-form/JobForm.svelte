@@ -3,7 +3,7 @@
   import { tick } from "svelte";
   import Notice from "@/ui/kit/Notice.svelte";
   import StatusPill from "@/ui/kit/StatusPill.svelte";
-  import StatusSelect from "@/ui/kit/StatusSelect.svelte";
+  import StatusPicker from "@/ui/statuses/StatusPicker.svelte";
   import type { WriteOutcome } from "@/service/contract/outcomes";
   import { FIELD_LIMITS } from "@/tracker/rows";
   import type { RowRef } from "@/tracker/types";
@@ -16,6 +16,7 @@
     onDone,
     onOpenSheet,
     openLabel,
+    onlist,
   }: {
     ctl: JobFormController;
     /** What to do about a job that is already there: it depends on the place and the storage. */
@@ -25,6 +26,8 @@
     /** Opens the tracker from the duplicate notice; the button reads `openLabel`. */
     onOpenSheet?: () => void;
     openLabel?: string;
+    /** The status list opened or closed. */
+    onlist?: (open: boolean) => void;
   } = $props();
   let company = $state<HTMLInputElement>();
   let notes = $state<HTMLTextAreaElement>();
@@ -49,15 +52,6 @@
     await tick();
     notes?.focus();
   };
-  const statusOptions = $derived([
-    { value: "", label: "No status", tone: null },
-    ...ctl.labels.map((l) => ({
-      value: l,
-      label: l,
-      tone: ctl.statusTone(l),
-      group: ctl.statusGroup(l),
-    })),
-  ]);
   const duplicate = $derived(ctl.status.kind === "duplicate");
   const dup = $derived(ctl.duplicateRow);
   const adding = $derived(ctl.status.kind === "adding");
@@ -143,13 +137,13 @@
 
     <div class="pair">
       <div class="field">
-        <StatusSelect
+        <StatusPicker
           id="pf-status"
           label="Status"
-          value={ctl.form.status}
-          options={statusOptions}
-          tinted
-          onchange={(v) => ctl.setField("status", v)}
+          query={ctl.query}
+          describedby={ctl.newStatusNote === "" ? undefined : "pf-new-status"}
+          onpick={ctl.pickStatus}
+          onopenchange={onlist}
         />
       </div>
       <div class="field">
@@ -164,6 +158,9 @@
         />
       </div>
     </div>
+    {#if ctl.newStatusNote !== ""}
+      <p id="pf-new-status" class="new-status">{ctl.newStatusNote}</p>
+    {/if}
 
     {#if ctl.notesOpen}
       <div class="field">
@@ -315,6 +312,12 @@
   }
   .field input {
     width: 100%;
+  }
+  /* Sits with the fields it explains, not a full gap below them. */
+  .new-status {
+    margin: calc(var(--sh-space-2) * -1) 0 0;
+    font-size: var(--sh-text-xs);
+    color: var(--sh-muted);
   }
   .pair {
     display: grid;

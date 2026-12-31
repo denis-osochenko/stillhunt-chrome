@@ -163,9 +163,6 @@ export function createPopup(services: PopupServices) {
     /** The shared add form; the popup renders it in the form view. */
     jobForm,
     form: jobForm.form,
-    get labels() {
-      return jobForm.labels;
-    },
     get status() {
       return jobForm.status;
     },
@@ -181,7 +178,6 @@ export function createPopup(services: PopupServices) {
     },
     openNotes: jobForm.openNotes,
     statusTone: jobForm.statusTone,
-    statusGroup: jobForm.statusGroup,
     get duplicateRow() {
       return jobForm.duplicateRow;
     },

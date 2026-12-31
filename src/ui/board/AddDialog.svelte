@@ -28,6 +28,8 @@
     // The duplicate check sees the waiting writes too (board HLD §8.1).
     snapshot: () =>
       ctl.snapshot === null ? null : { ...ctl.snapshot, rows: ctl.rows },
+    // The board's, which also has the changes still on their way to the queue.
+    shown: () => ctl.schema,
     draft: boardDraft,
     // The board has no current tab; an empty status means the Default status setting.
     prefill: { link: "", status: "" },

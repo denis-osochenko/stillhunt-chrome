@@ -13,6 +13,12 @@ import { until } from "@@/test/helpers/until";
 import { fakeSiteServices } from "@@/test/helpers/services";
 import type { PopupServices } from "./services";
 import { inMain, live, mountPopup, snap } from "@@/test/helpers/popup";
+import {
+  openStatus,
+  pickStatus,
+  statusField,
+  statusShown,
+} from "@@/test/helpers/picker";
 
 afterEach(() => {
   cleanup();
@@ -69,9 +75,8 @@ describe("Popup", () => {
     expect((screen.getByLabelText("Link") as HTMLInputElement).value).toBe(
       "https://x.test/j",
     );
-    expect((screen.getByLabelText("Status") as HTMLSelectElement).value).toBe(
-      "Saved",
-    );
+    expect(screen.getByLabelText("Status")).toBe(statusField());
+    expect(statusShown()).toBe("Saved");
   });
 
   it("status line is a role=status element, present when empty", async () => {
@@ -280,38 +285,31 @@ describe("Popup form layout", () => {
     expect(buttons).toEqual(["Clear", "Add to tracker"]);
   });
 
-  it("the status dot follows the sheet colour of the label's category; neutral without one; none for the empty choice", async () => {
+  it("the status field follows the sheet colour of the label's category; neutral without one; none for the empty choice", async () => {
     mountPopup(tracked({ rows: [] }));
-    const select = (await screen.findByLabelText(
-      "Status",
-    )) as HTMLSelectElement;
-    // The chosen option's dot is the one the closed field shows.
-    const dot = () =>
-      select.querySelector<HTMLElement>(
-        `option[value="${CSS.escape(select.value)}"] [data-testid="status-dot"]`,
-      );
-    const field = () => select.closest<HTMLElement>(".sel");
+    await screen.findByLabelText("Status");
+    const dot = () => statusField().querySelector(".sh-dot");
     // The default status has no sheet colour: a dot, but no custom properties.
-    expect(dot()?.getAttribute("style")).toBeNull();
+    expect(dot()).toBeTruthy();
+    expect(statusField().getAttribute("style")).toBeFalsy();
     for (const [label, colour] of [
       ["Tech interview", "#B7791F"],
       ["Rejected", "#718096"],
     ] as const) {
-      await fireEvent.change(select, { target: { value: label } });
+      await pickStatus(label);
       const tone = must(toneFromColour(colour));
       for (const mode of ["light", "dark"] as const)
         for (const k of ["bg", "ink", "dot"] as const)
-          for (const el of [dot(), field()])
-            expect(el?.style.getPropertyValue(`--tone-${k}-${mode}`)).toBe(
-              tone[mode][k],
-            );
+          expect(
+            statusField().style.getPropertyValue(`--tone-${k}-${mode}`),
+          ).toBe(tone[mode][k]);
     }
     // "Offer" has no colour in the sheet: neutral, not green.
     for (const label of ["Offer", "Applied"]) {
-      await fireEvent.change(select, { target: { value: label } });
-      expect(dot()?.getAttribute("style")).toBeNull();
+      await pickStatus(label);
+      expect(statusField().getAttribute("style")).toBeFalsy();
     }
-    await fireEvent.change(select, { target: { value: "" } });
+    await pickStatus("No status");
     expect(dot()).toBeNull();
   });
 
@@ -354,16 +352,17 @@ describe("Popup form layout", () => {
       { label: "Saved", category: "" },
       { label: "Applied", category: "Active" },
     ];
+    schema.categories = [{ name: "Active", color: null, meaning: "" }];
     mountPopup(s);
-    const select = (await screen.findByLabelText(
-      "Status",
-    )) as HTMLSelectElement;
-    expect(select.options[0]?.textContent?.trim()).toBe("No status");
-    expect(select.options[0]?.value).toBe("");
-    // Grouping and tint are StatusSelect props; the form must pass them.
-    const form = readFileSync("src/ui/job-form/JobForm.svelte", "utf8");
-    expect(form).toMatch(/group:\s*ctl\.statusGroup\(l\)/);
-    expect(form).toMatch(/<StatusSelect[^>]*\btinted\b/);
+    await screen.findByLabelText("Status");
+    await openStatus();
+    const options = screen.getAllByRole("option");
+    expect(options[0]?.textContent?.trim()).toBe("No status");
+    const group = screen.getByRole("group", { name: "Active" });
+    expect(within(group).getByRole("option").textContent?.trim()).toBe(
+      "Applied",
+    );
+    expect(statusField().closest(".combo")).toBeTruthy();
   });
 
   it("Notes start collapsed and open on click with focus", async () => {
@@ -455,9 +454,7 @@ describe("Popup confirmation", () => {
     await fireEvent.input(screen.getByLabelText("Title"), {
       target: { value: "Backend" },
     });
-    await fireEvent.change(screen.getByLabelText("Status"), {
-      target: { value: "Tech interview" },
-    });
+    await pickStatus("Tech interview");
     await fireEvent.click(
       screen.getByRole("button", { name: "Add to tracker" }),
     );
