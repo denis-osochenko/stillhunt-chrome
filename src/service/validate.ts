@@ -11,7 +11,7 @@ import {
   DETAIL_VALUE_MAX,
   type DetailEdit,
 } from "@/tracker/details";
-import { FIELD_LIMITS, type NewRow } from "@/tracker/rows";
+import { FIELD_LIMITS } from "@/tracker/rows";
 import { SETTING_KEYS, type SettingKey } from "@/tracker/settings";
 import type {
   CellValues,
@@ -24,7 +24,7 @@ import { siteById } from "@/sites/catalog";
 import { PAGE_HEALTH_STATES, type PageHealth } from "@/sites/types";
 import { FILE_ID } from "@/platform/picker-client";
 import { FAILED_CAP } from "./queue/published";
-import type { RpcMap } from "./contract/tracker-rpc";
+import type { NewJob, RpcMap } from "./contract/tracker-rpc";
 
 const QUEUE_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -140,9 +140,16 @@ function none(): undefined {
   return undefined;
 }
 
-function newRow(v: unknown): NewRow {
+/** The category of a new status, left out when absent: "" is a value of its own. */
+function newUnder(o: Record<string, unknown>): { newUnder?: string } {
+  const category = optStr(o, "newUnder", 100);
+  return category === undefined ? {} : { newUnder: category };
+}
+
+function newJob(v: unknown): NewJob {
   const o = obj(v, "row");
-  const row: NewRow = {
+  const row: NewJob = {
+    ...newUnder(o),
     company: str(o["company"], "company", FIELD_LIMITS.company),
     title: str(o["title"], "title", FIELD_LIMITS.title),
   };
@@ -162,13 +169,15 @@ function newRow(v: unknown): NewRow {
 
 function labelDefs(v: unknown): LabelDef[] {
   if (!Array.isArray(v) || v.length > 200) bad("defs");
-  return v.map((d) => {
-    const o = obj(d, "defs");
-    return {
-      label: str(o["label"], "label", 100, 1),
-      category: str(o["category"], "category", 100),
-    };
-  });
+  return v.map((d) => labelDef(d, "defs"));
+}
+
+function labelDef(v: unknown, what: string): LabelDef {
+  const o = obj(v, what);
+  return {
+    label: str(o["label"], "label", 100, 1),
+    category: str(o["category"], "category", 100),
+  };
 }
 
 /** New detail text: one line. */
@@ -234,13 +243,14 @@ export const VALIDATORS: Validators = {
   "ui.openOptions": none,
   "ui.openBoard": none,
   "tracker.poll": none,
-  "tracker.insertRow": newRow,
+  "tracker.insertRow": newJob,
   "tracker.setStatus": (p) => {
     const o = obj(p, "params");
     return {
       ref: ref(o["ref"]),
       label: str(o["label"], "label", 100),
       expected: strings(o["expected"], "expected"),
+      ...newUnder(o),
     };
   },
   "tracker.updateCells": (p) => {
@@ -260,6 +270,9 @@ export const VALIDATORS: Validators = {
       undo: undoRecord(o["undo"]),
       updatedOn,
       expected: strings(o["expected"], "expected"),
+      ...(o["added"] === undefined
+        ? {}
+        : { added: labelDef(o["added"], "added") }),
     };
   },
   "tracker.cancelPending": (p) => ({

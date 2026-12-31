@@ -136,6 +136,46 @@ describe("VALIDATORS", () => {
     rejects("tracker.setStatus", { ...ok, expected: "Saved" });
   });
 
+  it("the category of a new status: any text up to 100, also none, and absent stays absent", () => {
+    const move = { ref: REF, label: "Phone screen", expected: ["Saved"] };
+    const job = { company: "Acme", title: "Eng", status: "Phone screen" };
+    for (const [method, ok] of [
+      ["tracker.setStatus", move],
+      ["tracker.insertRow", job],
+    ] as const) {
+      const check = VALIDATORS[method];
+      expect(check(ok)).not.toHaveProperty("newUnder");
+      for (const newUnder of ["In progress", "", "x".repeat(100)])
+        expect(check({ ...ok, newUnder })).toEqual({ ...ok, newUnder });
+      for (const newUnder of [null, 1, "x".repeat(101)])
+        rejects(method, { ...ok, newUnder });
+    }
+  });
+
+  it("tracker.undoStatus: the status the move added", () => {
+    const ok = {
+      ref: REF,
+      undo: { kind: "restore", previousCell: "Saved" },
+      updatedOn: "",
+      expected: ["Phone screen"],
+    };
+    const check = VALIDATORS["tracker.undoStatus"];
+    expect(check(ok)).not.toHaveProperty("added");
+    const added = { label: "Phone screen", category: "" };
+    expect(check({ ...ok, added: { ...added, x: 1 } })).toEqual({
+      ...ok,
+      added,
+    });
+    for (const bad of [
+      null,
+      "Phone screen",
+      { label: "Phone screen" },
+      { label: "", category: "" },
+      { label: "x".repeat(101), category: "" },
+    ])
+      rejects("tracker.undoStatus", { ...ok, added: bad });
+  });
+
   it("tracker.updateCells", () => {
     const ok = { ref: REF, changes: { Notes: "hi" }, expected: { Notes: "" } };
     expect(VALIDATORS["tracker.updateCells"](ok)).toEqual(ok);

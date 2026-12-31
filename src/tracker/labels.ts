@@ -43,8 +43,16 @@ export function categoryOf(
   return c === undefined || c === "" ? undefined : c;
 }
 
+/** The longest status the extension writes. */
+export const LABEL_MAX = 100;
+
+/** A typed status as it is stored: trimmed, and runs of spaces become one. */
+export function cleanLabel(label: string): string {
+  return label.trim().replace(/\s+/g, " ");
+}
+
 export function validateLabel(label: string): string | null {
-  if (label.trim() === "") return "Label cannot be empty.";
+  if (fold(label) === "") return "Label cannot be empty.";
   if (/[,;\n\r]/.test(label))
     return "Label cannot contain a comma, semicolon or line break.";
   return null;

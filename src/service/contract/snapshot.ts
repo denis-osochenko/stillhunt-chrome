@@ -28,11 +28,15 @@ export type PendingWrite =
   | (PendingBase & {
       type: "setStatus";
       label: string;
+      /** The category the status is added under if the list lacks it (any-status HLD §3.4). */
+      newUnder?: string;
     })
   | (PendingBase & {
       type: "undoStatus";
       previous: string[];
       updatedOn: LocalDate | "";
+      /** The status that goes with the move. */
+      removes?: string;
     })
   | (PendingBase & {
       type: "updateCells";
@@ -41,6 +45,7 @@ export type PendingWrite =
   | (PendingBase & {
       type: "insertRow";
       fields: NewRow;
+      newUnder?: string;
     });
 
 /** A write that failed after being queued (board HLD §8.4); newest first, at most 10. */

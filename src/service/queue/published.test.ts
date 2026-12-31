@@ -80,6 +80,32 @@ describe("toPendingWrite", () => {
     ).toMatchObject({ type: "insertRow", key: rowKey("Acme", "T") });
   });
 
+  it("carries the category of a new status, and the status an undo takes back", () => {
+    const op = { ref, label: "Phone screen", expected: [] };
+    const fields = { company: "Acme", title: "T", status: "Phone screen" };
+    const undo = { kind: "restore", previousCell: "Saved" } as const;
+    const back = { ref, undo, updatedOn: "", expected: [] };
+    const seen = (o: QueueEntry["op"]) => toPendingWrite(entry(o), snap);
+    expect(seen({ type: "setStatus", ...op, newUnder: "" })).toMatchObject({
+      newUnder: "",
+    });
+    expect(
+      seen({ type: "insertRow", fields, newUnder: "Applied" }),
+    ).toMatchObject({ fields, newUnder: "Applied" });
+    const added = { label: "Phone screen", category: "Applied" };
+    expect(seen({ type: "undoStatus", ...back, added })).toMatchObject({
+      removes: "Phone screen",
+    });
+    for (const o of [
+      { type: "setStatus", ...op },
+      { type: "insertRow", fields },
+      { type: "undoStatus", ...back },
+    ] as QueueEntry["op"][]) {
+      expect(seen(o)).not.toHaveProperty("newUnder");
+      expect(seen(o)).not.toHaveProperty("removes");
+    }
+  });
+
   it("undoStatus: restore parses the old cell, removeLast drops the row's last label", () => {
     const restore = toPendingWrite(
       entry({

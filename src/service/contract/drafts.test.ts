@@ -56,6 +56,17 @@ describe("drafts store", () => {
     expect(await readDraft(2)).toBeNull();
   });
 
+  it("keeps the category of a new status, also none; any other type is malformed", async () => {
+    for (const newUnder of ["Applied", ""]) {
+      await writeDraft(1, { ...draft(1), newUnder });
+      expect(await readDraft(1)).toEqual({ ...draft(1), newUnder });
+    }
+    await fakeBrowser.storage.local.set({
+      "sh:drafts": { "1": { ...draft(1), newUnder: 1 } },
+    });
+    expect(await readDraft(1)).toBeNull();
+  });
+
   it("malformed stored values read as none", async () => {
     await fakeBrowser.storage.local.set({ "sh:drafts": "x" });
     expect(await readDraft(1)).toBeNull();

@@ -24,6 +24,8 @@ export function toPendingWrite(
 ): PendingWrite | null {
   const { id, attempts, op } = entry;
   const held = entry.held === true ? ({ held: true } as const) : {};
+  const under = (o: { newUnder?: string }) =>
+    o.newUnder === undefined ? {} : { newUnder: o.newUnder };
   switch (op.type) {
     case "setStatus":
       return {
@@ -31,6 +33,7 @@ export function toPendingWrite(
         type: "setStatus",
         key: op.ref.key,
         label: op.label,
+        ...under(op),
         attempts,
         ...held,
       };
@@ -49,6 +52,7 @@ export function toPendingWrite(
         type: "insertRow",
         key: rowKey(op.fields.company, op.fields.title),
         fields: op.fields,
+        ...under(op),
         attempts,
         ...held,
       };
@@ -66,6 +70,7 @@ export function toPendingWrite(
         key: op.ref.key,
         previous,
         updatedOn: op.updatedOn,
+        ...(op.added === undefined ? {} : { removes: op.added.label }),
         attempts,
         ...held,
       };

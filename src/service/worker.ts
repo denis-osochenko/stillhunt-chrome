@@ -170,8 +170,12 @@ export function startWorker({
       return snapshot;
     },
     "tracker.reconnect": () => service.reconnect(),
-    "tracker.insertRow": (fields) =>
-      service.write({ type: "insertRow", fields }),
+    "tracker.insertRow": ({ newUnder, ...fields }) =>
+      service.write({
+        type: "insertRow",
+        fields,
+        ...(newUnder === undefined ? {} : { newUnder }),
+      }),
     ...WRITE_METHODS,
     "tracker.cancelPending": (params) => service.cancelPending(params),
     "tracker.undoRemoval": (params) => service.undoRemoval(params),
