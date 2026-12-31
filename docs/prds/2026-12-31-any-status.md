@@ -61,7 +61,7 @@ One picker sets the status in the popup form, the board's add dialog, the card p
 
 - The name is trimmed and extra spaces inside it become one. The user's capitals are kept. Control characters that come along with pasted text are left out: nobody can see them, and an Excel file cannot hold them.
 - Up to 100 characters; the field does not accept more.
-- A name cannot contain a comma, a semicolon or a line break, because the sheet uses them between statuses. While the text has one, the list shows only "A status can't contain a comma or semicolon: the sheet uses them between statuses." and Enter does nothing.
+- A name cannot contain a comma, a semicolon or a line break, because the sheet uses them between statuses. The text box turns a line break in pasted text into a space, so only the other two are ever refused there. While the text has one, the list shows only "A status can't contain a comma or semicolon: the sheet uses them between statuses." and Enter does nothing.
 - A name that is longer than its card, zone or menu is cut off there with "…"; the card panel shows more of it.
 - The name is stored as text: one that starts with `=` or looks like a number or a date comes back unchanged.
 
@@ -198,7 +198,7 @@ The feature is accepted when every must-have holds, checked in a browser against
 | M7 | In the popup and the add dialog, nothing is written before **Add to tracker**, and the draft keeps the new status and its category. | §4.4 |
 | M8 | Undo restores the job and removes the status it added, but never a status that a job uses or that was there before. | §5 |
 | M9 | A change made offline is saved later with its new status, once, also when several waiting changes use it. | §5 |
-| M10 | A name with a comma, a semicolon or a line break is refused with its message. Names that look like a formula, a number or a date come back unchanged. | §3.4 |
+| M10 | A name with a comma or a semicolon is refused with its message, and a pasted line break becomes a space. Names that look like a formula, a number or a date come back unchanged. | §3.4 |
 | M11 | The new status has its category's colour on the board and in the sheet, in Google Sheets and Excel trackers alike. | §5, §8 |
 | M12 | A view-only tracker offers no way to add a status. | §4.5 |
 | M13 | In the popup the whole picker can be reached within 600px, also when the My details band is shown. | §4.4 |
