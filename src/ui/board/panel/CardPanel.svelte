@@ -150,6 +150,8 @@
   const press = () => (pressed = ctl.naming !== null);
   // In a macrotask of its own: the click comes after pointerup.
   const release = () => pressed && setTimeout(() => (pressed = false));
+  /** A right press opens the system's menu, and on a Mac its end is never told. */
+  const moved = (e: PointerEvent) => e.buttons === 0 && release();
   /** A drag is on, or the dropped card is being named: the overlay or full panel steps aside so the board shows; docked covers nothing and stays (PRD §7.3). */
   const away = $derived(
     (ctl.drag !== null || ctl.naming !== null || pressed) &&
@@ -167,6 +169,7 @@
   onpointerdowncapture={press}
   onpointerupcapture={release}
   onpointercancelcapture={release}
+  onpointermovecapture={moved}
 />
 
 {#if key !== null}

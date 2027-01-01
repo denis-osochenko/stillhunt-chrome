@@ -4,8 +4,10 @@ import { createListRoom } from "./list-room.svelte";
 
 let room: ReturnType<typeof createListRoom>;
 let stop: () => void;
-const pointer = (type: string) =>
-  document.body.dispatchEvent(new Event(type, { bubbles: true }));
+const pointer = (type: string, buttons = 0) =>
+  document.body.dispatchEvent(
+    Object.assign(new Event(type, { bubbles: true }), { buttons }),
+  );
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -41,6 +43,19 @@ describe("room for the status list", () => {
       expect(room.tall).toBe(false);
     },
   );
+
+  // A right press opens the system's menu, and on a Mac its end is never told.
+  it("is given back when the pointer moves without a button, if the press never ends", () => {
+    room.listOpen(true);
+    pointer("pointerdown", 2);
+    room.listOpen(false);
+    pointer("pointermove", 1);
+    vi.runAllTimers();
+    expect(room.tall).toBe(true); // still pressed: a hand that moves a little in a click
+    pointer("pointermove", 0);
+    vi.runAllTimers();
+    expect(room.tall).toBe(false);
+  });
 
   it("is given back at once when a press has ended before the list closes", () => {
     room.listOpen(true);

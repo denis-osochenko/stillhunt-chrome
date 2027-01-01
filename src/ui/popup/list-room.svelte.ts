@@ -25,6 +25,11 @@ export function createListRoom() {
     if (tall && !open) timer = setTimeout(shrink);
   }
 
+  /** A right press opens the system's menu, and on a Mac its end is never told. */
+  function move(e: PointerEvent): void {
+    if (pressed && e.buttons === 0) release();
+  }
+
   return {
     get tall() {
       return tall;
@@ -41,11 +46,13 @@ export function createListRoom() {
       target.addEventListener("pointerdown", press, true);
       target.addEventListener("pointerup", release, true);
       target.addEventListener("pointercancel", release, true);
+      target.addEventListener("pointermove", move, true);
       return () => {
         clearTimeout(timer);
         target.removeEventListener("pointerdown", press, true);
         target.removeEventListener("pointerup", release, true);
         target.removeEventListener("pointercancel", release, true);
+        target.removeEventListener("pointermove", move, true);
       };
     },
   };

@@ -324,6 +324,23 @@ describe("the card being named", () => {
     expect(panel.inert).toBe(false);
   });
 
+  // A right press opens the system's menu, and on a Mac its end is never told.
+  it("the panel comes back when the pointer moves without a button, if the press never ended", async () => {
+    open();
+    await screen.findByText("Acme");
+    await fireEvent.click(mainButton("Globex"));
+    const panel = await screen.findByRole("dialog", { name: "Job details" });
+    await drop("Acme", "In progress");
+    await fireEvent.pointerDown(mainButton("Globex"), { buttons: 2 });
+    mainButton("Globex").focus();
+    await waitFor(() => expect(box()).toBeNull());
+    await fireEvent.pointerMove(mainButton("Globex"), { buttons: 2 });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(panel.classList.contains("away")).toBe(true);
+    await fireEvent.pointerMove(mainButton("Globex"), { buttons: 0 });
+    await waitFor(() => expect(panel.classList.contains("away")).toBe(false));
+  });
+
   it("Esc leaves the open panel and the search text alone", async () => {
     open();
     const around = await surrounded();
