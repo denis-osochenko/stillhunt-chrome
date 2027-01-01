@@ -139,6 +139,25 @@ describe("combobox state", () => {
     expect(onpick.mock.calls).toEqual([["Phone screen"]]);
   });
 
+  it("does not go from an add row to a status that is used but not listed", () => {
+    const { combo, state } = setup({
+      extras: [{ label: "Referred", category: "" }],
+    });
+    combo.type("Referred");
+    combo.keydown(key("ArrowDown").e);
+    const gone = combo.list.rows[combo.active] as { category: string };
+    expect(gone).toMatchObject({ kind: "add" });
+    state.query = {
+      ...state.query,
+      schema: {
+        ...schema,
+        categories: SEED_CATEGORIES.filter((c) => c.name !== gone.category),
+      },
+    };
+    flushSync();
+    expect(combo.active).toBe(-1);
+  });
+
   it("highlights nothing when the category of the highlighted add row is gone", () => {
     const { combo, state } = setup();
     combo.type("interview");

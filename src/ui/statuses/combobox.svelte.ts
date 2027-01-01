@@ -24,6 +24,7 @@ export function createCombobox(deps: ComboboxDeps) {
     const moved = list.rows.findIndex((r) => r.id === row.id);
     if (moved >= 0) return moved;
     // Gone. Enter must not pick another row instead, unless it is the same status: somebody added it meanwhile.
+    if (list.rows.some((r) => r.kind === "add")) return -1; // still not in the list
     return list.rows.findIndex(
       (r) => r.kind === "status" && fold(r.label) === fold(row.label),
     );
