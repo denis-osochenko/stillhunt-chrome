@@ -335,6 +335,26 @@ describe("the card being named", () => {
     await waitFor(() => expect(document.activeElement).toBe(panelDialog()));
   });
 
+  it("lasts until the click on the board's background, although that press closes the panel", async () => {
+    open();
+    await screen.findByText("Acme");
+    await fireEvent.click(mainButton("Globex"));
+    await screen.findByRole("dialog", { name: "Job details" });
+    await drop("Acme", "In progress");
+    const ground = column("Offer");
+    await fireEvent.pointerDown(ground);
+    await settled();
+    expect(box()).not.toBeNull();
+    await fireEvent.mouseDown(ground, { buttons: 1 });
+    theBox().blur(); // what the press does
+    await settled();
+    expect(box()).not.toBeNull();
+    await fireEvent.mouseUp(ground);
+    await fireEvent.click(ground);
+    await waitFor(() => expect(box()).toBeNull());
+    expect(panelDialog()).toBeNull();
+  });
+
   it("lasts until the drag that leaves the box is over", async () => {
     const t = await pressElsewhere();
     await fireEvent.dragStart(card("Globex"), { dataTransfer: dt() });

@@ -91,7 +91,9 @@
     if (root?.contains(active) && active instanceof HTMLElement) active.blur();
     const k = ctl.selected;
     ctl.selected = null;
-    if (k !== null) focusBack.restore(cardButton(k));
+    // The box of a card that is being named keeps the focus: leaving it ends the naming.
+    if (ctl.naming !== null) focusBack.forget();
+    else if (k !== null) focusBack.restore(cardButton(k));
   }
 
   /** A press on the board's own background closes the panel (PRD §7.3). */

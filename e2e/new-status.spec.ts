@@ -257,6 +257,27 @@ test("leaving the box by mouse reaches the card under the pointer, although the 
     await expect(board.nameBox(column)).toBeFocused();
   };
 
+  await test.step("a press on the background with an open panel drags no card", async () => {
+    const before = await files.read(NAME);
+    await board.cardBody("Globex").click();
+    await expect(board.panel).toBeVisible();
+    await name("Acme", "Saved");
+    const hooli = await board.cardBody("Hooli").boundingBox();
+    if (!hooli) throw new Error("Hooli not shown");
+    // Where Hooli will be once Acme is back above it, with a hand that is not still.
+    const y = hooli.y + hooli.height + 40;
+    await mouse.move(hooli.x + 60, y);
+    await mouse.down();
+    await board.tab.waitForTimeout(80);
+    await mouse.move(hooli.x + 65, y + 5, { steps: 5 });
+    await board.tab.waitForTimeout(80);
+    await expect(board.nameBox("Saved")).toBeVisible();
+    await mouse.up();
+    await expect(board.nameBox("Saved")).toBeHidden();
+    await expect(board.panel).toBeHidden();
+    await expectUntouched(files, board, before);
+  });
+
   await test.step("a drag takes the card that was pressed", async () => {
     await name("Acme", "Offer");
     await board.dragCardOver("Hooli", "Offer");
