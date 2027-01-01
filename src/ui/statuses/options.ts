@@ -41,7 +41,7 @@ export type StatusRow =
 
 export interface StatusList {
   rows: StatusRow[];
-  /** Index of the row to highlight first; -1 without rows. */
+  /** Index of the row to highlight first; -1 for none: Enter must not move a job without a status by surprise. */
   start: number;
   /** The line above the "add" rows. */
   heading: string | null;
@@ -201,11 +201,10 @@ export function listStatuses(q: StatusQuery): StatusList {
     typed === "" || findLabel(name, q.schema.labels) ? [] : addRows(q, name);
 
   const rows = [...found, ...adds];
-  const wanted =
-    typed === "" ? found.findIndex((r) => r.current) : firstRow(rows, typed);
   return {
     rows,
-    start: rows.length === 0 ? -1 : Math.max(wanted, 0),
+    start:
+      typed === "" ? found.findIndex((r) => r.current) : firstRow(rows, typed),
     heading:
       adds.length === 0 || q.schema.categories.length === 0
         ? null

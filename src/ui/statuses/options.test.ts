@@ -261,6 +261,12 @@ describe("listStatuses", () => {
     expect(result.start).toBe(0);
   });
 
+  it("starts on no row when the job has no status and No status is not offered", () => {
+    const list = listStatuses(query({ current: "", none: false }));
+    expect(list.rows.length).toBeGreaterThan(0);
+    expect(list.start).toBe(-1);
+  });
+
   it("finds the none row when it is typed", () => {
     const result = listStatuses(query({ none: true, text: "no st" }));
     expect(result.rows[0]).toMatchObject({ kind: "none", hit: [0, 5] });

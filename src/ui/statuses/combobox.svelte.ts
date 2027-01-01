@@ -1,5 +1,6 @@
 /** any-status HLD §3.5: the state of an open status list: typed text, highlighted row, keys, closing. */
 import { untrack } from "svelte";
+import { fold } from "@/tracker/keys";
 import { listStatuses, type StatusQuery, type StatusRow } from "./options";
 
 export type CloseReason = "pick" | "escape" | "away";
@@ -13,15 +14,19 @@ export interface ComboboxDeps {
 
 export function createCombobox(deps: ComboboxDeps) {
   let text = $state("");
-  /** The row last highlighted: its id, and where it was, as a sheet may repeat a status. */
-  let chosen = $state.raw<{ id: string; index: number } | null>(null);
+  /** The row last highlighted, and where it was, as a sheet may repeat a status. */
+  let chosen = $state.raw<{ row: StatusRow; index: number } | null>(null);
   const list = $derived(listStatuses({ ...deps.query(), text }));
   const active = $derived.by(() => {
     if (chosen === null) return list.start;
-    const { id, index } = chosen;
-    if (list.rows[index]?.id === id) return index;
-    const moved = list.rows.findIndex((r) => r.id === id);
-    return moved < 0 ? list.start : moved;
+    const { row, index } = chosen;
+    if (list.rows[index]?.id === row.id) return index;
+    const moved = list.rows.findIndex((r) => r.id === row.id);
+    if (moved >= 0) return moved;
+    // Gone. Enter must not pick another row instead, unless it is the same status: somebody added it meanwhile.
+    return list.rows.findIndex(
+      (r) => r.kind === "status" && fold(r.label) === fold(row.label),
+    );
   });
 
   /** The highlight came from the pointer, so the list must not scroll under it. */
@@ -33,7 +38,7 @@ export function createCombobox(deps: ComboboxDeps) {
   function highlight(index: number, byPointer = false): void {
     const row = list.rows[index];
     pointed = byPointer;
-    chosen = row ? { id: row.id, index } : null;
+    chosen = row ? { row, index } : null;
   }
 
   function close(why: CloseReason): void {
@@ -54,7 +59,9 @@ export function createCombobox(deps: ComboboxDeps) {
 
   function step(by: 1 | -1): void {
     const count = list.rows.length;
-    if (count > 0) highlight((active + by + count) % count);
+    if (count === 0) return;
+    const from = active < 0 && by < 0 ? 0 : active; // nothing highlighted: in from the end
+    highlight((from + by + count) % count);
   }
 
   /** Keys taken here never reach a form, dialog, panel or menu around the box. */

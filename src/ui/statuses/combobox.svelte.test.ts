@@ -81,20 +81,79 @@ describe("combobox state", () => {
     expect(active()).toBe("Final interview");
   });
 
-  it("goes back to the list's start when the highlighted row is gone", () => {
-    const { combo, state, active } = setup();
+  it("highlights nothing for a job without a status: Enter does nothing, the arrows go in from either end", () => {
+    const { combo, active, onpick, onclose } = setup({ current: "" });
+    const last = combo.list.rows.length - 1;
+    expect(combo.active).toBe(-1);
+    combo.keydown(key("Enter").e);
+    expect(onpick).not.toHaveBeenCalled();
+    expect(onclose).not.toHaveBeenCalled();
+    combo.keydown(key("ArrowUp").e);
+    expect(combo.active).toBe(last);
+    combo.keydown(key("ArrowDown").e);
+    expect(active()).toBe("Saved");
+
+    const other = setup({ current: "" });
+    other.combo.keydown(key("ArrowDown").e);
+    expect(other.active()).toBe("Saved");
+  });
+
+  // Enter must not pick a row that the user never saw highlighted.
+  it("highlights nothing when the highlighted status is gone, until an arrow is pressed", () => {
+    const { combo, state, active, onpick } = setup();
+    combo.type("final");
+    expect(active()).toBe("Final interview");
     state.query = {
       ...state.query,
       schema: {
         ...schema,
-        labels: SEED_LABELS.filter((l) => l.label !== "Offer"),
+        labels: SEED_LABELS.filter((l) => l.label !== "Final interview"),
       },
-      current: "Applied",
     };
     flushSync();
-    expect(active()).toBe("Applied");
+    expect(combo.list.rows.map((r) => r.kind)).toContain("add");
+    expect(combo.active).toBe(-1);
+    combo.keydown(key("Enter").e);
+    expect(onpick).not.toHaveBeenCalled();
     combo.keydown(key("ArrowDown").e);
-    expect(active()).toBe("Contacted by Recruiter");
+    expect(combo.active).toBe(0);
+  });
+
+  it("goes from an add row to the status itself when somebody adds it meanwhile", () => {
+    const { combo, state, onpick } = setup();
+    combo.type("phone  Screen");
+    expect(combo.list.rows[combo.active]).toMatchObject({ kind: "add" });
+    state.query = {
+      ...state.query,
+      schema: {
+        ...schema,
+        labels: [
+          { label: "Phone screen later", category: "Saved" },
+          ...SEED_LABELS,
+          { label: "Phone screen", category: "Offer" },
+        ],
+      },
+    };
+    flushSync();
+    combo.keydown(key("Enter").e);
+    expect(onpick.mock.calls).toEqual([["Phone screen"]]);
+  });
+
+  it("highlights nothing when the category of the highlighted add row is gone", () => {
+    const { combo, state } = setup();
+    combo.type("interview");
+    while (combo.list.rows[combo.active]?.kind !== "add")
+      combo.keydown(key("ArrowDown").e);
+    const gone = combo.list.rows[combo.active] as { category: string };
+    state.query = {
+      ...state.query,
+      schema: {
+        ...schema,
+        categories: SEED_CATEGORIES.filter((c) => c.name !== gone.category),
+      },
+    };
+    flushSync();
+    expect(combo.active).toBe(-1);
   });
 
   it("can move through two rows with the same id", () => {
