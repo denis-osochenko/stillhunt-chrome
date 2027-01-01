@@ -145,17 +145,9 @@
     const r = await edit("Updated on", s)(date, row.updatedOn ?? "");
     if ("conflict" in r && s === session) failure = ctl.words.conflictNote;
   }
-  /** The press that ends a naming is still down: back under the pointer, the panel would take its click or drag. */
-  let pressed = $state(false);
-  const press = () => (pressed = ctl.naming !== null);
-  // In a macrotask of its own: the click comes after pointerup.
-  const release = () => pressed && setTimeout(() => (pressed = false));
-  /** A right press opens the system's menu, and on a Mac its end is never told. */
-  const moved = (e: PointerEvent) => e.buttons === 0 && release();
   /** A drag is on, or the dropped card is being named: the overlay or full panel steps aside so the board shows; docked covers nothing and stays (PRD §7.3). */
   const away = $derived(
-    (ctl.drag !== null || ctl.naming !== null || pressed) &&
-      size.mode !== "docked",
+    (ctl.drag !== null || ctl.naming !== null) && size.mode !== "docked",
   );
   const widthStyle = $derived(
     size.mode === "full" ? undefined : `width: ${size.width}px`,
@@ -163,14 +155,7 @@
 </script>
 
 <!-- The filters listen on window too and run before this handler only because they mount before the panel. -->
-<svelte:window
-  onkeydown={onwindowkey}
-  onpointerdown={onwindowpointer}
-  onpointerdowncapture={press}
-  onpointerupcapture={release}
-  onpointercancelcapture={release}
-  onpointermovecapture={moved}
-/>
+<svelte:window onkeydown={onwindowkey} onpointerdown={onwindowpointer} />
 
 {#if key !== null}
   <div

@@ -245,6 +245,70 @@ test("the press that ends a naming reaches a card where the panel comes back", a
   });
 });
 
+test("leaving the box by mouse reaches the card under the pointer, although the board changes", async ({
+  files,
+  onboarding,
+}) => {
+  const board = await openBoard(files, onboarding);
+  const { mouse, keyboard } = board.tab;
+  /** Drops the card and leaves the box empty: on the next press elsewhere it goes back. */
+  const name = async (company: string, column: string) => {
+    await board.dropOnNewStatus(company, column);
+    await expect(board.nameBox(column)).toBeFocused();
+  };
+
+  await test.step("a drag takes the card that was pressed", async () => {
+    await name("Acme", "Offer");
+    await board.dragCardOver("Hooli", "Offer");
+    const zone = board
+      .column("Offer")
+      .getByRole("button", { name: "Accepted", exact: true });
+    const at = await zone.boundingBox();
+    if (!at) throw new Error("the column shows no zone for Accepted");
+    await mouse.move(at.x + 50, at.y + 20, { steps: 4 });
+    await mouse.up();
+    await expectSaved(files, "Hooli", "Applied, Accepted", []);
+    await expect(board.nameBox("Offer")).toBeHidden();
+    await expect(board.cardIn("Applied", "Acme")).toBeVisible();
+    expect(await job(files, "Acme")).toMatchObject({ Status: "Applied" });
+  });
+
+  await test.step("a card menu opens beside its button", async () => {
+    await name("Globex", "Applied");
+    await board.menuButton("Acme").click({ delay: 150 });
+    await expect(board.nameBox("Applied")).toBeHidden();
+    const button = await board.menuButton("Acme").boundingBox();
+    const menu = await board.tab
+      .getByRole("menu", { name: "Card menu" })
+      .boundingBox();
+    if (!button || !menu) throw new Error("no menu");
+    expect(Math.abs(menu.y - button.y - button.height - 8)).toBeLessThan(2);
+    await keyboard.press("Escape");
+  });
+
+  await test.step("a click opens the card that was pressed, with the focus in the panel", async () => {
+    await name("Globex", "Applied");
+    await board.cardBody("Acme").click({ delay: 150 });
+    await expect(board.panel.getByLabel("Company")).toHaveValue("Acme");
+    await expect(board.panel).toBeFocused();
+    await name("Globex", "Saved");
+    await board.cardBody("Initech").click({ delay: 150 });
+    await expect(board.panel.getByLabel("Company")).toHaveValue("Initech");
+    await expect(board.panel).toBeFocused();
+    await keyboard.press("Escape");
+  });
+
+  await test.step("a click on Settings saves the name", async () => {
+    await name("Globex", "Offer");
+    await keyboard.type("Verbal yes");
+    await board.settingsButton.click({ delay: 150 });
+    await expect(board.settings.backToBoard).toBeVisible();
+    await expectSaved(files, "Globex", "Saved, Verbal yes", [
+      { label: "Verbal yes", category: "Offer" },
+    ]);
+  });
+});
+
 test("a new status from the card menu", async ({ files, onboarding }) => {
   const board = await openBoard(files, onboarding);
   await board.menuButton("Initech").click();

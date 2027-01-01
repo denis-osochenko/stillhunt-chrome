@@ -308,37 +308,81 @@ describe("the card being named", () => {
     await waitFor(() => expect(panel.classList.contains("away")).toBe(false));
   });
 
-  it("the panel comes back only after the press that ended the naming", async () => {
-    open();
-    await screen.findByText("Acme");
-    await fireEvent.click(mainButton("Globex"));
-    const panel = await screen.findByRole("dialog", { name: "Job details" });
+  /** Acme is being named "Phone screen", and the button goes down on Globex. */
+  async function pressElsewhere(buttons = 1) {
+    const t = open();
     await drop("Acme", "In progress");
-    await fireEvent.pointerDown(mainButton("Globex"));
+    await type("Phone screen");
+    await fireEvent.mouseDown(mainButton("Globex"), { buttons });
     mainButton("Globex").focus(); // what the press does
+    await settled();
+    return t;
+  }
+  const settled = () => new Promise((r) => setTimeout(r, 20));
+
+  // The board redrawn under a pressed button puts another card under the pointer: its click or drag would hit that one.
+  it("lasts until the press that leaves the box has ended, and its click", async () => {
+    const t = await pressElsewhere();
+    expect(box()).not.toBeNull();
+    expect(t.sent()).toEqual([]);
+    await fireEvent.mouseUp(mainButton("Globex"));
+    expect(box()).not.toBeNull(); // the click follows in the same task
+    await fireEvent.click(mainButton("Globex"));
     await waitFor(() => expect(box()).toBeNull());
-    expect(panel.classList.contains("away")).toBe(true);
-    expect(panel.inert).toBe(true);
-    await fireEvent.pointerUp(mainButton("Globex"));
-    await waitFor(() => expect(panel.classList.contains("away")).toBe(false));
-    expect(panel.inert).toBe(false);
+    expect(t.sent()).toMatchObject([
+      { label: "Phone screen", newUnder: "In progress" },
+    ]);
+    await waitFor(() => expect(document.activeElement).toBe(panelDialog()));
+  });
+
+  it("lasts until the drag that leaves the box is over", async () => {
+    const t = await pressElsewhere();
+    await fireEvent.dragStart(card("Globex"), { dataTransfer: dt() });
+    await waitFor(() => expect(document.querySelector(".zone")).not.toBeNull());
+    expect(t.sent()).toEqual([]);
+    await fireEvent.dragEnd(card("Globex"));
+    await waitFor(() => expect(t.sent()).toHaveLength(1));
+    expect(box()).toBeNull();
+  });
+
+  it("another card dropped on New status is named next, and the first name is saved", async () => {
+    const t = await pressElsewhere();
+    await drop("Globex", "Offer");
+    await waitFor(() => expect(t.sent()).toHaveLength(1));
+    expect(t.sent()).toMatchObject([{ label: "Phone screen" }]);
+    await settled();
+    expect(theBox().getAttribute("aria-label")).toBe("New status under Offer");
+    expect(theBox().value).toBe("");
   });
 
   // A right press opens the system's menu, and on a Mac its end is never told.
-  it("the panel comes back when the pointer moves without a button, if the press never ended", async () => {
-    open();
-    await screen.findByText("Acme");
-    await fireEvent.click(mainButton("Globex"));
-    const panel = await screen.findByRole("dialog", { name: "Job details" });
-    await drop("Acme", "In progress");
-    await fireEvent.pointerDown(mainButton("Globex"), { buttons: 2 });
-    mainButton("Globex").focus();
+  it("ends when the mouse moves without a button, if the press never ended", async () => {
+    const t = await pressElsewhere(2);
+    await fireEvent.mouseMove(mainButton("Globex"), { buttons: 2 });
+    await settled();
+    expect(box()).not.toBeNull();
+    await fireEvent.mouseMove(mainButton("Globex"), { buttons: 0 });
     await waitFor(() => expect(box()).toBeNull());
-    await fireEvent.pointerMove(mainButton("Globex"), { buttons: 2 });
-    await new Promise((r) => setTimeout(r, 20));
-    expect(panel.classList.contains("away")).toBe(true);
-    await fireEvent.pointerMove(mainButton("Globex"), { buttons: 0 });
-    await waitFor(() => expect(panel.classList.contains("away")).toBe(false));
+    expect(t.sent()).toHaveLength(1);
+  });
+
+  it("goes on when the box is pressed again before the button is up", async () => {
+    const t = await pressElsewhere();
+    theBox().focus();
+    await fireEvent.mouseUp(theBox());
+    await settled();
+    expect(box()).not.toBeNull();
+    expect(t.sent()).toEqual([]);
+  });
+
+  it("is saved before the control that was clicked acts, as it may leave the board", async () => {
+    const t = await pressElsewhere();
+    const other = screen.getByRole("button", { name: "Settings" });
+    const atClick = vi.fn(() => t.sent().length);
+    other.addEventListener("click", atClick);
+    await fireEvent.mouseUp(other);
+    await fireEvent.click(other);
+    expect(atClick).toHaveReturnedWith(1);
   });
 
   it("Esc leaves the open panel and the search text alone", async () => {

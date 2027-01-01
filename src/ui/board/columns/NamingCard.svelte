@@ -31,6 +31,54 @@
 
   onMount(() => box?.focus());
 
+  // A press elsewhere leaves the box, but the naming ends only with its click, or after the drag it
+  // starts: a board redrawn in between would put another card under the pointer.
+  let left = false;
+  let pressed = false;
+
+  function end() {
+    if (left && !pressed && ctl.naming?.key === card.key)
+      ctl.confirmNaming(false);
+  }
+
+  onMount(() => {
+    let later: ReturnType<typeof setTimeout> | undefined;
+    const press = () => {
+      clearTimeout(later);
+      pressed = true;
+    };
+    // Heard before the clicked control acts, which may leave the board.
+    const finish = () => {
+      clearTimeout(later);
+      pressed = false;
+      end();
+    };
+    // Not every press ends in a click. In a macrotask of its own, as a click or a drop comes first.
+    const release = () => {
+      clearTimeout(later);
+      later = setTimeout(finish);
+    };
+    // A right press opens the system's menu, and on a Mac its end is never told.
+    const move = (e: MouseEvent) => {
+      if (pressed && e.buttons === 0) release();
+    };
+    const listeners = [
+      ["mousedown", press],
+      ["click", finish],
+      ["mouseup", release],
+      ["drop", release],
+      ["dragend", release],
+      ["mousemove", move],
+    ] as [string, (e: Event) => void][];
+    for (const [type, listener] of listeners)
+      window.addEventListener(type, listener, true);
+    return () => {
+      clearTimeout(later);
+      for (const [type, listener] of listeners)
+        window.removeEventListener(type, listener, true);
+    };
+  });
+
   /** A press on the card around the box is not a click elsewhere: the focus stays. */
   function holdFocus(el: HTMLElement) {
     const press = (e: MouseEvent) => {
@@ -60,7 +108,8 @@
     // whole board, as on the browser's Back, nothing is saved. Only afterwards can that be told.
     queueMicrotask(() => {
       if (!box?.isConnected || document.activeElement === box) return;
-      if (ctl.naming?.key === card.key) ctl.confirmNaming(false);
+      left = true;
+      end();
     });
   }
 </script>
@@ -89,6 +138,7 @@
       aria-invalid={check?.kind === "refused" ? true : undefined}
       {onkeydown}
       {onblur}
+      onfocus={() => (left = false)}
     />
   </div>
   <p {id} class={["hint", { bad: check?.kind === "refused" }]} role="status">
