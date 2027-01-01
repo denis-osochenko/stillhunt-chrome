@@ -125,6 +125,8 @@ The waiting changes in the snapshot carry `newUnder` for this, so a new status s
 
 A drop on **+ New status** sends nothing. The board notes which card is being named, in which category, and the job's status at that moment, and shows the card at the top of that column whatever filters are on. Confirming the name is a move (§2) with that noted status as `expected`. If the job was changed in the sheet while the user was typing, the move is refused as a conflict instead of covering the change.
 
+Leaving the box by mouse ends the naming with the click, or when the drag it started is over, not with the press. The end redraws the board, and until then the card under the pointer has to stay there: otherwise the click or the drag reaches another job. So a status that was typed but not confirmed has no drop zone of its own during that drag.
+
 *Rejected:* moving the card to a placeholder status first. The placeholder would reach the sheet, and stay there if the page closed.
 
 ## 4. The job form and its draft

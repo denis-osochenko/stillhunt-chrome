@@ -94,7 +94,8 @@ Picking a status in the panel is a move (board §7.5). The list is wider than th
 ```
 
 - Nothing is written until the name is confirmed.
-- An open card panel that lies over the board stays aside until the naming ends, as it does during the drag. When a click ends it, the click still reaches what was under the pointer.
+- A click or a drag elsewhere reaches the card that was under the pointer when the button went down: the naming ends, and the board changes, only with the click or after the drag.
+- An open card panel that lies over the board stays aside until the naming ends, as it does during the drag.
 
 | The user | What happens |
 | --- | --- |
