@@ -165,6 +165,23 @@ describe("a new status", () => {
     expect(t.ctl.newUnder).toBeUndefined();
   });
 
+  it("keeps its note while the job is added, also once the change waits", async () => {
+    const state = $state({ snap: snap() });
+    const t = await setup({ state });
+    t.ctl.setField("company", "Stark");
+    t.ctl.pickStatus("Phone screen", "Applied");
+    const noted: string[] = [];
+    t.rpc.mockImplementation(async () => {
+      noted.push(t.ctl.newStatusNote);
+      state.snap = snap({ pending: [waiting] });
+      noted.push(t.ctl.newStatusNote);
+      return { status: "done", result: null };
+    });
+    await t.ctl.submit();
+    expect(noted).toEqual([NOTE, NOTE]);
+    expect(t.ctl.newStatusNote).toBe("");
+  });
+
   it("without categories is sent with an empty one, and the note names none", async () => {
     const s = snap();
     must(s.schema).categories = [];

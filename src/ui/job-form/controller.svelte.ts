@@ -68,6 +68,8 @@ export function createJobForm(deps: JobFormDeps) {
   const { rpc, draft, prefill } = deps;
 
   let adding = $state(false);
+  /** While the job is added its own waiting change lists the status: the note stays as it was sent. */
+  let sentNote = $state("");
   let result = $state<JobFormStatus | null>(null);
   let notesOpen = $state(false);
   let linkEdited = false;
@@ -247,6 +249,7 @@ export function createJobForm(deps: JobFormDeps) {
         : newUnderFor(snap(), shown, label, category);
     setField("status", label);
     newUnder = under;
+    sentNote = newStatusNote;
   }
 
   /** Adds the row. Resolves with the outcome when it was written or queued, else null (the form stays). */
@@ -267,6 +270,7 @@ export function createJobForm(deps: JobFormDeps) {
     timer = undefined;
     let keep = false;
     let submitted: Submitted | null = null;
+    sentNote = newStatusNote;
     adding = true;
     result = null;
     try {
@@ -345,7 +349,7 @@ export function createJobForm(deps: JobFormDeps) {
     },
     /** The line under the status field; "" unless adding the job adds the status. */
     get newStatusNote() {
-      return newStatusNote;
+      return adding ? sentNote : newStatusNote;
     },
     pickStatus,
     get status() {
