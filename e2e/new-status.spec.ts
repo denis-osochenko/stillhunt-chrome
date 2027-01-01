@@ -166,6 +166,27 @@ test("a card dropped on New status is named on the card; Esc and Back write noth
   });
 });
 
+test("in a low window + New status stays in sight, and the other zones scroll", async ({
+  files,
+  onboarding,
+}) => {
+  const board = await openBoard(files, onboarding);
+  await board.tab.setViewportSize({ width: 1280, height: 400 });
+  const zone = (name: string) =>
+    board.column("In progress").getByRole("button", { name, exact: true });
+
+  await board.dragCardOver("Globex", "In progress");
+  await expect(zone("+ New status")).toBeInViewport({ ratio: 1 });
+  await expect(zone("References")).not.toBeInViewport({ ratio: 1 });
+  await board.holdOverLastZone("In progress");
+  await expect(zone("References")).toBeInViewport({ ratio: 0.9 });
+  await expect(zone("+ New status")).toBeInViewport({ ratio: 1 });
+  await board.endDrag();
+
+  await board.dropOnNewStatus("Globex", "In progress");
+  await expect(board.nameBox("In progress")).toBeFocused();
+});
+
 test("an open card panel does not cover the card that is being named", async ({
   files,
   onboarding,

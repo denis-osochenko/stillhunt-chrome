@@ -18,27 +18,29 @@
 </script>
 
 <div class="zones">
-  {#each column.labels as label (label)}
-    <button
-      class={["zone", { hot: hot === label }]}
-      aria-label={label}
-      ondragover={(e) => {
-        allowDrop(e);
-        hot = label;
-      }}
-      ondragleave={() => {
-        if (hot === label) hot = null;
-      }}
-      ondrop={(e) => {
-        e.preventDefault();
-        hot = null;
-        ondrop(label);
-      }}
-      onclick={() => ondrop(label)}
-    >
-      <StatusPill {label} tone={toneOf?.(label) ?? null} />
-    </button>
-  {/each}
+  <div class="labels">
+    {#each column.labels as label (label)}
+      <button
+        class={["zone", { hot: hot === label }]}
+        aria-label={label}
+        ondragover={(e) => {
+          allowDrop(e);
+          hot = label;
+        }}
+        ondragleave={() => {
+          if (hot === label) hot = null;
+        }}
+        ondrop={(e) => {
+          e.preventDefault();
+          hot = null;
+          ondrop(label);
+        }}
+        onclick={() => ondrop(label)}
+      >
+        <StatusPill {label} tone={toneOf?.(label) ?? null} />
+      </button>
+    {/each}
+  </div>
   <button
     class={["zone", "new", { hot: hotNew }]}
     aria-label="+ New status"
@@ -66,6 +68,15 @@
     flex-direction: column;
     gap: var(--sh-space-2);
     padding: 0 var(--sh-space-2) var(--sh-space-2);
+  }
+  /* Scrolls in a low window, so the zone for a new status below it stays in sight. */
+  .labels {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sh-space-2);
+    overflow-y: auto;
   }
   .zone {
     flex: 1;

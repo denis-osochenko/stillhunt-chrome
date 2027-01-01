@@ -195,6 +195,17 @@ export class BoardPage extends ExtensionPage {
     return this.page.getByRole("button", { name: "Undo" });
   }
 
+  /** Where the panel's Notes box ends and its Status history starts. */
+  async notesAndHistory(): Promise<{
+    notesEnd: number;
+    historyStart: number;
+  }> {
+    const notes = await this.panel.getByLabel("Notes").boundingBox();
+    const history = await this.panel.getByText("Status history").boundingBox();
+    if (!notes || !history) throw new Error("Notes or history not shown");
+    return { notesEnd: notes.y + notes.height, historyStart: history.y };
+  }
+
   // Columns
 
   /** Where a column's first card sits: the header's offset from the column top, and the card's from the header bottom. */
@@ -337,6 +348,19 @@ export class BoardPage extends ExtensionPage {
       { steps: 4 },
     );
     await this.page.mouse.up();
+  }
+  /** Holds the dragged card just above "+ New status", where the browser scrolls the zones of the statuses. */
+  async holdOverLastZone(column: string): Promise<void> {
+    const zone = await this.column(column)
+      .getByRole("button", { name: "+ New status" })
+      .boundingBox();
+    if (!zone) throw new Error("the column shows no zone for a new status");
+    const x = zone.x + zone.width / 2;
+    // The browser scrolls while drag events arrive, so the hand trembles.
+    for (let i = 0; i < 40; i++) {
+      await this.page.mouse.move(x + (i % 2), zone.y - 16);
+      await this.page.waitForTimeout(25);
+    }
   }
   /** Ends a drag over nothing that takes a drop, so the card stays where it is. */
   async endDrag(): Promise<void> {

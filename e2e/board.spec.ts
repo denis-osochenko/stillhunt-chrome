@@ -180,6 +180,22 @@ test("opening the panel as an overlay never scrolls or widens the page", async (
   expect(Math.max(...frames.map((f) => f[1] ?? 0))).toBeLessThanOrEqual(0);
 });
 
+test("in a small window the panel scrolls instead of laying its fields over each other", async ({
+  board,
+  worker,
+}) => {
+  const [first, ...rest] = SEED.rows;
+  if (!first) throw new Error("no job to open");
+  const long = { ...first, status: ["Saved", "Applied", "Interviewing"] };
+  await worker.seedTracker({ ...SEED, rows: [long, ...rest] });
+  await board.tab.setViewportSize({ width: 900, height: 600 });
+  await board.open();
+  await board.cardBody("Acme").click();
+  await expect(board.panel.getByText("Status history")).toBeVisible();
+  const { notesEnd, historyStart } = await board.notesAndHistory();
+  expect(historyStart).toBeGreaterThanOrEqual(notesEnd);
+});
+
 test("the board bar, columns, menus and cards keep their layout", async ({
   board,
   worker,
