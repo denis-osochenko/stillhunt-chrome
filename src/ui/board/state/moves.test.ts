@@ -253,7 +253,7 @@ describe("adding the status a job already has", () => {
     const t = setup({ "tracker.addLabels": () => queued() }, job);
     await t.move(GLOBEX, "Phone screen", "Applied");
     expect(t.texts()).toEqual([
-      expect.stringMatching(/^Not saved yet .*It will be saved when/),
+      "Not saved yet. Can't reach Google right now. Check your connection and try again. The change will be saved when the tracker is reachable again.",
     ]);
   });
 

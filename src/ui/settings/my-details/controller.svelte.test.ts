@@ -11,7 +11,7 @@ import { make, settled } from "@@/test/helpers/details-controller";
 import { must } from "@@/test/helpers/must";
 
 const WAITS =
-  "Not saved yet (Can't reach Google right now. Check your connection and try again.). It will be saved when the tracker is reachable again.";
+  "Not saved yet. Can't reach Google right now. Check your connection and try again. The change will be saved when the tracker is reachable again.";
 
 describe("saving a field", () => {
   it("saves a changed value on leave and says so", async () => {

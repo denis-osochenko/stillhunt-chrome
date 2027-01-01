@@ -12,7 +12,7 @@ import type {
   TrackerSchema,
   UndoRecord,
 } from "@/tracker/types";
-import { describeError } from "@/ui/shared/error-text";
+import { describeError, notSavedYet } from "@/ui/shared/error-text";
 import { newUnderFor } from "@/ui/statuses/shown-schema";
 import type { storageOf } from "@/ui/storage";
 import { send, type EditDeps, type Tracked } from "./edits";
@@ -81,16 +81,12 @@ export function createMoves(d: MoveDeps) {
       );
       return;
     }
-    const why = describeError(outcome.error).message;
     if (outcome.status === "failed") {
-      d.toasts.push(why, false);
+      d.toasts.push(describeError(outcome.error).message, false);
       await d.reloadAfter(outcome.error);
       return;
     }
-    d.toasts.push(
-      `Not saved yet (${why}). It will be saved when the tracker is reachable again.`,
-      false,
-    );
+    d.toasts.push(notSavedYet(outcome.error), false);
     await d.reload();
   }
 

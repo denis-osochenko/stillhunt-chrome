@@ -57,6 +57,10 @@ export function describeError(e: unknown): ErrorCopy {
     : { message: GENERIC_MESSAGE, detail: message };
 }
 
+/** The line for a change that waits: the reason, and what happens to the change. */
+export const notSavedYet = (e: unknown): string =>
+  `Not saved yet. ${describeError(e).message} The change will be saved when the tracker is reachable again.`;
+
 /** Codes whose own message is shown as-is; everything else falls back to generic copy. */
 const PASS_THROUGH_CODES: ReadonlySet<string> = new Set([
   "PendingWrites",
