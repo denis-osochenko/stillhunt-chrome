@@ -139,6 +139,34 @@ describe("combobox state", () => {
     expect(onpick.mock.calls).toEqual([["Phone screen"]]);
   });
 
+  // PRD §3.1: with nothing typed or chosen, Enter changes nothing, also when the job was changed in the sheet meanwhile.
+  it.each([
+    ["untouched", () => {}],
+    [
+      "typed and cleared",
+      (c: ReturnType<typeof setup>["combo"]) => {
+        c.type("x");
+        c.type("");
+      },
+    ],
+  ])("follows the current status while %s", (_, before) => {
+    const { combo, state, onpick, active } = setup({ current: "Applied" });
+    before(combo);
+    state.query = { ...state.query, current: "Offer" };
+    flushSync();
+    expect(active()).toBe("Offer");
+    combo.keydown(key("Enter").e);
+    expect(onpick.mock.calls).toEqual([["Offer"]]);
+  });
+
+  it("keeps a row chosen with the arrows when the current status changes", () => {
+    const { combo, state, active } = setup({ current: "Saved" });
+    combo.keydown(key("ArrowDown").e);
+    state.query = { ...state.query, current: "Offer" };
+    flushSync();
+    expect(active()).toBe("Applied");
+  });
+
   it("does not go from an add row to a status that is used but not listed", () => {
     const { combo, state } = setup({
       extras: [{ label: "Referred", category: "" }],

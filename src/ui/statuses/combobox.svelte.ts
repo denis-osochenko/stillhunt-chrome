@@ -1,5 +1,4 @@
 /** any-status HLD §3.5: the state of an open status list: typed text, highlighted row, keys, closing. */
-import { untrack } from "svelte";
 import { fold } from "@/tracker/keys";
 import { listStatuses, type StatusQuery, type StatusRow } from "./options";
 
@@ -14,7 +13,7 @@ export interface ComboboxDeps {
 
 export function createCombobox(deps: ComboboxDeps) {
   let text = $state("");
-  /** The row last highlighted, and where it was, as a sheet may repeat a status. */
+  /** The row the user highlighted or typed for, and where it was, as a sheet may repeat a status; null: the current status, whichever it is by now. */
   let chosen = $state.raw<{ row: StatusRow; index: number } | null>(null);
   const list = $derived(listStatuses({ ...deps.query(), text }));
   const active = $derived.by(() => {
@@ -89,8 +88,6 @@ export function createCombobox(deps: ComboboxDeps) {
     }
   }
 
-  untrack(() => highlight(list.start));
-
   return {
     get text() {
       return text;
@@ -106,7 +103,9 @@ export function createCombobox(deps: ComboboxDeps) {
     },
     type(value: string): void {
       text = value;
-      highlight(list.start);
+      if (fold(value) !== "") return highlight(list.start);
+      pointed = false;
+      chosen = null;
     },
     hover(index: number): void {
       highlight(index, true);
