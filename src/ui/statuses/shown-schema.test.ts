@@ -216,6 +216,20 @@ describe("shownSchema", () => {
     };
     expect(shownSchema(s)?.labels).toEqual([...SEED_LABELS, PHONE]);
   });
+
+  it("takes the category of the later change, which does not keep the undone status", () => {
+    const s = {
+      ...source([
+        undo(ACME, "Phone screen"),
+        move(ZED, "Phone screen", "Offer"),
+      ]),
+      schema: schema([...SEED_LABELS, PHONE]),
+    };
+    expect(shownSchema(s)?.labels).toEqual([
+      ...SEED_LABELS,
+      { label: PHONE.label, category: "Offer" },
+    ]);
+  });
 });
 
 describe("unlisted", () => {
