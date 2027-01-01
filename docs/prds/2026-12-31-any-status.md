@@ -39,7 +39,7 @@ One picker sets the status in the popup form, the board's add dialog, the card p
 
 - Closed, the field shows the current status in its category's colour.
 - When it opens, the field becomes a text box with the cursor in it and the placeholder "Find or add a status". The list opens under it.
-- With nothing typed, the list shows every status, grouped by category in board column order (board §9.1). The current status is marked and highlighted, so Enter changes nothing.
+- With nothing typed, the list shows every status, grouped by category in board column order (board §9.1). The current status is marked and highlighted, so Enter changes nothing. In the card menu, where "No status" is not offered, nothing is highlighted for a job without a status, and Enter does nothing until the user picks a row.
 - A status that is used in the sheet but missing from the `Statuses` tab is listed too, under "In progress" (initial §5.4 fallback).
 - The empty choice, "No status", is offered in the popup form and the add dialog, and in the panel only for a job without a status.
 
@@ -79,7 +79,7 @@ Picking a status in the panel is a move (board §7.5). The list is wider than th
 
 ### 4.3 Dragging a card
 
-- While a card is dragged, every category column shows one more zone at its bottom, **+ New status**, under the zones for its statuses. It is lower than they are and has no pill, so it does not compete with them. The message of an earlier move is hidden during a drag, because it would cover this zone.
+- While a card is dragged, every category column shows one more zone at its bottom, **+ New status**, under the zones for its statuses. It is lower than they are and has no pill, so it does not compete with them. It is always in sight: in a low window the zones above it scroll. The message of an earlier move is hidden during a drag, because it would cover this zone.
 - Dropping a card there puts the card at the top of that column with a text box in place of its status pill, in the column's colour, the cursor in it and the placeholder "Name the status". The column gives the category, so the user only types the name.
 
 ```
@@ -109,7 +109,7 @@ Picking a status in the panel is a move (board §7.5). The list is wider than th
 
 ### 4.4 Popup and add dialog
 
-- Picking a new status only fills in the field. Under it a line reads "New status. It joins your list under Applied when you add the job." The status is added to the tracker by **Add to tracker**, together with the job.
+- Picking a new status only fills in the field. Under it a line reads "New status. It joins your list under Applied when you add the job." The line stays while the job is being added. The status is added to the tracker by **Add to tracker**, together with the job.
 - **Clear**, or picking another status, forgets the new one.
 - The draft (add-page §4.2, board §7.4) keeps the new status and its category.
 - In the popup the list opens below the field, and the popup may grow up to Chrome's limit of 600px to make room. The list may cover the footer and the My details band while it is open, and scrolls inside itself when it is longer. Closing the list returns the popup to its height.

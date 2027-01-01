@@ -112,7 +112,7 @@ The waiting changes in the snapshot carry `newUnder` for this, so a new status s
 
 - **The list is a browser popover**, so neither the panel's scrolling body nor the add dialog cuts it off. It is placed with CSS anchors, like the list of `StatusSelect`. Both are in Chrome 140, the lowest version supported.
 - **Enter and Esc are taken by the picker** while its list is open: Enter does not submit the job form, and Esc does not close the panel, the dialog or the popup.
-- **A new copy of the tracker** that arrives while the list is open updates the rows. The typed text stays, and so does the highlighted row while it still exists.
+- **A new copy of the tracker** that arrives while the list is open updates the rows. The typed text stays, and so does the highlighted row while it still exists. When that row is gone, the same status is highlighted if somebody added it meanwhile, and otherwise nothing: Enter never picks a row that the user did not see highlighted.
 - `StatusSelect` stays for Settings (Default status, Category), where nothing is added.
 
 | Option | Trade-off |
