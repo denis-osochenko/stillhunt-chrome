@@ -439,7 +439,8 @@ test("a long status stays inside its card, its drop zone and the card menu", asy
   await board.tab.keyboard.press("Escape");
 
   await board.dragCardOver("Globex", "In progress");
-  expect(await inside(board.column("In progress"))).toBe(true);
+  // A column that gets narrower shows its old outline until it has arrived.
+  await expect.poll(() => inside(board.column("In progress"))).toBe(true);
   await board.endDrag();
 });
 

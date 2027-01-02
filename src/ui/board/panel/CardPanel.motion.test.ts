@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { TransitionConfig } from "svelte/transition";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import {
   ACME,
@@ -15,37 +14,6 @@ import {
 } from "@@/test/helpers/board";
 import { must } from "@@/test/helpers/must";
 import { spyAnimate } from "@@/test/helpers/motion";
-import { growX, slideInX } from "../shared/motion";
-import { panelMotion } from "./panel-motion";
-
-function cssOf(t: TransitionConfig, progress: number): string {
-  if (!t.css) throw new Error("expected css transition");
-  return t.css(progress, 0);
-}
-
-function node(): Element {
-  return {
-    getBoundingClientRect: () => ({ width: 200 }),
-  } as unknown as Element;
-}
-
-describe("panelMotion", () => {
-  it("delegates to growX when docked", () => {
-    const n = node();
-    expect(cssOf(panelMotion(n, { mode: "docked", duration: 180 }), 0.5)).toBe(
-      cssOf(growX(n, { duration: 180 }), 0.5),
-    );
-  });
-
-  it("delegates to slideInX for overlay and full", () => {
-    for (const mode of ["overlay", "full"] as const) {
-      const n = node();
-      expect(cssOf(panelMotion(n, { mode, duration: 180 }), 0.5)).toBe(
-        cssOf(slideInX(n, { duration: 180 }), 0.5),
-      );
-    }
-  });
-});
 
 describe("panel motion", () => {
   beforeEach(async () => {
@@ -78,5 +46,26 @@ describe("panel motion", () => {
     await fireEvent.click(other);
     await waitFor(() => expect(panelField("Company")).toBeTruthy());
     expect(on()).toBe(before);
+  });
+
+  const room = () => must(document.querySelector<HTMLElement>(".dock")).style;
+
+  it("a docked panel takes its room at once and gives it back at once, while it slides", async () => {
+    stubWidth(1920, false);
+    spyAnimate();
+    mountPanel(tabSnap([ACME()]));
+    await screen.findAllByText("Acme");
+    expect(room().width).toBe("0px");
+    const panel = await openAcme();
+    expect(room().width).toBe("540px");
+    await fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(panel.isConnected).toBe(true); // still sliding out
+    expect(room().width).toBe("0px");
+  });
+
+  it("an overlay panel takes no room from the board", async () => {
+    mountPanel(tabSnap([ACME()]));
+    await openAcme();
+    expect(room().width).toBe("0px");
   });
 });

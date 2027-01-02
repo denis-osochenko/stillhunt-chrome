@@ -15,7 +15,13 @@ import type { Services } from "@/ui/shared/services";
 import { createEdits, failedSaveText } from "./edits";
 import { createMoves } from "./moves";
 import { createNaming } from "./naming.svelte";
-import { buildBoard, cardPlace, type Board, type BoardView } from "../model";
+import {
+  buildBoard,
+  cardPlace,
+  reuseBoard,
+  type Board,
+  type BoardView,
+} from "../model";
 import { msToNextMidnight } from "./midnight";
 import { createSiteNudge } from "@/ui/shared/site-nudge.svelte";
 import { noticeOf } from "./notice";
@@ -87,12 +93,23 @@ export function createBoard(
   const source = () =>
     snapshot === null ? null : { ...overlay.effective(snapshot), schema };
 
-  const board = $derived.by<Board>(() => {
+  /** Local today. The board follows the day and not each tick, most of which change nothing. */
+  const day = $derived.by(() => {
     void tick;
+    return today();
+  });
+  /** The last board: what did not change is taken over from it. */
+  let drawn = EMPTY;
+  const board = $derived.by<Board>(() => {
     const s = source();
-    return s === null
-      ? EMPTY
-      : buildBoard(s, view, today(), overlay.writes, naming.at);
+    drawn =
+      s === null
+        ? EMPTY
+        : reuseBoard(
+            drawn,
+            buildBoard(s, view, day, overlay.writes, naming.at),
+          );
+    return drawn;
   });
   const words = $derived(storageOf(snapshot?.backend).words);
   const access = createFileAccess(services.files);
@@ -248,11 +265,10 @@ export function createBoard(
     },
     /** The open card's column and pending mark, found even when the search or a filter hides it (board HLD §7). */
     get selectedInfo() {
-      void tick;
       const s = source();
       return s === null || selected === null
         ? null
-        : cardPlace(s, selected, today(), overlay.writes);
+        : cardPlace(s, selected, day, overlay.writes);
     },
     /** Every row with the waiting writes applied (duplicate checks). */
     get rows(): TrackerRow[] {
@@ -309,8 +325,7 @@ export function createBoard(
     },
     /** Local today; follows the day tick (board HLD §6). */
     get today() {
-      void tick;
-      return today();
+      return day;
     },
 
     /** Reads the stored view and snapshot, subscribes, and asks the worker for a fresh copy. */

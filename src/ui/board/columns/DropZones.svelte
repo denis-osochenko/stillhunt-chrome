@@ -92,6 +92,10 @@
     color: var(--sh-label);
     font-weight: var(--sh-weight-semibold);
   }
+  /* The pointer over the label is still over the zone: the highlight must not go off in between. */
+  .zone > :global(*) {
+    pointer-events: none;
+  }
   /* Lower than the zones of the statuses, so it does not compete with them. */
   .zone.new {
     flex: none;

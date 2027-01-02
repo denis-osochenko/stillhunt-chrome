@@ -112,6 +112,10 @@ export const columnRows = () => [
   row("Nameless", [], 9),
 ];
 
+/** Holds a dragged card over the folded last column, so its zones open. */
+export const overRail = () =>
+  fireEvent.dragEnter(must(document.querySelector(".rail")));
+
 /** A fake DataTransfer; the spies are created per call. */
 export const dt = () => ({
   setData: vi.fn(),

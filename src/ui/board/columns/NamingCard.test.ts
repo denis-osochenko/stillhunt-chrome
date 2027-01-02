@@ -19,6 +19,7 @@ import {
   panelDialog,
   row,
   tabSnap,
+  overRail,
 } from "@@/test/helpers/board";
 import { must } from "@@/test/helpers/must";
 import { reduceMotion } from "@@/test/helpers/motion";
@@ -87,6 +88,7 @@ async function drop(company: string, col: string) {
   await screen.findByText(company);
   await fireEvent.dragStart(card(company), { dataTransfer: dt() });
   await waitFor(() => expect(document.querySelector(".zone")).not.toBeNull());
+  if (screen.queryByRole("region", { name: col }) === null) await overRail();
   await fireEvent.drop(
     within(column(col)).getByRole("button", { name: "+ New status" }),
     { dataTransfer: dt() },

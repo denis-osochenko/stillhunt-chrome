@@ -15,11 +15,12 @@ import {
   dt,
   mount,
   NOW,
+  overRail,
   pend,
   tabSnap,
 } from "@@/test/helpers/board";
 import { must } from "@@/test/helpers/must";
-import { reduceMotion } from "@@/test/helpers/motion";
+import { reduceMotion, spyAnimate } from "@@/test/helpers/motion";
 import { rowKey } from "@/tracker/keys";
 import { allowDrop, beginDrag } from "./drag";
 
@@ -57,7 +58,7 @@ describe("drag to a status", () => {
     return source;
   }
 
-  it("dragstart turns every target column, the collapsed one too, into zones", async () => {
+  it("dragstart turns every open target column into zones", async () => {
     mount(tabSnap(columnRows()));
     await screen.findByText("Globex");
     expect(screen.queryByRole("region", { name: "Closed" })).toBeNull();
@@ -68,15 +69,65 @@ describe("drag to a status", () => {
       "Contacted by Recruiter",
       NEW,
     ]);
-    expect(zonesIn("Closed")).toHaveLength(6);
-    expect(zonesIn("Closed").at(-1)).toBe(NEW);
-    expect(zone("Closed", "Rejected")).toBeTruthy();
     // the source card stays mounted (hidden), so the browser keeps the drag
     expect(source.isConnected).toBe(true);
     expect(source.closest(".list")?.classList.contains("away")).toBe(true);
     // No status is not a drop target
     expect(zonesIn("No status")).toEqual([]);
     expect(column("No status").querySelector(".list.away")).toBeNull();
+  });
+
+  it("the folded last column stays a strip, and opens its zones only under the card", async () => {
+    mount(tabSnap(columnRows()));
+    await start("Globex");
+    const closed = () => screen.queryByRole("region", { name: "Closed" });
+    const rail = must(document.querySelector(".rail"));
+    const leaveTo = (relatedTarget: Element) =>
+      fireEvent(
+        rail,
+        new MouseEvent("dragleave", { bubbles: true, relatedTarget }),
+      );
+    expect(closed()).toBeNull();
+    expect(rail.querySelector(".strip.target")).not.toBeNull();
+
+    await overRail();
+    expect(zonesIn("Closed")).toHaveLength(6);
+    expect(zonesIn("Closed").at(-1)).toBe(NEW);
+    await leaveTo(zone("Closed", "Rejected"));
+    expect(closed()).not.toBeNull();
+    await leaveTo(column("Applied"));
+    expect(closed()).toBeNull();
+  });
+
+  it("a drag that ended over the folded column leaves it closed for the next one", async () => {
+    mount(tabSnap(columnRows()));
+    const source = await start("Globex");
+    await overRail();
+    await fireEvent.dragEnd(source);
+    noZones();
+    await start("Globex");
+    expect(screen.queryByRole("region", { name: "Closed" })).toBeNull();
+  });
+
+  it("no column moves when a drag starts or ends", async () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        // Another width for every layout, so each measured change would be animated.
+        return new DOMRect(0, 0, document.querySelectorAll(".zone").length, 9);
+      },
+    );
+    const animate = spyAnimate();
+    mount(tabSnap(columnRows()));
+    const source = await start("Globex");
+    await fireEvent.dragEnd(source);
+    noZones();
+    expect(animate).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 
   it("a column without statuses has only the new-status zone", async () => {
@@ -134,6 +185,7 @@ describe("drag to a status", () => {
   it("drop on a zone moves to exactly that label", async () => {
     const rpc = mount(tabSnap(columnRows()));
     await start("Globex");
+    await overRail();
     const z = zone("Closed", "Withdrawn");
     await fireEvent.dragOver(z, { dataTransfer: dt() });
     expect(z.classList.contains("hot")).toBe(true);

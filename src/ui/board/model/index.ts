@@ -5,11 +5,11 @@ import type {
 import { fold, jobKey } from "@/tracker/keys";
 import { resolveStaleDays } from "@/tracker/settings";
 import type { LocalDate, TrackerRow, TrackerSchema } from "@/tracker/types";
-import { toCard } from "./cards";
+import { labelFacts, labelOf, toCard, type LabelFacts } from "./cards";
 import { boardOrder, columnOf } from "./columns";
 import { inRange, rangeOf, type DateRange } from "./dates";
 import { applyPending } from "./pending";
-import { matches, searchText } from "./search";
+import { queryWords, searchText } from "./search";
 import { passesStatus } from "./statuses";
 import type { Board, BoardView, Card, Column } from "./types";
 
@@ -18,6 +18,7 @@ export * from "./columns";
 export * from "./dates";
 export * from "./menu";
 export * from "./pending";
+export * from "./reuse";
 export * from "./search";
 export * from "./statuses";
 export { PRESETS } from "./types";
@@ -128,12 +129,42 @@ export function buildBoard(
       ? undefined
       : rows.find((r) => r.ref.key === naming?.key);
 
+  // Worked out once per status: a tracker has thousands of jobs and a handful of statuses.
+  const places = new Map<string, Column>();
+  const placeOf = (row: TrackerRow): Column => {
+    const label = labelOf(row);
+    let place = places.get(label);
+    if (place === undefined) {
+      place = byId.get(columnOf(row, schema, order)) ?? none;
+      places.set(label, place);
+    }
+    return place;
+  };
+  const facts = new Map<Column, Map<string, LabelFacts>>();
+  const factsOf = (row: TrackerRow, column: Column): LabelFacts => {
+    const label = labelOf(row);
+    let known = facts.get(column);
+    if (known === undefined) facts.set(column, (known = new Map()));
+    let f = known.get(label);
+    if (f === undefined)
+      known.set(label, (f = labelFacts(schema, column, label)));
+    return f;
+  };
+  const words = queryWords(v.query);
+
   let total = 0;
   let visible = 0;
   for (const row of rows) {
     const dropped = row === named ? target : undefined;
-    const column = dropped ?? byId.get(columnOf(row, schema, order)) ?? none;
-    const card = toCard(row, schema, column, staleDays, today);
+    const column = dropped ?? placeOf(row);
+    const card = toCard(
+      row,
+      schema,
+      column,
+      staleDays,
+      today,
+      factsOf(row, column),
+    );
     card.pending = marks.get(row.ref.key) ?? null;
     if ((seen.get(jobKey(row.ref.key)) ?? 0) > 1) {
       card.duplicate = true;
@@ -146,7 +177,8 @@ export function buildBoard(
       column.cards.unshift(card);
       visible++;
     } else if (
-      matches(textOf(row), v.query) &&
+      // No search, no search text: a new snapshot would have it built anew for every job.
+      (words.length === 0 || words.every((w) => textOf(row).includes(w))) &&
       passesDate(v, row, card, range) &&
       passesStatus(v.statuses, card.label)
     ) {

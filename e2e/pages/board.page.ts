@@ -335,6 +335,149 @@ export class BoardPage extends ExtensionPage {
       steps: 8,
     });
   }
+  /**
+   * Runs `act` and follows a column for 30 frames: the widths it was laid out at, where it was painted,
+   * the outlines that were not on their own column, and what the animation left behind.
+   */
+  async followColumn(
+    name: string,
+    act: () => Promise<void>,
+  ): Promise<{
+    widths: number[];
+    rights: number[];
+    strays: number;
+    leftovers: number;
+  }> {
+    await this.page.evaluate((label) => {
+      const w = window as unknown as {
+        followed_: [number, number][];
+        strays_: number;
+      };
+      w.followed_ = [];
+      w.strays_ = 0;
+      const tick = () => {
+        const el = document.querySelector<HTMLElement>(
+          `section[aria-label="${label}"]`,
+        );
+        if (el)
+          w.followed_.push([el.offsetWidth, el.getBoundingClientRect().right]);
+        for (const shell of document.querySelectorAll(".board .shell")) {
+          const s = shell.getBoundingClientRect();
+          const c = shell.parentElement?.getBoundingClientRect();
+          if (s.top !== c?.top || s.bottom !== c.bottom || s.left !== c.left)
+            w.strays_++;
+        }
+        if (w.followed_.length < 30) requestAnimationFrame(tick);
+      };
+      tick(); // the place before `act`
+    }, name);
+    await act();
+    await this.page.waitForFunction(
+      () =>
+        (window as unknown as { followed_: unknown[] }).followed_.length >= 30,
+    );
+    return this.page.evaluate(() => {
+      const f = (window as unknown as { followed_: [number, number][] })
+        .followed_;
+      return {
+        widths: [...new Set(f.map((x) => x[0]))],
+        rights: [...new Set(f.map((x) => Math.round(x[1])))],
+        strays: (window as unknown as { strays_: number }).strays_,
+        leftovers:
+          document.querySelectorAll(".board .shell").length +
+          document.querySelectorAll('.board[style*="overflow"]').length,
+      };
+    });
+  }
+  /** With a card held over a column of one status: crosses the zone, label included. Answers the frames without a highlight. */
+  async crossZone(column: string): Promise<{ frames: number; off: number }> {
+    const zone = await this.column(column)
+      .locator(".labels .zone")
+      .first()
+      .boundingBox();
+    if (!zone) throw new Error("the column shows no zone");
+    const y = zone.y + zone.height / 2;
+    await this.page.mouse.move(zone.x + 10, y, { steps: 3 });
+    await this.page.waitForTimeout(100);
+    await this.page.evaluate(() => {
+      const w = window as unknown as { hot_: boolean[]; on_: boolean };
+      w.hot_ = [];
+      w.on_ = true;
+      const tick = () => {
+        w.hot_.push(document.querySelector(".zone.hot") !== null);
+        if (w.on_) requestAnimationFrame(tick);
+      };
+      tick();
+    });
+    for (let x = 10; x < zone.width - 10; x += 6) {
+      await this.page.mouse.move(zone.x + x, y);
+      await this.page.waitForTimeout(8);
+    }
+    return this.page.evaluate(() => {
+      const w = window as unknown as { hot_: boolean[]; on_: boolean };
+      w.on_ = false;
+      return { frames: w.hot_.length, off: w.hot_.filter((h) => !h).length };
+    });
+  }
+  /** The folded last column: the strip, and its drop zones while a card is held over it. */
+  get rail(): Locator {
+    return this.page.locator(".rail");
+  }
+  /**
+   * With a card held: onto the strip of the last column, on over what is right of it, and back, twice.
+   * Answers how far the board could be scrolled and was, the heights it had, the places of its first
+   * column, and the zones of the strip, each value seen in any frame.
+   */
+  async dragAcrossRail(): Promise<{
+    overflow: number[];
+    scrolled: number[];
+    heights: number[];
+    lefts: number[];
+    zones: number[];
+  }> {
+    await this.page.evaluate(() => {
+      const w = window as unknown as { across_: number[][]; on_: boolean };
+      w.across_ = [];
+      w.on_ = true;
+      const tick = () => {
+        const board = document.querySelector<HTMLElement>(".board");
+        const first = board?.firstElementChild;
+        if (board && first)
+          w.across_.push([
+            board.scrollWidth - board.clientWidth,
+            board.scrollLeft,
+            board.clientHeight,
+            Math.round(first.getBoundingClientRect().left),
+            document.querySelectorAll(".rail .zone").length,
+          ]);
+        if (w.on_) requestAnimationFrame(tick);
+      };
+      tick();
+    });
+    const strip = await this.rail.boundingBox();
+    if (!strip) throw new Error("the last column is not folded");
+    const y = strip.y + strip.height / 2;
+    for (let i = 0; i < 2; i++) {
+      await this.page.mouse.move(strip.x + 24, y, { steps: 6 });
+      await this.page.waitForTimeout(250);
+      await this.page.mouse.move(strip.x + 300, y, { steps: 6 });
+      await this.page.waitForTimeout(150);
+    }
+    await this.page.mouse.move(strip.x + 24, y, { steps: 6 });
+    await this.page.waitForTimeout(250);
+    return this.page.evaluate(() => {
+      const w = window as unknown as { across_: number[][]; on_: boolean };
+      w.on_ = false;
+      const seen = (i: number) => [...new Set(w.across_.map((f) => f[i] ?? 0))];
+      return {
+        overflow: seen(0),
+        scrolled: seen(1),
+        heights: seen(2),
+        lefts: seen(3),
+        zones: seen(4),
+      };
+    });
+  }
   /** Drags a card onto a column's "+ New status" and lets go. */
   async dropOnNewStatus(company: string, column: string): Promise<void> {
     await this.dragCardOver(company, column);

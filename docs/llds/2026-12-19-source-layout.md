@@ -78,11 +78,11 @@ src/
 ui/board/
   Board.svelte  AddDialog.svelte  NoticeLine.svelte  Toasts.svelte  board-draft.ts  edge-scroll.ts
   state/     controller.svelte.ts  overlay.svelte.ts  edits.ts  moves.ts  naming.svelte.ts  cells.ts  view-state.ts  midnight.ts  notice.ts  toast-queue.svelte.ts
-  model/     pure board rules: cards, columns, dates, menu, pending, search, statuses, types, index (buildBoard)
-  columns/   Column.svelte  CollapsedColumn.svelte  DropZones.svelte  Card.svelte  CardMenu.svelte  NamingCard.svelte  drag.ts  card-text.ts
-  panel/     CardPanel.svelte  PanelBand.svelte  PanelField.svelte  PanelHistory.svelte  UpdatedOn.svelte  field-edit.svelte.ts  panel-size.svelte.ts  panel-motion.ts  focus-return.ts  panel-text.ts  cell-rules.ts  focus-trap.ts
+  model/     pure board rules: cards, columns, dates, menu, pending, reuse, search, statuses, types, index (buildBoard)
+  columns/   Column.svelte  CollapsedColumn.svelte  DropZones.svelte  Card.svelte  CardMenu.svelte  NamingCard.svelte  column-motion.ts  drag.ts  drop.ts  card-text.ts
+  panel/     CardPanel.svelte  PanelBand.svelte  PanelField.svelte  PanelHistory.svelte  UpdatedOn.svelte  field-edit.svelte.ts  panel-size.svelte.ts  focus-return.ts  panel-text.ts  cell-rules.ts  focus-trap.ts
   toolbar/   BoardActions.svelte  DateFilter.svelte  StatusFilter.svelte  count-text.ts
-  shared/    escape.ts  motion.ts  card-el.ts  http-link.ts
+  shared/    CloseIcon.svelte  escape.ts  motion.ts  card-el.ts  http-link.ts
 ```
 
 The rest of `src/ui/`:
