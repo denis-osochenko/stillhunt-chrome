@@ -5,6 +5,7 @@
   import type { EditResult } from "../state/edits";
   import PanelField from "./PanelField.svelte";
   import type { CheckResult } from "./field-edit.svelte";
+  import CloseIcon from "../shared/CloseIcon.svelte";
   import { COMPANY_REQUIRED, LIMITS } from "./panel-text";
   import { isFormula } from "./cell-rules";
 
@@ -55,7 +56,7 @@
       title="Close"
       onclick={onclose}
     >
-      ✕
+      <CloseIcon />
     </button>
   </div>
   <div class="band-co">

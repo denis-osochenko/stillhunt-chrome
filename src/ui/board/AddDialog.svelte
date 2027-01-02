@@ -1,5 +1,6 @@
 <!-- board HLD §8.5, PRD §7.4: the popup's form in a modal dialog, with its own draft. -->
 <script lang="ts">
+  import CloseIcon from "./shared/CloseIcon.svelte";
   import { onDestroy, tick } from "svelte";
   import { PRODUCT_NAME } from "@/config";
   import type { WriteOutcome } from "@/service/contract/outcomes";
@@ -108,7 +109,7 @@
         aria-label="Close"
         onclick={() => onclose()}
       >
-        ✕
+        <CloseIcon />
       </button>
     </div>
     {#if ready}
