@@ -12,7 +12,12 @@ import {
 } from "@/tracker/colors";
 import { mapHeader, STANDARD_COLUMNS } from "@/tracker/columns";
 import { jobKey, rowKey } from "@/tracker/keys";
-import { SEED_LABELS, findLabel, validateLabel } from "@/tracker/labels";
+import {
+  cleanLabel,
+  findLabel,
+  SEED_LABELS,
+  validateLabel,
+} from "@/tracker/labels";
 import {
   parseTracker,
   SchemaError,
@@ -39,6 +44,7 @@ import {
   seededSettings,
   upsertSetting,
 } from "./settings-ops";
+import { appendStatuses, listedStatuses, withNewStatus } from "./status-ops";
 import type { StatusResult } from "../types";
 
 /** One cell write, 0-based with the header at row 0. A date's value is a LocalDate string. */
@@ -120,11 +126,17 @@ export function applyEdits(
   return next;
 }
 
+function requireLabel(label: string): void {
+  const invalid = validateLabel(label);
+  if (invalid) throw new TrackerError("SchemaInvalid", invalid);
+}
+
 export function insertRow(
   doc: TrackerDocument,
   fields: NewRow,
   today: LocalDate,
-): { doc: TrackerDocument; ref: RowRef; fields: NewRow } {
+  newUnder?: string,
+): { doc: TrackerDocument; ref: RowRef; fields: NewRow; added?: LabelDef } {
   // add-page HLD §6: an empty Title is a company-only row.
   if (fields.company.trim() === "") {
     throw new TrackerError("SchemaInvalid", "Company cannot be empty.");
@@ -139,14 +151,29 @@ export function insertRow(
     addedOn: fields.addedOn ?? today,
     updatedOn: fields.updatedOn ?? today,
   };
-  const next = structuredClone(doc);
+  // any-status HLD §3.1: only a status the row can hold is added with it.
+  const status = fields.status ?? "";
+  let added: LabelDef | undefined;
+  let base = doc;
+  if (
+    newUnder !== undefined &&
+    status.trim() !== "" &&
+    schema.columns.Status !== undefined
+  ) {
+    requireLabel(status);
+    filled.status =
+      findLabel(status, listedStatuses(doc))?.label ?? cleanLabel(status);
+    ({ doc: base, added } = withNewStatus(doc, status, newUnder));
+  }
+  const next = structuredClone(base);
   const header = next.tables.main[0] ?? [];
   next.tables.main.splice(
     1,
     0,
     rowToCells(filled, schema.columns, header.length),
   );
-  return { doc: next, ref: { key, rowNumber: 2 }, fields: filled };
+  const out = { doc: next, ref: { key, rowNumber: 2 }, fields: filled };
+  return added ? { ...out, added } : out;
 }
 
 export function setStatus(
@@ -155,9 +182,9 @@ export function setStatus(
   label: string,
   expected: string[],
   today: LocalDate,
+  newUnder?: string,
 ): { doc: TrackerDocument; result: StatusResult; edits: CellEdit[] } {
-  const invalid = validateLabel(label);
-  if (invalid) throw new TrackerError("SchemaInvalid", invalid);
+  requireLabel(label);
   const { schema, rows } = parseDocument(doc);
   const statusCol = schema.columns.Status;
   if (statusCol === undefined)
@@ -178,13 +205,20 @@ export function setStatus(
   const transition = setStatusTransition({
     mode: schema.statusMode,
     cell: String(rawCell ?? ""),
-    label,
+    label: newUnder === undefined ? label : cleanLabel(label),
     today,
-    labels: schema.labels,
+    labels: newUnder === undefined ? schema.labels : listedStatuses(doc),
   });
-  const result: StatusResult = { ref: row.ref, transition };
   if (!transition.changed)
-    return { doc: structuredClone(doc), result, edits: [] };
+    return {
+      doc: structuredClone(doc),
+      result: { ref: row.ref, transition },
+      edits: [],
+    };
+  const { doc: base, added } = withNewStatus(doc, label, newUnder);
+  const result: StatusResult = added
+    ? { ref: row.ref, transition, added }
+    : { ref: row.ref, transition };
 
   const rowIndex = row.ref.rowNumber - 1;
   const edits: CellEdit[] = [
@@ -203,7 +237,7 @@ export function setStatus(
       value: transition.updatedOn,
       isDate: true,
     });
-  return { doc: applyEdits(doc, edits), result, edits };
+  return { doc: applyEdits(base, edits), result, edits };
 }
 
 /** Width up to the last non-blank cell of a row. */
@@ -320,27 +354,38 @@ export function setSetting(
   return next;
 }
 
-export function addLabels(
+/** Those of `defs` that the list does not have yet, trimmed, each once; a blank list counts as the seed. */
+export function unlistedLabels(
   doc: TrackerDocument,
-  defs: LabelDef[],
-): TrackerDocument {
-  for (const d of defs) {
-    const invalid = validateLabel(d.label);
-    if (invalid) throw new TrackerError("SchemaInvalid", invalid);
-  }
-  const next = structuredClone(doc);
-  if (isBlankTable(next.tables.statuses))
-    next.tables.statuses = statusesTable(SEED_LABELS);
-  const statuses = next.tables.statuses;
-  const known: LabelDef[] = statuses
+  defs: readonly LabelDef[],
+): LabelDef[] {
+  const { statuses } = doc.tables;
+  const table = isBlankTable(statuses) ? statusesTable(SEED_LABELS) : statuses;
+  const known: LabelDef[] = table
     .slice(1)
     .map((r) => ({ label: text(r[0]), category: "" }));
+  const fresh: LabelDef[] = [];
   for (const d of defs) {
     const label = d.label.trim();
     if (findLabel(label, known)) continue;
     known.push({ label, category: d.category });
-    statuses.push([label, d.category]);
+    fresh.push({ label, category: d.category });
   }
+  return fresh;
+}
+
+export function addLabels(
+  doc: TrackerDocument,
+  defs: LabelDef[],
+): TrackerDocument {
+  for (const d of defs) requireLabel(d.label);
+  const next = structuredClone(doc);
+  if (isBlankTable(next.tables.statuses))
+    next.tables.statuses = statusesTable(SEED_LABELS);
+  next.tables.statuses = appendStatuses(
+    next.tables.statuses,
+    unlistedLabels(doc, defs),
+  );
   return next;
 }
 

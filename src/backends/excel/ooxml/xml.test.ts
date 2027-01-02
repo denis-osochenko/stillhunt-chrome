@@ -56,6 +56,13 @@ describe("parseXml", () => {
 });
 
 describe("text", () => {
+  it("never writes a character XML cannot hold", () => {
+    expect(escape("a\u0000b\u0002c\u000bd\u001fe\uffff f\ud83d")).toBe(
+      "abcde f",
+    );
+    expect(escape("\u007f 😀")).toBe("\u007f 😀");
+  });
+
   it("escapes and unescapes both ways", () => {
     const s = `<a> & "b" 'c'\r\n\té 😀`;
     expect(escape(s)).not.toMatch(/[<>"\r\n\t]/);

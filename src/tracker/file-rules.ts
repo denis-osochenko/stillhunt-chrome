@@ -5,7 +5,7 @@
  */
 import type { RuleSpec } from "./colors";
 import { MARKER, norm, quoted, wrapped } from "./formulas";
-import { validateLabel } from "./labels";
+import { hasUnseen, validateLabel } from "./labels";
 
 /** Below Excel's 8,192, with room for what Excel adds when it writes the formula again. */
 const MAX_FORMULA = 8000;
@@ -31,10 +31,10 @@ function literal(text: string): string {
   return pieces.map((p) => `"${quoted(p)}"`).join("&");
 }
 
-/** Labels that can be the last one of a cell: no separator inside, not too long. */
+/** Labels that can be the last one of a cell and stand in a formula: no separator or unseen character inside, not too long. */
 const usable = (labels: readonly string[]): string[] =>
   labels
-    .filter((l) => validateLabel(l) === null)
+    .filter((l) => validateLabel(l) === null && !hasUnseen(l))
     .map((l) => wrapped(l).slice(1, -1))
     .filter((l) => l.length <= MAX_LABEL);
 

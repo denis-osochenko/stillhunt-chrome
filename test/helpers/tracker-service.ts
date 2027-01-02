@@ -2,7 +2,7 @@ import { fakeBrowser } from "wxt/testing/fake-browser";
 import { MemoryBackend } from "@/backends/memory";
 import type { TrackerBackend } from "@/backends/types";
 import { TrackerService } from "@/service/tracker-service";
-import type { TrackerSnapshot } from "@/service/contract/snapshot";
+import type { FailedWrite, TrackerSnapshot } from "@/service/contract/snapshot";
 import { fixedFactory } from "./fixed-factory";
 
 export function deferred() {
@@ -16,6 +16,10 @@ export function deferred() {
 export const stored = async (): Promise<TrackerSnapshot | undefined> =>
   (await fakeBrowser.storage.local.get("sh:snapshot"))["sh:snapshot"] as
     TrackerSnapshot | undefined;
+
+export const storedFailed = async (): Promise<FailedWrite[]> =>
+  ((await fakeBrowser.storage.local.get("sh:failed"))["sh:failed"] ??
+    []) as FailedWrite[];
 
 export async function seeded(): Promise<MemoryBackend> {
   const b = new MemoryBackend(undefined, { today: () => "2026-11-19" });

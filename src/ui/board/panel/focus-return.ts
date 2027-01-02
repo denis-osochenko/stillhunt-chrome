@@ -18,6 +18,10 @@ export function createFocusReturn(root: () => HTMLElement | undefined) {
       if (isOutside(active, root())) opener = active;
       else if (opener === null) opener = fallback();
     },
+    /** The panel closes and the focus stays where it is. */
+    forget() {
+      opener = null;
+    },
     /** Focus goes back to the remembered element, else `fallback()`, else the page's `main`. */
     restore(fallback: () => HTMLElement | null) {
       const back = opener;

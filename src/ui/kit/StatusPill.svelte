@@ -15,14 +15,25 @@
 </script>
 
 <span class="sh-pill" style={toneStyle(tone)}>
-  {label}{#if count !== undefined}<span class="sr-only">,&#32;</span><span
-      class="count"
-    >
+  <span class="t">{label}</span>{#if count !== undefined}<span class="sr-only">
+      ,&#32;
+    </span><span class="count">
       {count}
     </span>{/if}
 </span>
 
 <style>
+  /* A status can be 100 characters long: it is cut off where its place ends. */
+  .sh-pill {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .t {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: var(--sh-leading-tight);
+  }
   .count {
     font-weight: var(--sh-weight-regular);
   }

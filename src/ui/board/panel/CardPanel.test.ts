@@ -97,32 +97,6 @@ describe("Card panel", () => {
     expect(open.parentElement?.classList.contains("fade")).toBe(true);
   });
 
-  it("shows a custom label in the Status field, listed and coloured as In progress", async () => {
-    mountPanel(
-      tabSnap([
-        panelRow("Acme", ["Contacted by Recruiter", "PO Interview"], 2),
-      ]),
-    );
-    await openAcme();
-    const select = screen.getByLabelText("Status") as HTMLSelectElement;
-    const custom = must(
-      [...select.querySelectorAll("option")].find(
-        (o) => o.value === "PO Interview",
-      ),
-    );
-    expect(custom.selected).toBe(true);
-    expect(custom.closest("optgroup")?.getAttribute("label")).toBe(
-      "In progress",
-    );
-    const inProgress = must(
-      [...select.querySelectorAll("option")].find(
-        (o) => o.value === "Tech interview",
-      ),
-    );
-    expect(custom.getAttribute("style")).toBe(inProgress.getAttribute("style"));
-    expect(custom.getAttribute("style")).not.toBe("");
-  });
-
   it("saves on blur only when changed, and on Enter", async () => {
     const t = mountPanel(tabSnap([ACME()]));
     await openAcme();
@@ -277,16 +251,6 @@ describe("Card panel", () => {
     expect(t.calls("tracker.updateCells")[1]).toMatchObject({
       changes: { Salary: "120k+bonus" },
     });
-  });
-
-  it("a status chosen in the select is a move", async () => {
-    const t = mountPanel(tabSnap([ACME()]));
-    await openAcme();
-    const select = screen.getByLabelText("Status") as HTMLSelectElement;
-    await fireEvent.change(select, { target: { value: "Applied" } });
-    await waitFor(() => expect(t.calls("tracker.setStatus")).toHaveLength(1));
-    expect(t.calls("tracker.setStatus")[0]).toMatchObject({ label: "Applied" });
-    expect(t.calls("tracker.updateCells")).toHaveLength(0);
   });
 
   it("lists the status history only with more than one label", async () => {
@@ -674,9 +638,7 @@ describe("Card panel", () => {
   it("Esc with the status filter open closes only the filter; a second Esc closes the panel", async () => {
     mountPanel(tabSnap([ACME()]));
     await openAcme();
-    await fireEvent.click(
-      screen.getByRole("button", { name: /status|saved|applied/i }),
-    );
+    await fireEvent.click(screen.getByRole("button", { name: /any status/i }));
     await screen.findByRole("dialog", { name: "Status filter" });
     await fireEvent.keyDown(document.body, { key: "Escape" });
     await waitFor(() =>

@@ -49,6 +49,8 @@ export type CellChanges = CellValues;
 export interface StatusResult {
   ref: RowRef; // the row's actual ref after resolution
   transition: StatusTransition;
+  /** any-status HLD §3.1: the row this change added to Statuses. */
+  added?: LabelDef;
 }
 
 export interface LoadResult {
@@ -110,11 +112,16 @@ export interface DetailOptions {
 /** HLD §6. Every method fails with a TrackerError. */
 export interface TrackerBackend {
   load(): Promise<LoadResult>;
-  insertRow(fields: NewRow): Promise<RowRef>; // lands in its sorted place
+  /**
+   * Lands in its sorted place. `newUnder` (here and in `setStatus`): the category to add the status
+   * under if the list lacks it, in the same save; "" adds it without one (any-status HLD §3.1).
+   */
+  insertRow(fields: NewRow, newUnder?: string): Promise<RowRef>;
   setStatus(
     ref: RowRef,
     label: string,
     expected: string[],
+    newUnder?: string,
   ): Promise<StatusResult>;
   /** board HLD §8.3: returns the row's ref after the change; a new key when Company or Title changed. */
   updateCells(
@@ -122,12 +129,16 @@ export interface TrackerBackend {
     changes: CellChanges,
     expected: CellValues,
   ): Promise<RowRef>;
-  /** board HLD §8.2: undo a saved status move; Conflict unless the chain equals expected. */
+  /**
+   * board HLD §8.2: undo a saved status move; Conflict unless the chain equals expected.
+   * `added`: the status the move added; it goes too while nothing else needs it (any-status HLD §3.3).
+   */
   undoStatus(
     ref: RowRef,
     undo: UndoRecord,
     updatedOn: LocalDate | "",
     expected: string[],
+    added?: LabelDef,
   ): Promise<RowRef>;
   ensureSchema(): Promise<void>; // add missing columns/tabs; never removes or reorders
   ensureFormatting(): Promise<void>; // replace our validation + color rules only
@@ -143,8 +154,14 @@ export interface TrackerBackend {
 }
 
 export type WriteOp =
-  | { type: "insertRow"; fields: NewRow }
-  | { type: "setStatus"; ref: RowRef; label: string; expected: string[] }
+  | { type: "insertRow"; fields: NewRow; newUnder?: string }
+  | {
+      type: "setStatus";
+      ref: RowRef;
+      label: string;
+      expected: string[];
+      newUnder?: string;
+    }
   | {
       type: "updateCells";
       ref: RowRef;
@@ -157,6 +174,7 @@ export type WriteOp =
       undo: UndoRecord;
       updatedOn: LocalDate | "";
       expected: string[];
+      added?: LabelDef;
     }
   | { type: "setStatusMode"; mode: StatusMode }
   | { type: "addLabels"; defs: LabelDef[] }
@@ -170,13 +188,19 @@ export function runOp(
 ): Promise<unknown> {
   switch (op.type) {
     case "insertRow":
-      return backend.insertRow(op.fields);
+      return backend.insertRow(op.fields, op.newUnder);
     case "setStatus":
-      return backend.setStatus(op.ref, op.label, op.expected);
+      return backend.setStatus(op.ref, op.label, op.expected, op.newUnder);
     case "updateCells":
       return backend.updateCells(op.ref, op.changes, op.expected);
     case "undoStatus":
-      return backend.undoStatus(op.ref, op.undo, op.updatedOn, op.expected);
+      return backend.undoStatus(
+        op.ref,
+        op.undo,
+        op.updatedOn,
+        op.expected,
+        op.added,
+      );
     case "setStatusMode":
       return backend.setStatusMode(op.mode);
     case "addLabels":

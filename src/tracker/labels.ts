@@ -43,9 +43,25 @@ export function categoryOf(
   return c === undefined || c === "" ? undefined : c;
 }
 
+/** The longest status the extension writes. */
+export const LABEL_MAX = 100;
+
+/** Characters nobody can see or type, except spaces: text copied from a PDF can hold them, and XML cannot. */
+const UNSEEN = /[^\P{Cc}\s]|\p{Cs}|[\uFFFE\uFFFF]/gu;
+
+export const hasUnseen = (label: string): boolean => label.search(UNSEEN) >= 0;
+
+/** A typed status as it is stored: trimmed, runs of spaces become one, unseen characters are left out. */
+export function cleanLabel(label: string): string {
+  return label.replace(UNSEEN, "").trim().replace(/\s+/g, " ");
+}
+
+/** The sheet uses these between the statuses of a job's history, so a status holds none of them. */
+export const SEPARATORS = /[,;\n\r]/;
+
 export function validateLabel(label: string): string | null {
-  if (label.trim() === "") return "Label cannot be empty.";
-  if (/[,;\n\r]/.test(label))
+  if (fold(label) === "") return "Label cannot be empty.";
+  if (SEPARATORS.test(label))
     return "Label cannot contain a comma, semicolon or line break.";
   return null;
 }

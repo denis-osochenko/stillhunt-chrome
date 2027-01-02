@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { TrackerSnapshot } from "@/service/contract/snapshot";
   import { fold } from "@/tracker/keys";
-  import { findLabel, validateLabel } from "@/tracker/labels";
+  import { cleanLabel, findLabel, validateLabel } from "@/tracker/labels";
   import { toneFromColour } from "@/tracker/tone";
   import type { LabelDef } from "@/tracker/types";
   import { wordsFor } from "@/ui/storage/words";
@@ -70,11 +70,13 @@
 
   async function add(e: SubmitEvent) {
     e.preventDefault();
-    error = validateLabel(name) ?? "";
-    if (!error && findLabel(name, labels))
-      error = `"${name.trim()}" already exists.`;
+    const label = cleanLabel(name);
+    // The typed text: a line break or a separator in it is refused, not cleaned away.
+    error = validateLabel(name) ?? validateLabel(label) ?? "";
+    if (!error && findLabel(label, labels))
+      error = `"${label}" already exists.`;
     if (error || busy || categories.length === 0) return;
-    const def: LabelDef = { label: name.trim(), category };
+    const def: LabelDef = { label, category };
     if (await send(def)) {
       name = "";
     }

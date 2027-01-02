@@ -8,17 +8,20 @@
   import DetailsBand from "./DetailsBand.svelte";
   import JobForm from "@/ui/job-form/JobForm.svelte";
   import PopupHeader from "./PopupHeader.svelte";
+  import { createListRoom } from "./list-room.svelte";
   import type { PopupServices } from "./services";
 
   let { services }: { services: PopupServices } = $props();
   // The services never change during the popup's life.
   // svelte-ignore state_referenced_locally
   const ctl = createPopup(services);
+  const room = createListRoom();
 
   onMount(() => {
     const onHide = () => ctl.flush();
     window.addEventListener("pagehide", onHide);
     void ctl.init();
+    const stopRoom = room.watch(window);
     const stopWatch = watchFile({
       rpc: services.rpc,
       backend: () => ctl.backend,
@@ -26,6 +29,7 @@
     });
     return () => {
       stopWatch();
+      stopRoom();
       window.removeEventListener("pagehide", onHide);
       ctl.destroy();
     };
@@ -56,7 +60,7 @@
 
 <div role="status" class="sr-only">{announce}</div>
 
-<main>
+<main class={{ tall: room.tall }}>
   <PopupHeader
     tracker={showTracker ? ctl.sheetName : ""}
     onopenboard={() => void ctl.openBoard()}
@@ -80,6 +84,7 @@
       duplicateHint={ctl.duplicateHint}
       onOpenSheet={ctl.hasSheet ? () => void ctl.openSheet() : undefined}
       openLabel={ctl.words.openTracker}
+      onlist={room.listOpen}
     />
   {:else if ctl.view === "added"}
     <AddedView {ctl} />
@@ -132,6 +137,10 @@
     display: flex;
     flex-direction: column;
     max-height: 600px;
+  }
+  /* any-status HLD §4: the status list gets room below its field. */
+  main.tall {
+    min-height: 600px;
   }
   /* Bar, footer and the details band keep their size; only the form body gives way. */
   main > :global(header),

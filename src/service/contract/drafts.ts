@@ -12,6 +12,8 @@ export interface Draft {
   link: string;
   linkEdited: boolean;
   status: string;
+  /** The category of a status that is not in the list yet (any-status HLD §4). */
+  newUnder?: string;
   salary: string;
   notes: string;
   updatedAt: number;
@@ -19,7 +21,8 @@ export interface Draft {
 
 type DraftMap = Record<string, Draft>;
 
-function validDraft(v: unknown): v is Draft {
+/** Whether a stored value is a draft. */
+export function isDraft(v: unknown): v is Draft {
   if (typeof v !== "object" || v === null) return false;
   const d = v as Record<string, unknown>;
   return (
@@ -28,6 +31,7 @@ function validDraft(v: unknown): v is Draft {
     typeof d.link === "string" &&
     typeof d.linkEdited === "boolean" &&
     typeof d.status === "string" &&
+    (d.newUnder === undefined || typeof d.newUnder === "string") &&
     typeof d.salary === "string" &&
     typeof d.notes === "string" &&
     typeof d.updatedAt === "number"
@@ -40,7 +44,7 @@ async function readAll(): Promise<DraftMap> {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return {};
   const out: DraftMap = {};
   for (const [tabId, entry] of Object.entries(v)) {
-    if (validDraft(entry)) out[tabId] = entry;
+    if (isDraft(entry)) out[tabId] = entry;
   }
   return out;
 }

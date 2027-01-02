@@ -44,6 +44,9 @@ export interface DetailRequest {
   change: DetailEdit;
 }
 
+/** A job to add; `newUnder` as in `TrackerBackend.insertRow`. */
+export type NewJob = NewRow & { newUnder?: string };
+
 const PAGE_ONLY: readonly Caller[] = ["page"];
 /** Content scripts run in web pages; they get the read-only and health calls only. */
 const ANY: readonly Caller[] = ["page", "content"];
@@ -52,9 +55,9 @@ const ANY: readonly Caller[] = ["page", "content"];
 export const RPC = {
   "tracker.load": rpc<undefined, TrackerSnapshot>(PAGE_ONLY),
   "tracker.refresh": rpc<undefined, TrackerSnapshot>(PAGE_ONLY),
-  "tracker.insertRow": rpc<NewRow, WriteOutcome>(PAGE_ONLY),
+  "tracker.insertRow": rpc<NewJob, WriteOutcome>(PAGE_ONLY),
   "tracker.setStatus": rpc<
-    { ref: RowRef; label: string; expected: string[] },
+    { ref: RowRef; label: string; expected: string[]; newUnder?: string },
     WriteOutcome
   >(PAGE_ONLY),
   "tracker.updateCells": rpc<
@@ -68,6 +71,7 @@ export const RPC = {
       undo: UndoRecord;
       updatedOn: LocalDate | "";
       expected: string[];
+      added?: LabelDef;
     },
     WriteOutcome
   >(PAGE_ONLY),

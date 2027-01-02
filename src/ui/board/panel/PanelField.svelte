@@ -152,9 +152,9 @@
     gap: var(--sh-space-1);
     min-width: 0;
   }
+  /* Takes the room that is left, and is never lower than its content: then the panel scrolls. */
   .f.area {
-    flex: 1;
-    min-height: 0;
+    flex: 1 0 auto;
   }
   label {
     font-size: var(--sh-text-xs);

@@ -6,7 +6,12 @@
   const toast = $derived(ctl.toast);
 </script>
 
-<div class="toasts" role="status" aria-live="polite">
+<!-- Out of the way during a drag: it lies over the lowest drop zones, and would take the drop (any-status PRD §4.3). -->
+<div
+  class={["toasts", { away: ctl.drag !== null }]}
+  role="status"
+  aria-live="polite"
+>
   {#if toast}
     <div class="toast">
       <span>{toast.text}</span>
@@ -33,7 +38,13 @@
     left: 50%;
     bottom: var(--sh-space-5);
     transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100vw - 2 * var(--sh-space-5));
     z-index: var(--sh-z-top);
+  }
+  .away {
+    opacity: 0;
+    pointer-events: none;
   }
   .toast {
     display: flex;
@@ -50,7 +61,13 @@
     background: var(--sh-heading);
     color: var(--sh-night);
   }
+  /* A long name without spaces must not push Undo out of the window. */
+  .toast > span:first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
   .acts {
+    flex: none;
     display: flex;
     align-items: center;
     gap: var(--sh-space-5);

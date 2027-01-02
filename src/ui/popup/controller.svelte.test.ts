@@ -152,7 +152,10 @@ describe("prefill", () => {
     await ctl.init();
     expect(ctl.form.link).toBe("https://x.test/job");
     expect(ctl.form.status).toBe("Saved");
-    expect(ctl.labels).toEqual(["Saved", "Applied"]);
+    expect(ctl.jobForm.query.schema.labels.map((l) => l.label)).toEqual([
+      "Saved",
+      "Applied",
+    ]);
   });
 });
 

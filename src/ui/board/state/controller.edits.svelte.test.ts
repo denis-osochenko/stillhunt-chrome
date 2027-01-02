@@ -150,11 +150,16 @@ describe("failed writes", () => {
     expect(t.calls("tracker.ackFailed")).toHaveLength(1);
   });
 
-  it("a queued write that met a conflict reads as a conflict", async () => {
+  it.each([
+    ["move", "setStatus"],
+    ["Undo", "undoStatus"],
+  ] as const)("a queued %s that met a conflict says so", async (_n, type) => {
     const t = setup();
     await t.ctl.init();
     t.push(
-      controllerSnap(controllerRows(), { failed: [f("f2", "Conflict", "c")] }),
+      controllerSnap(controllerRows(), {
+        failed: [{ ...f("f2", "Conflict", "c"), type }],
+      }),
     );
     expect(t.ctl.toasts[0]?.text).toBe(
       "Globex changed in the sheet. Showing its current status.",

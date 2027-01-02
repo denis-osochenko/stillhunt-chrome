@@ -10,11 +10,14 @@ afterEach(() => {
   cleanup();
 });
 
+const pillOf = (label: string) =>
+  must(screen.getByText(label).closest<HTMLElement>(".sh-pill"));
+
 describe("StatusPill", () => {
   it("passes the tone's light and dark colours as custom properties", () => {
     const tone = must(toneFromColour("#B6D7A8"));
     render(StatusPill, { props: { label: "Interview", tone } });
-    const pill = screen.getByText("Interview");
+    const pill = pillOf("Interview");
     expect(pill.classList.contains("sh-pill")).toBe(true);
     for (const mode of ["light", "dark"] as const)
       for (const k of ["bg", "ink", "dot"] as const)
@@ -25,9 +28,9 @@ describe("StatusPill", () => {
 
   it("sets no custom properties without a tone, so the neutral tokens show", () => {
     render(StatusPill, { props: { label: "Offer", tone: null } });
-    const pill = screen.getByText("Offer");
+    const pill = pillOf("Offer");
     expect(pill.getAttribute("style")).toBeNull();
-    expect(pill.className).toBe("sh-pill");
+    expect(pill.classList.contains("sh-pill")).toBe(true);
   });
 
   it("shows the count only when given, including 0", () => {
@@ -49,7 +52,7 @@ describe("StatusPill count", () => {
     render(StatusPill, {
       props: { label: "Applied", tone: null, count: 1 },
     });
-    const pill = screen.getByText(/Applied/);
+    const pill = pillOf("Applied");
     expect(pill.textContent).toBe("Applied, 1");
     expect(pill.querySelector(".sr-only")?.textContent).toBe(", ");
     const style = readFileSync("src/ui/kit/StatusPill.svelte", "utf8");

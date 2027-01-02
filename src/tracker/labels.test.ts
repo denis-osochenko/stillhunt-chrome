@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SEED_CATEGORIES } from "./categories";
-import { SEED_LABELS, categoryOf, validateLabel } from "./labels";
+import { SEED_LABELS, categoryOf, cleanLabel, validateLabel } from "./labels";
 
 describe("labels", () => {
   it("has the 16 seed labels with their categories", () => {
@@ -44,5 +44,25 @@ describe("labels", () => {
     expect(validateLabel("A\nB")).toEqual(expect.any(String));
     expect(validateLabel("  ")).toEqual(expect.any(String));
     expect(validateLabel("Phone call")).toBeNull();
+  });
+
+  it("a label with nothing to see in it is empty", () => {
+    expect(validateLabel("\u200B")).toBe("Label cannot be empty.");
+    expect(validateLabel("\u00A0 \u00AD")).toBe("Label cannot be empty.");
+  });
+
+  it("cleanLabel trims and makes runs of spaces one, and keeps the capitals", () => {
+    expect(cleanLabel("  Phone \t  SCREEN ")).toBe("Phone SCREEN");
+  });
+
+  it("cleanLabel leaves out characters nobody can see or type, as copied from a PDF", () => {
+    expect(cleanLabel("Phone inter\u0002view")).toBe("Phone interview");
+    expect(cleanLabel("Pair \u0000 \u001b\u0085coding\ufffe")).toBe(
+      "Pair coding",
+    );
+    expect(cleanLabel("Half \ud83d")).toBe("Half");
+    expect(cleanLabel("\u0002")).toBe("");
+    // Joined emoji and half-spaces stay whole.
+    expect(cleanLabel("👩‍💻 می‌خواهم")).toBe("👩‍💻 می‌خواهم");
   });
 });

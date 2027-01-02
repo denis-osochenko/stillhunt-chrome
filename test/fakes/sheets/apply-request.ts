@@ -191,6 +191,32 @@ export function applyRequest(ss: FakeSpreadsheet, req: Json): Json {
       else return unsupported(`appendDimension ${String(r.dimension)}`);
       return {};
     }
+    case "appendCells": {
+      if (String(r.fields) !== "userEnteredValue")
+        return unsupported(`appendCells fields ${String(r.fields)}`);
+      const sheet = sheetById(ss, r.sheetId);
+      const rows = r.rows as Array<{ values?: Json[] }>;
+      // Rows go below the last row that has a value; a row with formats only is no data.
+      const hasValue = (c: Cell): boolean =>
+        c !== null && c !== undefined && c !== "";
+      const at = sheet.values.findLastIndex((row) => row.some(hasValue)) + 1;
+      sheet.rowCount = Math.max(sheet.rowCount, at + rows.length);
+      rows.forEach((row, dr) => {
+        (row.values ?? []).forEach((v, dc) => {
+          const ri = at + dr;
+          if (dc >= sheet.columnCount)
+            throw new ApiError(
+              400,
+              `Range (${sheet.title}!${letters(dc)}${ri + 1}) exceeds grid limits.`,
+            );
+          setCell(sheet, ri, dc, cellFromData(v));
+          // A written value replaces the formula and what the cell showed.
+          Reflect.deleteProperty(sheet.formulas, `${ri}:${dc}`);
+          Reflect.deleteProperty(sheet.shown, `${ri}:${dc}`);
+        });
+      });
+      return {};
+    }
     case "updateCells": {
       const start = r.start as Json;
       const sheet = sheetById(ss, start.sheetId);

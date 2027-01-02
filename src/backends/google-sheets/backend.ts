@@ -1,12 +1,11 @@
 import { formattingVersion, headerWidth } from "@/tracker/colors";
 import { mapHeader } from "@/tracker/columns";
-import { localDateToSerial, todayLocal } from "@/tracker/dates";
+import { todayLocal } from "@/tracker/dates";
 import {
   parseDetails,
   type DetailChange,
   type DetailResult,
 } from "@/tracker/details";
-import type { Cell } from "@/tracker/parse";
 import type { SettingKey } from "@/tracker/settings";
 import { rowToCells, type NewRow } from "@/tracker/rows";
 import { parseSettings } from "@/tracker/tabs";
@@ -34,38 +33,25 @@ import type { SheetsClient } from "./client";
 import { changeDetails } from "./details";
 import { format, statusValidation } from "./formatting";
 import { moveRowsRequests } from "./move-rows";
+import { ensureSchema } from "./ensure-schema";
 import {
+  addStatusRequests,
   d2Requests,
-  seedCategoriesRequests,
   sideTabRequests,
   withAdded,
+  type SideResult,
 } from "./side-tabs";
-import { SheetSession, text } from "./sheet-state";
+import { SheetSession, type State } from "./sheet-state";
 import { sortRows } from "./sorting";
 import { isOurValidation, statusValidationRequest } from "./format-requests";
 import {
   insertRowRequests,
+  sheetWrites,
+  toSheetDate,
   updateRowCellsRequests,
-  writeRowsRequest,
 } from "./requests";
 
 export { createSheetsTracker, DRIVE_FILES, moveToFolder } from "./provision";
-
-const isLocalDate = (v: unknown): v is LocalDate =>
-  typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
-/** LocalDate strings become serial numbers; anything else is written as is. */
-const toSheetDate = (v: Cell): Cell =>
-  isLocalDate(v) ? localDateToSerial(v) : v;
-
-/** The edits as request writes; LocalDate values on date cells become serials. */
-const sheetWrites = (
-  edits: ops.CellEdit[],
-): Array<{ col: number; value: Cell; date?: boolean }> =>
-  edits.map((e) =>
-    e.isDate
-      ? { col: e.columnIndex, value: toSheetDate(e.value), date: true }
-      : { col: e.columnIndex, value: e.value },
-  );
 
 export interface SheetsBackendOptions {
   today?: () => LocalDate;
@@ -161,17 +147,41 @@ export class SheetsBackend implements TrackerBackend {
     return true;
   }
 
-  insertRow(fields: NewRow): Promise<RowRef> {
-    return this.session.retryStale(() => this.insertRowOnce(fields));
+  /**
+   * The job's requests, the Statuses change that goes with them and the row moves, in one
+   * batchUpdate, so that all are saved or none (any-status HLD §3.1).
+   */
+  private save(
+    state: State,
+    job: object[],
+    order: number[] | null,
+    statuses?: SideResult,
+  ): Promise<void> {
+    return this.session.batchUpdate(
+      [
+        ...job,
+        ...(statuses?.requests ?? []),
+        ...(order ? moveRowsRequests(state.main.sheetId, order) : []),
+      ],
+      statuses?.added,
+    );
   }
 
-  private async insertRowOnce(fields: NewRow): Promise<RowRef> {
+  insertRow(fields: NewRow, newUnder?: string): Promise<RowRef> {
+    return this.session.retryStale(() => this.insertRowOnce(fields, newUnder));
+  }
+
+  private async insertRowOnce(
+    fields: NewRow,
+    newUnder?: string,
+  ): Promise<RowRef> {
     const state = await this.session.read();
     const {
       doc: after,
       ref,
       fields: filled,
-    } = ops.insertRow(state.doc, fields, this.today()); // Duplicate / SchemaInvalid
+      added,
+    } = ops.insertRow(state.doc, fields, this.today(), newUnder); // Duplicate / SchemaInvalid
     const { schema } = ops.parseDocument(state.doc);
     const width = (state.doc.tables.main[0] ?? []).length;
     const dateCols = ops.DATE_COLUMNS.map((c) => schema.columns[c]).filter(
@@ -181,10 +191,12 @@ export class SheetsBackend implements TrackerBackend {
       dateCols.includes(i) ? toSheetDate(c) : c,
     );
     const order = orderOf(after);
-    await this.session.batchUpdate([
-      ...insertRowRequests(state.main.sheetId, cells, dateCols),
-      ...(order ? moveRowsRequests(state.main.sheetId, order) : []),
-    ]);
+    await this.save(
+      state,
+      insertRowRequests(state.main.sheetId, cells, dateCols),
+      order,
+      added && addStatusRequests(state, after.tables.statuses, [added]),
+    );
     return { ...ref, rowNumber: finalRowNumber(ref.rowNumber, order) };
   }
 
@@ -192,9 +204,10 @@ export class SheetsBackend implements TrackerBackend {
     ref: RowRef,
     label: string,
     expected: string[],
+    newUnder?: string,
   ): Promise<StatusResult> {
     return this.session.retryStale(() =>
-      this.setStatusOnce(ref, label, expected),
+      this.setStatusOnce(ref, label, expected, newUnder),
     );
   }
 
@@ -202,23 +215,27 @@ export class SheetsBackend implements TrackerBackend {
     ref: RowRef,
     label: string,
     expected: string[],
+    newUnder?: string,
   ): Promise<StatusResult> {
     const state = await this.session.read();
     const {
       doc: after,
       result,
       edits,
-    } = ops.setStatus(state.doc, ref, label, expected, this.today());
+    } = ops.setStatus(state.doc, ref, label, expected, this.today(), newUnder);
     if (!result.transition.changed) return result;
     const order = orderOf(after);
-    await this.session.batchUpdate([
-      ...updateRowCellsRequests(
+    await this.save(
+      state,
+      updateRowCellsRequests(
         state.main.sheetId,
         result.ref.rowNumber - 1,
         sheetWrites(edits),
       ),
-      ...(order ? moveRowsRequests(state.main.sheetId, order) : []),
-    ]);
+      order,
+      result.added &&
+        addStatusRequests(state, after.tables.statuses, [result.added]),
+    );
     return {
       ...result,
       ref: {
@@ -259,14 +276,15 @@ export class SheetsBackend implements TrackerBackend {
     const first = edits[0];
     if (first === undefined) return ref;
     const order = rowOps.resortsRows(changes) ? orderOf(after) : null;
-    await this.session.batchUpdate([
-      ...updateRowCellsRequests(
+    await this.save(
+      state,
+      updateRowCellsRequests(
         state.main.sheetId,
         first.rowIndex,
         sheetWrites(edits),
       ),
-      ...(order ? moveRowsRequests(state.main.sheetId, order) : []),
-    ]);
+      order,
+    );
     return order
       ? { ...next, rowNumber: finalRowNumber(next.rowNumber, order) }
       : next;
@@ -277,18 +295,20 @@ export class SheetsBackend implements TrackerBackend {
     undo: UndoRecord,
     updatedOn: LocalDate | "",
     expected: string[],
+    added?: LabelDef,
   ): Promise<RowRef> {
     return this.session.retryStale(() =>
-      this.undoStatusOnce(ref, undo, updatedOn, expected),
+      this.undoStatusOnce(ref, undo, updatedOn, expected, added),
     );
   }
 
-  /** board HLD §8.2: the cells and the re-sort moves in one batchUpdate, like setStatus. */
+  /** board HLD §8.2: the cells, the emptied Statuses row and the re-sort moves in one batchUpdate, like setStatus. */
   private async undoStatusOnce(
     ref: RowRef,
     undo: UndoRecord,
     updatedOn: LocalDate | "",
     expected: string[],
+    added?: LabelDef,
   ): Promise<RowRef> {
     const state = await this.session.read();
     // SchemaInvalid / RowNotFound / AmbiguousRow / Conflict
@@ -296,62 +316,26 @@ export class SheetsBackend implements TrackerBackend {
       doc: after,
       edits,
       ref: row,
-    } = rowOps.undoStatus(state.doc, ref, undo, updatedOn, expected);
+      emptied,
+    } = rowOps.undoStatus(state.doc, ref, undo, updatedOn, expected, added);
     const order = orderOf(after);
-    await this.session.batchUpdate([
-      ...updateRowCellsRequests(
+    await this.save(
+      state,
+      updateRowCellsRequests(
         state.main.sheetId,
         row.rowNumber - 1,
         sheetWrites(edits),
       ),
-      ...(order ? moveRowsRequests(state.main.sheetId, order) : []),
-    ]);
+      order,
+      emptied
+        ? sideTabRequests(state, "statuses", after.tables.statuses)
+        : undefined,
+    );
     return { ...row, rowNumber: finalRowNumber(row.rowNumber, order) };
   }
 
   ensureSchema(): Promise<void> {
-    return this.session.retryStale(() => this.ensureSchemaOnce());
-  }
-
-  private async ensureSchemaOnce(): Promise<void> {
-    let state = await this.session.read(true); // fresh grid size
-    const next = ops.ensureSchema(state.doc);
-    const requests: object[] = [];
-    let structural = false;
-    const before = state.doc.tables.main[0] ?? [];
-    const after = next.tables.main[0] ?? [];
-    let first = 0;
-    while (first < after.length && text(after[first]) === text(before[first]))
-      first++;
-    if (first < after.length) {
-      const columnCount =
-        state.main.gridProperties?.columnCount ?? after.length;
-      if (after.length > columnCount) {
-        requests.push({
-          appendDimension: {
-            sheetId: state.main.sheetId,
-            dimension: "COLUMNS",
-            length: after.length - columnCount,
-          },
-        });
-        structural = true;
-      }
-      requests.push(
-        writeRowsRequest(state.main.sheetId, 0, first, [after.slice(first)]),
-      );
-    }
-    for (const tab of ["statuses", "settings"] as const) {
-      const side = sideTabRequests(state, tab, next.tables[tab]);
-      state = withAdded(state, side);
-      if (side.added || side.requests.length > 0) {
-        requests.push(...side.requests);
-        structural ||= side.added;
-      }
-    }
-    const categories = seedCategoriesRequests(state);
-    requests.push(...categories.requests);
-    structural ||= categories.added;
-    await this.session.batchUpdate(requests, structural);
+    return this.session.retryStale(() => ensureSchema(this.session));
   }
 
   ensureFormatting(): Promise<void> {
@@ -396,7 +380,11 @@ export class SheetsBackend implements TrackerBackend {
   private async addLabelsOnce(defs: LabelDef[]): Promise<void> {
     const state = await this.session.read();
     const next = ops.addLabels(state.doc, defs);
-    const side = sideTabRequests(state, "statuses", next.tables.statuses);
+    const side = addStatusRequests(
+      state,
+      next.tables.statuses,
+      ops.unlistedLabels(state.doc, defs),
+    );
     await this.session.batchUpdate(side.requests, side.added);
   }
 

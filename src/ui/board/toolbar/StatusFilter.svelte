@@ -15,13 +15,13 @@
   let at = $state({ top: 0, left: 0 });
 
   const selected = $derived(ctl.view.statuses);
-  const schema = $derived(ctl.snapshot?.schema ?? null);
+  const schema = $derived(ctl.schema);
   const groups = $derived.by(() => {
     if (schema === null) return [];
     const hasNone = ctl.board.columns.some((c) => c.id === "");
     return statusOptions(
       schema,
-      ctl.snapshot?.unknownLabels ?? [],
+      ctl.unlisted.map((l) => l.label),
       hasNone,
       selected,
     ).map((g) => ({

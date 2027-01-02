@@ -1,6 +1,6 @@
 <!-- board HLD §7: the view root. Owns the controller; header actions, notice line, columns, panel, dialog and toasts. -->
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import { sheetUrl } from "@/ui/shared/sheet-url";
   import { getServices } from "@/ui/shared/services";
   import AddDialog from "./AddDialog.svelte";
@@ -10,6 +10,7 @@
   import { edgeScroll } from "./edge-scroll";
   import CollapsedColumn from "./columns/CollapsedColumn.svelte";
   import Column from "./columns/Column.svelte";
+  import { keepFocus } from "./shared/card-el";
   import { createBoard } from "./state/controller.svelte";
   import NoticeLine from "./NoticeLine.svelte";
   import Toasts from "./Toasts.svelte";
@@ -38,6 +39,11 @@
   $effect(() => {
     if ((ctl.loadError as { code?: string } | null)?.code === "NotConfigured")
       onunconfigured?.();
+  });
+
+  $effect.pre(() => {
+    void ctl.board;
+    untrack(() => void keepFocus(ctl));
   });
 
   onMount(() => void ctl.init());
@@ -78,7 +84,8 @@
         {/each}
       {/if}
       {#each ctl.board.columns as column (column.id)}
-        {#if column.last && !ctl.view.lastExpanded && ctl.drag === null}
+        <!-- A card being named stands first; its column stays open (any-status HLD §3.6). -->
+        {#if column.last && !ctl.view.lastExpanded && ctl.drag === null && !column.cards[0]?.naming}
           <CollapsedColumn
             {column}
             dragging={ctl.drag !== null}

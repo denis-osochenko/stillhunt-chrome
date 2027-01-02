@@ -5,6 +5,7 @@ import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { SEED_CATEGORIES } from "@/tracker/categories";
 import { toneFromColour } from "@/tracker/tone";
 import type { TrackerRow } from "@/tracker/types";
+import { listStatuses } from "@/ui/statuses/options";
 import { createJobForm, rowRefOf } from "./controller.svelte";
 import type { DraftAdapter } from "./types";
 import { until } from "@@/test/helpers/until";
@@ -92,7 +93,7 @@ describe("prefill", () => {
     await ctl.init();
     expect(ctl.form.link).toBe("https://x.test/job");
     expect(ctl.form.status).toBe("Saved");
-    expect(ctl.labels).toEqual(["Saved", "Applied"]);
+    expect(ctl.query.schema.labels).toEqual(LABELS);
   });
 
   it("restores an edited-link draft as is", async () => {
@@ -254,7 +255,7 @@ describe("duplicate", () => {
     expect(ctl.duplicateRow?.tone).toEqual(toneFromColour("#B6D7A8"));
   });
 
-  it("statusGroup is the label's sheet category; In progress when empty or unknown, undefined without any category", async () => {
+  it("the picker groups a label under its sheet category; In progress when unknown or without one", async () => {
     const s = snap({ rows });
     const schema = s.schema;
     if (!schema) throw new Error("no schema");
@@ -266,11 +267,16 @@ describe("duplicate", () => {
     schema.categories = [...SEED_CATEGORIES];
     const { ctl } = setup({}, s);
     await ctl.init();
-    expect(ctl.statusGroup("Offer")).toBe("Offer");
-    expect(ctl.statusGroup("Applied")).toBe("In progress");
-    expect(ctl.statusGroup("Saved")).toBe("In progress");
-    expect(ctl.statusGroup("Nope")).toBe("In progress");
-    expect(ctl.statusGroup("")).toBeUndefined();
+    const groups = Object.fromEntries(
+      listStatuses({ ...ctl.query, text: "" }).rows.flatMap((r) =>
+        r.kind === "status" ? [[r.label, r.group]] : [],
+      ),
+    );
+    expect(groups).toEqual({
+      Offer: "Offer",
+      Applied: "In progress",
+      Saved: "In progress",
+    });
   });
 
   it("a row without status or date: duplicateRow has an empty label, no tone, no date; the line stays plain", async () => {

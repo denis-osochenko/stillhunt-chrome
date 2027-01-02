@@ -1,22 +1,20 @@
 /** board HLD §7, §8.1–8.2, §8.4: the board's state, its writes and its freshness. The components only render it. */
 import { isShut, type TrackerErrorInfo } from "@/errors";
 import type { WriteOutcome } from "@/service/contract/outcomes";
-import type { TrackerSnapshot } from "@/service/contract/snapshot";
-import { todayLocal } from "@/tracker/dates";
-import { currentLabel, formatChain, splitStatus } from "@/tracker/status";
 import type {
-  LocalDate,
-  RowRef,
-  TrackerRow,
-  UndoRecord,
-} from "@/tracker/types";
+  PendingWrite,
+  TrackerSnapshot,
+} from "@/service/contract/snapshot";
+import { todayLocal } from "@/tracker/dates";
+import type { TrackerRow } from "@/tracker/types";
 import { createFileAccess } from "@/ui/storage/access.svelte";
 import { storageOf } from "@/ui/storage";
+import { shownSchema, unlisted } from "@/ui/statuses/shown-schema";
 import { canWrite } from "@/ui/shared/can-write";
-import { describeError } from "@/ui/shared/error-text";
 import type { Services } from "@/ui/shared/services";
-import { createEdits, failedSaveText, send } from "./edits";
-import { fold } from "@/tracker/keys";
+import { createEdits, failedSaveText } from "./edits";
+import { createMoves } from "./moves";
+import { createNaming } from "./naming.svelte";
 import { buildBoard, cardPlace, type Board, type BoardView } from "../model";
 import { msToNextMidnight } from "./midnight";
 import { createSiteNudge } from "@/ui/shared/site-nudge.svelte";
@@ -35,22 +33,6 @@ export type { Toast } from "./toast-queue.svelte";
 const HIGHLIGHT_MS = 2000;
 const HIDDEN_MS = 30_000;
 const EMPTY: Board = { columns: [], visible: 0, total: 0 };
-
-/** What Undo needs about the last move (board HLD §8.2). */
-interface LastMove {
-  toast: number;
-  company: string;
-  key: string;
-  ref: RowRef;
-  /** The queue entry id of a move that is still waiting; undefined once saved. */
-  id?: string;
-  undo: UndoRecord;
-  before: string[];
-  after: string[];
-  updatedOn: LocalDate | "";
-}
-
-type Moved = { newCell: string; undo: UndoRecord };
 
 export function createBoard(
   services: Services,
@@ -77,7 +59,6 @@ export function createBoard(
   let loadError = $state.raw<unknown>(null);
   let destroyed = false;
 
-  let last: LastMove | null = null;
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- plain bookkeeping
   const shown = new Set<string>(); // failed-write ids already toasted
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- plain bookkeeping
@@ -90,18 +71,30 @@ export function createBoard(
 
   const overlay = createOverlay(() => snapshot, today);
 
+  /** The statuses that exist, waiting changes included (any-status HLD §3.4). */
+  const schema = $derived(
+    shownSchema(
+      snapshot === null ? null : overlay.effective(snapshot),
+      overlay.writes,
+    ),
+  );
+  /** The queue's changes, then those on their way to it. */
+  const waiting = (): PendingWrite[] =>
+    snapshot === null
+      ? []
+      : [...(overlay.effective(snapshot).pending ?? []), ...overlay.writes];
+  /** The snapshot the board is built from: waiting changes place their cards by the shown schema. */
+  const source = () =>
+    snapshot === null ? null : { ...overlay.effective(snapshot), schema };
+
   const board = $derived.by<Board>(() => {
     void tick;
-    const s = snapshot;
+    const s = source();
     return s === null
       ? EMPTY
-      : buildBoard(overlay.effective(s), view, today(), overlay.writes);
+      : buildBoard(s, view, today(), overlay.writes, naming.at);
   });
   const words = $derived(storageOf(snapshot?.backend).words);
-  const reason = (company: string, e: TrackerErrorInfo): string =>
-    e.code === "Conflict"
-      ? words.movedConflict(company)
-      : describeError(e).message;
   const access = createFileAccess(services.files);
   const siteNudge = createSiteNudge(services.sites, () => snapshot);
   const notice = $derived(noticeOf(snapshot, siteNudge.value, access.asking));
@@ -139,6 +132,7 @@ export function createBoard(
     snapshot = s;
     overlay.dropSettled();
     overlay.prune(s);
+    naming.prune();
     tick++;
     ackFailed();
   }
@@ -175,98 +169,13 @@ export function createBoard(
     for (const f of [...fresh].reverse()) {
       shown.add(f.id);
       toast(
-        f.error.code === "Conflict" && f.type === "setStatus"
+        f.error.code === "Conflict" &&
+          (f.type === "setStatus" || f.type === "undoStatus")
           ? words.movedConflict(f.company)
           : failedSaveText(f.company, f.error),
       );
     }
     rpc("tracker.ackFailed", { ids: fresh.map((f) => f.id) }).catch(() => {});
-  }
-
-  async function move(key: string, label: string): Promise<void> {
-    const row = rowOf(key);
-    if (row === undefined) return;
-    const now = currentLabel(row.status);
-    if (now !== undefined && fold(now) === fold(label)) return; // PRD §7.1
-    const before = [...row.status];
-    const entry = overlay.track({
-      id: overlay.nextId(),
-      type: "setStatus",
-      key,
-      label,
-      attempts: 0,
-    });
-    const after = rowOf(key)?.status ?? [label];
-    const outcome = await send(() =>
-      rpc("tracker.setStatus", { ref: row.ref, label, expected: before }),
-    );
-    if (outcome.status === "failed") {
-      overlay.untrack(entry);
-      toast(reason(row.company, outcome.error));
-      await reloadAfter(outcome.error);
-      return;
-    }
-    const t =
-      outcome.status === "done"
-        ? (outcome.result as { transition?: Moved } | undefined)?.transition
-        : undefined;
-    const toastId = toast(`Moved ${row.company} to ${label}`, true);
-    last = {
-      toast: toastId,
-      company: row.company,
-      key,
-      ref: row.ref,
-      ...(outcome.status === "queued" ? { id: outcome.id } : {}),
-      undo: t?.undo ?? { kind: "restore", previousCell: formatChain(before) },
-      before,
-      after: t ? splitStatus(t.newCell) : after,
-      updatedOn: row.updatedOn ?? "",
-    };
-    entry.settled = true;
-    await reload();
-  }
-
-  async function undo(): Promise<void> {
-    const u = last;
-    if (u === null) return;
-    last = null;
-    if (!toasts.list.some((t) => t.id === u.toast)) return; // its message timed out
-    toasts.dismiss(u.toast);
-    if (u.id !== undefined) {
-      const answer = await rpc("tracker.cancelPending", { id: u.id }).catch(
-        () => "notFound" as const,
-      );
-      if (answer === "cancelled") {
-        overlay.cancel(u.id);
-        await reload();
-        return;
-      }
-    }
-    const key = edits.keyNow(u.key);
-    const entry = overlay.track({
-      id: overlay.nextId(),
-      type: "undoStatus",
-      key,
-      previous: u.before,
-      updatedOn: u.updatedOn,
-      attempts: 0,
-    });
-    const outcome = await send(() =>
-      rpc("tracker.undoStatus", {
-        ref: rowOf(key)?.ref ?? u.ref,
-        undo: u.undo,
-        updatedOn: u.updatedOn,
-        expected: u.after,
-      }),
-    );
-    if (outcome.status === "failed") {
-      overlay.untrack(entry);
-      toast(reason(u.company, outcome.error));
-      await reloadAfter(outcome.error);
-      return;
-    }
-    entry.settled = true;
-    await reload();
   }
 
   function onVisibility() {
@@ -294,6 +203,29 @@ export function createBoard(
     select: (key) => (selected = key),
     toast: (text) => void toast(text),
   });
+  const moves = createMoves({
+    rpc,
+    rowOf,
+    nextId: overlay.nextId,
+    track: overlay.track,
+    untrack: overlay.untrack,
+    cancel: overlay.cancel,
+    reload,
+    reloadAfter,
+    toasts,
+    keyNow: edits.keyNow,
+    words: () => words,
+    snapshot: () =>
+      snapshot === null ? null : { ...snapshot, pending: waiting() },
+    schema: () => schema,
+  });
+  const naming = createNaming({
+    snapshot: () => snapshot,
+    schema: () => schema,
+    rowOf,
+    keyNow: edits.keyNow,
+    move: moves.move,
+  });
 
   return {
     get view() {
@@ -317,18 +249,18 @@ export function createBoard(
     /** The open card's column and pending mark, found even when the search or a filter hides it (board HLD §7). */
     get selectedInfo() {
       void tick;
-      return snapshot === null || selected === null
+      const s = source();
+      return s === null || selected === null
         ? null
-        : cardPlace(
-            overlay.effective(snapshot),
-            selected,
-            today(),
-            overlay.writes,
-          );
+        : cardPlace(s, selected, today(), overlay.writes);
     },
     /** Every row with the waiting writes applied (duplicate checks). */
     get rows(): TrackerRow[] {
       return overlay.rows();
+    },
+    /** Every change that is not saved yet, in order. */
+    get waiting(): PendingWrite[] {
+      return waiting();
     },
     get drag() {
       return drag;
@@ -355,6 +287,14 @@ export function createBoard(
     },
     get snapshot() {
       return snapshot;
+    },
+    /** The tracker's schema with the statuses of waiting changes: read statuses here, not from the snapshot. */
+    get schema() {
+      return schema;
+    },
+    /** Statuses the sheet uses but `schema` lacks. */
+    get unlisted() {
+      return unlisted(snapshot, schema);
     },
     /** Whether the board may change the tracker: cards move, fields are edited, jobs are added. */
     get writable() {
@@ -404,8 +344,19 @@ export function createBoard(
         void writeViewState(view).catch(() => {});
     },
     dismiss: toasts.dismiss,
-    move,
-    undo,
+    /** `category`: of a picked "add" row (any-status HLD §3.1). */
+    move: (key: string, label: string, category?: string) =>
+      moves.move(key, label, category),
+    undo: moves.undo,
+    /** The dropped card being named, with the typed text (any-status HLD §3.6). */
+    get naming() {
+      return naming.current;
+    },
+    startNaming: naming.start,
+    nameText: naming.type,
+    /** False: the name is not allowed and `strict` keeps the box open; otherwise naming has ended. */
+    confirmNaming: naming.confirm,
+    cancelNaming: naming.cancel,
     keyNow: edits.keyNow,
     edit: edits.edit,
     useMine: edits.useMine,

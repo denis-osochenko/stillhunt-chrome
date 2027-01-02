@@ -15,9 +15,12 @@ import {
   dt,
   mount,
   NOW,
+  pend,
   tabSnap,
 } from "@@/test/helpers/board";
+import { must } from "@@/test/helpers/must";
 import { reduceMotion } from "@@/test/helpers/motion";
+import { rowKey } from "@/tracker/keys";
 import { allowDrop, beginDrag } from "./drag";
 
 const zone = (col: string, label: string) =>
@@ -26,6 +29,7 @@ const zonesIn = (col: string) =>
   [...column(col).querySelectorAll<HTMLElement>(".zone")].map((z) =>
     z.getAttribute("aria-label"),
   );
+const NEW = "+ New status";
 const noZones = () => expect(document.querySelector(".zone")).toBeNull();
 /** happy-dom's dragover is a plain Event without coordinates; a MouseEvent carries clientX. */
 const over = (el: HTMLElement, clientX: number) =>
@@ -58,9 +62,14 @@ describe("drag to a status", () => {
     await screen.findByText("Globex");
     expect(screen.queryByRole("region", { name: "Closed" })).toBeNull();
     const source = await start("Globex");
-    expect(zonesIn("Saved")).toEqual(["Saved"]);
-    expect(zonesIn("Applied")).toEqual(["Applied", "Contacted by Recruiter"]);
-    expect(zonesIn("Closed")).toHaveLength(5);
+    expect(zonesIn("Saved")).toEqual(["Saved", NEW]);
+    expect(zonesIn("Applied")).toEqual([
+      "Applied",
+      "Contacted by Recruiter",
+      NEW,
+    ]);
+    expect(zonesIn("Closed")).toHaveLength(6);
+    expect(zonesIn("Closed").at(-1)).toBe(NEW);
     expect(zone("Closed", "Rejected")).toBeTruthy();
     // the source card stays mounted (hidden), so the browser keeps the drag
     expect(source.isConnected).toBe(true);
@@ -68,6 +77,58 @@ describe("drag to a status", () => {
     // No status is not a drop target
     expect(zonesIn("No status")).toEqual([]);
     expect(column("No status").querySelector(".list.away")).toBeNull();
+  });
+
+  it("a column without statuses has only the new-status zone", async () => {
+    const s = tabSnap(columnRows());
+    const schema = must(s.schema);
+    mount({
+      ...s,
+      schema: {
+        ...schema,
+        labels: schema.labels.filter((l) => l.category !== "Saved"),
+      },
+    });
+    await start("Globex");
+    expect(zonesIn("Saved")).toEqual([NEW]);
+  });
+
+  it("a status that waits to be saved has its zone, in its tone", async () => {
+    mount(
+      tabSnap(columnRows(), {
+        pending: [
+          pend({
+            id: "q1",
+            key: rowKey("Initech", ""),
+            label: "Phone screen",
+            newUnder: "In progress",
+          }),
+        ],
+      }),
+    );
+    await start("Globex");
+    expect(zonesIn("In progress").slice(-2)).toEqual(["Phone screen", NEW]);
+    const pill = zone("In progress", "Phone screen").querySelector(".sh-pill");
+    expect(pill?.getAttribute("style")).toContain("--tone-bg-light");
+  });
+
+  it("a drop on the new-status zone ends the drag and sends nothing", async () => {
+    const rpc = mount(tabSnap(columnRows()));
+    await start("Globex");
+    const z = zone("In progress", NEW);
+    await fireEvent.dragOver(z, { dataTransfer: dt() });
+    expect(z.classList.contains("hot")).toBe(true);
+    await fireEvent.dragLeave(z);
+    expect(z.classList.contains("hot")).toBe(false);
+    await fireEvent.drop(z, { dataTransfer: dt() });
+    noZones();
+    expect(
+      screen.getByRole("textbox", { name: "New status under In progress" }),
+    ).toBeTruthy();
+    expect(rpc).not.toHaveBeenCalledWith(
+      "tracker.setStatus",
+      expect.anything(),
+    );
   });
 
   it("drop on a zone moves to exactly that label", async () => {

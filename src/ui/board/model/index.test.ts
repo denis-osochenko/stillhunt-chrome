@@ -463,3 +463,72 @@ describe("cardPlace", () => {
     );
   });
 });
+
+describe("buildBoard with a card being named", () => {
+  const rows = [
+    row("Acme", ["Offer"]),
+    row("Globex", ["Applied"], { updatedOn: "2026-11-01" }),
+    row("Nameless", []),
+  ];
+  const naming = (company: string, column = "Offer") => ({
+    key: rowKey(company, ""),
+    column,
+  });
+  const cards = (b: ReturnType<typeof buildBoard>, id: string) =>
+    b.columns.find((c) => c.id === id)?.cards ?? [];
+
+  it("puts it on top of the column, and counts it there only", () => {
+    const b = buildBoard(snap(rows), view(), TODAY, [], naming("Globex"));
+    expect(cards(b, "Offer").map((c) => [c.company, c.naming])).toEqual([
+      ["Globex", true],
+      ["Acme", false],
+    ]);
+    expect(cards(b, "Applied")).toEqual([]);
+    expect(b.columns.find((c) => c.id === "Applied")?.total).toBe(0);
+    expect(b.columns.find((c) => c.id === "Offer")?.total).toBe(2);
+    expect([b.visible, b.total]).toEqual([3, 3]);
+  });
+
+  it("shows it whatever the filters are", () => {
+    const b = buildBoard(
+      snap(rows),
+      view({
+        query: "zzz",
+        statuses: ["Saved"],
+        date: { kind: "range", field: "updated", preset: "today" },
+      }),
+      TODAY,
+      [],
+      naming("Globex"),
+    );
+    expect(cards(b, "Offer").map((c) => c.company)).toEqual(["Globex"]);
+    expect(b.visible).toBe(1);
+  });
+
+  it("takes only the first row with the key", () => {
+    const twice = [
+      row("Globex", ["Applied"]),
+      row("Globex", ["Saved"], {
+        ref: { key: rowKey("Globex", ""), rowNumber: 3 },
+      }),
+    ];
+    const b = buildBoard(snap(twice), view(), TODAY, [], naming("Globex"));
+    expect(cards(b, "Offer")).toHaveLength(1);
+    expect(cards(b, "Saved")).toMatchObject([{ naming: false }]);
+  });
+
+  it("a job without a status leaves the No status column", () => {
+    const b = buildBoard(snap(rows), view(), TODAY, [], naming("Nameless"));
+    expect(b.columns[0]?.id).not.toBe("");
+    expect(cards(b, "Offer")[0]?.company).toBe("Nameless");
+  });
+
+  it.each([null, naming("Nobody"), naming("Globex", "Nowhere")])(
+    "changes nothing for %j",
+    (at) => {
+      expect(buildBoard(snap(rows), view(), TODAY, [], at)).toEqual(
+        buildBoard(snap(rows), view(), TODAY),
+      );
+    },
+  );
+});

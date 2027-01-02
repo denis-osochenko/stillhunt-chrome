@@ -1,9 +1,7 @@
 /** board HLD §7, §8.3: what the panel may edit in a cell, pure. */
 import type { TrackerSnapshot } from "@/service/contract/snapshot";
 import { fold, jobKey, renamedKey } from "@/tracker/keys";
-import { labelCategory } from "@/tracker/tone";
 import { canWrite } from "@/ui/shared/can-write";
-import { labelTone } from "../model";
 import { toLocalDate } from "@/tracker/dates";
 import type { LocalDate, TrackerRow } from "@/tracker/types";
 
@@ -29,28 +27,6 @@ export function makesDuplicate(
       ? renamedKey(row.ref.key, text, row.title)
       : renamedKey(row.ref.key, row.company, text);
   return k !== row.ref.key && rows.some((r) => jobKey(r.ref.key) === k);
-}
-
-/**
- * The status select's options, grouped by category (the popup's list). Unknown and
- * uncategorised labels go under "In progress" (initial §5.4); a current label the
- * Labels tab does not list is offered too, so the field shows it.
- */
-export function statusOptions(s: TrackerSnapshot, current: string) {
-  const labels = s.schema?.labels ?? [];
-  const cats = s.schema?.categories ?? [];
-  const names = labels.map((l) => l.label);
-  if (current !== "" && !names.some((n) => fold(n) === fold(current)))
-    names.push(current);
-  const opts = names.map((l) => ({
-    value: l,
-    label: l,
-    tone: s.schema ? labelTone(s.schema, l) : null,
-    group: labelCategory(labels, cats, l)?.name,
-  }));
-  return current === ""
-    ? [{ value: "", label: "No status", tone: null }, ...opts]
-    : opts;
 }
 
 /** The earliest Updated on the panel's date picker offers. */
