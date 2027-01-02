@@ -302,6 +302,28 @@ describe("buildBoard on the seeded tracker", () => {
   });
 });
 
+describe("work per job (board HLD §7 Responsiveness)", () => {
+  it("looks a status up once, however many jobs have it", () => {
+    const reads = (jobs: number) => {
+      let n = 0;
+      const schema = {
+        ...seed,
+        get labels() {
+          n++;
+          return seed.labels;
+        },
+      };
+      const many = Array.from({ length: jobs }, (_, i) =>
+        row(`Co ${i}`, ["Applied"]),
+      );
+      const b = buildBoard(snap(many, { schema }), view(), TODAY);
+      expect(b.visible).toBe(jobs);
+      return n;
+    };
+    expect(reads(50)).toBe(reads(1));
+  });
+});
+
 describe("search text memo", () => {
   let spy: MockedFunction<typeof search.searchText>;
   let build: typeof buildBoard;
@@ -312,6 +334,12 @@ describe("search text memo", () => {
     vi.resetModules();
     spy = vi.mocked((await import("./search")).searchText);
     build = (await import("./index")).buildBoard;
+  });
+
+  it("is not built while nothing is searched", () => {
+    spy.mockClear();
+    expect(build(snap(rows()), view({ query: "  " }), TODAY).visible).toBe(7);
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it("recomputes only for rows a pending write touches", () => {

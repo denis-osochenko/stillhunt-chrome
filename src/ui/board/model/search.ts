@@ -28,8 +28,12 @@ export function searchText(row: TrackerRow): string {
   );
 }
 
+/** The words of a query, as `searchText` writes them; none for an empty query. */
+export function queryWords(query: string): string[] {
+  return foldSearch(query).split(" ").filter(Boolean);
+}
+
 /** Every whitespace-separated word of the query is a substring of the text; an empty query matches all (board HLD §6). */
 export function matches(text: string, query: string): boolean {
-  const words = foldSearch(query).split(" ").filter(Boolean);
-  return words.every((word) => text.includes(word));
+  return queryWords(query).every((word) => text.includes(word));
 }
