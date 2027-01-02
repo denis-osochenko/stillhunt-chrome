@@ -1,23 +1,16 @@
 <!-- board HLD §7, PRD §5.3: the last column as a 48 px strip with its name and count. -->
 <script lang="ts">
   import type { Column } from "../model";
-  import { DRAG_MOTION_MS, growX, MOTION_MS, motionMs } from "../shared/motion";
 
-  let {
-    column,
-    dragging,
-    onexpand,
-  }: { column: Column; dragging: boolean; onexpand(): void } = $props();
+  let { column, onexpand }: { column: Column; onexpand(): void } = $props();
 </script>
 
 <button
   class="strip"
+  data-col={column.id}
   aria-label="Expand {column.name}, {column.cards.length}"
   title="Expand {column.name}"
   onclick={onexpand}
-  transition:growX={{
-    duration: motionMs(dragging ? DRAG_MOTION_MS : MOTION_MS),
-  }}
 >
   <span class="n">{column.cards.length}</span>
   <span class="v">{column.name}</span>

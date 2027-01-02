@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import type { TransitionConfig } from "svelte/transition";
-import { motionMs, growX, slideInX, MOTION_MS, DRAG_MOTION_MS } from "./motion";
+import { motionMs, slideInX, MOTION_MS, DRAG_MOTION_MS } from "./motion";
 
 function cssOf(t: TransitionConfig, progress: number): string {
   if (!t.css) throw new Error("expected css transition");
@@ -8,12 +8,6 @@ function cssOf(t: TransitionConfig, progress: number): string {
 }
 
 afterEach(() => vi.unstubAllGlobals());
-
-function node(): Element {
-  return {
-    getBoundingClientRect: () => ({ width: 200 }),
-  } as unknown as Element;
-}
 
 describe("motionMs", () => {
   it("returns base when matchMedia is absent", () => {
@@ -35,20 +29,14 @@ describe("durations (board HLD: 180 ms ease-out, 120 ms when a drag swaps the st
   });
 });
 
-describe("growX", () => {
-  it("grows from 0 to node width", () => {
-    const t = growX(node(), { duration: 180 });
-    expect(t.duration).toBe(180);
-    expect(cssOf(t, 0)).toContain("flex: 0 0 0px");
-    expect(cssOf(t, 1)).toContain("flex: 0 0 200px");
-    expect(cssOf(t, 0.5)).toContain("100px");
-  });
-});
-
 describe("slideInX", () => {
-  it("slides in from node width", () => {
-    const t = slideInX(node(), { duration: 180 });
-    expect(cssOf(t, 0)).toContain("translateX(200px)");
-    expect(cssOf(t, 1)).toContain("translateX(0px)");
+  it("slides in from its own width, without measuring it", () => {
+    const measure = vi.fn();
+    const node = { getBoundingClientRect: measure } as unknown as Element;
+    const t = slideInX(node, { duration: 180 });
+    expect(t.duration).toBe(180);
+    expect(cssOf(t, 0)).toBe("transform: translateX(100%);");
+    expect(cssOf(t, 1)).toBe("transform: translateX(0%);");
+    expect(measure).not.toHaveBeenCalled();
   });
 });

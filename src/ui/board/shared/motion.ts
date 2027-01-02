@@ -1,4 +1,4 @@
-/** board HLD §7: transitions for the last column and the card panel. */
+/** board HLD §7: the durations of the board's motion and the card panel's slide. */
 import { cubicOut } from "svelte/easing";
 import type { TransitionConfig } from "svelte/transition";
 
@@ -11,26 +11,14 @@ export function motionMs(base: number): number {
     : base;
 }
 
-export function growX(
-  node: Element,
-  p: { duration: number },
-): TransitionConfig {
-  const w = node.getBoundingClientRect().width;
-  return {
-    duration: p.duration,
-    easing: cubicOut,
-    css: (t) => `flex: 0 0 ${t * w}px; min-width: 0; overflow: hidden;`,
-  };
-}
-
+/** In percent of the node's own width: measuring it would force a layout in the middle of the opening. */
 export function slideInX(
-  node: Element,
+  _node: Element,
   p: { duration: number },
 ): TransitionConfig {
-  const w = node.getBoundingClientRect().width;
   return {
     duration: p.duration,
     easing: cubicOut,
-    css: (t) => `transform: translateX(${(1 - t) * w}px);`,
+    css: (t) => `transform: translateX(${(1 - t) * 100}%);`,
   };
 }

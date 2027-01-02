@@ -5,7 +5,6 @@
   import DropZones from "./DropZones.svelte";
   import NamingCard from "./NamingCard.svelte";
   import { labelTone, type Column } from "../model";
-  import { DRAG_MOTION_MS, growX, MOTION_MS, motionMs } from "../shared/motion";
 
   let {
     column,
@@ -34,13 +33,7 @@
   }
 </script>
 
-<section
-  class="col"
-  aria-label={column.name}
-  transition:growX={{
-    duration: motionMs(ctl.drag !== null ? DRAG_MOTION_MS : MOTION_MS),
-  }}
->
+<section class="col" data-col={column.id} aria-label={column.name}>
   <header>
     <span
       class={["sq", { empty: column.color === null }]}

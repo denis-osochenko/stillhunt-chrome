@@ -10,7 +10,10 @@
   import { edgeScroll } from "./edge-scroll";
   import CollapsedColumn from "./columns/CollapsedColumn.svelte";
   import Column from "./columns/Column.svelte";
+  import { createColumnMotion } from "./columns/column-motion";
+  import type { Column as ColumnData } from "./model";
   import { keepFocus } from "./shared/card-el";
+  import { DRAG_MOTION_MS, MOTION_MS, motionMs } from "./shared/motion";
   import { createBoard } from "./state/controller.svelte";
   import NoticeLine from "./NoticeLine.svelte";
   import Toasts from "./Toasts.svelte";
@@ -46,6 +49,34 @@
     untrack(() => void keepFocus(ctl));
   });
 
+  /** A card being named stands first; its column stays open (any-status HLD §3.6). */
+  const isFolded = (column: ColumnData) =>
+    column.last &&
+    !ctl.view.lastExpanded &&
+    ctl.drag === null &&
+    !column.cards[0]?.naming;
+
+  let boardEl: HTMLElement | undefined;
+  const motion = createColumnMotion();
+  /** What the widths of the columns follow: the columns, the folded one and the docked panel. */
+  const widths = $derived(
+    JSON.stringify([
+      ctl.board.columns.map((c) => [c.id, isFolded(c)]),
+      ctl.selected !== null,
+    ]),
+  );
+  $effect.pre(() => {
+    void widths;
+    untrack(() => boardEl && motion.capture(boardEl));
+  });
+  $effect(() => {
+    void widths;
+    untrack(() => {
+      const ms = ctl.drag !== null ? DRAG_MOTION_MS : MOTION_MS;
+      if (boardEl) motion.play(boardEl, motionMs(ms));
+    });
+  });
+
   onMount(() => void ctl.init());
   onDestroy(() => ctl.destroy());
 </script>
@@ -69,6 +100,7 @@
   <NoticeLine {ctl} {onsetup} />
   <div class="main">
     <main
+      bind:this={boardEl}
       class="board"
       aria-label="Board"
       ondragover={(e) => {
@@ -84,11 +116,9 @@
         {/each}
       {/if}
       {#each ctl.board.columns as column (column.id)}
-        <!-- A card being named stands first; its column stays open (any-status HLD §3.6). -->
-        {#if column.last && !ctl.view.lastExpanded && ctl.drag === null && !column.cards[0]?.naming}
+        {#if isFolded(column)}
           <CollapsedColumn
             {column}
-            dragging={ctl.drag !== null}
             onexpand={() => ctl.setView({ lastExpanded: true })}
           />
         {:else}
@@ -139,5 +169,14 @@
     gap: var(--sh-space-3);
     padding: var(--sh-space-4);
     overflow-x: auto;
+  }
+  /* The old outline of a column that gets narrower, behind its content (columns/column-motion.ts). */
+  .board :global(.shell) {
+    position: absolute;
+    z-index: -1; /* style-ok: behind the content of its own column */
+    top: 0;
+    bottom: 0;
+    left: 0;
+    background: var(--col-bg);
   }
 </style>

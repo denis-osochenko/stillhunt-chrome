@@ -16,8 +16,7 @@
   import { claimEscape, escapeClaimed } from "../shared/escape";
   import { pressCloses, trapTab } from "./focus-trap";
   import { cardEl } from "../shared/card-el";
-  import { MOTION_MS, motionMs } from "../shared/motion";
-  import { panelMotion } from "./panel-motion";
+  import { MOTION_MS, motionMs, slideInX } from "../shared/motion";
   import { createPanelSize } from "./panel-size.svelte";
 
   let { ctl }: { ctl: BoardController } = $props();
@@ -159,6 +158,11 @@
 <!-- The filters listen on window too and run before this handler only because they mount before the panel. -->
 <svelte:window onkeydown={onwindowkey} onpointerdown={onwindowpointer} />
 
+<!-- The room of a docked panel, taken and given back at once: the board is laid out once while the panel slides over it. -->
+<div
+  class="dock"
+  style:width="{key !== null && size.mode === 'docked' ? size.width : 0}px"
+></div>
 {#if key !== null}
   <div
     bind:this={root}
@@ -169,7 +173,7 @@
     aria-label="Job details"
     tabindex="-1"
     onkeydown={(e) => root && trapTab(e, root)}
-    transition:panelMotion={{ mode: size.mode, duration: motionMs(MOTION_MS) }}
+    transition:slideInX={{ duration: motionMs(MOTION_MS) }}
   >
     {#if row === undefined}
       <div class="gone">
@@ -266,14 +270,17 @@
     min-height: 0;
     outline: none;
   }
-  .panel.docked {
+  .dock {
     flex: none;
   }
+  .panel.docked,
   .panel.overlay {
     position: absolute;
     top: 0;
     right: 0;
     bottom: 0;
+  }
+  .panel.overlay {
     box-shadow: -12px 0 32px rgb(17 27 25 / 18%); /* style-ok: the panel's own drop shadow */
   }
   .panel.full {

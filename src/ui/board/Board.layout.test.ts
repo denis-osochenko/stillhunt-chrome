@@ -110,6 +110,13 @@ describe("Board layout", () => {
 
     it("animates the new column on expand, not on first load", async () => {
       vi.unstubAllGlobals();
+      // The strip is 48 px wide, an open column 300 px.
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+        function (this: Element) {
+          const width = this.classList.contains("strip") ? 48 : 300;
+          return new DOMRect(0, 0, width, 500);
+        },
+      );
       const spy = spyAnimate();
       mount(snap(boardRows()));
       const strip = await screen.findByRole("button", {

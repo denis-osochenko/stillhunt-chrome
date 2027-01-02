@@ -180,6 +180,32 @@ test("opening the panel as an overlay never scrolls or widens the page", async (
   expect(Math.max(...frames.map((f) => f[1] ?? 0))).toBeLessThanOrEqual(0);
 });
 
+test("the board is laid out once when the docked panel or the last column opens and closes", async ({
+  board,
+  worker,
+}) => {
+  await worker.seedTracker(SEED);
+  await board.tab.setViewportSize({ width: 1920, height: 1000 });
+  await board.open();
+  await board.card("Acme").waitFor();
+  const steps: [string, () => Promise<void>][] = [
+    ["open the panel", () => board.cardBody("Acme").click()],
+    ["close the panel", () => board.tab.keyboard.press("Escape")],
+    ["expand the last column", () => board.collapsed("Closed").click()],
+    ["collapse the last column", () => board.collapseButton("Closed").click()],
+  ];
+  for (const [name, act] of steps)
+    await test.step(name, async () => {
+      const seen = await board.followColumn("Applied", act);
+      // Its width before and after, and none in between: a width per frame is a layout of every card per frame.
+      expect(seen.widths).toHaveLength(2);
+      // It still moves there step by step.
+      expect(seen.rights.length).toBeGreaterThan(4);
+      expect(seen.strays).toBe(0);
+      expect(seen.leftovers).toBe(0);
+    });
+});
+
 test("in a small window the panel scrolls instead of laying its fields over each other", async ({
   board,
   worker,

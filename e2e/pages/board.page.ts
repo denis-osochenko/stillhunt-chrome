@@ -335,6 +335,60 @@ export class BoardPage extends ExtensionPage {
       steps: 8,
     });
   }
+  /**
+   * Runs `act` and follows a column for 30 frames: the widths it was laid out at, where it was painted,
+   * the outlines that were not on their own column, and what the animation left behind.
+   */
+  async followColumn(
+    name: string,
+    act: () => Promise<void>,
+  ): Promise<{
+    widths: number[];
+    rights: number[];
+    strays: number;
+    leftovers: number;
+  }> {
+    await this.page.evaluate((label) => {
+      const w = window as unknown as {
+        followed_: [number, number][];
+        strays_: number;
+      };
+      w.followed_ = [];
+      w.strays_ = 0;
+      const tick = () => {
+        const el = document.querySelector<HTMLElement>(
+          `section[aria-label="${label}"]`,
+        );
+        if (el)
+          w.followed_.push([el.offsetWidth, el.getBoundingClientRect().right]);
+        for (const shell of document.querySelectorAll(".board .shell")) {
+          const s = shell.getBoundingClientRect();
+          const c = shell.parentElement?.getBoundingClientRect();
+          if (s.top !== c?.top || s.bottom !== c.bottom || s.left !== c.left)
+            w.strays_++;
+        }
+        if (w.followed_.length < 30) requestAnimationFrame(tick);
+      };
+      tick(); // the place before `act`
+    }, name);
+    await act();
+    await this.page.waitForFunction(
+      () =>
+        (window as unknown as { followed_: unknown[] }).followed_.length >= 30,
+    );
+    return this.page.evaluate(() => {
+      const f = (window as unknown as { followed_: [number, number][] })
+        .followed_;
+      return {
+        widths: [...new Set(f.map((x) => x[0]))],
+        rights: [...new Set(f.map((x) => Math.round(x[1])))],
+        strays: (window as unknown as { strays_: number }).strays_,
+        leftovers:
+          document.querySelectorAll(".board .shell").length +
+          document.querySelectorAll('.board[style*="overflow"]').length,
+      };
+    });
+  }
   /** Drags a card onto a column's "+ New status" and lets go. */
   async dropOnNewStatus(company: string, column: string): Promise<void> {
     await this.dragCardOver(company, column);
