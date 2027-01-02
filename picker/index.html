@@ -3,7 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- No no-referrer policy: the API key is restricted by HTTP referrer. -->
+    <!-- No no-referrer policy: the API key is restricted by HTTP referrer. Google's Picker
+         iframe is cross-origin, so it sees only this page's origin: the key's referrer
+         must be origin-wide (https://<host>/*), not path-scoped. -->
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'self' https://apis.google.com; frame-src https://docs.google.com; img-src 'self' data: https://*.googleusercontent.com https://*.gstatic.com; font-src 'self'; style-src 'self' 'unsafe-inline'; connect-src https://*.googleapis.com; base-uri 'none'; form-action 'none'"
