@@ -206,6 +206,40 @@ test("the board is laid out once when the docked panel or the last column opens 
     });
 });
 
+test("the board stays still while a card is dragged over the folded last column and the open panel", async ({
+  board,
+  worker,
+}) => {
+  await worker.seedTracker(SEED);
+  await board.tab.setViewportSize({ width: 1920, height: 1000 });
+  await board.open();
+  await board.cardBody("Acme").click();
+  await expect(board.panel).toBeVisible();
+  await board.tab.waitForTimeout(400); // the panel has slid in
+  await board.dragCardOver("Globex", "Saved");
+  const seen = await board.dragAcrossRail();
+  expect(seen.zones.length).toBeGreaterThan(1); // it opened and closed
+  expect(seen.overflow).toEqual([0]);
+  expect(seen.scrolled).toEqual([0]);
+  expect(seen.heights).toHaveLength(1);
+  expect(seen.lefts).toHaveLength(1);
+  await board.endDrag();
+});
+
+test("the zone under a dragged card stays highlighted across its label", async ({
+  board,
+  worker,
+}) => {
+  await worker.seedTracker(SEED);
+  await board.tab.setViewportSize({ width: 1512, height: 860 });
+  await board.open();
+  await board.dragCardOver("Globex", "Saved");
+  const seen = await board.crossZone("Saved");
+  expect(seen.frames).toBeGreaterThan(20);
+  expect(seen.off).toBe(0);
+  await board.endDrag();
+});
+
 test("in a small window the panel scrolls instead of laying its fields over each other", async ({
   board,
   worker,

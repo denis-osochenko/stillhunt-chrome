@@ -113,7 +113,7 @@ describe("Board layout", () => {
       // The strip is 48 px wide, an open column 300 px.
       vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
         function (this: Element) {
-          const width = this.classList.contains("strip") ? 48 : 300;
+          const width = this.classList.contains("rail") ? 48 : 300;
           return new DOMRect(0, 0, width, 500);
         },
       );

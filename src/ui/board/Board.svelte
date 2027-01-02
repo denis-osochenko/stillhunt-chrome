@@ -13,7 +13,7 @@
   import { createColumnMotion } from "./columns/column-motion";
   import type { Column as ColumnData } from "./model";
   import { keepFocus } from "./shared/card-el";
-  import { DRAG_MOTION_MS, MOTION_MS, motionMs } from "./shared/motion";
+  import { MOTION_MS, motionMs } from "./shared/motion";
   import { createBoard } from "./state/controller.svelte";
   import NoticeLine from "./NoticeLine.svelte";
   import Toasts from "./Toasts.svelte";
@@ -51,10 +51,7 @@
 
   /** A card being named stands first; its column stays open (any-status HLD §3.6). */
   const isFolded = (column: ColumnData) =>
-    column.last &&
-    !ctl.view.lastExpanded &&
-    ctl.drag === null &&
-    !column.cards[0]?.naming;
+    column.last && !ctl.view.lastExpanded && !column.cards[0]?.naming;
 
   let boardEl: HTMLElement | undefined;
   const motion = createColumnMotion();
@@ -72,8 +69,7 @@
   $effect(() => {
     void widths;
     untrack(() => {
-      const ms = ctl.drag !== null ? DRAG_MOTION_MS : MOTION_MS;
-      if (boardEl) motion.play(boardEl, motionMs(ms));
+      if (boardEl) motion.play(boardEl, motionMs(MOTION_MS));
     });
   });
 
@@ -119,6 +115,7 @@
         {#if isFolded(column)}
           <CollapsedColumn
             {column}
+            {ctl}
             onexpand={() => ctl.setView({ lastExpanded: true })}
           />
         {:else}

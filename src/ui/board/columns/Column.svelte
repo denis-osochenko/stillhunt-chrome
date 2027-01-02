@@ -4,7 +4,8 @@
   import type { BoardController } from "../state/controller.svelte";
   import DropZones from "./DropZones.svelte";
   import NamingCard from "./NamingCard.svelte";
-  import { labelTone, type Column } from "../model";
+  import type { Column } from "../model";
+  import { dropsOn } from "./drop";
 
   let {
     column,
@@ -15,22 +16,7 @@
   const dragging = $derived(ctl.drag !== null && column.dropTarget);
   const collapsible = $derived(column.last && ctl.view.lastExpanded);
 
-  function toneOf(label: string) {
-    const schema = ctl.schema;
-    return schema ? labelTone(schema, label) : null;
-  }
-
-  function drop(label: string) {
-    const d = ctl.drag;
-    ctl.drag = null;
-    if (d !== null) void ctl.move(d.key, label);
-  }
-
-  function dropNew() {
-    const d = ctl.drag;
-    ctl.drag = null;
-    if (d !== null) ctl.startNaming(d.key, column.name);
-  }
+  const drops = $derived(dropsOn(ctl, column));
 </script>
 
 <section class="col" data-col={column.id} aria-label={column.name}>
@@ -56,7 +42,7 @@
     {/if}
   </header>
   {#if dragging}
-    <DropZones {column} ondrop={drop} onnew={dropNew} {toneOf} />
+    <DropZones {column} {...drops} />
   {/if}
   <!-- Stays mounted (hidden) during a drag: a source card leaving the DOM can cancel the drag (board HLD §7). -->
   <div class={["list", { away: dragging }]}>

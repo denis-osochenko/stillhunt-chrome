@@ -22,7 +22,7 @@ describe("motionMs", () => {
   });
 });
 
-describe("durations (board HLD: 180 ms ease-out, 120 ms when a drag swaps the strip)", () => {
+describe("durations (board HLD: 180 ms ease-out, 120 ms for the zones over the strip)", () => {
   it("are 180 ms and 120 ms", () => {
     expect(MOTION_MS).toBe(180);
     expect(DRAG_MOTION_MS).toBe(120);
